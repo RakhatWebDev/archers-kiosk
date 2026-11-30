@@ -1,0 +1,275 @@
+[
+ {
+  "pid": "espresso",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/white-ceramic-cup-997656/",
+  "author": "Johnny Willz",
+  "match": "exact"
+ },
+ {
+  "pid": "americano",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/minimalist-white-coffee-cup-on-saucer-31391514/",
+  "author": "Vadim Malitskii",
+  "match": "exact"
+ },
+ {
+  "pid": "cappuccino",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/white-ceramic-cup-with-saucer-on-brown-wooden-table-3958890/",
+  "author": "Paul Neil",
+  "match": "exact"
+ },
+ {
+  "pid": "latte",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/cup-of-cappuccino-Xv0CHwbn6O8",
+  "author": "Content Pixie",
+  "match": "exact"
+ },
+ {
+  "pid": "raf",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/chocolate-mocha-serve-in-glass-mug-Edmcnx3LLsM",
+  "author": "Ibrahim Rifath",
+  "match": "close"
+ },
+ {
+  "pid": "mocha",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/photo-of-a-cup-of-coffee-with-whipped-cream-on-the-top-14761085/",
+  "author": "Larissa Miranda",
+  "match": "exact"
+ },
+ {
+  "pid": "flatwhite",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/coffee-cup-on-brown-wooden-table-3491211/",
+  "author": "Kamshotthat",
+  "match": "exact"
+ },
+ {
+  "pid": "hotchoc",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/hot-chocolate-with-marshmallows-on-clear-glass-cup-7994278/",
+  "author": "Ecrin",
+  "match": "exact"
+ },
+ {
+  "pid": "cocoa",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/hot-drink-and-a-cookie-on-a-wooden-tray-5430711/",
+  "author": "Polina Kovaleva",
+  "match": "close"
+ },
+ {
+  "pid": "gluhwein",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/clear-glass-cup-with-red-liquid-3522560/",
+  "author": "Anastasia Belousova",
+  "match": "exact"
+ },
+ {
+  "pid": "matchalatte",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/close-up-photo-of-lattes-on-wooden-surface-4552172/",
+  "author": "Roman Odintsov",
+  "match": "close"
+ },
+ {
+  "pid": "tea-orange",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/a-glass-tea-pot-filled-with-orange-juice-NM2gCxux18U",
+  "author": "Nastia Petruk",
+  "match": "close"
+ },
+ {
+  "pid": "tea-pineapple",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/close-up-shot-of-a-lemon-tea-9303149/",
+  "author": "Alesia Talkachova",
+  "match": "stand-in"
+ },
+ {
+  "pid": "tea-tashkent",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/a-drink-with-mint-in-a-glass-and-a-small-cookie-on-a-plate-17138078/",
+  "author": "Valeria Boltneva",
+  "match": "close"
+ },
+ {
+  "pid": "tea-kazakh",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/authentic-indian-masala-chai-glass-close-up-37186989/",
+  "author": "vishranthanadka7 (на Pexels указан только ник)",
+  "match": "close"
+ },
+ {
+  "pid": "tea-fruit",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/a-red-beverage-in-a-clear-glass-with-ice-13042420/",
+  "author": "Rukiye Demir",
+  "match": "close"
+ },
+ {
+  "pid": "red-arrow",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/glass-of-red-iced-lemonade-in-sunlight-8845008/",
+  "author": "Betül Nur",
+  "match": "close"
+ },
+ {
+  "pid": "tropic-archer",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/gEkTo1Oi78A",
+  "author": "Aneta Voborilova",
+  "match": "close"
+ },
+ {
+  "pid": "lem-raspberry",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/clear-drinking-glass-with-red-liquid-and-sliced-lemon-9Xvy-Y4bivg",
+  "author": "Rirri",
+  "match": "close"
+ },
+ {
+  "pid": "lem-cherry",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/raspberry-shake-with-lemon-slice-in-clear-glass-14930491/",
+  "author": "Shameel Mukkath",
+  "match": "stand-in"
+ },
+ {
+  "pid": "lem-kiwi",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/sliced-kiwi-and-mint-leaf-in-the-icy-liquid-7799685/",
+  "author": "Anna Pyshniuk",
+  "match": "exact"
+ },
+ {
+  "pid": "iced-latte",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/coffee-with-ice-cubes-14802987/",
+  "author": "Teresa Jang",
+  "match": "exact"
+ },
+ {
+  "pid": "iced-americano",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/cold-coffee-in-glass-on-table-17576001/",
+  "author": "Abeer H",
+  "match": "exact"
+ },
+ {
+  "pid": "bumble",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/close-up-of-a-drink-12433999/",
+  "author": "Vitaly Gorbachev",
+  "match": "exact"
+ },
+ {
+  "pid": "iced-urbech",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/iced-latte-in-glass-11136849/",
+  "author": "Federica Gioia",
+  "match": "close"
+ },
+ {
+  "pid": "espresso-tonic",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/preparation-of-an-ice-coffee-12540646/",
+  "author": "Vitaly Gorbachev",
+  "match": "exact"
+ },
+ {
+  "pid": "iced-matcha",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/iced-matcha-latte-with-whisk-and-greenery-32695045/",
+  "author": "Gülsüm Çoban",
+  "match": "exact"
+ },
+ {
+  "pid": "frappe",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/iced-coffee-with-whipped-cream-and-sprinkles-32972543/",
+  "author": "Dicky Agustian",
+  "match": "exact"
+ },
+ {
+  "pid": "glace",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/delicious-vanilla-ice-cream-affogato-dessert-36579970/",
+  "author": "정규송 Nui MALAMA",
+  "match": "exact"
+ },
+ {
+  "pid": "green-arrow",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/photograph-of-a-vegetable-smoothie-in-a-glass-11896074/",
+  "author": "Sirikul R",
+  "match": "exact"
+ },
+ {
+  "pid": "berry-target",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/refreshing-berry-smoothie-in-clear-glass-33549368/",
+  "author": "Iulian Sandu",
+  "match": "exact"
+ },
+ {
+  "pid": "shake-plombir",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/creeamy-banana-milkshake-20205955/",
+  "author": "Aida Shukuhi",
+  "match": "close"
+ },
+ {
+  "pid": "shake-choc",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/creamy-chocolate-milkshake-20205944/",
+  "author": "Aida Shukuhi",
+  "match": "exact"
+ },
+ {
+  "pid": "shake-straw",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/strawberry-milkshake-20205942/",
+  "author": "Aida Shukuhi",
+  "match": "exact"
+ },
+ {
+  "pid": "shake-banana",
+  "source": "pexels",
+  "pageUrl": "https://www.pexels.com/photo/creamy-milkshake-20205943/",
+  "author": "Aida Shukuhi",
+  "match": "close"
+ },
+ {
+  "pid": "hero-1",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/a-close-up-of-a-drink-on-a-table-vtLpsUvJ-14",
+  "author": "Melody Zimmerman",
+  "match": "close"
+ },
+ {
+  "pid": "hero-2",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/latte-cup-with-leaf-art-1q-Q_Os-WLQ",
+  "author": "Puifai Sutawet",
+  "match": "exact"
+ },
+ {
+  "pid": "hero-3",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/a-glass-filled-with-liquid-and-ice-on-top-of-a-table-rzX8bOle9xs",
+  "author": "pariwat pannium",
+  "match": "exact"
+ },
+ {
+  "pid": "hero-4",
+  "source": "unsplash",
+  "pageUrl": "https://unsplash.com/photos/a-glass-of-refreshing-matcha-iced-latte-Oog-4Ox0rv8",
+  "author": "Cody Chan",
+  "match": "exact"
+ }
+]

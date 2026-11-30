@@ -1,0 +1,62 @@
+import { expect, it } from 'vitest'
+import { PRODUCTS, MODS, GROUPS, addLine, cartTotal, drinks, inventName, isQuick, orderNo, toggleMod, unitPrice } from './data'
+import { typeChar } from './Keyboard'
+
+it('prices a 450 ml latte with oat milk and two syrups', () => {
+  expect(unitPrice({ pid: 'latte', size: 1, mods: ['m-oat', 's-vanilla', 's-caramel'] })).toBe(1390 + 690 + 150 + 150)
+})
+
+it('merges identical lines regardless of the order of options', () => {
+  let c = addLine([], 'latte', 1, ['s-vanilla', 'm-oat'])
+  c = addLine(c, 'latte', 1, ['m-oat', 's-vanilla'], 2)
+  c = addLine(c, 'latte', 0, [])
+  expect(c).toHaveLength(2)
+  expect(c[0].qty).toBe(3)
+  expect(cartTotal(c)).toBe(3 * (1390 + 690 + 150) + 1290)
+})
+
+it('milk is one choice, syrups stop at two', () => {
+  expect(toggleMod(['m-oat'], 'm-coco')).toEqual(['m-coco'])
+  expect(toggleMod(['m-oat', 's-vanilla', 's-caramel'], 's-hazel')).toEqual(['m-oat', 's-caramel', 's-hazel'])
+  expect(toggleMod(['s-vanilla'], 's-vanilla')).toEqual([])
+})
+
+it('teas, lemonades and smoothies go to the cart in one tap', () => {
+  for (const p of PRODUCTS.filter((p) => ['tea', 'lemonade', 'smoothie'].includes(p.cat))) expect(isQuick(p), p.id).toBe(true)
+  expect(isQuick(PRODUCTS.find((p) => p.id === 'latte')!)).toBe(false)
+})
+
+it('menu data is complete in all three languages', () => {
+  for (const p of PRODUCTS) {
+    for (const v of [...Object.values(p.name), ...Object.values(p.desc)]) expect(v, p.id).toBeTruthy()
+    expect(p.sizes.length, p.id).toBeGreaterThan(0)
+    for (const g of p.mods ?? []) expect(MODS.some((m) => m.group === g), `${p.id}:${g}`).toBe(true)
+  }
+  expect(new Set(PRODUCTS.map((p) => p.id)).size).toBe(PRODUCTS.length)
+  expect(GROUPS.syrup.max).toBe(2)
+})
+
+it('russian archer names agree in gender', () => {
+  const seq = (...xs: number[]) => () => xs.shift()!
+  // nouns: index 7 = «Тетива» (feminine); adjectives: index 0 = Меткий/Меткая
+  expect(inventName('ru', seq(7.5 / 12, 0))).toBe('Меткая Тетива')
+  expect(inventName('ru', seq(0, 0))).toBe('Меткий Лучник')
+  for (let i = 0; i < 50; i++) expect(inventName('kk')).toMatch(/^\S+ \S+$/)
+})
+
+it('on-screen keyboard capitalises names, not notes, and guards spaces and length', () => {
+  const typeAll = (s: string, caps: 'words' | 'sentence', max = 20) => [...s].reduce((v, ch) => typeChar(v, ch, max, caps), '')
+  expect(typeAll('МЕТКАЯ ЛИСА', 'words')).toBe('Меткая Лиса')
+  expect(typeAll('ӘСЕЛ', 'words')).toBe('Әсел')
+  expect(typeAll('БЕЗ САХАРА', 'sentence', 80)).toBe('Без сахара')
+  expect(typeAll('  А  Б', 'words')).toBe('А Б')
+  expect(typeAll('АААААААААААААААААААААААА', 'words')).toHaveLength(20)
+})
+
+it('formats kiosk order numbers like the receipt', () => {
+  expect([1, 13, 120].map(orderNo)).toEqual(['A-001', 'A-013', 'A-120'])
+})
+
+it('counts drinks in Russian', () => {
+  expect([1, 2, 5, 11, 21, 22].map((n) => drinks(n, 'ru'))).toEqual(['1 напиток', '2 напитка', '5 напитков', '11 напитков', '21 напиток', '22 напитка'])
+})

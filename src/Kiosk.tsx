@@ -1,0 +1,712 @@
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  CATS, PRODUCTS, GROUPS, MODS, UI, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
+  toggleMod, tenge, drinks, inventName, fill, orderNo,
+  type Lang, type CatId, type CartLine, type Product, type GroupId,
+} from './data'
+import { Keyboard, typeChar } from './Keyboard'
+import { placeOrder, menu, isOff, type Order } from './store'
+import { Drink, Mark, Target } from './Drink'
+
+type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'done'
+const IDLE_MS = 60_000 // no touches → "still there?"
+const IDLE_COUNT = 15 // seconds before the order resets
+const DONE_MS = 15_000 // number screen returns to splash
+const HEROES = ['hero-1', 'hero-2', 'hero-3', 'hero-4']
+const LANGS: [Lang, string, string][] = [
+  ['kk', 'Қазақша', 'Қаз'],
+  ['ru', 'Русский', 'Рус'],
+  ['en', 'English', 'Eng'],
+]
+const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
+
+// shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
+const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const canMorph = () => 'startViewTransition' in document && !calm()
+
+/** A copy of the drink photo flies into the cart bar: the guest sees where the drink went. */
+function flyToCart(from: Element | null) {
+  if (!from || calm()) return
+  const a = from.getBoundingClientRect()
+  const ghost = from.cloneNode(true) as HTMLElement
+  Object.assign(ghost.style, {
+    position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
+    margin: '0', zIndex: '60', pointerEvents: 'none', borderRadius: '20px', overflow: 'hidden', viewTransitionName: 'none',
+  })
+  document.body.appendChild(ghost)
+  requestAnimationFrame(() => {
+    const bar = document.querySelector('.cart-bar')?.getBoundingClientRect()
+    const tx = bar ? bar.left + 40 : innerWidth / 2
+    const ty = bar ? bar.top + bar.height / 2 : innerHeight - 50
+    const dx = tx - (a.left + a.width / 2)
+    const dy = ty - (a.top + a.height / 2)
+    ghost
+      .animate(
+        [
+          { transform: 'translate(0,0) scale(1)', opacity: 1 },
+          { transform: `translate(${dx * 0.5}px, ${dy * 0.35}px) scale(.55)`, opacity: 1, offset: 0.55 },
+          { transform: `translate(${dx}px, ${dy}px) scale(.1)`, opacity: 0.4 },
+        ],
+        { duration: 620, easing: 'cubic-bezier(.45,.05,.55,.95)' },
+      )
+      .finished.finally(() => ghost.remove())
+  })
+}
+
+export default function Kiosk() {
+  menu.use() // re-render when the admin changes the stop-list or prices
+  const [lang, setLang] = useState<Lang>('ru')
+  const [screen, setScreen] = useState<Screen>('splash')
+  const [cat, setCat] = useState<CatId>('coffee')
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [open, setOpen] = useState<{ p: Product; size: number } | null>(null)
+  const [here, setHere] = useState(true)
+  const [name, setName] = useState('')
+  const [note, setNote] = useState('')
+  const [placed, setPlaced] = useState<Order | null>(null)
+  const [idle, setIdle] = useState<number | null>(null)
+  const [askClear, setAskClear] = useState(false)
+  const lastTouch = useRef(Date.now())
+  const cardPhoto = useRef<HTMLElement | null>(null)
+  const t = (k: keyof typeof UI) => UI[k][lang]
+
+  function reset() {
+    setScreen('splash')
+    setCart([])
+    setOpen(null)
+    setHere(true)
+    setName('')
+    setNote('')
+    setPlaced(null)
+    setIdle(null)
+    setAskClear(false)
+    setCat('coffee')
+  }
+
+  useEffect(() => {
+    const mark = () => (lastTouch.current = Date.now())
+    addEventListener('pointerdown', mark, true)
+    addEventListener('keydown', mark, true)
+    return () => {
+      removeEventListener('pointerdown', mark, true)
+      removeEventListener('keydown', mark, true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (screen === 'splash' || screen === 'done') return
+    lastTouch.current = Date.now()
+    const iv = setInterval(() => {
+      setIdle((s) => (s === null ? (Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
+    }, 1000)
+    return () => clearInterval(iv)
+  }, [screen])
+
+  useEffect(() => {
+    if (idle !== null && idle <= 0) reset()
+  }, [idle])
+
+  useEffect(() => {
+    if (screen !== 'done') return
+    const tm = setTimeout(reset, DONE_MS)
+    return () => clearTimeout(tm)
+  }, [screen])
+
+  useEffect(() => {
+    if (screen === 'cart' && cart.length === 0) setScreen('menu')
+  }, [screen, cart.length])
+
+  const count = cartCount(cart)
+  const total = cartTotal(cart)
+  const inCart = (pid: string) => cart.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0)
+  const inc = (key: string, d: number) =>
+    setCart((c) => c.flatMap((x) => (x.key !== key ? [x] : x.qty + d > 0 ? [{ ...x, qty: x.qty + d }] : [])))
+  const decLast = (pid: string) => {
+    const last = [...cart].reverse().find((l) => l.pid === pid)
+    if (last) inc(last.key, -1)
+  }
+
+  function tap(p: Product, size: number, photo: HTMLElement | null) {
+    if (isQuick(p)) {
+      flyToCart(photo)
+      setCart((c) => addLine(c, p.id, size, []))
+      return
+    }
+    cardPhoto.current = photo
+    if (!photo || !canMorph()) return setOpen({ p, size })
+    // The card photo morphs into the big photo of the drink screen.
+    photo.style.viewTransitionName = 'drink'
+    document.startViewTransition(() => {
+      photo.style.viewTransitionName = ''
+      flushSync(() => setOpen({ p, size }))
+    })
+  }
+
+  function closeView() {
+    const photo = cardPhoto.current
+    if (!photo || !canMorph()) return setOpen(null)
+    const vt = document.startViewTransition(() => {
+      flushSync(() => setOpen(null))
+      photo.style.viewTransitionName = 'drink'
+    })
+    vt.finished.finally(() => (photo.style.viewTransitionName = ''))
+  }
+
+  function send() {
+    const o = placeOrder(cart, { name, here, comment: note })
+    setPlaced(o)
+    setCart([])
+    setScreen('done')
+  }
+
+  return (
+    <div className="kiosk h-dvh overflow-hidden bg-bg text-ink font-ui">
+      {screen === 'splash' && <Splash onLang={(l) => { setLang(l); setScreen('menu') }} />}
+
+      {screen === 'menu' && (
+        <div className="h-full flex flex-col">
+          <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
+            <div className="flex items-center gap-2 text-primary">
+              <Mark className="w-10 md:w-12" />
+              <span className="font-display text-2xl md:text-3xl font-semibold">Archer's</span>
+            </div>
+            <LangSwitch lang={lang} onChange={setLang} />
+          </header>
+          <nav className="no-scrollbar flex md:flex-wrap gap-2 overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
+            {CATS.map((c) => (
+              <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={cat === c.id} className="tab">
+                {c.name[lang]}
+              </button>
+            ))}
+          </nav>
+          {/* key={cat}: a new category starts at the top instead of keeping the old scroll */}
+          <main key={cat} className="flex-1 overflow-y-auto px-4 md:px-8 pb-36">
+            <h2 className="cat-title">{CATS.find((c) => c.id === cat)!.name[lang]}</h2>
+            <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
+              {PRODUCTS.filter((p) => p.cat === cat).map((p) => (
+                <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onDec={decLast} />
+              ))}
+            </ul>
+          </main>
+          {count > 0 && (
+            <button key={count} onClick={() => setScreen('cart')} className="cart-bar bump">
+              <span className="flex items-baseline gap-3">
+                <span>{drinks(count, lang)}</span>
+                <span className="font-normal opacity-85 tabular-nums">{tenge(total)}</span>
+              </span>
+              <span>{t('checkout')}</span>
+            </button>
+          )}
+          {open && (
+            <DrinkView
+              key={open.p.id}
+              p={open.p}
+              initSize={open.size}
+              lang={lang}
+              onClose={closeView}
+              onAdd={(size, mods, qty, photo) => {
+                flyToCart(photo)
+                setCart((c) => addLine(c, open.p.id, size, mods, qty))
+                setOpen(null)
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {screen === 'cart' && (
+        <div className="h-full flex flex-col">
+          <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 md:px-8 pt-4 pb-3 border-b border-line">
+            <button onClick={() => setScreen('menu')} className="btn-ghost justify-self-start">‹ {t('menu')}</button>
+            <h1 className="font-display text-3xl md:text-4xl font-semibold text-center">{t('yourOrder')}</h1>
+            <button onClick={() => setAskClear(true)} className="btn-ghost justify-self-end text-muted">{t('clear')}</button>
+          </header>
+          <main className="flex-1 overflow-y-auto">
+            <div className="max-w-2xl mx-auto px-4 md:px-8 py-2 space-y-7">
+              <ul className="divide-y divide-line">
+                {cart.map((l) => {
+                  const p = productById[l.pid]
+                  const ml = p.sizes[l.size].ml
+                  return (
+                    <li key={l.key} className="py-3 flex items-center gap-3">
+                      <Photo p={p} className="w-14 h-16 shrink-0 rounded-xl" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-lg leading-snug">
+                          {p.name[lang]} {ml ? <span className="text-muted font-normal">{ml} {t('ml')}</span> : null}
+                        </p>
+                        {l.mods.length > 0 && <p className="text-sm text-muted">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
+                        <p className="tabular-nums font-semibold mt-0.5">{tenge(unitPrice(l) * l.qty)}</p>
+                      </div>
+                      <Stepper value={l.qty} onDec={() => inc(l.key, -1)} onInc={() => inc(l.key, 1)} />
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          </main>
+          <footer className="border-t border-line">
+            <div className="max-w-2xl mx-auto px-4 md:px-8 pt-3 pb-5">
+              <div className="flex justify-between text-lg mb-3">
+                <span className="text-muted">{t('total')}</span>
+                <span className="font-semibold tabular-nums">{tenge(total)}</span>
+              </div>
+              <button onClick={() => setScreen('details')} className="btn-primary w-full min-h-16 text-xl">
+                {t('next')}
+              </button>
+              <p className="text-center text-sm text-muted mt-2">{t('payAtBar')}</p>
+            </div>
+          </footer>
+          {askClear && (
+            <Dialog title={t('clearAsk')}>
+              <button className="btn-primary" onClick={() => { setCart([]); setAskClear(false) }}>{t('yesClear')}</button>
+              <button className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
+            </Dialog>
+          )}
+        </div>
+      )}
+
+      {screen === 'details' && (
+        <Details
+          lang={lang}
+          total={total}
+          here={here}
+          setHere={setHere}
+          name={name}
+          setName={setName}
+          note={note}
+          setNote={setNote}
+          onBack={() => setScreen('cart')}
+          onConfirm={send}
+        />
+      )}
+
+      {screen === 'done' && placed && (
+        <div className="h-full overflow-y-auto bg-[#F6F1EA] grid place-items-center p-5">
+          <div className="w-full max-w-[560px]">
+            <div className="receipt">
+              <Target className="w-24 md:w-28 mx-auto" />
+              <h1 className="font-display font-semibold text-primary text-[clamp(38px,8vw,56px)] leading-none mt-4">{t('accepted')}</h1>
+              <p className="divider-label mt-5" aria-hidden="true">
+                <span>✦</span>
+                {t('yourNumber')}
+                <span>✦</span>
+              </p>
+              {/* UI font on purpose: Cormorant's old-style "1" reads as a Roman "I" */}
+              <p className="order-no num-in">{orderNo(placed.n)}</p>
+              {placed.name && <p className="font-display font-semibold text-[clamp(28px,6vw,40px)] leading-tight mt-1">{placed.name}</p>}
+              <p className="text-muted mt-6">{t('toPay')}</p>
+              <p className="text-[clamp(30px,6vw,40px)] font-bold tabular-nums leading-tight">{tenge(placed.total)}</p>
+              <p className="mt-5 text-lg max-w-[36ch] mx-auto">{t('doneText')}</p>
+              <button onClick={reset} className="btn-primary mt-7 px-10 min-h-14">{t('newOrder')}</button>
+            </div>
+            {/* fills while the screen waits, then the kiosk returns to the splash on its own */}
+            <div className="countdown mt-6" aria-hidden="true">
+              <span style={{ animationDuration: `${DONE_MS}ms` }} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {idle !== null && (
+        <Dialog title={t('idleTitle')}>
+          <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
+          <button className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
+          <button className="btn-ghost justify-center" onClick={reset}>{t('restart')}</button>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/** Product photo with a vector fallback while the stock file is missing. */
+function Photo({ p, className = '', eager }: { p: Product; className?: string; eager?: boolean }) {
+  const [failed, setFailed] = useState(false)
+  if (failed)
+    return (
+      <div className={`grid place-items-center bg-[radial-gradient(circle_at_50%_60%,#fff8,#0000_70%)] ${className}`}>
+        <Drink art={p.art} className="h-[82%]" />
+      </div>
+    )
+  return (
+    <img
+      src={photoUrl(p.id)}
+      alt=""
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      draggable={false}
+      onError={() => setFailed(true)}
+      className={`object-cover ${className}`}
+    />
+  )
+}
+
+function Splash({ onLang }: { onLang: (l: Lang) => void }) {
+  const [i, setI] = useState(0)
+  const [heroes, setHeroes] = useState(HEROES)
+  useEffect(() => {
+    const iv = setInterval(() => setI((x) => x + 1), 6000)
+    return () => clearInterval(iv)
+  }, [])
+  const cur = heroes.length ? i % heroes.length : 0
+  return (
+    <div data-theme="c" className="relative h-full overflow-hidden bg-bg text-ink">
+      {heroes.map((h, k) => (
+        <img
+          key={h}
+          src={photoUrl(h)}
+          alt=""
+          draggable={false}
+          onError={() => setHeroes((hs) => hs.filter((x) => x !== h))}
+          className={`hero absolute inset-0 h-full w-full object-cover ${k === cur ? 'opacity-100' : 'opacity-0'}`}
+          style={{ animationDelay: `${-k * 3.5}s` }}
+        />
+      ))}
+      {!heroes.length && (
+        <div className="absolute inset-0 grid place-items-center glow">
+          <Drink art={productById['red-arrow'].art} className="h-[42vh]" />
+        </div>
+      )}
+      <div className="absolute inset-0 splash-shade" />
+      <div className="relative h-full flex flex-col items-center px-6 pt-12 pb-8 md:pt-20 md:pb-14 text-center">
+        <Mark className="w-16 md:w-24 text-[#EFE3CF]" />
+        <h1 className="font-display font-semibold text-[#F6EEE2] text-[clamp(44px,11vw,104px)] leading-none tracking-[.08em] mt-3">ARCHER'S</h1>
+        <p className="text-[#EFE3CF] tracking-[.6em] pl-[.6em] text-sm md:text-lg mt-1">COFFEE</p>
+        <p className="font-display italic text-[#E7D9C4] text-lg md:text-2xl mt-3">Мергендік пен кофенің тоғысқан жері</p>
+        <div className="flex-1" />
+        {heroes.length > 1 && (
+          <div className="flex gap-2 mb-6" aria-hidden="true">
+            {heroes.map((h, k) => (
+              <span key={h} className={`h-1.5 rounded-full transition-all duration-500 ${k === cur ? 'w-8 bg-[#EFE3CF]' : 'w-1.5 bg-[#EFE3CF]/45'}`} />
+            ))}
+          </div>
+        )}
+        <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
+          {LANGS.map(([code, label]) => (
+            <div key={code} className="flex flex-col gap-2">
+              <span className="text-[#E7D9C4] text-xs md:text-sm leading-tight">{CHOOSE[code]}</span>
+              <button onClick={() => onLang(code)} className="btn-lang">{label}</button>
+            </div>
+          ))}
+        </nav>
+      </div>
+    </div>
+  )
+}
+
+type DetailsProps = {
+  lang: Lang
+  total: number
+  here: boolean
+  setHere: (v: boolean) => void
+  name: string
+  setName: Dispatch<SetStateAction<string>>
+  note: string
+  setNote: Dispatch<SetStateAction<string>>
+  onBack: () => void
+  onConfirm: () => void
+}
+
+/** «Здесь или с собой» + name (+ optional note), typed on the kiosk's own keyboard. */
+function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, onConfirm }: DetailsProps) {
+  const [field, setField] = useState<'name' | 'note'>('name')
+  const [noteOpen, setNoteOpen] = useState(note !== '')
+  const [layout, setLayout] = useState<Lang>(lang)
+  const t = (k: keyof typeof UI) => UI[k][lang]
+  const isName = field === 'name'
+  const set = isName ? setName : setNote
+  const type = (ch: string) => set((v) => typeChar(v, ch, isName ? 20 : 80, isName ? 'words' : 'sentence'))
+  const erase = () => set((v) => v.slice(0, -1))
+  const invent = () => {
+    setField('name')
+    setName((cur) => {
+      let n = inventName(lang)
+      for (let i = 0; i < 5 && n === cur; i++) n = inventName(lang)
+      return n
+    })
+  }
+
+  // A laptop demo can type on the physical keyboard too. No deps: always bound to the current field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'Backspace') {
+        e.preventDefault()
+        erase()
+      } else if (e.key.length === 1 && /[\p{L}\d ]/u.test(e.key)) {
+        e.preventDefault()
+        type(e.key)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  return (
+    <div className="details h-full flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto px-5 md:px-10 pt-5 pb-4">
+        <button onClick={onBack} className="pill-light">
+          <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5M11 6l-6 6 6 6" />
+          </svg>
+          {t('back')}
+        </button>
+        <h1 className="font-display font-semibold text-[clamp(36px,7.5vw,68px)] leading-[1.02] mt-5">{t('whereQ')}</h1>
+        <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5">
+          <button aria-pressed={here} onClick={() => setHere(true)} className="choice">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" />
+            </svg>
+            <span>{t('here')}</span>
+          </button>
+          <button aria-pressed={!here} onClick={() => setHere(false)} className="choice">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" />
+            </svg>
+            <span>{t('togo')}</span>
+          </button>
+        </div>
+        <p className="divider-star my-6 md:my-8" aria-hidden="true">
+          <span>✦</span>
+        </p>
+        <h2 className="font-display font-semibold text-[clamp(28px,5vw,44px)] leading-tight">{t('nameQ')}</h2>
+        <div className="flex gap-3 mt-3">
+          <TypedField value={name} placeholder={t('namePh')} active={isName} onSelect={() => setField('name')} label={t('nameQ')} />
+          <button onClick={invent} className="outline-light shrink-0" aria-label={t('invent')}>
+            <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <rect x="4" y="4" width="16" height="16" rx="3.5" />
+              <circle cx="9" cy="9" r="1.3" fill="currentColor" />
+              <circle cx="15" cy="15" r="1.3" fill="currentColor" />
+              <circle cx="15" cy="9" r="1.3" fill="currentColor" />
+              <circle cx="9" cy="15" r="1.3" fill="currentColor" />
+            </svg>
+            <span className="hidden sm:inline">{t('invent')}</span>
+          </button>
+        </div>
+        {noteOpen ? (
+          <div className="mt-3 flex">
+            <TypedField small value={note} placeholder={t('notePh')} active={!isName} onSelect={() => setField('note')} label={t('addNote')} />
+          </div>
+        ) : (
+          <button onClick={() => { setNoteOpen(true); setField('note') }} className="link-light mt-3">
+            + {t('addNote')}
+          </button>
+        )}
+        <div className="mt-5">
+          <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
+        </div>
+      </div>
+      <footer className="border-t border-[#F6EEE2]/15 px-5 md:px-10 py-4">
+        <button onClick={onConfirm} className="confirm-btn">
+          {t('confirm')} · {tenge(total)}
+        </button>
+      </footer>
+    </div>
+  )
+}
+
+/** Looks like a text field but never opens the system keyboard: keys come from <Keyboard>. */
+function TypedField(props: { value: string; placeholder: string; active: boolean; onSelect: () => void; label: string; small?: boolean }) {
+  const { value, placeholder, active, onSelect, label, small } = props
+  const caret = active && <span className="caret" aria-hidden="true" />
+  return (
+    <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''}`}>
+      {!value && caret}
+      <span className={value ? 'truncate' : 'opacity-45 truncate'}>{value || placeholder}</span>
+      {value && caret}
+    </button>
+  )
+}
+
+function LangSwitch({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
+  return (
+    <div role="group" aria-label="Language" className="seg seg-sm">
+      {LANGS.map(([code, , short]) => (
+        <button key={code} aria-pressed={lang === code} onClick={() => onChange(code)}>{short}</button>
+      ))}
+    </div>
+  )
+}
+
+type CardProps = {
+  p: Product
+  lang: Lang
+  n: number
+  onTap: (p: Product, size: number, photo: HTMLElement | null) => void
+  onDec: (pid: string) => void
+}
+
+function Card({ p, lang, n, onTap, onDec }: CardProps) {
+  const photo = useRef<HTMLDivElement>(null)
+  const off = isOff(p.id)
+  const go = (size: number) => !off && onTap(p, size, photo.current)
+  return (
+    <li className={`flex flex-col ${off ? 'sold-out' : ''}`}>
+      <button onClick={() => go(0)} disabled={off} className="card-photo" aria-label={p.name[lang]}>
+        <div ref={photo} className="absolute inset-0 overflow-hidden rounded-[20px]">
+          <Photo p={p} className="h-full w-full" />
+        </div>
+        {off ? (
+          <span className="sold-out-label">{UI.soldOut[lang]}</span>
+        ) : (
+          p.badge && <span className="badge absolute top-2.5 left-2.5">{UI[p.badge][lang]}</span>
+        )}
+        {n > 0 && <span className="count-badge">{n}</span>}
+      </button>
+      <button onClick={() => go(0)} disabled={off} className="text-left mt-2.5">
+        <h3 className="font-display font-semibold text-[22px] md:text-[26px] leading-[1.05]">{p.name[lang]}</h3>
+        <p className="text-sm text-muted line-clamp-2 mt-1">{p.desc[lang]}</p>
+      </button>
+      <div className="mt-auto pt-2.5 flex items-center gap-1.5">
+        {isQuick(p) && n > 0 && (
+          <button onClick={() => onDec(p.id)} aria-label="−1" className="count-dec">−</button>
+        )}
+        {p.sizes.map((s, i) => (
+          <button key={i} onClick={() => go(i)} disabled={off} className="chip flex-1 min-w-0 px-1">
+            {s.ml ? <span className="text-sm text-muted">{s.ml} {UI.ml[lang]}</span> : null}
+            <span className="font-semibold tabular-nums">{tenge(s.price)}</span>
+          </button>
+        ))}
+      </div>
+    </li>
+  )
+}
+
+function Stepper({ value, onDec, onInc, min = 0 }: { value: number; onDec: () => void; onInc: () => void; min?: number }) {
+  return (
+    <div className="stepper">
+      <button onClick={onDec} disabled={value <= min} aria-label="−1">−</button>
+      <span className="tabular-nums" aria-live="polite">{value}</span>
+      <button onClick={onInc} aria-label="+1">+</button>
+    </div>
+  )
+}
+
+function Dialog({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6">
+      <div role="alertdialog" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
+        <h2 className="font-display font-semibold text-4xl mb-3">{title}</h2>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+type ViewProps = {
+  p: Product
+  initSize: number
+  lang: Lang
+  onClose: () => void
+  onAdd: (size: number, mods: string[], qty: number, photo: HTMLElement | null) => void
+}
+
+/** The "wow" screen: dark, a big photo, options as tiles laid over the photo. */
+function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
+  const [size, setSize] = useState(initSize)
+  const [mods, setMods] = useState<string[]>([])
+  const [qty, setQty] = useState(1)
+  const [panel, setPanel] = useState<GroupId | null>(null)
+  const photo = useRef<HTMLDivElement>(null)
+  const unit = unitPrice({ pid: p.id, size, mods })
+  const bigger = p.sizes[size + 1]
+  const groups = p.mods ?? []
+  const ml = UI.ml[lang]
+  const picked = (g: GroupId) => mods.filter((m) => modById[m].group === g).map((m) => modById[m].name[lang])
+
+  const opts = (g: GroupId) => [
+    ...(g === 'milk'
+      ? [
+          <button
+            key="regular"
+            aria-pressed={!mods.some((m) => modById[m].group === 'milk')}
+            onClick={() => setMods((ms) => ms.filter((m) => modById[m].group !== 'milk'))}
+            className="opt opt-in"
+            style={{ '--i': 0 } as CSSProperties}
+          >
+            <span>{UI.regular[lang]}</span>
+          </button>,
+        ]
+      : []),
+    ...MODS.filter((m) => m.group === g && !isOff(m.id)).map((m, k) => (
+      <button
+        key={m.id}
+        aria-pressed={mods.includes(m.id)}
+        onClick={() => setMods((ms) => toggleMod(ms, m.id))}
+        className="opt opt-in"
+        style={{ '--i': k + 1 } as CSSProperties}
+      >
+        <span>{m.name[lang]}</span>
+        <span className="opt-price">+{tenge(m.price)}</span>
+      </button>
+    )),
+  ]
+
+  return (
+    <div role="dialog" aria-label={p.name[lang]} data-theme="c" className="fixed inset-0 z-30 bg-bg text-ink flex flex-col">
+      <div className="relative flex-1 min-h-0">
+        <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden" style={{ viewTransitionName: 'drink' }}>
+          <Photo p={p} eager className="h-full w-full" />
+        </div>
+        <div className="absolute inset-0 drink-shade" />
+        <button onClick={onClose} className="glass-btn absolute left-3 top-4 md:left-6 md:top-6">‹ {UI.menu[lang]}</button>
+        <div className="absolute inset-x-0 bottom-0 px-5 md:px-10 pb-3">
+          {p.badge && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
+          <h2 className="font-display font-semibold text-[clamp(40px,10vw,76px)] leading-[.95] text-[#F6EEE2]">{p.name[lang]}</h2>
+          <p className="text-[#E7D9C4] mt-1.5 max-w-[44ch] md:text-lg">
+            {p.desc[lang]}
+            {p.sizes.length === 1 && p.sizes[0].ml ? `, ${p.sizes[0].ml} ${ml}` : ''}
+          </p>
+        </div>
+        {panel && (
+          <div className="absolute inset-x-3 md:inset-x-10 top-[16%] rounded-3xl p-3 bg-black/35 backdrop-blur-xl panel-in">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">{opts(panel)}</div>
+            <button onClick={() => setPanel(null)} className="btn-ghost w-full justify-center mt-1 text-[#F6EEE2]">{UI.done[lang]}</button>
+          </div>
+        )}
+      </div>
+
+      <div className="px-3 md:px-10 pt-3 pb-5 space-y-3">
+        {p.sizes.length > 1 && (
+          <div className="grid grid-cols-2 gap-2">
+            {p.sizes.map((s, i) => (
+              <button key={i} aria-pressed={i === size} onClick={() => setSize(i)} className="tile">
+                <span className="text-lg font-semibold">{s.ml} {ml}</span>
+                <span className="tabular-nums">{tenge(s.price)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {bigger && (
+          <button onClick={() => setSize(size + 1)} className="upsell">
+            {fill(UI.sizeUp[lang], { ml: bigger.ml ?? '', d: tenge(bigger.price - p.sizes[size].price) })}
+          </button>
+        )}
+        {groups.length > 0 && (
+          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0,1fr))` }}>
+            {groups.map((g) => {
+              const sel = picked(g)
+              return (
+                <button key={g} aria-pressed={panel === g} onClick={() => setPanel(panel === g ? null : g)} className="tile text-left items-start">
+                  <span className="font-semibold">{GROUPS[g].name[lang]}</span>
+                  <span className="text-sm opacity-80 truncate w-full">{sel.length ? sel.join(', ') : g === 'milk' ? UI.regular[lang] : '+'}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <Stepper value={qty} min={1} onDec={() => setQty((q) => Math.max(1, q - 1))} onInc={() => setQty((q) => q + 1)} />
+          <button
+            onClick={() => onAdd(size, mods, qty, photo.current)}
+            className="btn-primary flex-1 min-w-0 justify-between min-h-16 px-4 gap-2 text-lg md:text-xl"
+          >
+            <span>{UI.add[lang]}</span>
+            <span className="tabular-nums">{tenge(unit * qty)}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
