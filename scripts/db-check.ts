@@ -76,6 +76,16 @@ check('env has project url and anon key', async () => {
   if (!url || !anonKey) throw new Error('VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is empty')
 })
 
+// Settings at launch. A run killed mid-check skips its finally blocks, so the first and the last check
+// fail on any leftover value instead of letting it reach the pilot. Keys in sorted order.
+const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, unpaid_expire_min: 15 }
+async function expectLaunchSettings(): Promise<void> {
+  const { data, error } = await service().from('settings').select('key, value').order('key')
+  if (error) throw new Error(`read settings: ${error.message}`)
+  expectEq(Object.fromEntries(data.map((r) => [r.key, r.value])), LAUNCH, 'settings')
+}
+check('settings at launch values', expectLaunchSettings)
+
 // --- Task 3: roles and read access ---
 
 // A real order row, so a read check cannot pass on an empty table. Past biz_day and negative number keep it
@@ -165,11 +175,10 @@ type Placed = {
   modifier_ids?: string[]
 }
 
-// Sets a settings row for the duration of fn and always puts the previous value back.
+// Sets a settings row for the duration of fn, then puts the launch value back (not the value found at the
+// start, which may be a leftover of an interrupted run).
 async function withSetting(key: string, value: unknown, fn: Fn): Promise<void> {
   const svc = service()
-  const { data: orig, error } = await svc.from('settings').select('value').eq('key', key).single()
-  if (error) throw new Error(`read ${key}: ${error.message}`)
   const set = async (v: unknown): Promise<void> => {
     const { error } = await svc.from('settings').update({ value: v }).eq('key', key)
     if (error) throw new Error(`set ${key}: ${error.message}`)
@@ -178,7 +187,7 @@ async function withSetting(key: string, value: unknown, fn: Fn): Promise<void> {
   try {
     await fn()
   } finally {
-    await set(orig.value)
+    await set(LAUNCH[key])
   }
 }
 
@@ -310,7 +319,8 @@ orderCheck('concurrent same id returns one order', async () => {
   expectEq(await stored(id), [1, 1], 'stored rows')
 })
 
-// Last, with the real limit: orders from the checks above count towards it too.
+// Last, with the real limit, sent all at once: the limit must hold for overlapping calls (a looping client,
+// a lifted kiosk token), not only for calls that arrive one by one.
 finalCheck('rate limit', async () => {
   const sb = await as('testkiosk')
   const lines = [await latte()]
@@ -318,19 +328,21 @@ finalCheck('rate limit', async () => {
   await withSetting('max_orders_per_min', 1000, async () => {
     accepted = (await place(sb, lines, LATTE_TOTAL)).id ?? ''
   })
+  // Move this kiosk's orders out of the last minute, so exactly the full allowance is left.
+  const before = new Date(Date.parse(await call<string>(await as('barista'), 'server_now')) - 120_000).toISOString()
+  const { data: { session } } = await sb.auth.getSession()
+  const { error } = await service().from('orders').update({ created_at: before })
+    .eq('kiosk_user', session?.user.id).gt('created_at', before)
+  if (error) throw new Error(`backdate orders: ${error.message}`)
   await withSetting('max_orders_per_min', 6, async () => {
-    for (let i = 1; i <= 7; i++) {
-      const id = randomUUID()
-      const r = await place(sb, lines, LATTE_TOTAL, id)
-      if (r.status === 'rate_limited') {
-        expectEq(await stored(id), [0, 0], 'stored rows when limited')
-        // a kiosk retrying an accepted order must still get it back
-        expectEq((await place(sb, lines, LATTE_TOTAL, accepted)).status, 'ok', 'retry while limited')
-        return
-      }
-      expectEq(r.status, 'ok', `attempt ${i}`)
-    }
-    throw new Error('no rate_limited within 7 attempts')
+    // Open connections first and send 30-line orders, so the calls truly overlap inside the database.
+    await Promise.all(Array.from({ length: 10 }, () => call(sb, 'server_now')))
+    const ids = Array.from({ length: 10 }, () => randomUUID())
+    const rs = await Promise.all(ids.map((id) => place(sb, Array(30).fill(lines[0]), 30 * LATTE_TOTAL, id)))
+    expectEq(rs.map((r) => r.status).sort(), [...Array(6).fill('ok'), ...Array(4).fill('rate_limited')], 'statuses')
+    expectEq(await stored(ids[rs.findIndex((r) => r.status === 'rate_limited')]), [0, 0], 'stored rows when limited')
+    // a kiosk retrying an accepted order must still get it back
+    expectEq((await place(sb, lines, LATTE_TOTAL, accepted)).status, 'ok', 'retry while limited')
   })
 })
 
@@ -544,5 +556,8 @@ check('kiosk event', async () => {
   await call(kiosk, 'log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} })
   await expectError(kiosk.rpc('log_kiosk_event', { p_kind: 'hacked', p_order: null, p_detail: {} }), '22023')
 })
+
+// Registered last, so it runs after 'rate limit'.
+finalCheck('settings back at launch values', expectLaunchSettings)
 
 setTimeout(run) // deferred so checks appended anywhere in this file still register
