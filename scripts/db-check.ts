@@ -334,4 +334,215 @@ finalCheck('rate limit', async () => {
   })
 })
 
+// --- Task 5: operations RPCs and unpaid expiry ---
+
+type Order = { status: string; paid_at: string | null; ready_at: string | null; done_at: string | null; cancel_reason: string | null }
+
+async function call<T = unknown>(sb: SupabaseClient, fn: string, args: object = {}): Promise<T> {
+  const { data, error } = await sb.rpc(fn, args)
+  if (error) throw new Error(`${fn}: ${error.code} ${error.message}`)
+  return data as T
+}
+
+async function newOrder(): Promise<string> {
+  const r = await place(await as('testkiosk'), [await latte()], LATTE_TOTAL)
+  if (r.status !== 'ok' || !r.id) throw new Error(`new order: ${r.status}`)
+  return r.id
+}
+
+const setStatus = async (p_order: string, p_to: string, p_reason?: string): Promise<Order> =>
+  call<Order>(await as('barista'), 'set_status', { p_order, p_to, p_reason })
+
+async function rows(table: string, match: Record<string, string> = {}): Promise<number> {
+  const { count, error } = await service().from(table).select('*', { count: 'exact', head: true }).match(match)
+  if (error) throw new Error(`count ${table}: ${error.message}`)
+  return count ?? 0
+}
+
+orderCheck('status flow with undo', async () => {
+  const id = await newOrder()
+  const stamps = (o: Order) => [o.status, !!o.paid_at, !!o.ready_at, !!o.done_at]
+  const flow: [string, unknown[]][] = [
+    ['preparing', ['preparing', true, false, false]],
+    ['back', ['unpaid', false, false, false]],
+    ['preparing', ['preparing', true, false, false]],
+    ['ready', ['ready', true, true, false]],
+    ['done', ['done', true, true, true]],
+    ['back', ['ready', true, true, false]],
+  ]
+  for (const [i, [to, want]] of flow.entries()) expectEq(stamps(await setStatus(id, to)), want, `step ${i + 1} ${to}`)
+  expectEq(await rows('order_events', { order_id: id }), 6, 'order_events rows')
+  // one step only: a repeated back (double tap, retry) is refused and changes nothing
+  await expectError((await as('barista')).rpc('set_status', { p_order: id, p_to: 'back' }), 'bad_transition')
+  const { data } = await service().from('orders').select('status, ready_at').eq('id', id).single()
+  expectEq([data?.status, !!data?.ready_at], ['ready', true], 'after second back')
+})
+
+orderCheck('cancel needs a reason', async () => {
+  const id = await newOrder()
+  const barista = await as('barista')
+  for (const p_reason of [undefined, 'hacked'])
+    await expectError(barista.rpc('set_status', { p_order: id, p_to: 'cancelled', p_reason }), '22023')
+  const o = await setStatus(id, 'cancelled', 'no_show')
+  expectEq([o.status, o.cancel_reason], ['cancelled', 'no_show'], 'cancelled')
+  const back = await setStatus(id, 'back')
+  expectEq([back.status, back.cancel_reason], ['unpaid', null], 'back')
+})
+
+orderCheck('bad transition refused', async () => {
+  const barista = await as('barista')
+  const id = await newOrder()
+  await expectError(barista.rpc('set_status', { p_order: id, p_to: 'done' }), 'bad_transition')
+  // a fresh order has no change to undo
+  await expectError(barista.rpc('set_status', { p_order: id, p_to: 'back' }), 'bad_transition')
+})
+
+orderCheck('kiosk cannot change status', async () =>
+  expectError((await as('testkiosk')).rpc('set_status', { p_order: await newOrder(), p_to: 'preparing' }), '42501'))
+
+// The role check itself ('forbidden'), not a missing grant; the arguments change nothing if a role slips through.
+check('kiosk cannot call barista or admin RPCs', async () => {
+  const kiosk = await as('testkiosk')
+  const calls: [string, object][] = [
+    ['set_available', { p_kind: 'modifier', p_id: 'm-oat', p_available: true }],
+    ['set_paused', { p_paused: false }],
+    ['set_price', { p_kind: 'modifier', p_id: 'm-oat', p_price: 690 }],
+    ['mark_seen', { p_ids: [] }],
+  ]
+  for (const [fn, args] of calls) {
+    const { error } = await kiosk.rpc(fn, args)
+    expectEq([error?.code, error?.message], ['42501', 'forbidden'], fn)
+  }
+})
+
+check('barista cannot change prices', async () => {
+  const { size_id } = await line('latte', 350)
+  await expectError((await as('barista'))
+    .rpc('set_price', { p_kind: 'size', p_id: String(size_id), p_price: 1290 }), '42501')
+})
+
+// The privilege error itself, so a missing revoke cannot hide behind the functions' own role checks.
+check('anon cannot call operations RPCs', async () => {
+  const anon = await as('anon')
+  const calls: [string, object][] = [
+    ['set_status', { p_order: randomUUID(), p_to: 'preparing' }],
+    ['mark_seen', { p_ids: [] }],
+    ['expire_unpaid', {}],
+    ['set_available', { p_kind: 'product', p_id: 'latte', p_available: true }],
+    ['set_price', { p_kind: 'modifier', p_id: 'm-oat', p_price: 690 }],
+    ['set_paused', { p_paused: false }],
+    ['heartbeat', { p_device: 'anon', p_version: 'dev' }],
+    ['server_now', {}],
+    ['log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} }],
+  ]
+  for (const [fn, args] of calls) {
+    const { error } = await anon.rpc(fn, args)
+    expectEq([error?.code, error?.message], ['42501', `permission denied for function ${fn}`], fn)
+  }
+})
+
+orderCheck('stop-list, price, pause round-trip', async () => {
+  const [admin, barista, kiosk] = await Promise.all([as('admin'), as('barista'), as('testkiosk')])
+  const { size_id } = await line('latte', 350)
+  const price = (p_price: number) => call(admin, 'set_price', { p_kind: 'size', p_id: String(size_id), p_price })
+  const oat = (p_available: boolean) => call(barista, 'set_available', { p_kind: 'modifier', p_id: 'm-oat', p_available })
+  const pause = (p_paused: boolean) => call(barista, 'set_paused', { p_paused })
+  const events = await rows('admin_events')
+
+  await price(1350)
+  try {
+    const { data, error } = await kiosk.from('product_sizes').select('price').eq('id', size_id).single()
+    if (error) throw new Error(`read price: ${error.message}`)
+    expectEq(data.price, 1350, 'menu price')
+  } finally {
+    await price(1290)
+  }
+
+  await oat(false)
+  try {
+    const { data, error } = await kiosk.from('modifiers').select('available').eq('id', 'm-oat').single()
+    if (error) throw new Error(`read m-oat: ${error.message}`)
+    expectEq(data.available, false, 'm-oat available')
+  } finally {
+    await oat(true)
+  }
+
+  await pause(true)
+  try {
+    expectEq((await place(kiosk, [await latte()], LATTE_TOTAL)).status, 'paused', 'place_order while paused')
+  } finally {
+    await pause(false)
+  }
+
+  // price ×2, availability ×2, pause ×2
+  expectEq(await rows('admin_events') - events, 6, 'admin_events rows')
+})
+
+orderCheck('stop-listed drink is unavailable', async () => {
+  const admin = await as('admin')
+  const redArrow = (p_available: boolean) =>
+    call(admin, 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
+  const id = randomUUID()
+  await redArrow(false)
+  try {
+    const r = await place(await as('testkiosk'), [await line('red-arrow', 450)], 1390, id)
+    expectEq([r.status, r.product_ids], ['unavailable', ['red-arrow']], 'result')
+    expectEq(await stored(id), [0, 0], 'stored rows')
+  } finally {
+    await redArrow(true)
+  }
+})
+
+check('heartbeat and server time', async () => {
+  const barista = await as('barista')
+  try {
+    await call(await as('testkiosk'), 'heartbeat', { p_device: 'test-kiosk', p_version: 'dev' })
+    const [now, { data, error }] = await Promise.all([
+      call<string>(barista, 'server_now'),
+      barista.from('devices').select('kind, last_seen, app_version').eq('id', 'test-kiosk').single(),
+    ])
+    if (error) throw new Error(`read device: ${error.message}`)
+    expectEq([data.kind, data.app_version], ['kiosk', 'dev'], 'device')
+    const lag = Math.abs(Date.parse(now) - Date.parse(data.last_seen))
+    if (!(lag <= 10_000)) throw new Error(`last_seen is ${lag} ms from server_now`)
+  } finally {
+    // a leftover test device would show as a dead kiosk after launch
+    await service().from('devices').delete().eq('id', 'test-kiosk')
+  }
+})
+
+orderCheck('mark_seen', async () => {
+  const id = await newOrder()
+  const barista = await as('barista')
+  expectEq(await call(barista, 'mark_seen', { p_ids: [id] }), 1, 'first call')
+  expectEq(await call(barista, 'mark_seen', { p_ids: [id] }), 0, 'repeat')
+})
+
+orderCheck('expiry', async () => {
+  const id = await newOrder()
+  const svc = service()
+  await withSetting('unpaid_expire_min', 0, async () => {
+    await call(svc, 'expire_unpaid')
+  })
+  const status = async () => (await svc.from('orders').select('status').eq('id', id).single()).data?.status
+  expectEq(await status(), 'expired', 'status')
+  const { data: events } = await svc.from('order_events').select('actor, from_status, to_status').eq('order_id', id)
+  expectEq(events, [{ actor: null, from_status: 'unpaid', to_status: 'expired' }], 'order_events')
+  await expectError((await as('barista')).rpc('expire_unpaid'), '42501')
+  // «Вернуть» gives the order a fresh unpaid window instead of expiring it again on the next run
+  expectEq((await setStatus(id, 'back')).status, 'unpaid', 'back')
+  // created_at past the limit, status_at fresh: expiry counted from created_at would expire it here
+  const { error } = await svc.from('orders')
+    .update({ created_at: new Date(Date.now() - 20 * 60_000).toISOString() }).eq('id', id)
+  if (error) throw new Error(`backdate created_at: ${error.message}`)
+  await call(svc, 'expire_unpaid')
+  expectEq(await status(), 'unpaid', 'status after back and a real-limit run')
+})
+
+check('kiosk event', async () => {
+  const kiosk = await as('testkiosk')
+  await call(kiosk, 'log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} })
+  await expectError(kiosk.rpc('log_kiosk_event', { p_kind: 'hacked', p_order: null, p_detail: {} }), '22023')
+})
+
 setTimeout(run) // deferred so checks appended anywhere in this file still register
