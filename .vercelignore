@@ -1,0 +1,4 @@
+# Never upload secrets or Supabase CLI state with a CLI deploy
+.env*
+!.env.example
+supabase/.temp
