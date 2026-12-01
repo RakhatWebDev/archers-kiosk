@@ -36,7 +36,7 @@
 
 ```
 supabase/config.toml                                   (supabase init)
-supabase/migrations/20261130120000_schema.sql           tables, helpers, RLS, realtime publication, settings rows
+supabase/migrations/20261201115221_schema.sql           tables, helpers, RLS, realtime publication, settings rows
 supabase/migrations/20261130120100_place_order.sql      biz_day(), place_order()
 supabase/migrations/20261130120200_ops.sql              set_status, mark_seen, expire_unpaid + pg_cron, set_available,
                                                         set_price, set_paused, heartbeat, server_now, log_kiosk_event
@@ -87,22 +87,22 @@ package.json                                            scripts: sb, db:seed, db
 ### Task 3: Schema, roles and read access
 
 **Files:**
-- Create: `supabase/migrations/20261130120000_schema.sql`, `scripts/create-users.ts`
+- Create: `supabase/migrations/20261201115221_schema.sql`, `scripts/create-users.ts`
 - Modify: `scripts/db-check.ts`, `package.json` (`"db:users": "node scripts/create-users.ts"`)
 
 **Interfaces:**
 - Produces (SQL): tables exactly as the spec's «Данные» block, plus `products.ticket_name text not null` (Russian name with drink type, for barista tickets) and `orders.seen_at timestamptz`; `order_items(… title text /* ticket_name snapshot */, size_ml int, mods jsonb /* [{id, name_ru, price}] */)`; `kiosk_events` as in spec. Function `app_role() returns text` (`coalesce(auth.jwt()->'app_metadata'->>'role','')`, `stable`). `settings` rows: `kiosk_paused=false`, `unpaid_expire_min=15`, `day_cutoff_hour=5`, `max_orders_per_min=6`. Publication `supabase_realtime` includes `orders`, `products`, `modifiers`, `settings`, `devices`.
 - Produces (users): `kiosk@archers-kiosk.example`, `barista@archers-kiosk.example`, `admin@archers-kiosk.example`, `testkiosk@archers-kiosk.example` (role `kiosk`), confirmed, random 24-char passwords stored in `.env.local` as `KIOSK_EMAIL/KIOSK_PASSWORD`, `BARISTA_…`, `ADMIN_…`, `TESTKIOSK_…`. Script is idempotent: existing users keep their password unless `--rotate`.
 
-- [ ] **Step 1: Failing checks** in `db-check.ts` (menu-content checks belong to Task 6):
+- [x] **Step 1: Failing checks** in `db-check.ts` (menu-content checks belong to Task 6):
   - `kiosk cannot read orders` — as testkiosk, `from('orders').select('id')` returns `[]`.
   - `barista can read orders table` — as barista, query succeeds (error is null).
   - `anon reads nothing` — as anon, `from('settings').select()` returns `[]`.
   - `nobody can write tables directly` — as admin, `from('settings').update({value: true}).eq('key','kiosk_paused')` affects 0 rows / errors.
-- [ ] **Step 2:** Run `npm run db:check` — the new checks FAIL (no tables, no users).
-- [ ] **Step 3:** Write the schema migration (tables, FKs, `unique(biz_day, number)`, check constraints for status/reason/kind values, `enable row level security` on every table, `select` policies: menu tables + `settings` for roles kiosk/barista/admin; `orders`, `order_items`, `order_events`, `admin_events`, `devices`, `kiosk_events` for barista/admin; publication). Write `create-users.ts` with `supabase.auth.admin` (service role key) — `createUser({ email, password, email_confirm: true, app_metadata: { role } })`; on "already registered" look the user up and `updateUserById` its `app_metadata` (and password only with `--rotate`); append missing credentials to `.env.local`; print only emails and roles. If GoTrue rejects the `.example` domain, switch all four to `@archers-kiosk.app` and note it in the commit message.
-- [ ] **Step 4:** `npm run sb -- db push`, then `npm run db:users`, then `npm run db:check`. Expected: all checks PASS.
-- [ ] **Step 5: Commit** — `feat(db): schema, roles and read-only RLS`.
+- [x] **Step 2:** Run `npm run db:check` — the new checks FAIL (no tables, no users).
+- [x] **Step 3:** Write the schema migration (tables, FKs, `unique(biz_day, number)`, check constraints for status/reason/kind values, `enable row level security` on every table, `select` policies: menu tables + `settings` for roles kiosk/barista/admin; `orders`, `order_items`, `order_events`, `admin_events`, `devices`, `kiosk_events` for barista/admin; publication). Write `create-users.ts` with `supabase.auth.admin` (service role key) — `createUser({ email, password, email_confirm: true, app_metadata: { role } })`; on "already registered" look the user up and `updateUserById` its `app_metadata` (and password only with `--rotate`); append missing credentials to `.env.local`; print only emails and roles. If GoTrue rejects the `.example` domain, switch all four to `@archers-kiosk.app` and note it in the commit message.
+- [x] **Step 4:** `npm run sb -- db push`, then `npm run db:users`, then `npm run db:check`. Expected: all checks PASS.
+- [x] **Step 5: Commit** — `feat(db): schema, roles and read-only RLS`.
 
 ### Task 4: `biz_day` and `place_order`
 

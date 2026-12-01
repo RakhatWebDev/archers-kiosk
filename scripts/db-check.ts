@@ -66,4 +66,57 @@ check('env has project url and anon key', async () => {
   if (!url || !anonKey) throw new Error('VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY is empty')
 })
 
+// --- Task 3: roles and read access ---
+
+// A real order row, so a read check cannot pass on an empty table. Past biz_day and negative number keep it
+// clear of place_order numbering; the fixed id lets upsert reuse a row left by a crashed run.
+const SENTINEL = '00000000-0000-4000-8000-000000000001'
+async function withSentinelOrder(fn: () => Promise<void>): Promise<void> {
+  const svc = service()
+  const { error } = await svc.from('orders')
+    .upsert({ id: SENTINEL, biz_day: '2000-01-01', number: -1, here: true, total: 0 })
+  if (error) throw new Error(`sentinel order: ${error.message}`)
+  try {
+    await fn()
+  } finally {
+    await svc.from('orders').delete().eq('id', SENTINEL)
+  }
+}
+
+async function readSentinel(role: 'testkiosk' | 'barista'): Promise<unknown> {
+  const { data, error } = await (await as(role)).from('orders').select('id').eq('id', SENTINEL)
+  if (error) throw new Error(error.message)
+  return data
+}
+
+check('kiosk cannot read orders', () => withSentinelOrder(async () => {
+  expectEq(await readSentinel('testkiosk'), [], 'orders visible to kiosk')
+}))
+
+check('barista can read orders table', () => withSentinelOrder(async () => {
+  expectEq(await readSentinel('barista'), [{ id: SENTINEL }], 'orders visible to barista')
+}))
+
+check('anon reads nothing', async () => {
+  const { data, error } = await (await as('anon')).from('settings').select()
+  if (error) throw new Error(error.message)
+  expectEq(data, [], 'settings visible to anon')
+})
+
+check('nobody can write tables directly', async () => {
+  const svc = service()
+  const { data: orig, error: readError } = await svc.from('settings').select('value').eq('key', 'kiosk_paused').single()
+  if (readError) throw new Error(`read kiosk_paused: ${readError.message}`)
+  try {
+    const { data, error } = await (await as('admin'))
+      .from('settings').update({ value: true }).eq('key', 'kiosk_paused').select()
+    // 42501 = no UPDATE grant; a missing table must not count as "refused"
+    if (error) return expectEq(error.code, '42501', 'error code')
+    expectEq(data, [], 'rows updated by admin')
+  } finally {
+    // a write hole must not leave the kiosk paused for every later check
+    await svc.from('settings').update({ value: orig.value }).eq('key', 'kiosk_paused')
+  }
+})
+
 setTimeout(run) // deferred so checks appended anywhere in this file still register
