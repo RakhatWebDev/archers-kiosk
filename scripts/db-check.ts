@@ -119,4 +119,26 @@ check('nobody can write tables directly', async () => {
   }
 })
 
+// --- Task 6: menu seed ---
+
+check('menu is seeded', async () => {
+  const sb = await as('kiosk')
+  const [products, categories, modifiers, sizes, groups, extra] = await Promise.all([
+    sb.from('products').select('id, ticket_name'),
+    sb.from('categories').select('id'),
+    sb.from('modifiers').select('id'),
+    sb.from('product_sizes').select('ml, price').eq('product_id', 'latte').order('sort'),
+    sb.from('product_modifier_groups').select('group_id').eq('product_id', 'latte').order('group_id'),
+    sb.from('modifier_groups').select('name').eq('id', 'extra'),
+  ])
+  for (const r of [products, categories, modifiers, sizes, groups, extra]) if (r.error) throw new Error(r.error.message)
+  expectEq(products.data?.length, 35, 'products')
+  expectEq(categories.data?.length, 7, 'categories')
+  expectEq(modifiers.data?.length, 11, 'modifiers')
+  expectEq(sizes.data, [{ ml: 350, price: 1290 }, { ml: 450, price: 1390 }], 'latte sizes')
+  expectEq(groups.data, [{ group_id: 'milk' }, { group_id: 'syrup' }], 'latte groups')
+  expectEq(products.data?.find((p) => p.id === 'tea-kazakh')?.ticket_name, 'Чай Казахский', 'tea-kazakh ticket_name')
+  expectEq(extra.data?.[0]?.name?.ru, 'Дополнительно', 'extra group name')
+})
+
 setTimeout(run) // deferred so checks appended anywhere in this file still register

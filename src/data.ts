@@ -45,7 +45,7 @@ export const CATS: { id: CatId; name: L }[] = [
 export const GROUPS: Record<GroupId, { name: L; max: number }> = {
   milk: { name: l('Молоко', 'Сүт', 'Milk'), max: 1 },
   syrup: { name: l('Сироп', 'Сироп', 'Syrup'), max: 2 },
-  extra: { name: l('Добавить', 'Қосу', 'Add'), max: 2 },
+  extra: { name: l('Дополнительно', 'Қосымша', 'Extras'), max: 2 },
 }
 
 // Syrup flavours and milk types are placeholders until the owner sends the real list.
