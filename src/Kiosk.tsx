@@ -370,10 +370,10 @@ function Splash({ onLang }: { onLang: (l: Lang) => void }) {
       )}
       <div className="absolute inset-0 splash-shade" />
       <div className="relative h-full flex flex-col items-center px-6 pt-12 pb-8 md:pt-20 md:pb-14 text-center">
-        <Mark className="w-16 md:w-24 text-[#EFE3CF]" />
-        <h1 className="font-display font-semibold text-[#F6EEE2] text-[clamp(44px,11vw,104px)] leading-none tracking-[.08em] mt-3">ARCHER'S</h1>
-        <p className="text-[#EFE3CF] tracking-[.6em] pl-[.6em] text-sm md:text-lg mt-1">COFFEE</p>
-        <p className="font-display italic text-[#E7D9C4] text-lg md:text-2xl mt-3">Мергендік пен кофенің тоғысқан жері</p>
+        {/* the roundel carries the name and the Kazakh tagline, so no separate heading text */}
+        <h1>
+          <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="w-[min(60vw,32vh,420px)] drop-shadow-[0_10px_28px_rgb(0_0_0/.45)]" />
+        </h1>
         <div className="flex-1" />
         {heroes.length > 1 && (
           <div className="flex gap-2 mb-6" aria-hidden="true">
