@@ -144,9 +144,9 @@ check('nobody can write tables directly', async () => {
 check('menu is seeded', async () => {
   const sb = await as('kiosk')
   const [products, categories, modifiers, sizes, groups, extra] = await Promise.all([
-    sb.from('products').select('id, ticket_name'),
+    sb.from('products').select('id, ticket_name, available'),
     sb.from('categories').select('id'),
-    sb.from('modifiers').select('id'),
+    sb.from('modifiers').select('id, available'),
     sb.from('product_sizes').select('ml, price').eq('product_id', 'latte').order('sort'),
     sb.from('product_modifier_groups').select('group_id').eq('product_id', 'latte').order('group_id'),
     sb.from('modifier_groups').select('name').eq('id', 'extra'),
@@ -155,6 +155,9 @@ check('menu is seeded', async () => {
   expectEq(products.data?.length, 35, 'products')
   expectEq(categories.data?.length, 7, 'categories')
   expectEq(modifiers.data?.length, 11, 'modifiers')
+  // A check that stop-lists a drink and dies before switching it back must not reach the pilot.
+  expectEq(products.data?.filter((p) => !p.available).map((p) => p.id), [], 'stop-listed products')
+  expectEq(modifiers.data?.filter((m) => !m.available).map((m) => m.id), [], 'stop-listed modifiers')
   expectEq(sizes.data, [{ ml: 350, price: 1290 }, { ml: 450, price: 1390 }], 'latte sizes')
   expectEq(groups.data, [{ group_id: 'milk' }, { group_id: 'syrup' }], 'latte groups')
   expectEq(products.data?.find((p) => p.id === 'tea-kazakh')?.ticket_name, 'Чай Казахский', 'tea-kazakh ticket_name')
