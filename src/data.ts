@@ -222,6 +222,7 @@ export const UI = {
   idleText: l('Через {s} с заказ сбросится', '{s} секундтан кейін тапсырыс жойылады', 'The order resets in {s} s'),
   keep: l('Продолжить', 'Жалғастыру', 'Continue'),
   restart: l('Начать заново', 'Қайта бастау', 'Start over'),
+  undo: l('Отменить', 'Болдырмау', 'Undo'),
   done: l('Готово', 'Дайын', 'Done'),
   remove: l('Убрать', 'Алып тастау', 'Remove'),
   offNote: l(

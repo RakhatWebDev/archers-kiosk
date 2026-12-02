@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, lineKey, cartTotal, cartCount, unitPrice,
   lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill, ticketName, ticketMod,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
@@ -14,6 +14,7 @@ const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
 const SHOW_MS = 120_000 // barista screen without «Принято» returns to the splash, nothing recorded
 const ARM_MS = 1500 // «Принято» waits: the second tap of a double tap on «Подтвердить» must not record the order
+const TOAST_MS = 4000 // quick-add toast with «Отменить»
 const HEROES = ['hero-1', 'hero-2', 'hero-3', 'hero-4']
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
@@ -21,6 +22,8 @@ const LANGS: [Lang, string, string][] = [
   ['en', 'English', 'Eng'],
 ]
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
+// The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
+const EDGE: Record<Screen, string> = { splash: 'bg-[#1A0F12]', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-primary', show: 'bg-[#F6F1EA]' }
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
@@ -69,6 +72,7 @@ export default function Kiosk() {
   const [armed, setArmed] = useState(false)
   const [idle, setIdle] = useState<number | null>(null)
   const [askClear, setAskClear] = useState(false)
+  const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
   const lastTouch = useRef(Date.now())
   const cardPhoto = useRef<HTMLElement | null>(null)
   const t = (k: keyof typeof UI) => UI[k][lang]
@@ -82,11 +86,26 @@ export default function Kiosk() {
     setNote('')
     setIdle(null)
     setAskClear(false)
+    setAdded(null)
     setCat('coffee')
     sync() // every return to the splash re-reads the menu
   }
 
   useEffect(() => start(), [])
+
+  // iPad: a pinch must not zoom the kiosk, a long press must not open the photo menu
+  useEffect(() => {
+    const no = (e: Event) => e.preventDefault()
+    const kinds = ['gesturestart', 'contextmenu']
+    kinds.forEach((k) => addEventListener(k, no))
+    return () => kinds.forEach((k) => removeEventListener(k, no))
+  }, [])
+
+  useEffect(() => {
+    if (!added) return
+    const tm = setTimeout(() => setAdded(null), TOAST_MS)
+    return () => clearTimeout(tm)
+  }, [added])
 
   useEffect(() => {
     const mark = () => (lastTouch.current = Date.now())
@@ -152,6 +171,7 @@ export default function Kiosk() {
     if (isQuick(p)) {
       flyToCart(photo)
       setCart((c) => addLine(c, p.id, size, []))
+      setAdded({ key: lineKey(p.id, size, []), name: p.name, ml: p.sizes[size].ml })
       return
     }
     cardPhoto.current = photo
@@ -180,7 +200,7 @@ export default function Kiosk() {
   }
 
   return (
-    <div className="kiosk h-dvh overflow-hidden bg-bg text-ink font-ui">
+    <div className={`kiosk h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}>
       {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => { setLang(l); setScreen('menu') }} />}
 
       {screen === 'menu' && (
@@ -188,9 +208,13 @@ export default function Kiosk() {
           <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
             <div className="flex items-center gap-2 text-primary">
               <Mark className="w-10 md:w-12" />
-              <span className="font-display text-2xl md:text-3xl font-semibold">Archer's</span>
+              {/* on a phone the name gives way to «Начать заново», so the header stays one line */}
+              <span className={`font-display text-2xl md:text-3xl font-semibold ${count > 0 ? 'max-sm:hidden' : ''}`}>Archer's</span>
             </div>
-            <LangSwitch lang={lang} onChange={setLang} />
+            <div className="flex items-center gap-1 md:gap-3">
+              {count > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap">{t('restart')}</button>}
+              <LangSwitch lang={lang} onChange={setLang} />
+            </div>
           </header>
           <nav className="no-scrollbar flex md:flex-wrap gap-2 overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
             {CATS.map((c) => (
@@ -215,6 +239,15 @@ export default function Kiosk() {
                 <span className="font-normal opacity-85 tabular-nums">{tenge(total)}</span>
               </span>
               <span>{t('checkout')}</span>
+            </button>
+          )}
+          {added && (
+            <button
+              onClick={() => { inc(added.key, -1); setAdded(null) }}
+              className="toast fade-in"
+            >
+              {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
+              <span className="font-semibold underline underline-offset-4">{t('undo')}</span>
             </button>
           )}
           {open && openP && (
@@ -287,12 +320,6 @@ export default function Kiosk() {
               <p className="text-center text-sm text-muted mt-2">{t('payAtBar')}</p>
             </div>
           </footer>
-          {askClear && (
-            <Dialog title={t('clearAsk')}>
-              <button className="btn-primary" onClick={() => { setCart([]); setAskClear(false) }}>{t('yesClear')}</button>
-              <button className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
-            </Dialog>
-          )}
         </div>
       )}
 
@@ -347,6 +374,14 @@ export default function Kiosk() {
             {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
           </div>
         </div>
+      )}
+
+      {askClear && (
+        <Dialog title={t('clearAsk')}>
+          {/* «Начать заново» in the menu goes back to the splash; «Очистить» in the cart stays in the menu */}
+          <button className="btn-primary" onClick={screen === 'menu' ? reset : () => { setCart([]); setAskClear(false) }}>{t('yesClear')}</button>
+          <button className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
+        </Dialog>
       )}
 
       {idle !== null && (
@@ -641,10 +676,12 @@ function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) 
 
 function Dialog({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-6">
-      <div role="alertdialog" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
-        <h2 className="font-display font-semibold text-4xl mb-3">{title}</h2>
-        {children}
+    <div className="safe fixed inset-0 z-50 bg-black/45">
+      <div className="h-full grid place-items-center p-6">
+        <div role="alertdialog" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
+          <h2 className="font-display font-semibold text-4xl mb-3">{title}</h2>
+          {children}
+        </div>
       </div>
     </div>
   )
@@ -702,7 +739,7 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
   ]
 
   return (
-    <div role="dialog" aria-label={p.name[lang]} data-theme="c" className="fixed inset-0 z-30 bg-bg text-ink flex flex-col">
+    <div role="dialog" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
       <div className="relative flex-1 min-h-0">
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden" style={{ viewTransitionName: 'drink' }}>
           <Photo p={p} eager className="h-full w-full" />
@@ -719,6 +756,10 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
         </div>
         {panel && (
           <div className="absolute inset-x-3 md:inset-x-10 top-[16%] rounded-3xl p-3 bg-black/35 backdrop-blur-xl panel-in">
+            <p className="px-1 pb-2 font-semibold text-[#F6EEE2]">
+              {GROUPS[panel].name[lang]}
+              {GROUPS[panel].max === 2 && <span className="font-normal opacity-80"> · {UI.upToTwo[lang]}</span>}
+            </p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">{opts(panel)}</div>
             <button onClick={() => setPanel(null)} className="btn-ghost w-full justify-center mt-1 text-[#F6EEE2]">{UI.done[lang]}</button>
           </div>

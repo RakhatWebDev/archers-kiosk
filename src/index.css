@@ -59,8 +59,12 @@ button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .35; }
 :focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 
-.kiosk { user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.kiosk { user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-touch-callout: none; overscroll-behavior: none; }
 .kiosk input { user-select: text; -webkit-user-select: text; }
+.kiosk img { -webkit-user-drag: none; }
+/* viewport-fit=cover: content stays clear of the camera, the rounded corners and the home indicator.
+   Fixed layers sit outside the root's padding, so each one (drink screen, dialogs, cart bar, toast) keeps its own. */
+.kiosk, .safe { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
@@ -148,13 +152,27 @@ button:disabled { cursor: default; opacity: .35; }
   .glow { background: radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 75%); }
 
   .cart-bar {
-    position: fixed; left: .75rem; right: .75rem; bottom: .75rem; z-index: 20;
+    position: fixed; z-index: 20;
+    left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(.75rem + env(safe-area-inset-bottom));
     display: flex; align-items: center; justify-content: space-between; gap: 1rem;
     min-height: 4.25rem; padding: 0 1.4rem; border-radius: 20px;
     background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; font-size: 1.15rem;
     box-shadow: 0 10px 30px -10px rgb(43 27 30 / .55);
   }
-  @media (min-width: 768px) { .cart-bar { left: 2rem; right: 2rem; bottom: 1.5rem; min-height: 5rem; font-size: 1.3rem; } }
+  @media (min-width: 768px) {
+    .cart-bar {
+      left: calc(2rem + env(safe-area-inset-left)); right: calc(2rem + env(safe-area-inset-right)); bottom: calc(1.5rem + env(safe-area-inset-bottom));
+      min-height: 5rem; font-size: 1.3rem;
+    }
+  }
+  /* quick-add toast, centred just above the cart bar; the whole pill is the undo button */
+  .toast {
+    position: fixed; z-index: 20; width: fit-content; margin: 0 auto;
+    left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    min-height: 3rem; padding: .5rem 1.25rem; border-radius: 999px;
+    background: var(--color-ink); color: var(--color-bg); font-weight: 500; box-shadow: 0 10px 30px -10px rgb(43 27 30 / .55);
+  }
+  @media (min-width: 768px) { .toast { bottom: calc(7.25rem + env(safe-area-inset-bottom)); font-size: 1.15rem; } }
 
   /* product */
   .tile {
