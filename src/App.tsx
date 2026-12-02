@@ -1,69 +1,36 @@
 import { useEffect, useState } from 'react'
 import Kiosk from './Kiosk'
-import Bar from './Bar'
 import Admin from './Admin'
+import Login, { useSession } from './Login'
 import { Mark } from './Drink'
+import { UI } from './data'
 
-// Routes: / kiosk, #/bar barista screen, #/demo both side by side for showing the owner on a laptop.
+// Routes: / kiosk (role kiosk), #/login staff sign-in, #/admin (role admin). Old #/bar and #/demo land on the kiosk.
 export default function App() {
   const [route, setRoute] = useState(location.hash)
+  const session = useSession()
   useEffect(() => {
     const f = () => setRoute(location.hash)
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
-  if (route === '#/bar') return <Bar />
-  if (route === '#/admin') return <Admin />
-  if (route === '#/demo') return <Demo />
-  return <Kiosk />
+  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Kiosk />   // dev server only: headless checks without a session
+  if (route === '#/login') return <Login session={session} />
+  if (session === undefined) return <div className="h-dvh bg-bg" />
+  const role = session && session !== 'offline' ? session.user.app_metadata.role : undefined
+  if (route === '#/admin') return role === 'admin' ? <Admin /> : <Login session={session} />
+  // One branch, so the kiosk keeps its state through TOKEN_REFRESHED; offline it works on its cached menu.
+  return session === 'offline' || role === 'kiosk' ? <Kiosk /> : <NotConnected />
 }
 
-const DEVICES = { phone: [390, 844], tablet: [820, 1180] } as const
-
-function Demo() {
-  const [device, setDevice] = useState<keyof typeof DEVICES>('tablet')
-  const [vh, setVh] = useState(innerHeight)
-  useEffect(() => {
-    const f = () => setVh(innerHeight)
-    addEventListener('resize', f)
-    return () => removeEventListener('resize', f)
-  }, [])
-  const [w, h] = DEVICES[device]
-  const scale = Math.min(1, (vh - 110) / (h + 20))
-
+function NotConnected() {
   return (
-    <div className="h-dvh flex flex-col bg-[#E6DACA] text-ink font-ui">
-      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
-        <div className="flex items-center gap-2 text-primary">
-          <Mark className="w-9" />
-          <h1 className="font-display text-2xl">Archer's Coffee: прототип киоска</h1>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted">Экран</span>
-          <div className="seg seg-sm">
-            {(Object.keys(DEVICES) as (keyof typeof DEVICES)[]).map((d) => (
-              <button key={d} aria-pressed={device === d} onClick={() => setDevice(d)}>{d === 'phone' ? 'Телефон' : 'Планшет'}</button>
-            ))}
-          </div>
-        </div>
-        <nav className="flex gap-4 text-sm ml-auto">
-          <a className="underline" href="#/" target="_blank" rel="noreferrer">Киоск отдельно</a>
-          <a className="underline" href="#/bar" target="_blank" rel="noreferrer">Бариста отдельно</a>
-          <a className="underline" href="#/admin" target="_blank" rel="noreferrer">Админка</a>
-        </nav>
-      </header>
-      <main className="flex-1 min-h-0 flex gap-6 px-6 pb-6">
-        <div className="shrink-0" style={{ width: (w + 20) * scale, height: (h + 20) * scale }}>
-          <iframe
-            key={device}
-            src="#/"
-            title="Киоск"
-            className="rounded-[34px] border-[10px] border-[#2B1B1E] bg-[#2B1B1E] origin-top-left"
-            style={{ width: w + 20, height: h + 20, transform: `scale(${scale})` }}
-          />
-        </div>
-        <iframe src="#/bar" title="Экран бариста" className="flex-1 min-w-0 h-full rounded-2xl border border-line bg-bg" />
-      </main>
+    <div className="h-dvh flex flex-col items-center justify-center gap-6 px-6 text-center bg-bg text-ink font-ui">
+      <Mark className="w-20 text-primary" />
+      {(['kk', 'ru', 'en'] as const).map((l) => (
+        <p key={l} lang={l} className="font-display font-semibold text-2xl md:text-3xl max-w-xl">{UI.notConnected[l]}</p>
+      ))}
+      <a href="#/login" className="btn-ghost text-sm text-muted underline">Вход для персонала</a>
     </div>
   )
 }

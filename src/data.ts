@@ -232,6 +232,12 @@ export const UI = {
     'Тапсырыстың бір бөлігі таусылды — белгіленгенін алып тастаңыз',
     'Something in your order has run out — please remove the marked items',
   ),
+  crash: l('Что-то пошло не так. Перезапускаем…', 'Бірдеңе дұрыс болмады. Қайта іске қосамыз…', 'Something went wrong. Restarting…'),
+  notConnected: l(
+    'Киоск не подключён. Закажите, пожалуйста, на кассе.',
+    'Киоск қосылмаған. Тапсырысты кассада беріңіз.',
+    "The kiosk isn't connected. Please order at the counter.",
+  ),
 }
 
 /** Kiosk orders read "A-013": the guest's screen and the barista's ticket show the same thing. */

@@ -245,17 +245,8 @@ button:disabled { cursor: default; opacity: .35; }
   .countdown > span { display: block; width: 0; height: 100%; background: var(--color-primary); animation: countdown linear forwards; }
 
   /* barista */
-  .ticket {
-    display: flex; flex-direction: column; gap: .9rem; padding: 1rem 1.1rem; border-radius: 20px;
-    background: var(--color-sheet); border: 1px solid var(--color-line);
-    box-shadow: 0 1px 0 rgb(43 27 30 / .05);
-  }
-  .ticket-new { animation: ticket-new 1.2s ease-out 3; }
   .pill { font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: 999px; background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .pill-togo { background: var(--color-ink); color: var(--color-bg); }
-  .timer { font-variant-numeric: tabular-nums; font-weight: 600; padding: .15rem .55rem; border-radius: 8px; background: color-mix(in oklab, var(--color-ink) 6%, transparent); }
-  .timer.warn { background: #F2D27A; color: #2B1B1E; }
-  .timer.late { background: #B8324A; color: #fff; }
   .note { padding: .55rem .8rem; border-radius: 12px; background: #F6E3A8; color: #2B1B1E; font-weight: 500; }
   .note::before { content: "Пожелание: "; font-weight: 700; }
 }
@@ -301,10 +292,6 @@ button:disabled { cursor: default; opacity: .35; }
 .switch[aria-checked="true"] .switch-track { background: #3F7D4E; }
 .switch[aria-checked="true"] .switch-thumb { transform: translateX(1.35rem); }
 
-/* barista: a ticket slides in when it lands in a column */
-.ticket { animation: ticket-in .35s cubic-bezier(.2, .8, .3, 1) both; }
-.ticket.ticket-new { animation: ticket-in .35s cubic-bezier(.2, .8, .3, 1) both, ticket-new 1.2s ease-out .35s 3; }
-
 /* motion: one big moment (arrow), the rest answers the guest's taps */
 .hit-fly { animation: hit-fly .55s cubic-bezier(.15, .75, .3, 1) both; }
 .target-hit { transform-box: view-box; transform-origin: 50% 50%; animation: target-hit .45s ease-out .5s both; }
@@ -330,8 +317,6 @@ button:disabled { cursor: default; opacity: .35; }
 @keyframes kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
 @keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.05); } 100% { transform: scale(1); } }
-@keyframes ticket-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
-@keyframes ticket-new { 0% { box-shadow: 0 0 0 0 rgb(184 50 74 / .6); } 100% { box-shadow: 0 0 0 14px rgb(184 50 74 / 0); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
