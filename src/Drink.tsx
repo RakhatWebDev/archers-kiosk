@@ -202,21 +202,3 @@ export function Mark({ className = '' }: { className?: string }) {
     </svg>
   )
 }
-
-/** Receipt mark: an arrow flies in from the lower left and hits the bullseye when the order is placed. */
-export function Target({ className = '' }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
-      <g className="target-hit" fill="none" style={{ stroke: 'var(--color-primary)' }}>
-        <circle cx="50" cy="50" r="46" strokeWidth="3" />
-        <circle cx="50" cy="50" r="31" strokeWidth="2" />
-      </g>
-      <circle cx="50" cy="50" r="12" className="target-hit" style={{ fill: 'var(--color-primary)' }} />
-      <g className="hit-fly" fill="none" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'var(--color-primary)' }}>
-        <path d="M50 50 L12 88" strokeWidth="3" />
-        {/* fletching chevrons point toward the tip */}
-        <path d="M18.6 87.1 L20 80 L12.9 81.4 M24.6 81.1 L26 74 L18.9 75.4" strokeWidth="2.5" />
-      </g>
-    </svg>
-  )
-}

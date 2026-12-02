@@ -1,18 +1,19 @@
-import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
-  lineOff, toggleMod, tenge, drinks, inventName, fill, orderNo,
+  lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill, ticketName, ticketMod,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
 import { Keyboard, typeChar } from './Keyboard'
-import { placeOrder, menu, type Order } from './store'
-import { Drink, Mark, Target } from './Drink'
+import { accept, getStatus, start, subscribe, sync } from './sync'
+import { Drink, Mark } from './Drink'
 
-type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'done'
+type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
-const DONE_MS = 15_000 // number screen returns to splash
+const SHOW_MS = 120_000 // barista screen without «Принято» returns to the splash, nothing recorded
+const ARM_MS = 1500 // «Принято» waits: the second tap of a double tap on «Подтвердить» must not record the order
 const HEROES = ['hero-1', 'hero-2', 'hero-3', 'hero-4']
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
@@ -56,7 +57,7 @@ function flyToCart(from: Element | null) {
 }
 
 export default function Kiosk() {
-  menu.use() // re-render when the admin changes the stop-list or prices
+  const status = useSyncExternalStore(subscribe, getStatus) // a new object after every menu re-read and outbox write
   const [lang, setLang] = useState<Lang>('ru')
   const [screen, setScreen] = useState<Screen>('splash')
   const [cat, setCat] = useState<CatId>('coffee')
@@ -65,7 +66,7 @@ export default function Kiosk() {
   const [here, setHere] = useState<boolean | null>(null) // the guest answers; no default (audit 13)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
-  const [placed, setPlaced] = useState<Order | null>(null)
+  const [armed, setArmed] = useState(false)
   const [idle, setIdle] = useState<number | null>(null)
   const [askClear, setAskClear] = useState(false)
   const lastTouch = useRef(Date.now())
@@ -79,11 +80,13 @@ export default function Kiosk() {
     setHere(null)
     setName('')
     setNote('')
-    setPlaced(null)
     setIdle(null)
     setAskClear(false)
     setCat('coffee')
+    sync() // every return to the splash re-reads the menu
   }
+
+  useEffect(() => start(), [])
 
   useEffect(() => {
     const mark = () => (lastTouch.current = Date.now())
@@ -96,7 +99,7 @@ export default function Kiosk() {
   }, [])
 
   useEffect(() => {
-    if (screen === 'splash' || screen === 'done') return
+    if (screen === 'splash' || screen === 'show') return
     lastTouch.current = Date.now()
     const iv = setInterval(() => {
       setIdle((s) => (s === null ? (Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
@@ -109,26 +112,39 @@ export default function Kiosk() {
   }, [idle])
 
   useEffect(() => {
-    if (screen !== 'done') return
-    const tm = setTimeout(reset, DONE_MS)
-    return () => clearTimeout(tm)
+    if (screen !== 'show') return
+    setArmed(false)
+    const arm = setTimeout(() => setArmed(true), ARM_MS)
+    const tm = setTimeout(reset, SHOW_MS)
+    return () => {
+      clearTimeout(arm)
+      clearTimeout(tm)
+    }
   }, [screen])
-
-  useEffect(() => {
-    if (screen === 'cart' && cart.length === 0) setScreen('menu')
-  }, [screen, cart.length])
 
   // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
   const openP = open && productById[open.pid]
   if (open && !openP) setOpen(null)
-  const count = cartCount(cart)
-  const total = cartTotal(cart)
-  const anyOff = cart.some(lineOff)
-  const inCart = (pid: string) => cart.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0)
+  // A re-read menu may have dropped a drink, size or option: the cart, the totals and the barista read only what is left.
+  const lines = pruneCart(cart)
+  useEffect(() => {
+    if (lines !== cart) setCart(lines)
+  })
+  const count = cartCount(lines)
+  const total = cartTotal(lines)
+  const anyOff = lines.some(lineOff)
+
+  useEffect(() => {
+    if (screen === 'cart' && lines.length === 0) setScreen('menu')
+    // something ran out (or left the menu) after the cart: the guest sees it marked there before the barista does
+    if ((screen === 'details' || screen === 'show') && (anyOff || lines.length === 0)) setScreen('cart')
+  }, [screen, lines.length, anyOff])
+
+  const inCart = (pid: string) => lines.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0)
   const inc = (key: string, d: number) =>
     setCart((c) => c.flatMap((x) => (x.key !== key ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : [])))
   const decLast = (pid: string) => {
-    const last = [...cart].reverse().find((l) => l.pid === pid)
+    const last = [...lines].reverse().find((l) => l.pid === pid)
     if (last) inc(last.key, -1)
   }
 
@@ -158,17 +174,14 @@ export default function Kiosk() {
     vt.finished.finally(() => (photo.style.viewTransitionName = ''))
   }
 
-  function send() {
-    if (here === null) return
-    const o = placeOrder(cart, { name, here, comment: note })
-    setPlaced(o)
-    setCart([])
-    setScreen('done')
+  function accepted() {
+    accept({ lines, name, here: here!, note }) // here is set: «Подтвердить заказ» needs it
+    reset()
   }
 
   return (
     <div className="kiosk h-dvh overflow-hidden bg-bg text-ink font-ui">
-      {screen === 'splash' && <Splash onLang={(l) => { setLang(l); setScreen('menu') }} />}
+      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => { setLang(l); setScreen('menu') }} />}
 
       {screen === 'menu' && (
         <div className="h-full flex flex-col">
@@ -231,7 +244,7 @@ export default function Kiosk() {
           <main className="flex-1 overflow-y-auto">
             <div className="max-w-2xl mx-auto px-4 md:px-8 py-2 space-y-7">
               <ul className="divide-y divide-line">
-                {cart.map((l) => {
+                {lines.map((l) => {
                   const p = productById[l.pid]
                   const ml = p.sizes[l.size].ml
                   return (
@@ -294,33 +307,44 @@ export default function Kiosk() {
           note={note}
           setNote={setNote}
           onBack={() => setScreen('cart')}
-          onConfirm={send}
+          onConfirm={() => setScreen('show')}
         />
       )}
 
-      {screen === 'done' && placed && (
-        <div className="h-full overflow-y-auto bg-[#F6F1EA] grid place-items-center p-5">
-          <div className="w-full max-w-[560px]">
-            <div className="receipt">
-              <Target className="w-24 md:w-28 mx-auto" />
-              <h1 className="font-display font-semibold text-primary text-[clamp(38px,8vw,56px)] leading-none mt-4">{t('accepted')}</h1>
-              <p className="divider-label mt-5" aria-hidden="true">
-                <span>✦</span>
-                {t('yourNumber')}
-                <span>✦</span>
+      {screen === 'show' && (
+        <div className="h-full overflow-y-auto bg-[#F6F1EA] px-4 md:px-8 pt-4 pb-6">
+          <div className="w-full max-w-[600px] mx-auto">
+            <button onClick={() => setScreen('cart')} className="btn-ghost">‹ {t('back')}</button>
+            <h1 className="font-display font-semibold text-primary text-[clamp(36px,7.5vw,60px)] leading-none mt-2">{t('showBarista')}</h1>
+            <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
+            {/* for the barista: Russian, big enough to read with the tablet turned at arm's length */}
+            <div lang="ru" className="receipt mt-5 text-xl md:text-2xl">
+              {name.trim() && <p className="font-display font-semibold text-[clamp(32px,6vw,48px)] leading-tight mb-2">{name.trim()}</p>}
+              <span className={here ? 'pill' : 'pill pill-togo'}>{here ? 'Здесь' : 'С собой'}</span>
+              <ul className="mt-4 space-y-3">
+                {lines.map((l) => {
+                  const p = productById[l.pid]
+                  const ml = p.sizes[l.size].ml
+                  return (
+                    <li key={l.key}>
+                      <p className="font-semibold">{l.qty}× {ticketName(p)}{ml ? <span className="font-normal"> {ml} мл</span> : null}</p>
+                      {l.mods.map((id) => <p key={id} className="pl-7">+ {ticketMod(modById[id])}</p>)}
+                    </li>
+                  )
+                })}
+              </ul>
+              {note.trim() && <p className="note mt-4">{note.trim()}</p>}
+              <p className="flex justify-between gap-3 mt-5 pt-4 border-t border-[#EADFD2] font-bold">
+                <span>Итого</span>
+                <span className="tabular-nums">{tenge(total)}</span>
               </p>
-              {/* UI font on purpose: Cormorant's old-style "1" reads as a Roman "I" */}
-              <p className="order-no num-in">{orderNo(placed.n)}</p>
-              {placed.name && <p className="font-display font-semibold text-[clamp(28px,6vw,40px)] leading-tight mt-1">{placed.name}</p>}
-              <p className="text-muted mt-6">{t('toPay')}</p>
-              <p className="text-[clamp(30px,6vw,40px)] font-bold tabular-nums leading-tight">{tenge(placed.total)}</p>
-              <p className="mt-5 text-lg max-w-[36ch] mx-auto">{t('doneText')}</p>
-              <button onClick={reset} className="btn-primary mt-7 px-10 min-h-14">{t('newOrder')}</button>
+              <button onClick={accepted} disabled={!armed} className="btn-primary w-full min-h-18 text-2xl mt-5">Принято</button>
             </div>
             {/* fills while the screen waits, then the kiosk returns to the splash on its own */}
-            <div className="countdown mt-6" aria-hidden="true">
-              <span style={{ animationDuration: `${DONE_MS}ms` }} />
+            <div className="countdown mt-5" aria-hidden="true">
+              <span style={{ animationDuration: `${SHOW_MS}ms` }} />
             </div>
+            {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
           </div>
         </div>
       )}
@@ -358,7 +382,8 @@ function Photo({ p, className = '', eager }: { p: Product; className?: string; e
   )
 }
 
-function Splash({ onLang }: { onLang: (l: Lang) => void }) {
+/** `closed`: no menu read yet, or paused in the admin — the guest is sent to the counter instead of choosing a language. */
+function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void }) {
   const [i, setI] = useState(0)
   const [heroes, setHeroes] = useState(HEROES)
   useEffect(() => {
@@ -398,14 +423,25 @@ function Splash({ onLang }: { onLang: (l: Lang) => void }) {
             ))}
           </div>
         )}
-        <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
-          {LANGS.map(([code, label]) => (
-            <div key={code} className="flex flex-col gap-2">
-              <span className="text-[#E7D9C4] text-xs md:text-sm leading-tight">{CHOOSE[code]}</span>
-              <button onClick={() => onLang(code)} className="btn-lang">{label}</button>
-            </div>
-          ))}
-        </nav>
+        {closed ? (
+          // A tap re-reads at once: after unpausing, the barista taps here instead of waiting up to 5 minutes.
+          <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default">
+            {LANGS.map(([code]) => (
+              <span key={code} lang={code} className="font-display font-semibold text-[#F6EEE2] text-2xl md:text-4xl leading-tight">
+                {UI.atCounter[code]}
+              </span>
+            ))}
+          </button>
+        ) : (
+          <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
+            {LANGS.map(([code, label]) => (
+              <div key={code} className="flex flex-col gap-2">
+                <span className="text-[#E7D9C4] text-xs md:text-sm leading-tight">{CHOOSE[code]}</span>
+                <button onClick={() => onLang(code)} className="btn-lang">{label}</button>
+              </div>
+            ))}
+          </nav>
+        )}
       </div>
     </div>
   )

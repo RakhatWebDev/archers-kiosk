@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX, orderNo,
-  productById, pruneCart, setMenu, toggleMod, unitPrice, type CartLine,
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
+  productById, pruneCart, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
 
@@ -66,8 +66,12 @@ it('keyboard capitalises after a hyphen and skips leading punctuation', () => {
   expect(typeAll('А'.repeat(30), 'words', NAME_MAX)).toHaveLength(24)
 })
 
-it('formats kiosk order numbers like the receipt', () => {
-  expect([1, 13, 120].map(orderNo)).toEqual(['A-001', 'A-013', 'A-120'])
+it('barista sees the drink type and the milk', () => {
+  expect(ticketName(productById['tea-kazakh'])).toBe('Чай Казахский')
+  expect(ticketName(productById.latte)).toBe('Латте')
+  expect(ticketName(productById['shake-choc'])).toBe('Милкшейк Шоколадный')
+  expect(ticketMod(modById['m-oat'])).toBe('Овсяное молоко')
+  expect(ticketMod(modById['s-caramel'])).toBe('Карамель')
 })
 
 it('counts drinks in Russian', () => {

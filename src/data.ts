@@ -177,6 +177,11 @@ export function toggleMod(selected: string[], id: string): string[] {
   return [...selected.filter((x) => x !== drop), id]
 }
 
+// The barista reads Russian: «Казахский» alone does not say it is a tea. Also the seed's products.ticket_name.
+const TICKET_PREFIX: Partial<Record<CatId, string>> = { tea: 'Чай ', lemonade: 'Лимонад ', smoothie: 'Смузи ', shake: 'Милкшейк ' }
+export const ticketName = (p: Product) => (TICKET_PREFIX[p.cat] ?? '') + p.name.ru
+export const ticketMod = (m: Mod) => m.name.ru + (m.group === 'milk' ? ' молоко' : '')
+
 // Narrow no-break spaces: a price must never wrap onto two lines.
 export const tenge = (n: number) => n.toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₸'
 
@@ -211,20 +216,12 @@ export const UI = {
   back: l('Назад', 'Артқа', 'Back'),
   confirm: l('Подтвердить заказ', 'Тапсырысты растау', 'Confirm order'),
   payAtBar: l('Оплата на кассе', 'Төлем кассада', 'You pay at the counter'),
-  accepted: l('Заказ принят', 'Тапсырыс қабылданды', 'Order placed'),
-  yourNumber: l('Ваш номер', 'Сіздің нөміріңіз', 'Your number'),
-  toPay: l('К оплате', 'Төлеуге', 'To pay'),
-  doneText: l(
-    'Оплатите заказ на кассе и назовите номер. Мы позовём вас, когда напиток будет готов.',
-    'Тапсырысты кассада төлеп, нөміріңізді айтыңыз. Сусын дайын болғанда сізді шақырамыз.',
-    "Pay at the counter and say your number. We'll call you when your drink is ready.",
-  ),
-  newOrder: l('Новый заказ', 'Жаңа тапсырыс', 'New order'),
+  showBarista: l('Покажите заказ бариста', 'Тапсырысты баристаға көрсетіңіз', 'Show this order to the barista'),
+  atCounter: l('Сейчас заказ только на кассе', 'Қазір тапсырыс тек кассада қабылданады', 'Please order at the counter for now'),
   idleTitle: l('Вы ещё здесь?', 'Сіз әлі осындасыз ба?', 'Still there?'),
   idleText: l('Через {s} с заказ сбросится', '{s} секундтан кейін тапсырыс жойылады', 'The order resets in {s} s'),
   keep: l('Продолжить', 'Жалғастыру', 'Continue'),
   restart: l('Начать заново', 'Қайта бастау', 'Start over'),
-  close: l('Закрыть', 'Жабу', 'Close'),
   done: l('Готово', 'Дайын', 'Done'),
   remove: l('Убрать', 'Алып тастау', 'Remove'),
   offNote: l(
@@ -239,9 +236,6 @@ export const UI = {
     "The kiosk isn't connected. Please order at the counter.",
   ),
 }
-
-/** Kiosk orders read "A-013": the guest's screen and the barista's ticket show the same thing. */
-export const orderNo = (n: number) => `A-${String(n).padStart(3, '0')}`
 
 export function drinks(n: number, lang: Lang) {
   if (lang === 'kk') return `${n} сусын`

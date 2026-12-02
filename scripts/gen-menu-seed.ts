@@ -1,7 +1,7 @@
 // Writes the menu seed migration from the prototype data: node scripts/gen-menu-seed.ts <file.sql> (npm run db:seed).
 // A pushed migration is immutable: after a push, menu changes go into a new migration, not a re-run of this one.
 import { writeFileSync } from 'node:fs'
-import { CATS, GROUPS, MODS, PRODUCTS, type CatId, type GroupId, type Product } from '../src/data.ts'
+import { CATS, GROUPS, MODS, PRODUCTS, ticketName, type GroupId } from '../src/data.ts'
 
 const out = process.argv[2]
 if (!out) throw new Error('usage: node scripts/gen-menu-seed.ts <file.sql>')
@@ -14,9 +14,6 @@ const int = (n: number | undefined) => {
   if (!Number.isInteger(n)) throw new Error(`not a whole number: ${n}`)
   return String(n)
 }
-
-const TICKET_PREFIX: Partial<Record<CatId, string>> = { tea: 'Чай ', lemonade: 'Лимонад ', smoothie: 'Смузи ', shake: 'Милкшейк ' }
-const ticketName = (p: Product) => (TICKET_PREFIX[p.cat] ?? '') + p.name.ru
 
 const upsert = (table: string, cols: string[], rows: string[][], conflict: string) =>
   `insert into public.${table} (${cols.join(', ')}) values\n` +

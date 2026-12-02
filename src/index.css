@@ -229,24 +229,17 @@ button:disabled { cursor: default; opacity: .35; }
   .kb-space-mark { width: 1.4rem; height: .45rem; border: 2px solid currentColor; border-top: 0; border-radius: 0 0 3px 3px; }
   .confirm-btn { width: 100%; min-height: 4.25rem; border-radius: 18px; background: #FFFDF8; color: var(--color-primary); font-weight: 700; font-size: 1.2rem; }
 
-  /* receipt */
+  /* barista card on the «Покажите заказ бариста» screen */
   .receipt {
-    padding: 2.5rem 2rem 2.25rem; border-radius: 28px; text-align: center; background: #fff; border: 1px solid #EADFD2;
+    padding: 1.75rem 1.75rem 1.5rem; border-radius: 28px; text-align: left; background: #fff; border: 1px solid #EADFD2;
     box-shadow: 0 20px 50px -30px rgb(43 27 30 / .35);
-  }
-  .divider-label { display: flex; align-items: center; gap: .8rem; color: var(--color-muted); }
-  .divider-label::before, .divider-label::after { content: ""; flex: 1; height: 1px; background: #E3D8CB; }
-  .divider-label span { color: var(--color-ink); font-size: .8rem; }
-  .order-no {
-    margin-top: .75rem; font-family: var(--font-ui); font-weight: 800; font-size: clamp(72px, 15vw, 128px); line-height: 1;
-    letter-spacing: -.01em; color: var(--color-primary); font-variant-numeric: tabular-nums;
   }
   .countdown { height: 6px; border-radius: 999px; background: #E3D8CB; overflow: hidden; }
   .countdown > span { display: block; width: 0; height: 100%; background: var(--color-primary); animation: countdown linear forwards; }
-
-  /* barista */
-  .pill { font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: 999px; background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
+  .pill { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: 999px; background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .pill-togo { background: var(--color-ink); color: var(--color-bg); }
+  /* the barista picks the cup by it */
+  .receipt .pill { font-size: 1.6rem; padding: .3rem 1rem; }
   .note { padding: .55rem .8rem; border-radius: 12px; background: #F6E3A8; color: #2B1B1E; font-weight: 500; }
   .note::before { content: "Пожелание: "; font-weight: 700; }
 }
@@ -292,10 +285,7 @@ button:disabled { cursor: default; opacity: .35; }
 .switch[aria-checked="true"] .switch-track { background: #3F7D4E; }
 .switch[aria-checked="true"] .switch-thumb { transform: translateX(1.35rem); }
 
-/* motion: one big moment (arrow), the rest answers the guest's taps */
-.hit-fly { animation: hit-fly .55s cubic-bezier(.15, .75, .3, 1) both; }
-.target-hit { transform-box: view-box; transform-origin: 50% 50%; animation: target-hit .45s ease-out .5s both; }
-.num-in { animation: num-in .5s ease-out .75s both; }
+/* motion: answers the guest's taps */
 .sheet-up { animation: sheet-up .28s cubic-bezier(.2, .8, .3, 1) both; }
 .fade-in { animation: fade-in .2s ease-out both; }
 .bump { animation: bump .3s ease-out; }
@@ -304,11 +294,8 @@ button:disabled { cursor: default; opacity: .35; }
 .steam path:nth-child(2) { animation-delay: .8s; }
 .steam path:nth-child(3) { animation-delay: 1.6s; }
 
-@keyframes hit-fly { from { transform: translate(-26px, 26px); opacity: 0; } 25% { opacity: 1; } to { transform: none; opacity: 1; } }
 @keyframes countdown { to { width: 100%; } }
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes target-hit { 0% { transform: none; } 35% { transform: scale(.965) rotate(-2deg); } 70% { transform: scale(1.01) rotate(.6deg); } 100% { transform: none; } }
-@keyframes num-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
