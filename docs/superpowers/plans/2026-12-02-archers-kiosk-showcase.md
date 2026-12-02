@@ -184,7 +184,7 @@ export function settle(job: Job, a: Answer): Settled
 
   Every `log` has `p_order` = the place job's `p_id`. A kept-unchanged job always stops, so a flush cannot loop.
 
-- [ ] **Step 1: Failing tests** (`afterEach(() => setMenu(SEED))`; `ARGS` = `rpcArgs` of one latte line on a menu clone whose sizes have ids `1000 + index`; `A = '00000000-0000-4000-8000-00000000000a'`; `job = { id: A, fn: 'place_order', args: { ...ARGS, p_id: A, p_expected_total: 2230 } }`; every expected `p_order` below is `A`):
+- [x] **Step 1: Failing tests** (`afterEach(() => setMenu(SEED))`; `ARGS` = `rpcArgs` of one latte line on a menu clone whose sizes have ids `1000 + index`; `A = '00000000-0000-4000-8000-00000000000a'`; `job = { id: A, fn: 'place_order', args: { ...ARGS, p_id: A, p_expected_total: 2230 } }`; every expected `p_order` below is `A`):
   - `makes v4 uuids` — matches `/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/`, two calls differ.
   - `builds place_order arguments` — latte 450 + `['s-caramel', 'm-oat']` × 2, name `' Анна '`, note `''`, here false → `{ p_id: 'X', p_lines: [{ product_id: 'latte', size_id: 1001, modifier_ids: ['s-caramel', 'm-oat'], qty: 2 }], p_name: 'Анна', p_here: false, p_comment: null, p_expected_total: 4460 }`; with `SEED` it throws.
   - `within gives up on a call that hangs` — fake timers: `within(3000, new Promise(() => {}))` after `vi.advanceTimersByTime(3000)` resolves `'timeout'`; `within(3000, Promise.resolve(1))` resolves `1`.
@@ -195,11 +195,11 @@ export function settle(job: Job, a: Answer): Settled
   - `resends once with the server total` — `{ status: 'price_changed', total: 2300, lines: [{ index: 0, unit_price: 2300 }] }` → keep `repriced` with `p_expected_total: 2300`, log `{ p_kind: 'price_changed', p_order: 'A', p_detail: { was: 2230, now: 2300 } }`, `stop: false`; that kept job + `price_changed` 2400 → `keep: null`, log `{ was: 2300, now: 2400, dropped: true }`.
   - `drops sold-out, paused and invalid orders and logs why` — `unavailable` `['latte']`/`['m-oat']` → log `unavailable` with both lists; `paused` → `send_failed` `{ reason: 'paused' }`; error `{ code: '22023', message: 'invalid_input: name' }` → `send_failed` `{ reason: '22023 invalid_input: name' }`; all `keep: null, stop: false`.
   - `event jobs leave on success or bad input, stay otherwise` — `{ data: null, error: null }` and a `22023` → `keep: null`, no log; `'no_session'` and a fetch error → keep, `stop: true`.
-- [ ] **Step 2:** `npm test` — FAIL (module missing).
-- [ ] **Step 3:** Implement `src/outbox.ts`.
-- [ ] **Step 4:** green — 27 passed (3 files).
-- [ ] **Step 5: Headless check:** none (pure module).
-- [ ] **Step 6: Commit** — `feat(kiosk): outbox contract for recording accepted orders`
+- [x] **Step 2:** `npm test` — FAIL (module missing).
+- [x] **Step 3:** Implement `src/outbox.ts`.
+- [x] **Step 4:** green — 27 passed (3 files).
+- [x] **Step 5: Headless check:** none (pure module).
+- [x] **Step 6: Commit** — `feat(kiosk): outbox contract for recording accepted orders`
 
 ### Task 4: Stop expiring orders (migration); db:check catches a stop-list leftover
 
