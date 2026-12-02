@@ -1,5 +1,7 @@
 # Archer's Kiosk — Kiosk on the Server Implementation Plan
 
+> **SUPERSEDED 2026-12-02** by the showcase decision (spec section «Изменение 2026-12-02: планшет-витрина») and `docs/superpowers/plans/2026-12-02-archers-kiosk-showcase.md`. Only Task 1 was done (commit f97c1b4). Reuse its pieces from there, not this plan.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** The guest kiosk takes its menu, stop-list, prices and pause from Supabase (cached, live through Realtime), sends orders through `place_order` with retries under one idempotent id, handles `price_changed` / `unavailable` / `paused` / `rate_limited`, reports its health (heartbeat, `kiosk_events`), signs in on `#/login`, and closes kiosk audit items 1, 4, 5, 9, 11, 13, 20, 21, 23–25 — while the localStorage prototype stays deployable as a demo.
