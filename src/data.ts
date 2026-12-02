@@ -136,6 +136,8 @@ export type CartLine = { key: string; pid: string; size: number; mods: string[];
 // The same limits as place_order: past them the server refuses the whole order.
 export const MAX_QTY = 20
 export const MAX_LINES = 30
+export const NAME_MAX = 24
+export const NOTE_MAX = 80
 
 export const lineKey = (pid: string, size: number, mods: string[]) => [pid, size, ...[...mods].sort()].join('|')
 export const unitPrice = (l: Pick<CartLine, 'pid' | 'size' | 'mods'>) =>
@@ -199,6 +201,7 @@ export const UI = {
   here: l('Здесь', 'Осында', 'For here'),
   togo: l('С собой', 'Өзіммен', 'To go'),
   nameQ: l('Как вас зовут?', 'Атыңыз кім?', "What's your name?"),
+  optional: l('по желанию', 'міндетті емес', 'optional'),
   namePh: l('Ваше имя', 'Атыңыз', 'Your name'),
   invent: l('Придумать имя', 'Есім ойлап табу', 'Make one up'),
   addNote: l('Добавить пожелание', 'Тілек қосу', 'Add a note'),

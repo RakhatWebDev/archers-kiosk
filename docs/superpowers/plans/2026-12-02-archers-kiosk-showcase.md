@@ -94,7 +94,7 @@ Report needs no SQL function or view: admin reads `orders` with embedded `order_
 - Consumes: `place_order` limits (`20261201131044_review_fixes.sql`): `if char_length(p_name) > 24 then raise exception 'invalid_input: name' using errcode = '22023'`, same for `p_comment` > 80 (`'invalid_input: comment'`), `if p_here is null then raise exception 'invalid_input: here'`.
 - Produces: `NAME_MAX = 24`, `NOTE_MAX = 80` in `data.ts`; `typeChar(value, ch, max, caps)` (same signature) also capitalises after a hyphen in `'words'` mode and ignores a leading space, `-` or `,`. `Kiosk` state `here: boolean | null`, `null` at start and after `reset()`.
 
-- [ ] **Step 1: Failing test** in `src/data.test.ts`:
+- [x] **Step 1: Failing test** in `src/data.test.ts`:
 ```ts
 it('keyboard capitalises after a hyphen and skips leading punctuation', () => {
   const typeAll = (s: string, caps: 'words' | 'sentence', max: number) => [...s].reduce((v, ch) => typeChar(v, ch, max, caps), '')
@@ -104,11 +104,11 @@ it('keyboard capitalises after a hyphen and skips leading punctuation', () => {
   expect(typeAll('А'.repeat(30), 'words', NAME_MAX)).toHaveLength(24)
 })
 ```
-- [ ] **Step 2:** `npm test` — FAIL (`NAME_MAX` not exported).
-- [ ] **Step 3:** `Keyboard.tsx`: last letter row of `ru` and `kk` becomes `'ЯЧСМИТЬБЮЁ'`; bottom row is layout · `,` · space · `-` · backspace. `Details`: name max `NAME_MAX` (was 20), note max `NOTE_MAX`; physical-key regex `/[\p{L}\d ,-]/u`; «Как вас зовут?» followed by a muted `UI.optional`; `TypedField` gets `full` (value length ≥ its max) → class `typed-full` (border `--color-accent`). `here` starts `null`: both choices `aria-pressed={here === true}` / `{here === false}`, «Подтвердить заказ» `disabled` while `here === null`. Add the `optional` text.
-- [ ] **Step 4:** green — `npm test`: 14 passed (1 file).
-- [ ] **Step 5: Headless check** (`npx vite build && npx vite preview`, still the prototype, no sign-in; 390×844 and 820×1180): a drink → cart → «Далее»: both choices unpressed, «Подтвердить заказ» greyed; tap «С собой» → active. Type «АННА-МАРИЯ» on the on-screen keys → «Анна-Мария»; the Ё, «,» and «-» keys are there and the rows fit at 390; 24 letters then one more → nothing added, the field border lights; «по желанию» next to the question. Needs a real iPad: key size and feel.
-- [ ] **Step 6: Commit** — `feat(kiosk): Ё, hyphen and comma keys, 24-char names, here/to-go unselected`
+- [x] **Step 2:** `npm test` — FAIL (`NAME_MAX` not exported).
+- [x] **Step 3:** `Keyboard.tsx`: last letter row of `ru` and `kk` becomes `'ЯЧСМИТЬБЮЁ'`; bottom row is layout · `,` · space · `-` · backspace. `Details`: name max `NAME_MAX` (was 20), note max `NOTE_MAX`; physical-key regex `/[\p{L}\d ,-]/u`; «Как вас зовут?» followed by a muted `UI.optional`; `TypedField` gets `full` (value length ≥ its max) → class `typed-full` (border `--color-accent`). `here` starts `null`: both choices `aria-pressed={here === true}` / `{here === false}`, «Подтвердить заказ» `disabled` while `here === null`. Add the `optional` text.
+- [x] **Step 4:** green — `npm test`: 14 passed (1 file).
+- [x] **Step 5: Headless check** (`npx vite build && npx vite preview`, still the prototype, no sign-in; 390×844 and 820×1180): a drink → cart → «Далее»: both choices unpressed, «Подтвердить заказ» greyed; tap «С собой» → active. Type «АННА-МАРИЯ» on the on-screen keys → «Анна-Мария»; the Ё, «,» and «-» keys are there and the rows fit at 390; 24 letters then one more → nothing added, the field border lights; «по желанию» next to the question. Needs a real iPad: key size and feel.
+- [x] **Step 6: Commit** — `feat(kiosk): Ё, hyphen and comma keys, 24-char names, here/to-go unselected`
 
 ### Task 2: Menu from database rows
 

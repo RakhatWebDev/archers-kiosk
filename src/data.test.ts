@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, orderNo, productById,
-  pruneCart, setMenu, toggleMod, unitPrice, type CartLine,
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX, orderNo,
+  productById, pruneCart, setMenu, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
 
@@ -56,6 +56,14 @@ it('on-screen keyboard capitalises names, not notes, and guards spaces and lengt
   expect(typeAll('БЕЗ САХАРА', 'sentence', 80)).toBe('Без сахара')
   expect(typeAll('  А  Б', 'words')).toBe('А Б')
   expect(typeAll('АААААААААААААААААААААААА', 'words')).toHaveLength(20)
+})
+
+it('keyboard capitalises after a hyphen and skips leading punctuation', () => {
+  const typeAll = (s: string, caps: 'words' | 'sentence', max: number) => [...s].reduce((v, ch) => typeChar(v, ch, max, caps), '')
+  expect(typeAll('АННА-МАРИЯ', 'words', NAME_MAX)).toBe('Анна-Мария')
+  expect(typeAll('-,Ё', 'words', NAME_MAX)).toBe('Ё')
+  expect(typeAll('ЁЛКА, ЁЖ', 'sentence', NOTE_MAX)).toBe('Ёлка, ёж')
+  expect(typeAll('А'.repeat(30), 'words', NAME_MAX)).toHaveLength(24)
 })
 
 it('formats kiosk order numbers like the receipt', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
   lineOff, toggleMod, tenge, drinks, inventName, fill, orderNo,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
@@ -62,7 +62,7 @@ export default function Kiosk() {
   const [cat, setCat] = useState<CatId>('coffee')
   const [cart, setCart] = useState<CartLine[]>([])
   const [open, setOpen] = useState<{ pid: string; size: number } | null>(null)
-  const [here, setHere] = useState(true)
+  const [here, setHere] = useState<boolean | null>(null) // the guest answers; no default (audit 13)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
   const [placed, setPlaced] = useState<Order | null>(null)
@@ -76,7 +76,7 @@ export default function Kiosk() {
     setScreen('splash')
     setCart([])
     setOpen(null)
-    setHere(true)
+    setHere(null)
     setName('')
     setNote('')
     setPlaced(null)
@@ -159,6 +159,7 @@ export default function Kiosk() {
   }
 
   function send() {
+    if (here === null) return
     const o = placeOrder(cart, { name, here, comment: note })
     setPlaced(o)
     setCart([])
@@ -413,7 +414,7 @@ function Splash({ onLang }: { onLang: (l: Lang) => void }) {
 type DetailsProps = {
   lang: Lang
   total: number
-  here: boolean
+  here: boolean | null
   setHere: (v: boolean) => void
   name: string
   setName: Dispatch<SetStateAction<string>>
@@ -431,7 +432,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const t = (k: keyof typeof UI) => UI[k][lang]
   const isName = field === 'name'
   const set = isName ? setName : setNote
-  const type = (ch: string) => set((v) => typeChar(v, ch, isName ? 20 : 80, isName ? 'words' : 'sentence'))
+  const type = (ch: string) => set((v) => typeChar(v, ch, isName ? NAME_MAX : NOTE_MAX, isName ? 'words' : 'sentence'))
   const erase = () => set((v) => v.slice(0, -1))
   const invent = () => {
     setField('name')
@@ -449,7 +450,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
       if (e.key === 'Backspace') {
         e.preventDefault()
         erase()
-      } else if (e.key.length === 1 && /[\p{L}\d ]/u.test(e.key)) {
+      } else if (e.key.length === 1 && /[\p{L}\d ,-]/u.test(e.key)) {
         e.preventDefault()
         type(e.key)
       }
@@ -469,13 +470,13 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </button>
         <h1 className="font-display font-semibold text-[clamp(36px,7.5vw,68px)] leading-[1.02] mt-5">{t('whereQ')}</h1>
         <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5">
-          <button aria-pressed={here} onClick={() => setHere(true)} className="choice">
+          <button aria-pressed={here === true} onClick={() => setHere(true)} className="choice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" />
             </svg>
             <span>{t('here')}</span>
           </button>
-          <button aria-pressed={!here} onClick={() => setHere(false)} className="choice">
+          <button aria-pressed={here === false} onClick={() => setHere(false)} className="choice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" />
             </svg>
@@ -485,9 +486,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         <p className="divider-star my-6 md:my-8" aria-hidden="true">
           <span>✦</span>
         </p>
-        <h2 className="font-display font-semibold text-[clamp(28px,5vw,44px)] leading-tight">{t('nameQ')}</h2>
+        <h2 className="font-display font-semibold text-[clamp(28px,5vw,44px)] leading-tight">
+          {t('nameQ')} <span className="font-ui font-normal text-base md:text-lg opacity-75">{t('optional')}</span>
+        </h2>
         <div className="flex gap-3 mt-3">
-          <TypedField value={name} placeholder={t('namePh')} active={isName} onSelect={() => setField('name')} label={t('nameQ')} />
+          <TypedField value={name} placeholder={t('namePh')} active={isName} full={name.length >= NAME_MAX} onSelect={() => setField('name')} label={t('nameQ')} />
           <button onClick={invent} className="outline-light shrink-0" aria-label={t('invent')}>
             <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="3.5" />
@@ -501,7 +504,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
         {noteOpen ? (
           <div className="mt-3 flex">
-            <TypedField small value={note} placeholder={t('notePh')} active={!isName} onSelect={() => setField('note')} label={t('addNote')} />
+            <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => setField('note')} label={t('addNote')} />
           </div>
         ) : (
           <button onClick={() => { setNoteOpen(true); setField('note') }} className="link-light mt-3">
@@ -513,7 +516,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
       </div>
       <footer className="border-t border-[#F6EEE2]/15 px-5 md:px-10 py-4">
-        <button onClick={onConfirm} className="confirm-btn">
+        <button onClick={onConfirm} disabled={here === null} className="confirm-btn">
           {t('confirm')} · {tenge(total)}
         </button>
       </footer>
@@ -522,11 +525,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
 }
 
 /** Looks like a text field but never opens the system keyboard: keys come from <Keyboard>. */
-function TypedField(props: { value: string; placeholder: string; active: boolean; onSelect: () => void; label: string; small?: boolean }) {
-  const { value, placeholder, active, onSelect, label, small } = props
+function TypedField(props: { value: string; placeholder: string; active: boolean; full: boolean; onSelect: () => void; label: string; small?: boolean }) {
+  const { value, placeholder, active, full, onSelect, label, small } = props
   const caret = active && <span className="caret" aria-hidden="true" />
   return (
-    <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''}`}>
+    <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''} ${full ? 'typed-full' : ''}`}>
       {!value && caret}
       <span className={value ? 'truncate' : 'opacity-45 truncate'}>{value || placeholder}</span>
       {value && caret}

@@ -207,6 +207,8 @@ button:disabled { cursor: default; opacity: .35; }
     background: #FFFDF8; color: var(--color-ink); font-size: 1.4rem; text-align: left; border: 2px solid transparent;
   }
   .typed[aria-pressed="true"] { border-color: var(--color-accent); }
+  /* at the limit: the ring shows on the active field too, which already has the accent border */
+  .typed-full { border-color: var(--color-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 70%, transparent); }
   .typed-sm { min-height: 3.25rem; font-size: 1.1rem; }
   .caret { flex: none; width: 2px; height: 1.3em; margin: 0 2px; background: var(--color-primary); animation: blink 1s steps(1) infinite; }
   .outline-light {
