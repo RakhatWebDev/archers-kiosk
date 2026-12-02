@@ -133,12 +133,12 @@ export function rowsToMenu(rows: MenuRows): { menu: Menu; paused: boolean }
 ```
   Rules: everything ordered by `sort`; `cat = category_id`, `desc = description`; sizes `{ id, ml: ml ?? undefined, price }`; `mods` = the product's group ids in group `sort` order, omitted when none (so `isQuick` holds); `badge` kept only if `'hit' | 'season'`; `off = !available` on products and modifiers; products without sizes and modifiers of unknown groups are dropped; `paused = value === true` for `kiosk_paused`; throws `Error('menu: bad rows')` if any list is not an array (corrupt cache); throws `Error('menu: empty')` when `categories` or the kept `products` are empty or there is no `kiosk_paused` row — the seed always has all three, so an empty answer means a request without a kiosk session and must never replace the menu or the cache. `photo` and `ticket_name` are not read (the kiosk uses the product id for photos and `ticketName()` for tickets).
 
-- [ ] **Step 1: Failing tests:** `turns menu rows into the kiosk menu` (one category; latte with sizes given as sort 1 then 0 and groups `syrup` then `milk`, badge `hit`; iced-latte `ml: null`, badge `weird`, `available: false`; `ghost` with no sizes; `m-oat` unavailable; `kiosk_paused` true → sorted sizes with ids, `mods: ['milk', 'syrup']`, iced-latte `ml: undefined`, `badge: undefined`, `off: true`, no `ghost`, `m-oat.off === true`, `groups.milk` = `{ name, max: 1 }`, `paused: true`); `round-trips the prototype menu` (rows built from `SEED` the way `gen-menu-seed.ts` writes them, size ids from a counter, `kiosk_paused` false → `menu` equals `SEED` with those ids and `off: false`, `paused: false`); `refuses an empty menu` (round-trip rows with `products: []`, with `categories: []`, with `settings: []`, and all five lists empty → each throws `menu: empty`; `products: 'x'` → `menu: bad rows`).
-- [ ] **Step 2:** `npm test` — FAIL (module missing).
-- [ ] **Step 3:** Implement `rowsToMenu` and `MENU_KEY`.
-- [ ] **Step 4:** green — 17 passed (2 files).
-- [ ] **Step 5: Headless check:** none (pure module; used from Task 6).
-- [ ] **Step 6: Commit** — `feat(kiosk): build the menu from database rows`
+- [x] **Step 1: Failing tests:** `turns menu rows into the kiosk menu` (one category; latte with sizes given as sort 1 then 0 and groups `syrup` then `milk`, badge `hit`; iced-latte `ml: null`, badge `weird`, `available: false`; `ghost` with no sizes; `m-oat` unavailable; `kiosk_paused` true → sorted sizes with ids, `mods: ['milk', 'syrup']`, iced-latte `ml: undefined`, `badge: undefined`, `off: true`, no `ghost`, `m-oat.off === true`, `groups.milk` = `{ name, max: 1 }`, `paused: true`); `round-trips the prototype menu` (rows built from `SEED` the way `gen-menu-seed.ts` writes them, size ids from a counter, `kiosk_paused` false → `menu` equals `SEED` with those ids and `off: false`, `paused: false`); `refuses an empty menu` (round-trip rows with `products: []`, with `categories: []`, with `settings: []`, and all five lists empty → each throws `menu: empty`; `products: 'x'` → `menu: bad rows`).
+- [x] **Step 2:** `npm test` — FAIL (module missing).
+- [x] **Step 3:** Implement `rowsToMenu` and `MENU_KEY`.
+- [x] **Step 4:** green — 17 passed (2 files).
+- [x] **Step 5: Headless check:** none (pure module; used from Task 6).
+- [x] **Step 6: Commit** — `feat(kiosk): build the menu from database rows`
 
 ### Task 3: Outbox contract
 
