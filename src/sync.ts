@@ -1,0 +1,137 @@
+// The kiosk's only Supabase glue: re-reads the menu into a localStorage cache and flushes the outbox one job at a time.
+// Every decision lives in the tested pure modules (menuRows.ts, outbox.ts).
+import { supabase } from './lib/supabase'
+import { setMenu, type CartLine } from './data'
+import { MENU_KEY, rowsToMenu, type MenuRows } from './menuRows'
+import { OUTBOX_KEY, REQUEST_MS, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Job } from './outbox'
+
+export type KioskStatus = { ready: boolean; paused: boolean; pending: number }   // pending = place_order jobs in the outbox
+export const SYNC_MS = 300_000
+
+function readOutbox(): Job[] {
+  try {
+    return parseOutbox(localStorage.getItem(OUTBOX_KEY))
+  } catch {
+    return []
+  }
+}
+const placeJobs = (list: Job[]) => list.filter((j) => j.fn === 'place_order').length
+
+const subs = new Set<() => void>()
+let status: KioskStatus = { ready: false, paused: false, pending: placeJobs(readOutbox()) }
+function setStatus(next: KioskStatus) {
+  status = next
+  subs.forEach((f) => f())
+}
+export function subscribe(cb: () => void): () => void {
+  subs.add(cb)
+  return () => subs.delete(cb)
+}
+/** Same object until something changes (useSyncExternalStore). */
+export const getStatus = (): KioskStatus => status
+
+// No try/catch: a write that fails must not look like a queued order.
+function writeOutbox(list: Job[]) {
+  localStorage.setItem(OUTBOX_KEY, JSON.stringify(list))
+  setStatus({ ...status, pending: placeJobs(list) })
+}
+
+// Module load: the last menu read, so the kiosk opens with it before (or without) a re-read.
+try {
+  const { menu, paused } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
+  setMenu(menu)
+  status = { ...status, ready: true, paused }
+} catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
+
+/** The five selects in parallel; throws Error(message) on any select error. */
+export async function fetchMenuRows(): Promise<MenuRows> {
+  const rs = await Promise.all([
+    supabase.from('categories').select('id, sort, name'),
+    supabase.from('products').select('id, category_id, name, description, badge, art, sort, available, product_sizes(id, ml, price, sort), product_modifier_groups(group_id)'),
+    supabase.from('modifier_groups').select('id, name, max_select, sort'),
+    supabase.from('modifiers').select('id, group_id, name, price, available, sort'),
+    supabase.from('settings').select('key, value').eq('key', 'kiosk_paused'),
+  ])
+  const failed = rs.find((r) => r.error)?.error
+  if (failed) throw new Error(failed.message)
+  const [categories, products, groups, modifiers, settings] = rs.map((r) => r.data)
+  return { categories, products, groups, modifiers, settings } as MenuRows
+}
+
+// With no session supabase-js sends the anon key (selects answer [], RPCs 42501), and the auth step has no time limit.
+async function guarded<T>(run: () => PromiseLike<T>): Promise<T | 'no_session' | 'timeout'> {
+  try {
+    return await within(REQUEST_MS, (async () => (await supabase.auth.getSession()).data.session ? run() : 'no_session' as const)())
+  } catch {
+    return 'timeout'
+  }
+}
+
+// One run in flight; any calls during it schedule exactly one more.
+function singleFlight(run: () => Promise<void>): () => void {
+  let busy = false, again = false
+  const go = () => {
+    if (busy) return void (again = true)
+    busy = true
+    run().catch(console.error).finally(() => {
+      busy = false
+      if (again) {
+        again = false
+        go()
+      }
+    })
+  }
+  return go
+}
+
+const refresh = singleFlight(async () => {
+  const rows = await guarded(fetchMenuRows)   // a select error counts as 'timeout'
+  if (rows === 'no_session' || rows === 'timeout') return
+  let next: ReturnType<typeof rowsToMenu>
+  try {
+    next = rowsToMenu(rows)
+  } catch {
+    return   // an empty answer never replaces the menu or its cache
+  }
+  setMenu(next.menu)
+  try { localStorage.setItem(MENU_KEY, JSON.stringify(rows)) } catch { /* the cache is only a head start for the next load */ }
+  setStatus({ ...status, ready: true, paused: next.paused })   // a new object re-renders the kiosk with the new menu
+})
+
+const flush = singleFlight(async () => {
+  for (;;) {
+    const job = readOutbox()[0]
+    if (!job) return
+    const { keep, log, stop } = settle(job, await guarded(() => supabase.rpc(job.fn, job.args)))
+    // A fresh read: accept() may have pushed a job while the call was out.
+    let list = readOutbox()
+    list = keep ? list.map((j) => (j.id === job.id ? keep : j)) : list.filter((j) => j.id !== job.id)
+    if (log) list = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args: log })
+    writeOutbox(list)
+    if (stop) return   // stops only on an unchanged job; a repriced one is the head again and goes out at once
+  }
+})
+
+/** Re-read the menu and flush the outbox. */
+export function sync(): void {
+  refresh()
+  flush()
+}
+
+/** Returns the cleanup (StrictMode mounts twice in dev). */
+export function start(): () => void {
+  sync()
+  const tick = setInterval(sync, SYNC_MS)
+  addEventListener('online', sync)
+  return () => {
+    clearInterval(tick)
+    removeEventListener('online', sync)
+  }
+}
+
+/** Queues the order and returns at once; the outbox records it in the background. */
+export function accept(o: { lines: CartLine[]; name: string; here: boolean; note: string }): void {
+  const args = rpcArgs({ id: uuid(), ...o })
+  writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
+  flush()
+}

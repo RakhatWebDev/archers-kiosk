@@ -268,10 +268,10 @@ export function accept(o: { lines: CartLine[]; name: string; here: boolean; note
   - `accept`: `args = rpcArgs({ id: uuid(), ...o })`, push `{ id: args.p_id, fn: 'place_order', args }`, update `pending`, flush. Returns at once.
   - `start()`: `sync()`; `setInterval(sync, SYNC_MS)`; `online` → `sync`. Cleanup removes both (StrictMode mounts twice in dev). No auth or visibility listeners: a sign-in mounts the kiosk (→ `start()`), a token refreshed after an outage comes with `online` or the next tick, and a woken tablet runs the overdue tick.
 
-- [ ] **Step 1:** Implement. Glue only: its decisions are the tested functions of Tasks 2–3.
-- [ ] **Step 2:** green — 27 passed.
-- [ ] **Step 3: Headless check:** none here; `fetchMenuRows` is exercised in Task 7, the rest in Task 9.
-- [ ] **Step 4: Commit** — `feat(kiosk): Supabase sync — cached menu and background outbox`
+- [x] **Step 1:** Implement. Glue only: its decisions are the tested functions of Tasks 2–3.
+- [x] **Step 2:** green — 27 passed.
+- [x] **Step 3: Headless check:** none here; `fetchMenuRows` is exercised in Task 7, the rest in Task 9.
+- [x] **Step 4: Commit** — `feat(kiosk): Supabase sync — cached menu and background outbox`
 
 ### Task 7: Admin — stop-list, prices, pause (admin audit 15, 16)
 
