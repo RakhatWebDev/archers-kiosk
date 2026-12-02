@@ -3,17 +3,17 @@ import { supabase } from './lib/supabase'
 import { tenge, type Product } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu } from './menuRows'
-import { bigChange, parsePrice } from './adminMath'
+import { bigChange, bizDay, parsePrice, report, type ReportRow } from './adminMath'
 import { Mark } from './Drink'
 
 type Rpc = 'set_price' | 'set_available' | 'set_paused'
 
-// Stop-list, prices and pause on the server. Its own copy of the menu: the admin never touches the kiosk's live menu.
+// Report, stop-list, prices and pause on the server. Its own copy of the menu: the admin never touches the kiosk's live menu.
 export default function Admin() {
   const [data, setData] = useState<ReturnType<typeof rowsToMenu>>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [tab, setTab] = useState<'drinks' | 'mods'>('drinks')
+  const [tab, setTab] = useState<'report' | 'drinks' | 'mods'>('report')
 
   async function load() {
     try {
@@ -49,6 +49,7 @@ export default function Admin() {
             label="Планшет принимает заказы" text="Планшет принимает заказы" />
         )}
         <div className="seg seg-sm">
+          <button aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Отчёт</button>
           <button aria-pressed={tab === 'drinks'} onClick={() => setTab('drinks')}>Напитки</button>
           <button aria-pressed={tab === 'mods'} onClick={() => setTab('mods')}>Добавки</button>
         </div>
@@ -63,7 +64,7 @@ export default function Admin() {
       {/* sticky: the admin edits far down the list, an error at the top of the page would go unseen */}
       {msg && <p role="alert" className="sticky top-0 z-10 mx-6 mt-4 rounded-2xl bg-ink text-bg px-5 py-3 font-semibold">{msg}</p>}
 
-      {m && (
+      {tab === 'report' ? <Report /> : m && (
         <main className="px-6 py-5 pb-12">
           {tab === 'drinks'
             ? m.cats.map((c) => (
@@ -93,6 +94,54 @@ export default function Admin() {
         </main>
       )}
     </div>
+  )
+}
+
+// Orders accepted at the tablet for one business day; all statuses count (nothing changes status any more).
+function Report() {
+  const [day, setDay] = useState(() => bizDay(new Date()))
+  const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; error?: string }>()
+  useEffect(() => {
+    let live = true   // a slower answer for an earlier date must not overwrite this one
+    // shortcut: PostgREST returns at most 1000 orders; page with .range() if a day ever has more
+    supabase.from('orders').select('total, order_items(product_id, title, qty)').eq('biz_day', day).then(({ data, error }) => {
+      if (live) setGot(error ? { day, error: error.message } : { day, r: report(data as ReportRow[]) })
+    })
+    return () => void (live = false)
+  }, [day])
+  const { r, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
+
+  const tile = (label: string, value: string) => (
+    <div className="rounded-2xl bg-sheet border border-line px-5 py-4">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="font-display font-semibold text-3xl text-primary tabular-nums">{value}</p>
+    </div>
+  )
+  return (
+    <main className="px-6 py-5 pb-12">
+      <label className="flex flex-col text-sm text-muted mb-4">
+        <span>День</span>
+        {/* a cleared field keeps the day: an empty date is no query */}
+        <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="field mt-1 w-48" />
+      </label>
+      {error && <p role="alert" className="font-semibold text-primary mb-4">Не удалось загрузить отчёт: {error}</p>}
+      {r && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3 mb-6">
+            {tile('Принято заказов', String(r.count))}
+            {tile('Сумма', tenge(r.sum))}
+            {tile('Средний чек', r.avg === null ? '—' : tenge(r.avg))}
+          </div>
+          <h2 className="font-display font-semibold text-2xl text-primary mb-2">Топ-5 напитков</h2>
+          {r.top.length > 0 && (
+            <ol className="rounded-2xl bg-sheet border border-line divide-y divide-line mb-6">
+              {r.top.map((t, i) => <li key={i} className="px-4 py-3 text-lg">{t.title} — {t.qty}</li>)}
+            </ol>
+          )}
+        </>
+      )}
+      <p className="text-sm text-muted">Это заказы, собранные на планшете. Точные продажи — в Quick Resto.</p>
+    </main>
   )
 }
 

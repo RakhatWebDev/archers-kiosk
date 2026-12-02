@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bigChange, parsePrice } from './adminMath'
+import { bigChange, bizDay, parsePrice, report } from './adminMath'
 
 it('parsePrice accepts whole tenge 0–100000', () => {
   expect(parsePrice('1390')).toBe(1390)
@@ -17,4 +17,29 @@ it('bigChange flags more than 50%', () => {
   expect(bigChange(1390, 13900)).toBe(true)
   expect(bigChange(0, 0)).toBe(false)
   expect(bigChange(0, 150)).toBe(true)
+})
+
+// Same instants as db-check 'biz_day switches at 05:00 Almaty'.
+it('bizDay switches at 05:00 Almaty', () => {
+  expect(bizDay(new Date('2026-12-01T04:59:00+05:00'))).toBe('2026-11-30')
+  expect(bizDay(new Date('2026-12-01T05:00:00+05:00'))).toBe('2026-12-01')
+  expect(bizDay(new Date('2026-12-01T23:30:00+05:00'))).toBe('2026-12-01')
+})
+
+const o = (total: number, ...items: [string, string, number][]) =>
+  ({ total, order_items: items.map(([product_id, title, qty]) => ({ product_id, title, qty })) })
+
+it('report counts, sums, averages and ranks the top five', () => {
+  expect(report([
+    o(2230, ['latte', 'Латте', 1]),
+    o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
+    o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
+  ])).toEqual({
+    count: 3, sum: 14680, avg: 4893,
+    top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
+  })
+})
+
+it('an empty day reports zeros', () => {
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [] })
 })
