@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
-  toggleMod, tenge, drinks, inventName, fill, orderNo,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, productById, modById, isQuick, addLine, cartTotal, cartCount, unitPrice,
+  lineOff, toggleMod, tenge, drinks, inventName, fill, orderNo,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
 import { Keyboard, typeChar } from './Keyboard'
-import { placeOrder, menu, isOff, type Order } from './store'
+import { placeOrder, menu, type Order } from './store'
 import { Drink, Mark, Target } from './Drink'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'done'
@@ -61,7 +61,7 @@ export default function Kiosk() {
   const [screen, setScreen] = useState<Screen>('splash')
   const [cat, setCat] = useState<CatId>('coffee')
   const [cart, setCart] = useState<CartLine[]>([])
-  const [open, setOpen] = useState<{ p: Product; size: number } | null>(null)
+  const [open, setOpen] = useState<{ pid: string; size: number } | null>(null)
   const [here, setHere] = useState(true)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -118,11 +118,15 @@ export default function Kiosk() {
     if (screen === 'cart' && cart.length === 0) setScreen('menu')
   }, [screen, cart.length])
 
+  // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
+  const openP = open && productById[open.pid]
+  if (open && !openP) setOpen(null)
   const count = cartCount(cart)
   const total = cartTotal(cart)
+  const anyOff = cart.some(lineOff)
   const inCart = (pid: string) => cart.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0)
   const inc = (key: string, d: number) =>
-    setCart((c) => c.flatMap((x) => (x.key !== key ? [x] : x.qty + d > 0 ? [{ ...x, qty: x.qty + d }] : [])))
+    setCart((c) => c.flatMap((x) => (x.key !== key ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : [])))
   const decLast = (pid: string) => {
     const last = [...cart].reverse().find((l) => l.pid === pid)
     if (last) inc(last.key, -1)
@@ -135,12 +139,12 @@ export default function Kiosk() {
       return
     }
     cardPhoto.current = photo
-    if (!photo || !canMorph()) return setOpen({ p, size })
+    if (!photo || !canMorph()) return setOpen({ pid: p.id, size })
     // The card photo morphs into the big photo of the drink screen.
     photo.style.viewTransitionName = 'drink'
     document.startViewTransition(() => {
       photo.style.viewTransitionName = ''
-      flushSync(() => setOpen({ p, size }))
+      flushSync(() => setOpen({ pid: p.id, size }))
     })
   }
 
@@ -199,16 +203,16 @@ export default function Kiosk() {
               <span>{t('checkout')}</span>
             </button>
           )}
-          {open && (
+          {open && openP && (
             <DrinkView
-              key={open.p.id}
-              p={open.p}
+              key={open.pid}
+              p={openP}
               initSize={open.size}
               lang={lang}
               onClose={closeView}
               onAdd={(size, mods, qty, photo) => {
                 flyToCart(photo)
-                setCart((c) => addLine(c, open.p.id, size, mods, qty))
+                setCart((c) => addLine(c, open.pid, size, mods, qty))
                 setOpen(null)
               }}
             />
@@ -237,9 +241,19 @@ export default function Kiosk() {
                           {p.name[lang]} {ml ? <span className="text-muted font-normal">{ml} {t('ml')}</span> : null}
                         </p>
                         {l.mods.length > 0 && <p className="text-sm text-muted">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
-                        <p className="tabular-nums font-semibold mt-0.5">{tenge(unitPrice(l) * l.qty)}</p>
+                        {lineOff(l) ? (
+                          <p className="font-semibold text-primary mt-0.5">{t('soldOut')}</p>
+                        ) : (
+                          <p className="tabular-nums font-semibold mt-0.5">{tenge(unitPrice(l) * l.qty)}</p>
+                        )}
                       </div>
-                      <Stepper value={l.qty} onDec={() => inc(l.key, -1)} onInc={() => inc(l.key, 1)} />
+                      {lineOff(l) ? (
+                        <button onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="btn-outline shrink-0">
+                          {t('remove')}
+                        </button>
+                      ) : (
+                        <Stepper value={l.qty} onDec={() => inc(l.key, -1)} onInc={() => inc(l.key, 1)} />
+                      )}
                     </li>
                   )
                 })}
@@ -252,7 +266,8 @@ export default function Kiosk() {
                 <span className="text-muted">{t('total')}</span>
                 <span className="font-semibold tabular-nums">{tenge(total)}</span>
               </div>
-              <button onClick={() => setScreen('details')} className="btn-primary w-full min-h-16 text-xl">
+              {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
+              <button onClick={() => setScreen('details')} disabled={anyOff} className="btn-primary w-full min-h-16 text-xl">
                 {t('next')}
               </button>
               <p className="text-center text-sm text-muted mt-2">{t('payAtBar')}</p>
@@ -539,7 +554,7 @@ type CardProps = {
 
 function Card({ p, lang, n, onTap, onDec }: CardProps) {
   const photo = useRef<HTMLDivElement>(null)
-  const off = isOff(p.id)
+  const off = !!p.off
   const go = (size: number) => !off && onTap(p, size, photo.current)
   return (
     <li className={`flex flex-col ${off ? 'sold-out' : ''}`}>
@@ -573,12 +588,14 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   )
 }
 
-function Stepper({ value, onDec, onInc, min = 0 }: { value: number; onDec: () => void; onInc: () => void; min?: number }) {
+type StepperProps = { value: number; onDec: () => void; onInc: () => void; min?: number; max?: number }
+
+function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) {
   return (
     <div className="stepper">
       <button onClick={onDec} disabled={value <= min} aria-label="−1">−</button>
       <span className="tabular-nums" aria-live="polite">{value}</span>
-      <button onClick={onInc} aria-label="+1">+</button>
+      <button onClick={onInc} disabled={value >= max} aria-label="+1">+</button>
     </div>
   )
 }
@@ -609,19 +626,21 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
   const [qty, setQty] = useState(1)
   const [panel, setPanel] = useState<GroupId | null>(null)
   const photo = useRef<HTMLDivElement>(null)
-  const unit = unitPrice({ pid: p.id, size, mods })
+  // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
+  const picked = mods.filter((id) => modById[id] && !modById[id].off)
+  const unit = unitPrice({ pid: p.id, size, mods: picked })
   const bigger = p.sizes[size + 1]
   const groups = p.mods ?? []
   const ml = UI.ml[lang]
-  const picked = (g: GroupId) => mods.filter((m) => modById[m].group === g).map((m) => modById[m].name[lang])
+  const pickedIn = (g: GroupId) => picked.filter((m) => modById[m].group === g).map((m) => modById[m].name[lang])
 
   const opts = (g: GroupId) => [
     ...(g === 'milk'
       ? [
           <button
             key="regular"
-            aria-pressed={!mods.some((m) => modById[m].group === 'milk')}
-            onClick={() => setMods((ms) => ms.filter((m) => modById[m].group !== 'milk'))}
+            aria-pressed={!picked.some((m) => modById[m].group === 'milk')}
+            onClick={() => setMods(picked.filter((m) => modById[m].group !== 'milk'))}
             className="opt opt-in"
             style={{ '--i': 0 } as CSSProperties}
           >
@@ -629,11 +648,11 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
           </button>,
         ]
       : []),
-    ...MODS.filter((m) => m.group === g && !isOff(m.id)).map((m, k) => (
+    ...MODS.filter((m) => m.group === g && !m.off).map((m, k) => (
       <button
         key={m.id}
-        aria-pressed={mods.includes(m.id)}
-        onClick={() => setMods((ms) => toggleMod(ms, m.id))}
+        aria-pressed={picked.includes(m.id)}
+        onClick={() => setMods(toggleMod(picked, m.id))}
         className="opt opt-in"
         style={{ '--i': k + 1 } as CSSProperties}
       >
@@ -686,7 +705,7 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
         {groups.length > 0 && (
           <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${groups.length}, minmax(0,1fr))` }}>
             {groups.map((g) => {
-              const sel = picked(g)
+              const sel = pickedIn(g)
               return (
                 <button key={g} aria-pressed={panel === g} onClick={() => setPanel(panel === g ? null : g)} className="tile text-left items-start">
                   <span className="font-semibold">{GROUPS[g].name[lang]}</span>
@@ -697,12 +716,13 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
           </div>
         )}
         <div className="flex items-center gap-3">
-          <Stepper value={qty} min={1} onDec={() => setQty((q) => Math.max(1, q - 1))} onInc={() => setQty((q) => q + 1)} />
+          <Stepper value={qty} min={1} onDec={() => setQty((q) => Math.max(1, q - 1))} onInc={() => setQty((q) => Math.min(MAX_QTY, q + 1))} />
           <button
-            onClick={() => onAdd(size, mods, qty, photo.current)}
+            onClick={() => onAdd(size, picked, qty, photo.current)}
+            disabled={p.off}
             className="btn-primary flex-1 min-w-0 justify-between min-h-16 px-4 gap-2 text-lg md:text-xl"
           >
-            <span>{UI.add[lang]}</span>
+            <span>{p.off ? UI.soldOut[lang] : UI.add[lang]}</span>
             <span className="tabular-nums">{tenge(unit * qty)}</span>
           </button>
         </div>

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { PRODUCTS, productById, modById, unitPrice, cartTotal, type CartLine } from './data'
+import { PRODUCTS, MODS, productById, modById, unitPrice, cartTotal, type CartLine } from './data'
 
 // shortcut: orders live in localStorage, so the kiosk and the barista screen sync only inside one browser
 // (tabs, iframes on /#/demo). The pilot replaces this module with Supabase + Realtime.
@@ -40,18 +40,21 @@ function persisted<T>(key: string, initial: T) {
 // ---------- admin: stop-list and price overrides ----------
 export type MenuState = { off: string[]; price: Record<string, number> }
 export const menu = persisted<MenuState>('ak.menu', { off: [], price: {} })
-export const isOff = (id: string) => menu.get().off.includes(id)
 export const BASE_PRICE: Record<string, number> = Object.fromEntries(
   PRODUCTS.flatMap((p) => p.sizes.map((s, i) => [`${p.id}:${i}`, s.price])),
 )
-// shortcut: overrides are patched into the shared menu objects so every price reader sees them;
-// the pilot keeps prices in the database instead.
-function applyPrices() {
-  const ov = menu.get().price
-  for (const p of PRODUCTS) p.sizes.forEach((s, i) => (s.price = ov[`${p.id}:${i}`] ?? BASE_PRICE[`${p.id}:${i}`]))
+// shortcut: the stop-list and price overrides are patched into the live menu objects so every reader sees them;
+// the pilot keeps both in the database instead.
+function applyMenu() {
+  const { off, price: ov } = menu.get()
+  for (const p of PRODUCTS) {
+    p.off = off.includes(p.id)
+    p.sizes.forEach((s, i) => (s.price = ov[`${p.id}:${i}`] ?? BASE_PRICE[`${p.id}:${i}`]))
+  }
+  for (const m of MODS) m.off = off.includes(m.id)
 }
-applyPrices()
-menu.subscribe(applyPrices) // registered before any React subscriber, so prices update before re-render
+applyMenu()
+menu.subscribe(applyMenu) // registered before any React subscriber, so the menu updates before re-render
 
 export function toggleOff(id: string) {
   const m = menu.get()

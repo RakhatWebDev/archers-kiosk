@@ -1,6 +1,11 @@
-import { expect, it } from 'vitest'
-import { PRODUCTS, MODS, GROUPS, addLine, cartTotal, drinks, inventName, isQuick, orderNo, toggleMod, unitPrice } from './data'
+import { afterEach, expect, it } from 'vitest'
+import {
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, orderNo, productById,
+  pruneCart, setMenu, toggleMod, unitPrice, type CartLine,
+} from './data'
 import { typeChar } from './Keyboard'
+
+afterEach(() => setMenu(SEED))
 
 it('prices a 450 ml latte with oat milk and two syrups', () => {
   expect(unitPrice({ pid: 'latte', size: 1, mods: ['m-oat', 's-vanilla', 's-caramel'] })).toBe(1390 + 690 + 150 + 150)
@@ -59,4 +64,34 @@ it('formats kiosk order numbers like the receipt', () => {
 
 it('counts drinks in Russian', () => {
   expect([1, 2, 5, 11, 21, 22].map((n) => drinks(n, 'ru'))).toEqual(['1 напиток', '2 напитка', '5 напитков', '11 напитков', '21 напиток', '22 напитка'])
+})
+
+it('setMenu swaps the menu every price reader sees', () => {
+  const m = structuredClone(SEED); m.products.find((p) => p.id === 'latte')!.sizes[1].price = 1450
+  setMenu(m)
+  expect(unitPrice({ pid: 'latte', size: 1, mods: ['m-oat'] })).toBe(1450 + 690)
+  expect(PRODUCTS).toBe(m.products)
+})
+
+it('a cart line is off when its drink or an option is in the stop-list', () => {
+  setMenu(structuredClone(SEED))
+  const [line] = addLine([], 'latte', 0, ['m-oat'])
+  expect(lineOff(line)).toBe(false)
+  modById['m-oat'].off = true;  expect(lineOff(line)).toBe(true)
+  modById['m-oat'].off = false; productById.latte.off = true; expect(lineOff(line)).toBe(true)
+})
+
+it('pruneCart drops what the menu no longer has', () => {
+  const ok = addLine([], 'latte', 1, ['m-oat'])
+  expect(pruneCart(ok)).toBe(ok)
+  const bad = [...ok, { ...ok[0], key: 'a', pid: 'gone' }, { ...ok[0], key: 'b', size: 5 },
+    { ...ok[0], key: 'c', mods: ['x-gone'] }, { ...ok[0], key: 'd', pid: 'tea-kazakh', size: 0, mods: ['m-oat'] }]
+  expect(pruneCart(bad)).toEqual(ok)
+})
+
+it('addLine stops at 20 cups and 30 lines', () => {
+  expect(addLine(addLine([], 'latte', 1, [], 15), 'latte', 1, [], 10)[0].qty).toBe(20)
+  const all = PRODUCTS.flatMap((p) => p.sizes.map((_, i) => [p.id, i] as const))
+  const full = all.slice(0, 30).reduce((c, [pid, i]) => addLine(c, pid, i, []), [] as CartLine[])
+  expect(addLine(full, all[30][0], all[30][1], [])).toBe(full)
 })
