@@ -169,7 +169,7 @@ function DrinkRow({ p, onToggle, price, onCheck }: {
   return (
     <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${p.off ? 'bg-[#F0E4D4]' : ''}`}>
       <img
-        src={`${import.meta.env.BASE_URL}photos/${p.id}.jpg`}
+        src={`${import.meta.env.BASE_URL}photos/${p.id}.webp`}
         alt=""
         className={`w-14 h-16 rounded-xl object-cover bg-[#E6D8C4] ${p.off ? 'grayscale opacity-60' : ''}`}
         onError={(e) => (e.currentTarget.style.visibility = 'hidden')}

@@ -182,7 +182,6 @@ h1, h2 { text-wrap: balance; }
     width: 2.75rem; height: 2.75rem; border-radius: var(--r-pill); font-size: 1.4rem; line-height: 1;
     border: 1px solid currentColor;
   }
-  .glow { background: radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 75%); }
 
   .cart-bar {
     position: fixed; z-index: 20;
@@ -313,19 +312,13 @@ h1, h2 { text-wrap: balance; }
   }
 }
 
-/* splash: photos crossfade with a slow Ken Burns drift; shades keep text readable on any photo */
-.hero { transition: opacity 1.4s ease; animation: kenburns 18s ease-in-out infinite alternate; }
-.splash-shade {
-  background: linear-gradient(180deg, rgb(26 15 18 / .72) 0%, rgb(26 15 18 / .1) 30%, rgb(26 15 18 / 0) 48%, rgb(26 15 18 / .55) 66%, rgb(26 15 18 / .94) 88%);
-}
-.drink-shade {
-  background: linear-gradient(180deg, rgb(26 15 18 / .45) 0%, rgb(26 15 18 / 0) 22%, rgb(26 15 18 / 0) 50%, rgb(26 15 18 / .7) 80%, var(--color-bg) 100%);
-}
-
-/* one warm grade makes photos from different stock authors read as one series */
-.card-photo img, .kiosk li img { filter: sepia(.07) saturate(1.04); }
-/* the dark drink screen dims bright stock backgrounds so the screen stays dark */
-.drink-photo img { filter: sepia(.07) saturate(1.06) brightness(.8) contrast(1.06); }
+/* splash: the next photo fades in over the current one, which stays opaque beneath (no dip to dark); only the shown photo
+   drifts, once — 7.6 s = the 6 s interval + the 1.6 s fade, so it is at rest when the next one takes over */
+.hero { opacity: 0; transition: opacity 0s 1.6s; }
+.hero.on { z-index: 1; opacity: 1; transition: opacity 1.6s ease-in-out; animation: drift 7.6s cubic-bezier(.33, 1, .68, 1) both; }
+/* photographs are shown as they are: a shade sits only behind words (the language labels, the drink name) */
+.splash-shade { background: linear-gradient(180deg, transparent 52%, rgb(26 15 18 / .55) 70%, rgb(26 15 18 / .92) 90%); }
+.drink-shade { background: linear-gradient(180deg, transparent 45%, rgb(26 15 18 / .7) 78%, var(--color-bg) 100%); }
 
 /* drink screen: option tiles arrive as a wave over the photo, a picked tile clicks */
 .panel-in { animation: fade-in .2s ease-out both; }
@@ -369,7 +362,7 @@ h1, h2 { text-wrap: balance; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
-@keyframes kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
+@keyframes drift { from { transform: scale(1.06); } }
 @keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.05); } 100% { transform: scale(1); } }
 

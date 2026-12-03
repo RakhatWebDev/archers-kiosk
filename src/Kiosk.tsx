@@ -15,7 +15,7 @@ const IDLE_COUNT = 15 // seconds before the order resets
 const SHOW_MS = 120_000 // barista screen without «Принято» returns to the splash, nothing recorded
 const ARM_MS = 1500 // «Принято» waits: the second tap of a double tap on «Подтвердить» must not record the order
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
-const HEROES = ['hero-1', 'hero-2', 'hero-3', 'hero-4']
+const HEROES = ['hero-1', 'hero-3', 'hero-4'] // no hero-2: no crop put its pour below the roundel
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
   ['ru', 'Русский', 'Рус'],
@@ -26,7 +26,7 @@ const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: '�
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-primary', show: 'bg-paper' }
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
-const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
+const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const canMorph = () => 'startViewTransition' in document && !calm()
 
@@ -417,24 +417,27 @@ export default function Kiosk() {
   )
 }
 
-/** Product photo with a vector fallback while the stock file is missing. */
-function Photo({ p, className = '', eager }: { p: Product; className?: string; eager?: boolean }) {
-  const [failed, setFailed] = useState(false)
-  if (failed)
+/** Product photo. `big` (the drink sheet) takes the 1600 file over the cached card file, so the morph never shows a blank frame;
+ *  a missing file falls back to the next one, then to the vector drink. */
+function Photo({ p, className = '', big }: { p: Product; className?: string; big?: boolean }) {
+  const files = big ? [`${p.id}-big`, p.id] : [p.id]
+  const [step, setStep] = useState(0)
+  if (step >= files.length)
     return (
-      <div className={`grid place-items-center bg-[radial-gradient(circle_at_50%_60%,#fff8,#0000_70%)] ${className}`}>
+      <div className={`grid place-items-center bg-sheet ${className}`}>
         <Drink art={p.art} className="h-[82%]" />
       </div>
     )
   return (
     <img
-      src={photoUrl(p.id)}
+      src={photoUrl(files[step])}
       alt=""
-      loading={eager ? 'eager' : 'lazy'}
+      loading={big ? 'eager' : 'lazy'}
       decoding="async"
       draggable={false}
-      onError={() => setFailed(true)}
+      onError={() => setStep((s) => s + 1)}
       className={`object-cover ${className}`}
+      style={big ? { backgroundImage: `url(${photoUrl(p.id)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     />
   )
 }
@@ -444,25 +447,28 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
   const [i, setI] = useState(0)
   const [heroes, setHeroes] = useState(HEROES)
   useEffect(() => {
-    const iv = setInterval(() => setI((x) => x + 1), 6000)
+    // Reduce Motion: the first photo holds still
+    const iv = setInterval(() => !calm() && setI((x) => x + 1), 6000)
     return () => clearInterval(iv)
   }, [])
   const cur = heroes.length ? i % heroes.length : 0
   return (
     <div data-theme="c" className="relative h-full overflow-hidden bg-bg text-ink">
-      {heroes.map((h, k) => (
-        <img
-          key={h}
-          src={photoUrl(h)}
-          alt=""
-          draggable={false}
-          onError={() => setHeroes((hs) => hs.filter((x) => x !== h))}
-          className={`hero absolute inset-0 h-full w-full object-cover ${k === cur ? 'opacity-100' : 'opacity-0'}`}
-          style={{ animationDelay: `${-k * 3.5}s` }}
-        />
-      ))}
+      {/* isolate: the shown photo's z-index stays under the shade, the roundel and the buttons */}
+      <div className="absolute inset-0 isolate">
+        {heroes.map((h, k) => (
+          <img
+            key={h}
+            src={photoUrl(h)}
+            alt=""
+            draggable={false}
+            onError={() => setHeroes((hs) => hs.filter((x) => x !== h))}
+            className={`hero absolute inset-0 h-full w-full object-cover ${k === cur ? 'on' : ''}`}
+          />
+        ))}
+      </div>
       {!heroes.length && (
-        <div className="absolute inset-0 grid place-items-center glow">
+        <div className="absolute inset-0 grid place-items-center">
           <Drink art={productById['red-arrow'].art} className="h-[42vh]" />
         </div>
       )}
@@ -473,13 +479,6 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
           <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="w-[min(60vw,32vh,420px)] drop-shadow-[0_10px_28px_rgb(0_0_0/.45)]" />
         </h1>
         <div className="flex-1" />
-        {heroes.length > 1 && (
-          <div className="flex gap-2 mb-6" aria-hidden="true">
-            {heroes.map((h, k) => (
-              <span key={h} className={`h-1.5 rounded-full transition-all duration-500 ${k === cur ? 'w-8 bg-[#EFE3CF]' : 'w-1.5 bg-[#EFE3CF]/45'}`} />
-            ))}
-          </div>
-        )}
         {closed ? (
           // A tap re-reads at once: after unpausing, the barista taps here instead of waiting up to 5 minutes.
           <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default">
@@ -776,7 +775,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
     <div role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
       <div className="relative flex-1 min-h-0">
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden" style={{ viewTransitionName: 'drink' }}>
-          <Photo p={p} eager className="h-full w-full" />
+          <Photo p={p} big className="h-full w-full" />
         </div>
         <div className="absolute inset-0 drink-shade" />
         <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
