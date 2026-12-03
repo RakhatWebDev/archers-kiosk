@@ -248,7 +248,8 @@ export default function Kiosk() {
           )}
           {/* stays mounted, so a screen reader hears each quick add */}
           <div role="status">
-            {added && (
+            {/* gone from the cart (cleared, pruned by a menu re-read): nothing left to undo */}
+            {added && lines.some((l) => l.key === added.key) && (
               <button
                 onClick={() => { inc(added.key, -1); setAdded(null) }}
                 className="toast fade-in"

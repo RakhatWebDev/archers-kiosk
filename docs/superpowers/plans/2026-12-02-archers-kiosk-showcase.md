@@ -380,7 +380,7 @@ Task 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Tasks 1–4 do no
 
 - An order sent after an outage gets the business day of its arrival, not of «Принято» (`place_order` stamps `biz_day` at insert).
 - Anyone at the tablet can tap «Принято»; the report counts accepted orders, not payments — Quick Resto has the real sales.
-- `paused` drops an order accepted before the tablet re-read the pause (spec); the event is in `kiosk_events`.
+- `paused` drops any order accepted while the server is paused — before the tablet re-read the pause or after it, since the barista card does not check `status.paused` (spec); the event is in `kiosk_events`.
 - A cold start or reload without network shows Safari's offline page (no service worker, `index.html` is served `max-age=0, must-revalidate`); an open kiosk keeps working on its menu and outbox.
 - The outbox keeps the newest 200 jobs; the report reads up to 1000 orders a day; the cart does not survive a reload; fonts still come from Google Fonts (existing shortcut in `index.html`).
 
