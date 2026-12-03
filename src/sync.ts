@@ -33,7 +33,8 @@ export const getStatus = (): KioskStatus => status
 // No try/catch: a write that fails must not look like a queued order.
 function writeOutbox(list: Job[]) {
   localStorage.setItem(OUTBOX_KEY, JSON.stringify(list))
-  setStatus({ ...status, pending: placeJobs(list) })
+  const pending = placeJobs(list)
+  if (pending !== status.pending) setStatus({ ...status, pending })   // same count: same object, no re-render
 }
 
 // Module load: the last menu read, so the kiosk opens with it before (or without) a re-read.

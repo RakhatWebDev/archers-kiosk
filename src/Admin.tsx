@@ -37,7 +37,7 @@ export default function Admin() {
   }
   const price = (p_kind: 'size' | 'modifier', p_id: string) => (p_price: number) => save('set_price', { p_kind, p_id, p_price })
   const avail = (p_kind: 'product' | 'modifier', p_id: string, p_available: boolean) => () => save('set_available', { p_kind, p_id, p_available })
-  const priceError = () => setMsg('Цена — целое число от 0 до 100 000 ₸')
+  const priceCheck = (ok: boolean) => setMsg(ok ? null : 'Цена — целое число от 0 до 100 000 ₸')   // a good entry clears an old error
   const show = (t: typeof tab) => { setTab(t); setMsg(null) }   // an old error must not read as one on the new tab
 
   const m = data?.menu
@@ -77,7 +77,7 @@ export default function Admin() {
                   <h2 className="font-display font-semibold text-2xl text-primary mb-2">{c.name.ru}</h2>
                   <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
                     {m.products.filter((p) => p.cat === c.id).map((p) => (
-                      <DrinkRow key={p.id} p={p} onToggle={avail('product', p.id, !!p.off)} price={(id) => price('size', id)} onError={priceError} />
+                      <DrinkRow key={p.id} p={p} onToggle={avail('product', p.id, !!p.off)} price={(id) => price('size', id)} onCheck={priceCheck} />
                     ))}
                   </ul>
                 </section>
@@ -89,7 +89,7 @@ export default function Admin() {
                     {m.mods.filter((x) => x.group === g).map((x) => (
                       <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                         <span className={`flex-1 min-w-32 text-lg ${x.off ? 'text-muted line-through' : ''}`}>{x.name.ru}</span>
-                        <PriceInput label="Цена" owner={x.name.ru} value={x.price} onSave={price('modifier', x.id)} onError={priceError} />
+                        <PriceInput label="Цена" owner={x.name.ru} value={x.price} onSave={price('modifier', x.id)} onCheck={priceCheck} />
                         <Switch on={!x.off} onToggle={avail('modifier', x.id, !!x.off)} label={x.name.ru} />
                       </li>
                     ))}
@@ -104,7 +104,8 @@ export default function Admin() {
 
 // Orders accepted at the tablet for one business day; all statuses count (nothing changes status any more).
 function Report() {
-  const [day, setDay] = useState(() => bizDay(new Date()))
+  const [picked, setPicked] = useState<string | null>(null)   // null: today's business day, which rolls over at 05:00
+  const day = picked ?? bizDay(new Date())
   const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; error?: string }>()
   const [tick, setTick] = useState(0)
   // The owner leaves the tab open on the phone: coming back to it re-reads the numbers.
@@ -131,11 +132,16 @@ function Report() {
   )
   return (
     <main className="px-6 py-5 pb-12">
-      <label className="flex flex-col text-sm text-muted mb-4">
-        <span>День</span>
-        {/* a cleared field keeps the day: an empty date is no query */}
-        <input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} className="field mt-1 w-48" />
-      </label>
+      <div className="flex flex-wrap items-end gap-3 mb-4">
+        <label className="flex flex-col text-sm text-muted">
+          <span>День</span>
+          {/* a cleared field keeps the day: an empty date is no query */}
+          <input type="date" value={day}
+            onChange={(e) => e.target.value && setPicked(e.target.value === bizDay(new Date()) ? null : e.target.value)}
+            className="field mt-1 w-48" />
+        </label>
+        <button className="btn-outline" onClick={() => setTick((n) => n + 1)}>Обновить</button>
+      </div>
       {error && <p role="alert" className="font-semibold text-primary mb-4">Не удалось загрузить отчёт: {error}</p>}
       {r && (
         <>
@@ -157,8 +163,8 @@ function Report() {
   )
 }
 
-function DrinkRow({ p, onToggle, price, onError }: {
-  p: Product; onToggle: () => void; price: (sizeId: string) => (n: number) => Promise<void>; onError: () => void
+function DrinkRow({ p, onToggle, price, onCheck }: {
+  p: Product; onToggle: () => void; price: (sizeId: string) => (n: number) => Promise<void>; onCheck: (ok: boolean) => void
 }) {
   return (
     <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${p.off ? 'bg-[#F0E4D4]' : ''}`}>
@@ -174,7 +180,7 @@ function DrinkRow({ p, onToggle, price, onError }: {
       </div>
       <div className="flex gap-2">
         {p.sizes.map((s) => (
-          <PriceInput key={s.id} label={s.ml ? `${s.ml} мл` : 'Цена'} owner={p.name.ru} value={s.price} onSave={price(String(s.id))} onError={onError} />
+          <PriceInput key={s.id} label={s.ml ? `${s.ml} мл` : 'Цена'} owner={p.name.ru} value={s.price} onSave={price(String(s.id))} onCheck={onCheck} />
         ))}
       </div>
       <Switch on={!p.off} onToggle={onToggle} label={p.name.ru} />
@@ -182,13 +188,13 @@ function DrinkRow({ p, onToggle, price, onError }: {
   )
 }
 
-function PriceInput({ label, owner, value, onSave, onError }: { label: string; owner: string; value: number; onSave: (n: number) => Promise<void>; onError: () => void }) {
+function PriceInput({ label, owner, value, onSave, onCheck }: { label: string; owner: string; value: number; onSave: (n: number) => Promise<void>; onCheck: (ok: boolean) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   async function commit() {
     if (draft === null) return
     const n = parsePrice(draft)
-    if (n === null) onError()
-    else if (n !== value && (!bigChange(value, n) || confirm(`Цена меняется больше чем на 50%: было ${tenge(value)}, станет ${tenge(n)}. Сохранить?`))) await onSave(n)
+    onCheck(n !== null)
+    if (n !== null && n !== value && (!bigChange(value, n) || confirm(`Цена меняется больше чем на 50%: было ${tenge(value)}, станет ${tenge(n)}. Сохранить?`))) await onSave(n)
     setDraft(null)   // after the re-read, so the field never flashes the old price
   }
   return (
