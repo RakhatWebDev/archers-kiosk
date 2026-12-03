@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase'
 import { tenge, type Product } from './data'
 import { fetchMenuRows } from './sync'
@@ -15,12 +15,16 @@ export default function Admin() {
   const [msg, setMsg] = useState<string | null>(null)
   const [tab, setTab] = useState<'report' | 'drinks' | 'mods'>('report')
 
+  const loads = useRef(0)
   async function load() {
+    const n = ++loads.current   // two quick saves: only the last re-read may set the screen
     try {
-      setData(rowsToMenu(await fetchMenuRows()))
+      const next = rowsToMenu(await fetchMenuRows())
+      if (n !== loads.current) return
+      setData(next)
       setLoadError(null)
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : String(e))
+      if (n === loads.current) setLoadError(e instanceof Error ? e.message : String(e))
     }
   }
   useEffect(() => void load(), [])
@@ -34,6 +38,7 @@ export default function Admin() {
   const price = (p_kind: 'size' | 'modifier', p_id: string) => (p_price: number) => save('set_price', { p_kind, p_id, p_price })
   const avail = (p_kind: 'product' | 'modifier', p_id: string, p_available: boolean) => () => save('set_available', { p_kind, p_id, p_available })
   const priceError = () => setMsg('Цена — целое число от 0 до 100 000 ₸')
+  const show = (t: typeof tab) => { setTab(t); setMsg(null) }   // an old error must not read as one on the new tab
 
   const m = data?.menu
   return (
@@ -49,9 +54,9 @@ export default function Admin() {
             label="Планшет принимает заказы" text="Планшет принимает заказы" />
         )}
         <div className="seg seg-sm">
-          <button aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Отчёт</button>
-          <button aria-pressed={tab === 'drinks'} onClick={() => setTab('drinks')}>Напитки</button>
-          <button aria-pressed={tab === 'mods'} onClick={() => setTab('mods')}>Добавки</button>
+          <button aria-pressed={tab === 'report'} onClick={() => show('report')}>Отчёт</button>
+          <button aria-pressed={tab === 'drinks'} onClick={() => show('drinks')}>Напитки</button>
+          <button aria-pressed={tab === 'mods'} onClick={() => show('mods')}>Добавки</button>
         </div>
       </header>
       <p className="px-6 pt-4 text-sm text-muted">Планшет увидит изменения при возврате на заставку или в течение 5 минут.</p>
@@ -84,7 +89,7 @@ export default function Admin() {
                     {m.mods.filter((x) => x.group === g).map((x) => (
                       <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                         <span className={`flex-1 min-w-32 text-lg ${x.off ? 'text-muted line-through' : ''}`}>{x.name.ru}</span>
-                        <PriceInput label="Цена" value={x.price} onSave={price('modifier', x.id)} onError={priceError} />
+                        <PriceInput label="Цена" owner={x.name.ru} value={x.price} onSave={price('modifier', x.id)} onError={priceError} />
                         <Switch on={!x.off} onToggle={avail('modifier', x.id, !!x.off)} label={x.name.ru} />
                       </li>
                     ))}
@@ -101,6 +106,13 @@ export default function Admin() {
 function Report() {
   const [day, setDay] = useState(() => bizDay(new Date()))
   const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; error?: string }>()
+  const [tick, setTick] = useState(0)
+  // The owner leaves the tab open on the phone: coming back to it re-reads the numbers.
+  useEffect(() => {
+    const again = () => document.visibilityState === 'visible' && setTick((n) => n + 1)
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [])
   useEffect(() => {
     let live = true   // a slower answer for an earlier date must not overwrite this one
     // shortcut: PostgREST returns at most 1000 orders; page with .range() if a day ever has more
@@ -108,7 +120,7 @@ function Report() {
       if (live) setGot(error ? { day, error: error.message } : { day, r: report(data as ReportRow[]) })
     })
     return () => void (live = false)
-  }, [day])
+  }, [day, tick])
   const { r, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
 
   const tile = (label: string, value: string) => (
@@ -162,7 +174,7 @@ function DrinkRow({ p, onToggle, price, onError }: {
       </div>
       <div className="flex gap-2">
         {p.sizes.map((s) => (
-          <PriceInput key={s.id} label={s.ml ? `${s.ml} мл` : 'Цена'} value={s.price} onSave={price(String(s.id))} onError={onError} />
+          <PriceInput key={s.id} label={s.ml ? `${s.ml} мл` : 'Цена'} owner={p.name.ru} value={s.price} onSave={price(String(s.id))} onError={onError} />
         ))}
       </div>
       <Switch on={!p.off} onToggle={onToggle} label={p.name.ru} />
@@ -170,7 +182,7 @@ function DrinkRow({ p, onToggle, price, onError }: {
   )
 }
 
-function PriceInput({ label, value, onSave, onError }: { label: string; value: number; onSave: (n: number) => Promise<void>; onError: () => void }) {
+function PriceInput({ label, owner, value, onSave, onError }: { label: string; owner: string; value: number; onSave: (n: number) => Promise<void>; onError: () => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   async function commit() {
     if (draft === null) return
@@ -184,6 +196,7 @@ function PriceInput({ label, value, onSave, onError }: { label: string; value: n
       <span>{label}</span>
       <span className="relative mt-1">
         <input
+          aria-label={`${owner}, ${label}`}
           inputMode="numeric"
           value={draft ?? String(value)}
           onChange={(e) => setDraft(e.target.value)}

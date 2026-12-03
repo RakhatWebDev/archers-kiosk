@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { within, REQUEST_MS } from './outbox'
+import { getStatus, subscribe } from './sync'
 import { Mark } from './Drink'
 
 export type SessionState = Session | null | 'offline' | undefined
@@ -37,12 +38,18 @@ export default function Login({ session }: { session: SessionState }) {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const r = await within(REQUEST_MS, supabase.auth.signInWithPassword({ email: email.trim(), password }))
-    setBusy(false)
-    if (r === 'timeout') return setError('Нет связи с сервером')
-    if (r.error) return setError(r.error.message)
-    location.hash = HOME[r.data.user.app_metadata.role] ?? '#/login'
+    try {
+      const r = await within(REQUEST_MS, supabase.auth.signInWithPassword({ email: email.trim(), password }))
+      if (r === 'timeout') return setError('Нет связи с сервером')
+      if (r.error) return setError(r.error.code === 'invalid_credentials' ? 'Неверная почта или пароль' : r.error.message)
+      location.hash = HOME[r.data.user.app_metadata.role] ?? '#/login'
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))   // auth-js rethrows non-auth errors, e.g. a failed storage write
+    } finally {
+      setBusy(false)
+    }
   }
+  const { pending } = useSyncExternalStore(subscribe, getStatus)
 
   const role: string | undefined = session && session !== 'offline' ? session.user.app_metadata.role : undefined
   return (
@@ -55,6 +62,8 @@ export default function Login({ session }: { session: SessionState }) {
         {session && session !== 'offline' ? (
           <>
             <p className="text-lg">Вы вошли как {session.user.email} ({role ?? 'без роли'})</p>
+            {/* queued orders go out under whoever signs in next: check before signing out or cleaning the database */}
+            {pending > 0 && <p role="status" className="font-semibold text-primary mt-2">Не отправлено в отчёт: {pending}</p>}
             <div className="flex flex-wrap gap-3 mt-6">
               {role && HOME[role] && <a className="btn-primary" href={HOME[role]}>Открыть</a>}
               {/* local: the default 'global' would also sign the tablet out at its next refresh */}

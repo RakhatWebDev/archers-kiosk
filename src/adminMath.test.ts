@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest'
 import { bigChange, bizDay, parsePrice, report } from './adminMath'
+import { tenge } from './data'
 
 it('parsePrice accepts whole tenge 0–100000', () => {
   expect(parsePrice('1390')).toBe(1390)
   expect(parsePrice('1 390 ₸')).toBe(1390)
+  expect(parsePrice(tenge(1390))).toBe(1390)   // no-break spaces, as the kiosk and the confirm text print it
   expect(parsePrice('0')).toBe(0)
   expect(parsePrice('100000')).toBe(100000)
   for (const s of ['', '12a', '-5', '13.5', '100001']) expect(parsePrice(s), s).toBeNull()
@@ -38,6 +40,12 @@ it('report counts, sums, averages and ranks the top five', () => {
     count: 3, sum: 14680, avg: 4893,
     top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
   })
+})
+
+it('report groups by product, keeps the first title and rounds the average', () => {
+  // 1001 / 2 = 500.5: Math.round gives 501, Math.floor 500; a renamed drink must not split into two top-5 entries
+  expect(report([o(1001, ['latte', 'Латте', 1]), o(0, ['latte', 'Латте старый', 1])]))
+    .toEqual({ count: 2, sum: 1001, avg: 501, top: [{ title: 'Латте', qty: 2 }] })
 })
 
 it('an empty day reports zeros', () => {

@@ -132,12 +132,12 @@ export default function Kiosk() {
 
   useEffect(() => {
     if (screen !== 'show') return
-    setArmed(false)
     const arm = setTimeout(() => setArmed(true), ARM_MS)
     const tm = setTimeout(reset, SHOW_MS)
     return () => {
       clearTimeout(arm)
       clearTimeout(tm)
+      setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
     }
   }, [screen])
 
@@ -150,6 +150,8 @@ export default function Kiosk() {
     if (lines !== cart) setCart(lines)
   })
   const count = cartCount(lines)
+  // A re-read menu may have dropped the open category: show the first one instead of crashing.
+  const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
   const total = cartTotal(lines)
   const anyOff = lines.some(lineOff)
 
@@ -169,6 +171,8 @@ export default function Kiosk() {
 
   function tap(p: Product, size: number, photo: HTMLElement | null) {
     if (isQuick(p)) {
+      // at MAX_QTY or MAX_LINES nothing is added: nothing flies and there is nothing to undo
+      if (cartCount(addLine(lines, p.id, size, [])) === count) return
       flyToCart(photo)
       setCart((c) => addLine(c, p.id, size, []))
       setAdded({ key: lineKey(p.id, size, []), name: p.name, ml: p.sizes[size].ml })
@@ -218,16 +222,16 @@ export default function Kiosk() {
           </header>
           <nav className="no-scrollbar flex md:flex-wrap gap-2 overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
             {CATS.map((c) => (
-              <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={cat === c.id} className="tab">
+              <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={curCat.id === c.id} className="tab">
                 {c.name[lang]}
               </button>
             ))}
           </nav>
           {/* key={cat}: a new category starts at the top instead of keeping the old scroll */}
-          <main key={cat} className="flex-1 overflow-y-auto px-4 md:px-8 pb-36">
-            <h2 className="cat-title">{CATS.find((c) => c.id === cat)!.name[lang]}</h2>
+          <main key={curCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pb-36">
+            <h2 className="cat-title">{curCat.name[lang]}</h2>
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
-              {PRODUCTS.filter((p) => p.cat === cat).map((p) => (
+              {PRODUCTS.filter((p) => p.cat === curCat.id).map((p) => (
                 <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onDec={decLast} />
               ))}
             </ul>
@@ -241,15 +245,18 @@ export default function Kiosk() {
               <span>{t('checkout')}</span>
             </button>
           )}
-          {added && (
-            <button
-              onClick={() => { inc(added.key, -1); setAdded(null) }}
-              className="toast fade-in"
-            >
-              {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
-              <span className="font-semibold underline underline-offset-4">{t('undo')}</span>
-            </button>
-          )}
+          {/* stays mounted, so a screen reader hears each quick add */}
+          <div role="status">
+            {added && (
+              <button
+                onClick={() => { inc(added.key, -1); setAdded(null) }}
+                className="toast fade-in"
+              >
+                {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
+                <span className="font-semibold underline underline-offset-4">{t('undo')}</span>
+              </button>
+            )}
+          </div>
           {open && openP && (
             <DrinkView
               key={open.pid}
@@ -379,7 +386,7 @@ export default function Kiosk() {
       {askClear && (
         <Dialog title={t('clearAsk')}>
           {/* «Начать заново» in the menu goes back to the splash; «Очистить» in the cart stays in the menu */}
-          <button className="btn-primary" onClick={screen === 'menu' ? reset : () => { setCart([]); setAskClear(false) }}>{t('yesClear')}</button>
+          <button className="btn-primary" onClick={screen === 'menu' ? reset : () => { setCart([]); setAdded(null); setAskClear(false) }}>{t('yesClear')}</button>
           <button className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
         </Dialog>
       )}
