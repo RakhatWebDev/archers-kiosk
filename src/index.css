@@ -1,50 +1,104 @@
 @import "tailwindcss";
 
-/* Theme A «Бумага»: the paper menu brought to life. Theme C «Ночь» overrides the same tokens below. */
+/* Golos Text, self-hosted (index.html preloads it): Latin, Cyrillic with every Kazakh letter and ₸, weights 400–700 in one variable file.
+   Cormorant Garamond still comes from Google Fonts until the display face is settled. */
+@font-face { font-family: "Golos Text"; src: url("/fonts/golos-text.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
+
+/* Theme A «Бумага»: the paper menu brought to life. Theme C «Ночь» and the wine .details screen override the same tokens below. */
 @theme {
   --color-bg: #F3EADB;
   --color-sheet: #FBF6EC;
   --color-ink: #2B1B1E;
   --color-muted: #6E5A5C;
-  --color-primary: #6B1E2E;
+  --color-primary: #650103; /* the logo's red: the only red in the kiosk */
   --color-on-primary: #FBF6EC;
-  --color-accent: #A88452;
-  --color-line: rgb(107 30 46 / 0.16);
+  --color-accent: #A88452; /* gold: open, typed field; not the focus ring */
+  --color-line: rgb(101 1 3 / 0.16); /* dividers only */
+  /* fixed grounds, never re-themed */
+  --color-cream: #FBF6EC; /* the primary on dark grounds, typed field, picked «Здесь» */
+  --color-night: #1A0F12; /* splash and drink-sheet ground */
+  --color-paper: #F6F1EA; /* barista screen */
+  --color-on-dark: #F6EEE2; /* text on wine and night */
+  --color-on-dark-2: #E7D9C4; /* secondary text on night */
   --font-display: "Cormorant Garamond", "Times New Roman", serif;
   --font-ui: "Golos Text", system-ui, sans-serif;
 }
 
 :root {
+  /* radius: one family */
+  --r-sm: 12px; /* keys, chips, options, fields, cart thumbnails, note, segment buttons, text buttons */
+  --r-md: 16px; /* buttons, tiles, upsell, stepper, typed field, choice, segment track, cart bar */
+  --r-lg: 24px; /* card photo and its fly ghost, dialog, option panel, receipt */
+  --r-pill: 999px; /* tabs, badges, count, toast, countdown, sold-out label */
+  /* sizes: phone, then md below */
+  --tap: 3.25rem; /* 52px floor for every secondary control */
+  --h-btn: 3.5rem; /* the button pair */
+  --t-btn: 1.125rem;
+  /* display steps, Cormorant 600 */
+  --t-display: clamp(44px, 9vw, 76px); /* drink name */
+  --t-title: clamp(34px, 7.3vw, 60px); /* cart, details, show titles */
+  --t-section: clamp(28px, 4.5vw, 40px); /* «Как вас зовут?», dialogs, «на кассе» lines */
+  --t-card: clamp(22px, 3.2vw, 26px); /* card name, cart line name, choice label */
+  /* edges, focus, press, depth */
+  --line-ctl: color-mix(in oklab, var(--color-primary) 40%, var(--color-bg)); /* control edges; --color-line stays for dividers */
+  --focus: var(--color-primary);
+  --press: rgb(43 27 30 / .1); /* the deeper tone a press lays over any fill */
+  --shadow-float: 0 10px 30px -10px rgb(43 27 30 / .5); /* cart bar, toast, count, receipt: the only shadow */
+  /* press: in at once, out soft (iOS) */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --m-in: 60ms;
+  --m-out: 220ms;
+  --press-scale: .97; /* small controls and tiles */
+  --press-wide: .985; /* wide bars: about 6px a side on the iPad */
+  --lean: 1.03; /* a card photo leans into its frame */
+  /* the primary's colours; dark grounds swap them */
+  --btn-bg: var(--color-primary);
+  --btn-fg: var(--color-on-primary);
   --glass-line: rgb(43 27 30 / 0.32);
   --glass-fill: rgb(255 255 255 / 0.45);
-  --ring-light: var(--color-sheet);
-  --arrow: #1E1215;
   --badge-bg: var(--color-primary);
   --badge-fg: var(--color-on-primary);
   --tile-on-bg: color-mix(in oklab, var(--color-primary) 9%, var(--color-sheet));
   --tile-on-fg: var(--color-ink);
   --tile-on-line: var(--color-primary);
 }
+@media (min-width: 768px) {
+  :root { --tap: 3.5rem; --h-btn: 4rem; --t-btn: 1.25rem; } /* 56 / 64 / 20px on the iPad */
+}
 
+/* splash and drink sheet */
 [data-theme="c"] {
-  --color-bg: #1A0F12;
+  --color-bg: var(--color-night);
   --color-sheet: #26171B;
   --color-ink: #EFE3CF;
   --color-muted: #B9A595;
-  --color-primary: #B8324A;
-  --color-on-primary: #FFFFFF;
   --color-accent: #C9A46A;
   --color-line: rgb(239 227 207 / 0.14);
+  --line-ctl: rgb(239 227 207 / .4);
+  --focus: var(--color-ink);
+  --press: rgb(255 255 255 / .12);
+  --btn-bg: var(--color-cream);
+  --btn-fg: var(--color-primary);
   --glass-line: rgb(255 255 255 / 0.5);
   --glass-fill: rgb(255 255 255 / 0.07);
-  --ring-light: var(--color-ink);
-  --arrow: #EFE3CF;
   --badge-bg: var(--color-accent);
-  --badge-fg: #1A0F12;
+  --badge-fg: var(--color-night);
   --tile-on-bg: var(--color-ink);
-  --tile-on-fg: #1A0F12;
+  --tile-on-fg: var(--color-night);
   --tile-on-line: var(--color-ink);
 }
+/* order details: the wine screen */
+.details {
+  background: var(--color-primary);
+  color: var(--color-on-dark);
+  --line-ctl: rgb(246 238 226 / .5);
+  --focus: var(--color-on-dark);
+  --press: rgb(255 255 255 / .12);
+  --btn-bg: var(--color-cream);
+  --btn-fg: var(--color-primary);
+}
+/* cream surfaces on dark grounds press darker, not lighter */
+:is([data-theme="c"], .details) :is(.btn-primary, .typed, [aria-pressed="true"]) { --press: rgb(43 27 30 / .1); }
 
 html, body, #root { height: 100%; }
 body {
@@ -57,7 +111,10 @@ body {
 }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .35; }
-:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+/* a guest never moves focus by keyboard: no ring after a tap or an autoFocus (VoiceOver draws its own); laptops keep it */
+@media (hover: none) and (pointer: coarse) { .kiosk :focus-visible { outline: none; } }
+h1, h2 { text-wrap: balance; }
 
 .kiosk { user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-touch-callout: none; overscroll-behavior: none; }
 .kiosk input { user-select: text; -webkit-user-select: text; }
@@ -69,84 +126,60 @@ button:disabled { cursor: default; opacity: .35; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @layer components {
-  /* buttons */
-  .btn-primary {
+  /* the button pair: wine on cream, cream with a wine label on the dark grounds (--btn-bg/--btn-fg) */
+  .btn-primary, .btn-outline {
     display: inline-flex; align-items: center; justify-content: center; gap: .75rem;
-    min-height: 3.5rem; padding: 0 1.5rem; border-radius: 16px;
-    background: var(--color-primary); color: var(--color-on-primary);
-    font-weight: 600; font-size: 1.125rem; transition: transform .12s;
+    min-height: var(--h-btn); padding: 0 1.5rem; border-radius: var(--r-md);
+    font-weight: 600; font-size: var(--t-btn);
   }
-  .btn-primary:active { transform: scale(.98); }
+  .btn-primary { background: var(--btn-bg); color: var(--btn-fg); }
+  .btn-outline { border: 1.5px solid currentColor; color: var(--color-primary); }
+  :is([data-theme="c"], .details) .btn-outline { color: var(--color-on-dark); border-color: var(--line-ctl); }
+  /* the one back control (<Back>): an outline button with a drawn arrow */
+  .btn-back { min-height: var(--tap); padding: 0 1.1rem 0 .85rem; gap: .5rem; font-size: 1rem; white-space: nowrap; }
+  /* text actions only */
   .btn-ghost {
     display: inline-flex; align-items: center; gap: .4rem;
-    min-height: 2.75rem; padding: 0 .75rem; border-radius: 12px; font-weight: 500;
+    min-height: var(--tap); padding: 0 .75rem; border-radius: var(--r-sm); font-weight: 500; white-space: nowrap;
   }
-  .btn-outline {
-    display: inline-flex; align-items: center; gap: .5rem;
-    min-height: 3.25rem; padding: 0 1rem; border-radius: 14px;
-    border: 1.5px solid var(--color-primary); color: var(--color-primary); font-weight: 600;
-  }
-  [data-theme="c"] .btn-outline { border-color: var(--color-accent); color: var(--color-accent); }
-  .btn-outline[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-primary); }
-  .btn-lang {
-    min-height: 4.5rem; border-radius: 18px; font-size: 1.25rem; font-weight: 600;
-    background: var(--color-primary); color: var(--color-on-primary); transition: transform .12s;
-  }
-  .btn-lang:active { transform: scale(.97); }
-  .glass-btn {
-    display: inline-flex; align-items: center; gap: .4rem; min-height: 2.9rem; padding: 0 1rem; border-radius: 999px;
-    font-weight: 600; color: #F6EEE2; background: rgb(26 15 18 / .35); backdrop-filter: blur(12px);
-    border: 1px solid rgb(246 238 226 / .25);
-  }
+  .details .btn-ghost { color: rgb(246 238 226 / .85); }
 
   /* segmented control */
-  .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 16px; background: color-mix(in oklab, var(--color-ink) 7%, transparent); }
-  .seg > button { flex: 1; min-height: 3.25rem; padding: 0 1.1rem; border-radius: 12px; font-weight: 600; color: var(--color-muted); white-space: nowrap; }
-  .seg > button[aria-pressed="true"] { background: var(--color-sheet); color: var(--color-ink); box-shadow: 0 1px 2px rgb(0 0 0 / .12); }
+  .seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: var(--r-md); background: color-mix(in oklab, var(--color-ink) 7%, transparent); }
+  .seg > button { flex: 1; min-height: var(--tap); padding: 0 1.1rem; border-radius: var(--r-sm); font-weight: 600; color: var(--color-muted); white-space: nowrap; }
+  .seg > button[aria-pressed="true"] { background: var(--color-sheet); color: var(--color-ink); }
   [data-theme="c"] .seg > button[aria-pressed="true"] { background: var(--color-ink); color: var(--color-bg); }
-  .seg-sm > button { min-height: 2.75rem; padding: 0 .8rem; font-size: .9rem; }
+  .seg-sm > button { padding: 0 .8rem; font-size: .9rem; }
 
   /* menu */
   .tab {
-    flex-shrink: 0; min-height: 2.9rem; padding: 0 1.1rem; border-radius: 999px;
-    font-weight: 600; color: var(--color-muted); border: 1px solid var(--color-line); white-space: nowrap;
+    flex-shrink: 0; min-height: var(--tap); padding: 0 1.1rem; border-radius: var(--r-pill);
+    font-weight: 600; color: var(--color-muted); border: 1.5px solid var(--line-ctl); white-space: nowrap;
   }
   .tab[aria-pressed="true"] { background: var(--color-primary); color: var(--color-on-primary); border-color: transparent; }
   [data-theme="c"] .tab[aria-pressed="true"] { background: var(--color-ink); color: var(--color-bg); }
-  .cat-title {
-    display: flex; align-items: center; gap: .75rem; margin: 1rem 0 .5rem;
-    font-family: var(--font-display); font-size: clamp(2rem, 6vw, 3.25rem); line-height: 1.05;
-    color: var(--color-primary); text-transform: uppercase; letter-spacing: .02em;
-  }
-  .cat-title::after {
-    content: ""; flex: 1; height: 1px; background: var(--color-accent); margin-top: .35em;
-    mask: linear-gradient(90deg, #000 70%, transparent);
-  }
-  .badge { font-size: .75rem; font-weight: 600; padding: .15rem .55rem; border-radius: 999px; background: var(--badge-bg); color: var(--badge-fg); white-space: nowrap; }
+  .badge { font-size: .8125rem; font-weight: 600; padding: .15rem .55rem; border-radius: var(--r-pill); background: var(--badge-bg); color: var(--badge-fg); white-space: nowrap; }
   .chip {
     display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-    min-height: 3.25rem; min-width: 4.6rem; padding: .25rem .6rem; border-radius: 14px; line-height: 1.15;
-    border: 1px solid color-mix(in oklab, var(--color-primary) 28%, transparent); background: var(--color-sheet);
-    transition: transform .12s; white-space: nowrap;
+    min-height: var(--tap); min-width: 4.6rem; padding: .25rem .6rem; border-radius: var(--r-sm); line-height: 1.15;
+    border: 1.5px solid var(--line-ctl); background: var(--color-sheet); white-space: nowrap;
   }
   @media (min-width: 768px) { .chip { min-width: 5.5rem; padding: .25rem .9rem; } }
   .card-c .chip { min-width: 0; flex: 1 1 0; padding: .25rem .35rem; }
-  .chip:active { transform: scale(.95); }
   .card-photo {
-    position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 20px;
-    background: #E6D8C4; transition: transform .15s;
+    position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg);
+    background: #E6D8C4;
   }
-  .card-photo:active { transform: scale(.98); }
   .count-badge {
     position: absolute; top: .6rem; right: .6rem; min-width: 2.4rem; height: 2.4rem; padding: 0 .6rem;
-    display: grid; place-items: center; border-radius: 999px; font-weight: 700; font-size: 1.05rem;
-    background: var(--color-primary); color: var(--color-on-primary); box-shadow: 0 4px 14px -4px rgb(43 27 30 / .6);
+    display: grid; place-items: center; border-radius: var(--r-pill); font-weight: 700; font-size: 1.05rem;
+    background: var(--color-primary); color: var(--color-on-primary); box-shadow: var(--shadow-float);
     animation: bump .3s ease-out;
   }
   .count { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; color: var(--color-primary); }
   [data-theme="c"] .count { color: var(--color-accent); }
   .count-dec {
-    width: 2.75rem; height: 2.75rem; border-radius: 999px; font-size: 1.4rem; line-height: 1;
+    width: 2.75rem; height: 2.75rem; border-radius: var(--r-pill); font-size: 1.4rem; line-height: 1;
     border: 1px solid currentColor;
   }
   .glow { background: radial-gradient(closest-side, color-mix(in oklab, var(--color-accent) 24%, transparent), transparent 75%); }
@@ -155,9 +188,9 @@ button:disabled { cursor: default; opacity: .35; }
     position: fixed; z-index: 20;
     left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(.75rem + env(safe-area-inset-bottom));
     display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    min-height: 4.25rem; padding: 0 1.4rem; border-radius: 20px;
+    min-height: 4.25rem; padding: 0 1.4rem; border-radius: var(--r-md);
     background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; font-size: 1.15rem;
-    box-shadow: 0 10px 30px -10px rgb(43 27 30 / .55);
+    box-shadow: var(--shadow-float);
   }
   @media (min-width: 768px) {
     .cart-bar {
@@ -169,97 +202,115 @@ button:disabled { cursor: default; opacity: .35; }
   .toast {
     position: fixed; z-index: 20; width: fit-content; margin: 0 auto;
     left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(5.5rem + env(safe-area-inset-bottom));
-    min-height: 3rem; padding: .5rem 1.25rem; border-radius: 999px;
-    background: var(--color-ink); color: var(--color-bg); font-weight: 500; box-shadow: 0 10px 30px -10px rgb(43 27 30 / .55);
+    min-height: var(--tap); padding: .5rem 1.25rem; border-radius: var(--r-pill);
+    background: var(--color-ink); color: var(--color-bg); font-weight: 500; box-shadow: var(--shadow-float);
   }
   @media (min-width: 768px) { .toast { bottom: calc(7.25rem + env(safe-area-inset-bottom)); font-size: 1.15rem; } }
 
   /* product */
   .tile {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
-    min-height: 4.25rem; padding: .5rem .9rem; border-radius: 16px;
-    border: 1.5px solid var(--color-line); background: var(--color-sheet);
+    min-height: 4.25rem; padding: .5rem .9rem; border-radius: var(--r-md);
+    border: 1.5px solid var(--line-ctl); background: var(--color-sheet);
   }
   .tile[aria-pressed="true"] { background: var(--tile-on-bg); color: var(--tile-on-fg); border-color: var(--tile-on-line); box-shadow: inset 0 0 0 1px var(--tile-on-line); }
   .upsell {
-    display: block; width: 100%; text-align: left; padding: .7rem 1rem; border-radius: 14px;
+    display: block; width: 100%; text-align: left; padding: .7rem 1rem; border-radius: var(--r-md);
     border: 1.5px dashed var(--color-accent); color: var(--color-ink); font-weight: 500;
   }
   .opt {
     position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center;
-    min-height: 3.5rem; padding: .4rem 2rem .4rem 1rem; border-radius: 14px; text-align: left; line-height: 1.2;
-    border: 1.5px solid var(--color-line); background: var(--color-sheet); font-weight: 500;
+    min-height: 3.5rem; padding: .4rem 2rem .4rem 1rem; border-radius: var(--r-sm); text-align: left; line-height: 1.2;
+    border: 1.5px solid var(--line-ctl); background: var(--color-sheet); font-weight: 500;
   }
   .opt[aria-pressed="true"] { background: var(--tile-on-bg); color: var(--tile-on-fg); border-color: var(--tile-on-line); }
   .opt[aria-pressed="true"]::after { content: "✓"; position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); font-weight: 700; }
-  .opt-price { font-size: .85rem; opacity: .75; }
-  .stepper { display: inline-flex; align-items: center; border-radius: 16px; border: 1.5px solid var(--color-line); }
-  .stepper > button { width: 3.25rem; height: 3.25rem; font-size: 1.5rem; }
+  .opt-price { font-size: .9375rem; opacity: .85; }
+  .stepper { display: inline-flex; align-items: center; border-radius: var(--r-md); border: 1.5px solid var(--line-ctl); }
+  /* rounded, so the press tone stays inside the stepper's corners */
+  .stepper > button { width: var(--tap); height: var(--tap); border-radius: var(--r-sm); font-size: 1.5rem; }
   .stepper > span { min-width: 1.75rem; text-align: center; font-weight: 600; font-size: 1.15rem; }
 
   /* checkout */
   .field-label { display: block; margin-bottom: .5rem; font-weight: 600; }
   .field {
-    min-height: 3.25rem; padding: 0 1rem; border-radius: 14px; font-size: 1.1rem;
-    border: 1.5px solid var(--color-line); background: var(--color-sheet); color: var(--color-ink);
+    min-height: 3.25rem; padding: 0 1rem; border-radius: var(--r-sm); font-size: 1.1rem;
+    border: 1.5px solid var(--line-ctl); background: var(--color-sheet); color: var(--color-ink);
   }
   .field::placeholder { color: var(--color-muted); opacity: .8; }
 
-  /* order details: wine screen with the kiosk keyboard */
-  .details { background: var(--color-primary); color: #F6EEE2; }
-  .pill-light {
-    display: inline-flex; align-items: center; gap: .5rem; min-height: 2.9rem; padding: 0 1.1rem;
-    border-radius: 999px; border: 1.5px solid rgb(246 238 226 / .35); font-weight: 600;
-  }
+  /* order details: the wine screen with the kiosk keyboard (its ground and tokens sit with the themes above) */
   .choice {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem;
-    min-height: 8.5rem; border-radius: 20px; border: 1.5px solid rgb(246 238 226 / .35);
-    font-family: var(--font-display); font-weight: 600; font-size: clamp(22px, 3.6vw, 32px); transition: background .15s, color .15s;
+    min-height: 8.5rem; border-radius: var(--r-md); border: 1.5px solid var(--line-ctl);
+    font-family: var(--font-display); font-weight: 600; font-size: var(--t-card);
   }
   .choice svg { width: 2.6rem; height: 2.6rem; }
-  .choice[aria-pressed="true"] { background: #FFFDF8; color: var(--color-primary); border-color: #FFFDF8; }
+  .choice[aria-pressed="true"] { background: var(--color-cream); color: var(--color-primary); border-color: var(--color-cream); }
   .divider-star { display: flex; align-items: center; gap: 1rem; color: rgb(246 238 226 / .7); }
   .divider-star::before, .divider-star::after { content: ""; flex: 1; height: 1px; background: rgb(246 238 226 / .25); }
   .typed {
-    flex: 1; min-width: 0; display: flex; align-items: center; min-height: 4rem; padding: 0 1.25rem; border-radius: 16px;
-    background: #FFFDF8; color: var(--color-ink); font-size: 1.4rem; text-align: left; border: 2px solid transparent;
+    flex: 1; min-width: 0; display: flex; align-items: center; min-height: 4rem; padding: 0 1.25rem; border-radius: var(--r-md);
+    background: var(--color-cream); color: var(--color-ink); font-size: 1.4rem; text-align: left; border: 2px solid transparent;
   }
   .typed[aria-pressed="true"] { border-color: var(--color-accent); }
   /* at the limit: the ring shows on the active field too, which already has the accent border */
   .typed-full { border-color: var(--color-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 70%, transparent); }
-  .typed-sm { min-height: 3.25rem; font-size: 1.1rem; }
+  .typed-sm { min-height: var(--tap); font-size: 1.1rem; }
   .caret { flex: none; width: 2px; height: 1.3em; margin: 0 2px; background: var(--color-primary); animation: blink 1s steps(1) infinite; }
-  .outline-light {
-    display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 4rem; min-width: 4rem;
-    padding: 0 1.1rem; border-radius: 16px; border: 1.5px solid rgb(246 238 226 / .45); font-weight: 600;
-  }
-  .link-light { min-height: 2.75rem; font-weight: 600; color: rgb(246 238 226 / .85); }
   .kb { display: flex; flex-direction: column; gap: .5rem; }
   .kb-row { display: flex; justify-content: center; gap: .4rem; }
   .kb-key {
-    flex: 1 1 0; min-width: 0; max-width: 4.25rem; height: 3.4rem; border-radius: 10px;
+    flex: 1 1 0; min-width: 0; max-width: 4.25rem; height: 3.4rem; border-radius: var(--r-sm);
     display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-    background: rgb(246 238 226 / .13); color: #F6EEE2; font-weight: 600; font-size: 1.15rem; transition: background .08s, transform .08s;
+    background: rgb(246 238 226 / .13); color: var(--color-on-dark); font-weight: 600; font-size: 1.15rem; transition: background .08s, transform .08s;
   }
   .kb-key:active { background: rgb(246 238 226 / .32); transform: scale(.95); }
   .kb-fn { flex: 0 0 auto; max-width: none; padding: 0 1rem; }
   .kb-space { flex: 1 1 auto; max-width: none; }
   .kb-space-mark { width: 1.4rem; height: .45rem; border: 2px solid currentColor; border-top: 0; border-radius: 0 0 3px 3px; }
-  .confirm-btn { width: 100%; min-height: 4.25rem; border-radius: 18px; background: #FFFDF8; color: var(--color-primary); font-weight: 700; font-size: 1.2rem; }
 
   /* barista card on the «Покажите заказ бариста» screen */
   .receipt {
-    padding: 1.75rem 1.75rem 1.5rem; border-radius: 28px; text-align: left; background: #fff; border: 1px solid #EADFD2;
-    box-shadow: 0 20px 50px -30px rgb(43 27 30 / .35);
+    padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left; background: #fff; border: 1px solid #EADFD2;
+    box-shadow: var(--shadow-float);
   }
-  .countdown { height: 6px; border-radius: 999px; background: #E3D8CB; overflow: hidden; }
+  .countdown { height: 6px; border-radius: var(--r-pill); background: #E3D8CB; overflow: hidden; }
   .countdown > span { display: block; width: 0; height: 100%; background: var(--color-primary); animation: countdown linear forwards; }
-  .pill { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: 999px; background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
+  .pill { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: var(--r-pill); background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .pill-togo { background: var(--color-ink); color: var(--color-bg); }
   /* the barista picks the cup by it */
   .receipt .pill { font-size: 1.6rem; padding: .3rem 1rem; }
-  .note { padding: .55rem .8rem; border-radius: 12px; background: #F6E3A8; color: #2B1B1E; font-weight: 500; }
+  .note { padding: .55rem .8rem; border-radius: var(--r-sm); background: #F6E3A8; color: #2B1B1E; font-weight: 500; }
   .note::before { content: "Пожелание: "; font-weight: 700; }
+
+  /* type: four Cormorant steps over Golos UI text */
+  .t-display, .t-title, .t-section, .t-card { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+  .t-display { font-size: var(--t-display); line-height: .95; }
+  .t-title { font-size: var(--t-title); line-height: 1.02; }
+  .t-section { font-size: var(--t-section); line-height: 1.1; }
+  .t-card { font-size: var(--t-card); line-height: 1.05; }
+
+  /* press: every control answers under the finger, in at once and out soft (iOS), with a deeper tone over its fill */
+  .btn-primary, .btn-outline, .btn-ghost, .tab, .seg > button, .chip, .tile, .upsell, .opt,
+  .stepper > button, .choice, .typed, .count-dec, .toast, .cart-bar {
+    transition: transform var(--m-out) var(--ease-out), background-color var(--m-out) var(--ease-out),
+      border-color var(--m-out) var(--ease-out), color var(--m-out) var(--ease-out);
+  }
+  :is(.btn-primary, .btn-outline, .btn-ghost, .tab, .seg > button, .chip, .tile, .upsell, .opt,
+  .stepper > button, .choice, .typed, .count-dec, .toast, .cart-bar):active:not(:disabled) {
+    transform: scale(var(--press-scale));
+    background-image: linear-gradient(var(--press), var(--press)); /* a flat tone, not decoration */
+    transition-duration: var(--m-in);
+  }
+  .btn-primary, .cart-bar, .typed, .upsell { --press-scale: var(--press-wide); }
+  /* in a scroller a scroll that starts here cancels the press: a slower press-in keeps it from flashing */
+  .chip, .tab, .count-dec { --m-in: 90ms; }
+  /* a card's frame stays still and its photo leans in, from the photo or from the name under it */
+  .card-photo img { transition: transform var(--m-out) var(--ease-out); }
+  .card-photo:active:not(:disabled) img, li:has(> .card-name:active:not(:disabled)) .card-photo img {
+    transform: scale(var(--lean)); transition-duration: 90ms;
+  }
 }
 
 /* splash: photos crossfade with a slow Ken Burns drift; shades keep text readable on any photo */
@@ -281,7 +332,7 @@ button:disabled { cursor: default; opacity: .35; }
 .opt-in { animation: tile-in .32s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
 .opt[aria-pressed="true"] { animation: pop .22s ease-out; }
 [data-theme="c"] .opt { background: rgb(38 23 27 / .72); border-color: rgb(239 227 207 / .18); }
-[data-theme="c"] .opt[aria-pressed="true"] { background: var(--color-ink); color: #1A0F12; }
+[data-theme="c"] .opt[aria-pressed="true"] { background: var(--color-ink); color: var(--color-night); }
 
 /* card photo morphs into the big photo (View Transitions API, Safari 18+ / Chrome 111+) */
 ::view-transition-group(drink) { animation-duration: .46s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
@@ -291,9 +342,12 @@ button:disabled { cursor: default; opacity: .35; }
 /* stop-list: the drink stays visible but reads as unavailable */
 .sold-out .card-photo:disabled { opacity: 1; } /* the photo fades via its own filter, so the label stays crisp */
 .sold-out .card-photo img { filter: grayscale(1) opacity(.55); }
+/* the guest can still read what is out, while the photo and the prices stay faded */
+.sold-out .card-name:disabled { opacity: 1; }
+.sold-out .card-name :is(h3, p) { color: var(--color-muted); }
 .sold-out-label {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
-  padding: .45rem .9rem; border-radius: 999px; background: var(--color-ink); color: var(--color-bg); font-weight: 600;
+  padding: .45rem .9rem; border-radius: var(--r-pill); background: var(--color-ink); color: var(--color-bg); font-weight: 600;
 }
 
 /* admin switch */
@@ -304,20 +358,16 @@ button:disabled { cursor: default; opacity: .35; }
 .switch[aria-checked="true"] .switch-thumb { transform: translateX(1.35rem); }
 
 /* motion: answers the guest's taps */
-.sheet-up { animation: sheet-up .28s cubic-bezier(.2, .8, .3, 1) both; }
 .fade-in { animation: fade-in .2s ease-out both; }
 .bump { animation: bump .3s ease-out; }
-.slow-zoom { animation: slow-zoom 14s ease-in-out infinite alternate; }
 .steam path { animation: steam 3.2s ease-in-out infinite; }
 .steam path:nth-child(2) { animation-delay: .8s; }
 .steam path:nth-child(3) { animation-delay: 1.6s; }
 
 @keyframes countdown { to { width: 100%; } }
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
-@keyframes slow-zoom { from { transform: scale(1); } to { transform: scale(1.07); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
 @keyframes kenburns { from { transform: scale(1.02) translate(0, 0); } to { transform: scale(1.12) translate(-1.5%, -1%); } }
 @keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
@@ -326,4 +376,7 @@ button:disabled { cursor: default; opacity: .35; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .steam { display: none; }
+  /* a press is only the deeper tone: nothing scales, a card photo darkens instead of leaning in */
+  :root { --press-scale: 1; --press-wide: 1; --lean: 1; }
+  .card-photo:active:not(:disabled) img, li:has(> .card-name:active:not(:disabled)) .card-photo img { filter: brightness(.9); }
 }

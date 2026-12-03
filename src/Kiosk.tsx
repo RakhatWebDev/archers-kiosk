@@ -23,7 +23,7 @@ const LANGS: [Lang, string, string][] = [
 ]
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
-const EDGE: Record<Screen, string> = { splash: 'bg-[#1A0F12]', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-primary', show: 'bg-[#F6F1EA]' }
+const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-primary', show: 'bg-paper' }
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.jpg`
@@ -37,7 +37,7 @@ function flyToCart(from: Element | null) {
   const ghost = from.cloneNode(true) as HTMLElement
   Object.assign(ghost.style, {
     position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
-    margin: '0', zIndex: '60', pointerEvents: 'none', borderRadius: '20px', overflow: 'hidden', viewTransitionName: 'none',
+    margin: '0', zIndex: '60', pointerEvents: 'none', borderRadius: 'var(--r-lg)', overflow: 'hidden', viewTransitionName: 'none',
   })
   document.body.appendChild(ghost)
   requestAnimationFrame(() => {
@@ -92,6 +92,12 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
+
+  // the page speaks the guest's language (the barista card keeps lang="ru"); Admin and Login are Russian
+  useEffect(() => {
+    document.documentElement.lang = lang
+    return () => void (document.documentElement.lang = 'ru')
+  }, [lang])
 
   // iPad: a pinch must not zoom the kiosk, a long press must not open the photo menu
   useEffect(() => {
@@ -223,14 +229,20 @@ export default function Kiosk() {
           </header>
           <nav className="no-scrollbar flex md:flex-wrap gap-2 overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
             {CATS.map((c) => (
-              <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={curCat.id === c.id} className="tab">
+              <button
+                key={c.id}
+                onClick={(e) => { setCat(c.id); e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }}
+                aria-pressed={curCat.id === c.id}
+                className="tab"
+              >
                 {c.name[lang]}
               </button>
             ))}
           </nav>
           {/* key={cat}: a new category starts at the top instead of keeping the old scroll */}
-          <main key={curCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pb-36">
-            <h2 className="cat-title">{curCat.name[lang]}</h2>
+          <main key={curCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36">
+            {/* the tab above already shows the category: the heading is for screen readers, the photos start higher */}
+            <h1 className="sr-only">{curCat.name[lang]}</h1>
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
               {PRODUCTS.filter((p) => p.cat === curCat.id).map((p) => (
                 <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onDec={decLast} />
@@ -280,8 +292,8 @@ export default function Kiosk() {
       {screen === 'cart' && (
         <div className="h-full flex flex-col">
           <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 md:px-8 pt-4 pb-3 border-b border-line">
-            <button onClick={() => setScreen('menu')} className="btn-ghost justify-self-start">‹ {t('menu')}</button>
-            <h1 className="font-display text-3xl md:text-4xl font-semibold text-center">{t('yourOrder')}</h1>
+            <Back label={t('menu')} onClick={() => setScreen('menu')} className="justify-self-start" />
+            <h1 className="font-display text-2xl md:text-4xl font-semibold text-center">{t('yourOrder')}</h1>
             <button onClick={() => setAskClear(true)} className="btn-ghost justify-self-end text-muted">{t('clear')}</button>
           </header>
           <main className="flex-1 overflow-y-auto">
@@ -292,10 +304,10 @@ export default function Kiosk() {
                   const ml = p.sizes[l.size].ml
                   return (
                     <li key={l.key} className="py-3 flex items-center gap-3">
-                      <Photo p={p} className="w-14 h-16 shrink-0 rounded-xl" />
+                      <Photo p={p} className="w-14 h-16 shrink-0 rounded-(--r-sm)" />
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-lg leading-snug">
-                          {p.name[lang]} {ml ? <span className="text-muted font-normal">{ml} {t('ml')}</span> : null}
+                        <p className="t-card">
+                          {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
                         </p>
                         {l.mods.length > 0 && <p className="text-sm text-muted">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
                         {lineOff(l) ? (
@@ -324,7 +336,7 @@ export default function Kiosk() {
                 <span className="font-semibold tabular-nums">{tenge(total)}</span>
               </div>
               {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
-              <button onClick={() => setScreen('details')} disabled={anyOff} className="btn-primary w-full min-h-16 text-xl">
+              <button onClick={() => setScreen('details')} disabled={anyOff} className="btn-primary w-full">
                 {t('next')}
               </button>
               <p className="text-center text-sm text-muted mt-2">{t('payAtBar')}</p>
@@ -349,10 +361,10 @@ export default function Kiosk() {
       )}
 
       {screen === 'show' && (
-        <div className="h-full overflow-y-auto bg-[#F6F1EA] px-4 md:px-8 pt-4 pb-6">
+        <div className="h-full overflow-y-auto bg-paper px-4 md:px-8 pt-4 pb-6">
           <div className="w-full max-w-[600px] mx-auto">
-            <button onClick={() => setScreen('cart')} className="btn-ghost">‹ {t('back')}</button>
-            <h1 className="font-display font-semibold text-primary text-[clamp(36px,7.5vw,60px)] leading-none mt-2">{t('showBarista')}</h1>
+            <Back label={t('back')} onClick={() => setScreen('cart')} />
+            <h1 className="t-title text-primary mt-2">{t('showBarista')}</h1>
             <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
             {/* for the barista: Russian, big enough to read with the tablet turned at arm's length */}
             <div lang="ru" className="receipt mt-5 text-xl md:text-2xl">
@@ -390,7 +402,7 @@ export default function Kiosk() {
         <Dialog title={t('clearAsk')}>
           {/* «Начать заново» in the menu goes back to the splash; «Очистить» in the cart stays in the menu */}
           <button className="btn-primary" onClick={screen === 'menu' ? reset : () => { setCart([]); setAdded(null); setAskClear(false) }}>{t('yesClear')}</button>
-          <button autoFocus className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
+          <button autoFocus className="btn-outline" onClick={() => setAskClear(false)}>{t('no')}</button>
         </Dialog>
       )}
 
@@ -398,7 +410,7 @@ export default function Kiosk() {
         <Dialog title={t('idleTitle')}>
           <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
           <button autoFocus className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
-          <button className="btn-ghost justify-center" onClick={reset}>{t('restart')}</button>
+          <button className="btn-outline" onClick={reset}>{t('restart')}</button>
         </Dialog>
       )}
     </div>
@@ -472,7 +484,7 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
           // A tap re-reads at once: after unpausing, the barista taps here instead of waiting up to 5 minutes.
           <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default">
             {LANGS.map(([code]) => (
-              <span key={code} lang={code} className="font-display font-semibold text-[#F6EEE2] text-2xl md:text-4xl leading-tight">
+              <span key={code} lang={code} className="t-section text-on-dark">
                 {UI.atCounter[code]}
               </span>
             ))}
@@ -480,9 +492,9 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
         ) : (
           <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
             {LANGS.map(([code, label]) => (
-              <div key={code} className="flex flex-col gap-2">
-                <span className="text-[#E7D9C4] text-xs md:text-sm leading-tight">{CHOOSE[code]}</span>
-                <button onClick={() => onLang(code)} className="btn-lang">{label}</button>
+              <div key={code} className="flex flex-col justify-end gap-2">
+                <span className="text-on-dark-2 text-sm md:text-base leading-tight">{CHOOSE[code]}</span>
+                <button onClick={() => onLang(code)} className="btn-primary w-full">{label}</button>
               </div>
             ))}
           </nav>
@@ -543,13 +555,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   return (
     <div className="details h-full flex flex-col">
       <div className="flex-1 min-h-0 overflow-y-auto px-5 md:px-10 pt-5 pb-4">
-        <button onClick={onBack} className="pill-light">
-          <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M19 12H5M11 6l-6 6 6 6" />
-          </svg>
-          {t('back')}
-        </button>
-        <h1 className="font-display font-semibold text-[clamp(36px,7.5vw,68px)] leading-[1.02] mt-5">{t('whereQ')}</h1>
+        <Back label={t('back')} onClick={onBack} />
+        <h1 className="t-title mt-5">{t('whereQ')}</h1>
         <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5">
           <button aria-pressed={here === true} onClick={() => setHere(true)} className="choice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -567,12 +574,12 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         <p className="divider-star my-6 md:my-8" aria-hidden="true">
           <span>✦</span>
         </p>
-        <h2 className="font-display font-semibold text-[clamp(28px,5vw,44px)] leading-tight">
+        <h2 className="t-section">
           {t('nameQ')} <span className="font-ui font-normal text-base md:text-lg opacity-75">{t('optional')}</span>
         </h2>
         <div className="flex gap-3 mt-3">
           <TypedField value={name} placeholder={t('namePh')} active={isName} full={name.length >= NAME_MAX} onSelect={() => setField('name')} label={t('nameQ')} />
-          <button onClick={invent} className="outline-light shrink-0" aria-label={t('invent')}>
+          <button onClick={invent} className="btn-outline shrink-0 px-4" aria-label={t('invent')}>
             <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="3.5" />
               <circle cx="9" cy="9" r="1.3" fill="currentColor" />
@@ -588,7 +595,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
             <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => setField('note')} label={t('addNote')} />
           </div>
         ) : (
-          <button onClick={() => { setNoteOpen(true); setField('note') }} className="link-light mt-3">
+          <button onClick={() => { setNoteOpen(true); setField('note') }} className="btn-ghost -ml-3 mt-3">
             + {t('addNote')}
           </button>
         )}
@@ -596,8 +603,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
         </div>
       </div>
-      <footer className="border-t border-[#F6EEE2]/15 px-5 md:px-10 py-4">
-        <button onClick={onConfirm} disabled={here === null} className="confirm-btn">
+      <footer className="border-t border-on-dark/15 px-5 md:px-10 py-4">
+        <button onClick={onConfirm} disabled={here === null} className="btn-primary w-full">
           {t('confirm')} · {tenge(total)}
         </button>
       </footer>
@@ -612,7 +619,7 @@ function TypedField(props: { value: string; placeholder: string; active: boolean
   return (
     <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''} ${full ? 'typed-full' : ''}`}>
       {!value && caret}
-      <span className={value ? 'truncate' : 'opacity-45 truncate'}>{value || placeholder}</span>
+      <span className={value ? 'truncate' : 'text-muted truncate'}>{value || placeholder}</span>
       {value && caret}
     </button>
   )
@@ -620,7 +627,7 @@ function TypedField(props: { value: string; placeholder: string; active: boolean
 
 function LangSwitch({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => void }) {
   return (
-    <div role="group" aria-label="Language" className="seg seg-sm">
+    <div role="group" aria-label={CHOOSE[lang]} className="seg seg-sm">
       {LANGS.map(([code, , short]) => (
         <button key={code} aria-pressed={lang === code} onClick={() => onChange(code)}>{short}</button>
       ))}
@@ -643,7 +650,7 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   return (
     <li className={`flex flex-col ${off ? 'sold-out' : ''}`}>
       <button onClick={() => go(0)} disabled={off} className="card-photo" aria-label={p.name[lang]}>
-        <div ref={photo} className="absolute inset-0 overflow-hidden rounded-[20px]">
+        <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
           <Photo p={p} className="h-full w-full" />
         </div>
         {off ? (
@@ -653,11 +660,11 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
         )}
         {n > 0 && <span className="count-badge">{n}</span>}
       </button>
-      <button onClick={() => go(0)} disabled={off} className="text-left mt-2.5">
-        <h3 className="font-display font-semibold text-[22px] md:text-[26px] leading-[1.05]">{p.name[lang]}</h3>
-        <p className="text-sm text-muted line-clamp-2 mt-1">{p.desc[lang]}</p>
+      <button onClick={() => go(0)} disabled={off} className="card-name text-left mt-2.5">
+        <h3 className="t-card">{p.name[lang]}</h3>
+        <p className="text-base text-ink/80 line-clamp-3 mt-1">{p.desc[lang]}</p>
       </button>
-      <div className="mt-auto pt-2.5 flex items-center gap-1.5">
+      <div className="mt-auto pt-2.5 flex items-center gap-2">
         {isQuick(p) && n > 0 && (
           <button onClick={() => onDec(p.id)} aria-label="−1" className="count-dec">−</button>
         )}
@@ -684,12 +691,24 @@ function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) 
   )
 }
 
+/** The one back control: a drawn arrow and the screen it returns to. */
+function Back({ label, onClick, className = '', autoFocus }: { label: string; onClick: () => void; className?: string; autoFocus?: boolean }) {
+  return (
+    <button autoFocus={autoFocus} onClick={onClick} className={`btn-outline btn-back ${className}`}>
+      <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M19 12H5M11 6l-6 6 6 6" />
+      </svg>
+      {label}
+    </button>
+  )
+}
+
 function Dialog({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="safe fixed inset-0 z-50 bg-black/45">
       <div className="h-full grid place-items-center p-6">
-        <div role="alertdialog" aria-modal="true" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
-          <h2 className="font-display font-semibold text-4xl mb-3">{title}</h2>
+        <div role="alertdialog" aria-modal="true" aria-label={title} className="bg-sheet text-ink rounded-(--r-lg) p-7 w-full max-w-sm grid gap-2 text-center">
+          <h2 className="t-section mb-3">{title}</h2>
           {children}
         </div>
       </div>
@@ -760,23 +779,23 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           <Photo p={p} eager className="h-full w-full" />
         </div>
         <div className="absolute inset-0 drink-shade" />
-        <button autoFocus onClick={onClose} className="glass-btn absolute left-3 top-4 md:left-6 md:top-6">‹ {UI.menu[lang]}</button>
+        <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
         <div className="absolute inset-x-0 bottom-0 px-5 md:px-10 pb-3">
           {p.badge && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
-          <h2 className="font-display font-semibold text-[clamp(40px,10vw,76px)] leading-[.95] text-[#F6EEE2]">{p.name[lang]}</h2>
-          <p className="text-[#E7D9C4] mt-1.5 max-w-[44ch] md:text-lg">
+          <h2 className="t-display text-on-dark">{p.name[lang]}</h2>
+          <p className="text-on-dark-2 text-base md:text-lg mt-1.5 max-w-[44ch]">
             {p.desc[lang]}
             {p.sizes.length === 1 && p.sizes[0].ml ? `, ${p.sizes[0].ml} ${ml}` : ''}
           </p>
         </div>
         {panel && (
-          <div className="absolute inset-x-3 md:inset-x-10 top-[16%] rounded-3xl p-3 bg-black/35 backdrop-blur-xl panel-in">
-            <p className="px-1 pb-2 font-semibold text-[#F6EEE2]">
+          <div className="absolute inset-x-3 md:inset-x-10 top-[16%] rounded-(--r-lg) p-3 bg-black/35 backdrop-blur-xl panel-in">
+            <p className="px-1 pb-2 font-semibold text-on-dark">
               {GROUPS[panel].name[lang]}
               {GROUPS[panel].max === 2 && <span className="font-normal opacity-80"> · {UI.upToTwo[lang]}</span>}
             </p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-2">{opts(panel)}</div>
-            <button onClick={() => setPanel(null)} className="btn-ghost w-full justify-center mt-1 text-[#F6EEE2]">{UI.done[lang]}</button>
+            <button onClick={() => setPanel(null)} className="btn-outline w-full mt-3">{UI.done[lang]}</button>
           </div>
         )}
       </div>
@@ -815,7 +834,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           <button
             onClick={() => onAdd(size, picked, n, photo.current)}
             disabled={p.off || left === 0}
-            className="btn-primary flex-1 min-w-0 justify-between min-h-16 px-4 gap-2 text-lg md:text-xl"
+            className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >
             <span>{p.off ? UI.soldOut[lang] : UI.add[lang]}</span>
             <span className="tabular-nums">{tenge(unit * n)}</span>
