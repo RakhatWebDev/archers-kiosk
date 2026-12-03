@@ -170,17 +170,18 @@ h1, h2 { text-wrap: balance; }
     position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg);
     background: #E6D8C4;
   }
-  .count-badge {
-    position: absolute; top: .6rem; right: .6rem; min-width: 2.4rem; height: 2.4rem; padding: 0 .6rem;
-    display: grid; place-items: center; border-radius: var(--r-pill); font-weight: 700; font-size: 1.05rem;
-    background: var(--color-primary); color: var(--color-on-primary); box-shadow: var(--shadow-float);
-    animation: bump .3s ease-out;
+  /* «− n» on the card photo: the pill lets taps through to the photo (one more cup), only its «−» takes them.
+     Bottom-right, the corner nothing else uses: the badge is top-left in any language, the sold-out label centred. */
+  .count-pill {
+    position: absolute; bottom: .5rem; right: .5rem; display: flex; align-items: center; min-height: var(--tap);
+    border-radius: var(--r-pill); background: var(--color-primary); color: var(--color-on-primary); box-shadow: var(--shadow-float);
+    font-weight: 600; font-size: 1.1rem; pointer-events: none; animation: bump .3s var(--ease-out);
   }
-  .count { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; color: var(--color-primary); }
-  [data-theme="c"] .count { color: var(--color-accent); }
+  .count-pill > span { min-width: 2.75rem; padding: 0 .9rem; text-align: center; }
+  .count-pill > span:only-child { min-width: var(--tap); } /* number only (a sheet drink): a circle, as tall as it is wide */
   .count-dec {
-    width: 2.75rem; height: 2.75rem; border-radius: var(--r-pill); font-size: 1.4rem; line-height: 1;
-    border: 1px solid currentColor;
+    pointer-events: auto; width: var(--tap); height: var(--tap); border-radius: var(--r-pill); font-size: 1.5rem; line-height: 1;
+    border-right: 1px solid color-mix(in oklab, var(--color-on-primary) 30%, transparent);
   }
 
   .cart-bar {
@@ -197,14 +198,14 @@ h1, h2 { text-wrap: balance; }
       min-height: 5rem; font-size: 1.3rem;
     }
   }
-  /* quick-add toast, centred just above the cart bar; the whole pill is the undo button */
+  /* quick-add toast, centred 16px clear of the cart bar (a reach for «Оформить» never grazes «Отменить»); the whole pill is the undo button */
   .toast {
     position: fixed; z-index: 20; width: fit-content; margin: 0 auto;
-    left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    left: calc(.75rem + env(safe-area-inset-left)); right: calc(.75rem + env(safe-area-inset-right)); bottom: calc(6rem + env(safe-area-inset-bottom));
     min-height: var(--tap); padding: .5rem 1.25rem; border-radius: var(--r-pill);
     background: var(--color-ink); color: var(--color-bg); font-weight: 500; box-shadow: var(--shadow-float);
   }
-  @media (min-width: 768px) { .toast { bottom: calc(7.25rem + env(safe-area-inset-bottom)); font-size: 1.15rem; } }
+  @media (min-width: 768px) { .toast { bottom: calc(7.5rem + env(safe-area-inset-bottom)); font-size: 1.15rem; } }
 
   /* product */
   .tile {
@@ -213,15 +214,19 @@ h1, h2 { text-wrap: balance; }
     border: 1.5px solid var(--line-ctl); background: var(--color-sheet);
   }
   .tile[aria-pressed="true"] { background: var(--tile-on-bg); color: var(--tile-on-fg); border-color: var(--tile-on-line); box-shadow: inset 0 0 0 1px var(--tile-on-line); }
+  /* a group whose panel is open: a gold ring, never the cream fill that means chosen */
+  .tile[aria-expanded="true"] { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+  /* the bigger-size offer: a quiet text row (the size tiles above already are the boxes); its text lines up with the group tiles' */
   .upsell {
-    display: block; width: 100%; text-align: left; padding: .7rem 1rem; border-radius: var(--r-md);
-    border: 1.5px dashed var(--color-accent); color: var(--color-ink); font-weight: 500;
+    display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: .25rem .9rem; border-radius: var(--r-sm);
+    text-align: left; color: var(--color-ink); font-weight: 500;
   }
   .opt {
     position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center;
     min-height: 3.5rem; padding: .4rem 2rem .4rem 1rem; border-radius: var(--r-sm); text-align: left; line-height: 1.2;
     border: 1.5px solid var(--line-ctl); background: var(--color-sheet); font-weight: 500;
   }
+  [data-theme="c"] .opt { background: var(--color-bg); } /* solid options on the solid panel */
   .opt[aria-pressed="true"] { background: var(--tile-on-bg); color: var(--tile-on-fg); border-color: var(--tile-on-line); }
   .opt[aria-pressed="true"]::after { content: "✓"; position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); font-weight: 700; }
   .opt-price { font-size: .9375rem; opacity: .85; }
@@ -320,17 +325,18 @@ h1, h2 { text-wrap: balance; }
 .splash-shade { background: linear-gradient(180deg, transparent 52%, rgb(26 15 18 / .55) 70%, rgb(26 15 18 / .92) 90%); }
 .drink-shade { background: linear-gradient(180deg, transparent 45%, rgb(26 15 18 / .7) 78%, var(--color-bg) 100%); }
 
-/* drink screen: option tiles arrive as a wave over the photo, a picked tile clicks */
-.panel-in { animation: fade-in .2s ease-out both; }
-.opt-in { animation: tile-in .32s cubic-bezier(.2, .8, .3, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
-.opt[aria-pressed="true"] { animation: pop .22s ease-out; }
-[data-theme="c"] .opt { background: rgb(38 23 27 / .72); border-color: rgb(239 227 207 / .18); }
-[data-theme="c"] .opt[aria-pressed="true"] { background: var(--color-ink); color: var(--color-night); }
+/* drink screen: the option panel rises from the tiles below as one surface (backwards: no held transform, presses still show) */
+.panel-in { transform-origin: 50% 100%; animation: panel-in .28s var(--ease-out) backwards; }
+/* a fading sheet takes no more taps: it swallows the 2nd tap of a double tap on «Добавить» */
+.leaving > * { pointer-events: none; }
 
 /* card photo morphs into the big photo (View Transitions API, Safari 18+ / Chrome 111+) */
 ::view-transition-group(drink) { animation-duration: .46s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
 ::view-transition-old(drink), ::view-transition-new(drink) { width: 100%; height: 100%; object-fit: cover; overflow: clip; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
+/* closing locks taps for less time than opening */
+.vt-close::view-transition-group(drink) { animation-duration: .34s; }
+.vt-close::view-transition-old(root), .vt-close::view-transition-new(root) { animation-duration: .24s; }
 
 /* stop-list: the drink stays visible but reads as unavailable */
 .sold-out .card-photo:disabled { opacity: 1; } /* the photo fades via its own filter, so the label stays crisp */
@@ -352,7 +358,9 @@ h1, h2 { text-wrap: balance; }
 
 /* motion: answers the guest's taps */
 .fade-in { animation: fade-in .2s ease-out both; }
-.bump { animation: bump .3s ease-out; }
+/* the toast rises from the cart bar, the dialog card settles in place; no exit timed to TOAST_MS (a second add reuses the toast) */
+.toast-in { transform-origin: 50% 100%; animation: toast-in .3s var(--ease-out) backwards; }
+.dialog-in { animation: dialog-in .3s var(--ease-out) backwards; }
 .steam path { animation: steam 3.2s ease-in-out infinite; }
 .steam path:nth-child(2) { animation-delay: .8s; }
 .steam path:nth-child(3) { animation-delay: 1.6s; }
@@ -363,8 +371,9 @@ h1, h2 { text-wrap: balance; }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
 @keyframes drift { from { transform: scale(1.06); } }
-@keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
-@keyframes pop { 0% { transform: scale(1); } 45% { transform: scale(1.05); } 100% { transform: scale(1); } }
+@keyframes panel-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

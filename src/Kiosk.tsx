@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, lineKey, cartTotal, cartCount, unitPrice,
@@ -8,6 +8,7 @@ import {
 import { Keyboard, typeChar } from './Keyboard'
 import { accept, getStatus, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
+import { rubberband, shouldDismiss } from './gesture'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
@@ -34,6 +35,7 @@ const canMorph = () => 'startViewTransition' in document && !calm()
 function flyToCart(from: Element | null) {
   if (!from || calm()) return
   const a = from.getBoundingClientRect()
+  const big = a.width > 320 // the drink sheet's photo, not a card: a large moving object travels semi-transparent
   const ghost = from.cloneNode(true) as HTMLElement
   Object.assign(ghost.style, {
     position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
@@ -50,12 +52,32 @@ function flyToCart(from: Element | null) {
       .animate(
         [
           { transform: 'translate(0,0) scale(1)', opacity: 1 },
-          { transform: `translate(${dx * 0.5}px, ${dy * 0.35}px) scale(.55)`, opacity: 1, offset: 0.55 },
-          { transform: `translate(${dx}px, ${dy}px) scale(.1)`, opacity: 0.4 },
+          { transform: `translate(${dx * 0.5}px, ${dy * 0.35}px) scale(.55)`, opacity: big ? 0.6 : 1, offset: 0.55 },
+          { transform: `translate(${dx}px, ${dy}px) scale(.1)`, opacity: 0 },
         ],
         { duration: 620, easing: 'cubic-bezier(.45,.05,.55,.95)' },
       )
-      .finished.finally(() => ghost.remove())
+      .finished.finally(() => {
+        ghost.remove()
+        // the bar answers when the cup lands in it, not at the tap
+        document.querySelector('.cart-bar')?.animate({ transform: ['none', 'scale(1.03)', 'none'] }, { duration: 300, easing: 'ease-out' })
+      })
+  })
+}
+
+/** No morph (iPadOS 16–17, Reduce Motion) and every «Добавить»: the dark sheet fades instead of cutting dark ↔ cream.
+ *  A sheet the finger pulled down leaves from where it was let go: opacity only. */
+function fadeSheet(out: boolean) {
+  const d = document.querySelector<HTMLElement>('[role=dialog]')
+  if (out) d?.classList.add('leaving') // its buttons stop answering; the sheet swallows the 2nd tap of a double tap
+  const still = calm() || !!d?.style.transform
+  const opacity = out ? [1, 0] : [0, 1]
+  const transform = out ? ['none', 'translateY(24px)'] : ['translateY(24px)', 'none']
+  return d?.animate(still ? { opacity } : { opacity, transform }, {
+    duration: out ? 200 : 300,
+    // out runs the path backwards with its own ease-out: a reversed ease-out holds the sheet, then cuts it in the last frames
+    easing: out ? 'ease-out' : 'cubic-bezier(.23,1,.32,1)',
+    fill: out ? 'forwards' : 'none',
   })
 }
 
@@ -186,7 +208,11 @@ export default function Kiosk() {
       return
     }
     cardPhoto.current = photo
-    if (!photo || !canMorph()) return setOpen({ pid: p.id, size })
+    if (!photo || !canMorph()) {
+      flushSync(() => setOpen({ pid: p.id, size }))
+      fadeSheet(false)
+      return
+    }
     // The card photo morphs into the big photo of the drink screen.
     photo.style.viewTransitionName = 'drink'
     document.startViewTransition(() => {
@@ -195,14 +221,27 @@ export default function Kiosk() {
     })
   }
 
+  function closeSheet() {
+    const cur = open
+    const a = fadeSheet(true)
+    if (!a) return setOpen(null)
+    // only this drink closes: state set during the 200 ms (an idle reset, a menu re-read) stays
+    a.finished.finally(() => setOpen((o) => (o === cur ? null : o)))
+  }
+
   function closeView() {
     const photo = cardPhoto.current
-    if (!photo || !canMorph()) return setOpen(null)
+    if (!photo || !canMorph()) return closeSheet()
+    // closing locks taps for less time than opening (whose lock swallows a double tap's 2nd tap)
+    document.documentElement.classList.add('vt-close')
     const vt = document.startViewTransition(() => {
       flushSync(() => setOpen(null))
       photo.style.viewTransitionName = 'drink'
     })
-    vt.finished.finally(() => (photo.style.viewTransitionName = ''))
+    vt.finished.finally(() => {
+      photo.style.viewTransitionName = ''
+      document.documentElement.classList.remove('vt-close')
+    })
   }
 
   function accepted() {
@@ -250,7 +289,7 @@ export default function Kiosk() {
             </ul>
           </main>
           {count > 0 && (
-            <button key={count} onClick={() => setScreen('cart')} className="cart-bar bump">
+            <button onClick={() => setScreen('cart')} className="cart-bar">
               <span className="flex items-baseline gap-3">
                 <span>{drinks(count, lang)}</span>
                 <span className="font-normal opacity-85 tabular-nums">{tenge(total)}</span>
@@ -264,7 +303,7 @@ export default function Kiosk() {
             {added && lines.some((l) => l.key === added.key) && (
               <button
                 onClick={() => { inc(added.key, -1); setAdded(null) }}
-                className="toast fade-in"
+                className="toast toast-in"
               >
                 {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
                 <span className="font-semibold underline underline-offset-4">{t('undo')}</span>
@@ -282,7 +321,7 @@ export default function Kiosk() {
               onAdd={(size, mods, qty, photo) => {
                 flyToCart(photo)
                 setCart((c) => addLine(c, open.pid, size, mods, qty))
-                setOpen(null)
+                closeSheet()
               }}
             />
           )}
@@ -648,25 +687,30 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   const go = (size: number) => !off && onTap(p, size, photo.current)
   return (
     <li className={`flex flex-col ${off ? 'sold-out' : ''}`}>
-      <button onClick={() => go(0)} disabled={off} className="card-photo" aria-label={p.name[lang]}>
-        <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
-          <Photo p={p} className="h-full w-full" />
-        </div>
-        {off ? (
-          <span className="sold-out-label">{UI.soldOut[lang]}</span>
-        ) : (
-          p.badge && <span className="badge absolute top-2.5 left-2.5">{UI[p.badge][lang]}</span>
+      {/* the count sits on the photo, beside its button (a button cannot hold another): the chips below never shift */}
+      <div className="relative">
+        <button onClick={() => go(0)} disabled={off} className="card-photo" aria-label={p.name[lang]}>
+          <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
+            <Photo p={p} className="h-full w-full" />
+          </div>
+          {off ? (
+            <span className="sold-out-label">{UI.soldOut[lang]}</span>
+          ) : (
+            p.badge && <span className="badge absolute top-2.5 left-2.5">{UI[p.badge][lang]}</span>
+          )}
+        </button>
+        {n > 0 && (
+          <div className="count-pill">
+            {isQuick(p) && <button onClick={() => onDec(p.id)} aria-label="−1" className="count-dec">−</button>}
+            <span className="tabular-nums">{n}</span>
+          </div>
         )}
-        {n > 0 && <span className="count-badge">{n}</span>}
-      </button>
+      </div>
       <button onClick={() => go(0)} disabled={off} className="card-name text-left mt-2.5">
         <h3 className="t-card">{p.name[lang]}</h3>
         <p className="text-base text-ink/80 line-clamp-3 mt-1">{p.desc[lang]}</p>
       </button>
       <div className="mt-auto pt-2.5 flex items-center gap-2">
-        {isQuick(p) && n > 0 && (
-          <button onClick={() => onDec(p.id)} aria-label="−1" className="count-dec">−</button>
-        )}
         {p.sizes.map((s, i) => (
           <button key={i} onClick={() => go(i)} disabled={off} className="chip flex-1 min-w-0 px-1">
             {s.ml ? <span className="text-sm text-muted">{s.ml} {UI.ml[lang]}</span> : null}
@@ -704,9 +748,9 @@ function Back({ label, onClick, className = '', autoFocus }: { label: string; on
 
 function Dialog({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="safe fixed inset-0 z-50 bg-black/45">
+    <div className="safe fixed inset-0 z-50 bg-night/50 fade-in">
       <div className="h-full grid place-items-center p-6">
-        <div role="alertdialog" aria-modal="true" aria-label={title} className="bg-sheet text-ink rounded-(--r-lg) p-7 w-full max-w-sm grid gap-2 text-center">
+        <div role="alertdialog" aria-modal="true" aria-label={title} className="dialog-in bg-sheet text-ink rounded-(--r-lg) p-7 w-full max-w-sm grid gap-2 text-center">
           <h2 className="t-section mb-3">{title}</h2>
           {children}
         </div>
@@ -731,6 +775,9 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const [qty, setQty] = useState(1)
   const [panel, setPanel] = useState<GroupId | null>(null)
   const photo = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const pull = useRef<{ id: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
+  const spring = useRef<Animation | null>(null)
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   const unit = unitPrice({ pid: p.id, size, mods: picked })
@@ -739,10 +786,14 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const max = Math.max(1, left)
   const n = Math.min(qty, max)
   const bigger = p.sizes[size + 1]
+  // at the biggest size the row stays, hidden, with the first size's text: same height, so the photo and the title do not move
+  const up = bigger ? size : 0
+  const next = p.sizes[up + 1] // undefined only for a one-size drink
   const groups = p.mods ?? []
   const ml = UI.ml[lang]
   const pickedIn = (g: GroupId) => picked.filter((m) => modById[m].group === g).map((m) => modById[m].name[lang])
 
+  // the panel enters as one surface: the tiles neither wave in nor pop, so a pick never replays an entrance
   const opts = (g: GroupId) => [
     ...(g === 'milk'
       ? [
@@ -750,36 +801,82 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
             key="regular"
             aria-pressed={!picked.some((m) => modById[m].group === 'milk')}
             onClick={() => setMods(picked.filter((m) => modById[m].group !== 'milk'))}
-            className="opt opt-in"
-            style={{ '--i': 0 } as CSSProperties}
+            className="opt"
           >
             <span>{UI.regular[lang]}</span>
           </button>,
         ]
       : []),
-    ...MODS.filter((m) => m.group === g && !m.off).map((m, k) => (
-      <button
-        key={m.id}
-        aria-pressed={picked.includes(m.id)}
-        onClick={() => setMods(toggleMod(picked, m.id))}
-        className="opt opt-in"
-        style={{ '--i': k + 1 } as CSSProperties}
-      >
+    ...MODS.filter((m) => m.group === g && !m.off).map((m) => (
+      <button key={m.id} aria-pressed={picked.includes(m.id)} onClick={() => setMods(toggleMod(picked, m.id))} className="opt">
         <span>{m.name[lang]}</span>
         <span className="opt-price">+{tenge(m.price)}</span>
       </button>
     )),
   ]
 
+  // Swipe-down: the photo follows the finger and, let go far or fast enough, puts the drink back (maths in gesture.ts).
+  // Written straight to the sheet's style, not through state on every frame; never while the options panel is open.
+  function pullStart(e: PE<HTMLDivElement>) {
+    const sh = sheet.current
+    if (!sh || panel || !e.isPrimary || (e.target as Element).closest('button')) return
+    // a finger that lands during the spring-back catches the sheet where it is, then moves it from there
+    if (spring.current?.playState === 'running') {
+      spring.current.commitStyles()
+      spring.current.cancel()
+    }
+    e.currentTarget.setPointerCapture(e.pointerId)
+    // shortcut: b is the visual offset, so catching an upward rubber band mid-spring jumps a few px; invert rubberband() if seen
+    const b = sh.style.transform ? new DOMMatrix(sh.style.transform).m42 : 0
+    pull.current = { id: e.pointerId, y0: e.clientY, b, dy: b, on: false, s: [] }
+  }
+  function pullMove(e: PE<HTMLDivElement>) {
+    const g = pull.current
+    const sh = sheet.current
+    if (!g || e.pointerId !== g.id || !sh) return // a second finger (a pinch) never moves the sheet
+    if (!g.on) {
+      if (Math.abs(e.clientY - g.y0) < 10) return
+      g.on = true
+      g.y0 = e.clientY // tracking starts here, so the sheet does not jump the 10 px
+    }
+    const o = e.clientY - g.y0 + g.b
+    g.dy = o < 0 ? rubberband(o, sh.offsetHeight) : o
+    g.s = [...g.s.slice(-4), { y: e.clientY, t: e.timeStamp }]
+    sh.style.transform = `translateY(${g.dy}px) scale(${1 - Math.max(0, g.dy) / 3000})`
+  }
+  function pullEnd(e: PE<HTMLDivElement>) {
+    const g = pull.current
+    const sh = sheet.current
+    if (!g || e.pointerId !== g.id) return // another finger's lift does not end this pull
+    pull.current = null
+    if (!sh) return
+    if (g.on) {
+      // the release joins the last moves: a finger that stopped before lifting brings the speed down
+      const s = [...g.s, { y: e.clientY, t: e.timeStamp }]
+      const a = s[0]
+      const z = s[s.length - 1]
+      const v = ((z.y - a.y) / Math.max(1, z.t - a.t)) * 1000
+      if (e.type === 'pointerup' && shouldDismiss(g.dy, v, sh.offsetHeight)) return onClose()
+    }
+    // springs back from a pull, or from a caught spring the finger then only tapped
+    const from = sh.style.transform
+    if (!from) return
+    sh.style.transform = ''
+    spring.current = sh.animate({ transform: [from, 'none'] }, { duration: 350, easing: 'cubic-bezier(.32,.72,0,1)' })
+  }
+
   return (
-    <div role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
-      <div className="relative flex-1 min-h-0">
-        <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden" style={{ viewTransitionName: 'drink' }}>
+    <div ref={sheet} role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
+      <div className="relative flex-1 min-h-0" onPointerDown={pullStart} onPointerMove={pullMove} onPointerUp={pullEnd} onPointerCancel={pullEnd}>
+        <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none" style={{ viewTransitionName: 'drink' }}>
           <Photo p={p} big className="h-full w-full" />
         </div>
-        <div className="absolute inset-0 drink-shade" />
+        <div className="absolute inset-0 drink-shade touch-none" />
+        {/* a tap outside the open panel closes it; «Меню» comes later, so it stays on top */}
+        {panel && <div aria-hidden="true" className="absolute inset-0" onClick={() => setPanel(null)} />}
         <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
-        <div className="absolute inset-x-0 bottom-0 px-5 md:px-10 pb-3">
+        {/* the open panel covers the name: hidden, so its letters do not peek past the panel's rounded corners */}
+        <div className={`absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
           {p.badge && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
           <h2 className="t-display text-on-dark">{p.name[lang]}</h2>
           <p className="text-on-dark-2 text-base md:text-lg mt-1.5 max-w-[44ch]">
@@ -787,19 +884,20 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
             {p.sizes.length === 1 && p.sizes[0].ml ? `, ${p.sizes[0].ml} ${ml}` : ''}
           </p>
         </div>
+        {/* a solid card anchored just above the controls, near the finger that opened it */}
         {panel && (
-          <div className="absolute inset-x-3 md:inset-x-10 top-[16%] rounded-(--r-lg) p-3 bg-black/35 backdrop-blur-xl panel-in">
-            <p className="px-1 pb-2 font-semibold text-on-dark">
+          <div className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
+            <p className="pb-3 text-lg font-semibold">
               {GROUPS[panel].name[lang]}
-              {GROUPS[panel].max === 2 && <span className="font-normal opacity-80"> · {UI.upToTwo[lang]}</span>}
+              {GROUPS[panel].max === 2 && <span className="font-normal text-muted"> · {UI.upToTwo[lang]}</span>}
             </p>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-2">{opts(panel)}</div>
+            <div className="grid grid-cols-2 md:grid-cols-3 auto-rows-fr gap-2">{opts(panel)}</div>
             <button onClick={() => setPanel(null)} className="btn-outline w-full mt-3">{UI.done[lang]}</button>
           </div>
         )}
       </div>
 
-      <div className="px-3 md:px-10 pt-3 pb-5 space-y-3">
+      <div className="px-4 md:px-10 pt-3 pb-5 space-y-3">
         {p.sizes.length > 1 && (
           <div className="grid grid-cols-2 gap-2">
             {p.sizes.map((s, i) => (
@@ -810,9 +908,9 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
             ))}
           </div>
         )}
-        {bigger && (
-          <button onClick={() => setSize(size + 1)} className="upsell">
-            {fill(UI.sizeUp[lang], { ml: bigger.ml ?? '', d: tenge(bigger.price - p.sizes[size].price) })}
+        {next && (
+          <button onClick={() => setSize(up + 1)} className={bigger ? 'upsell' : 'upsell invisible'}>
+            {fill(UI.sizeUp[lang], { ml: next.ml ?? '', d: tenge(next.price - p.sizes[up].price) })}
           </button>
         )}
         {groups.length > 0 && (
@@ -820,9 +918,12 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
             {groups.map((g) => {
               const sel = pickedIn(g)
               return (
-                <button key={g} aria-pressed={panel === g} onClick={() => setPanel(panel === g ? null : g)} className="tile text-left items-start">
+                // open is a gold ring, chosen is the cream fill: the two never look alike; a pick stays readable
+                <button key={g} aria-expanded={panel === g} onClick={() => setPanel(panel === g ? null : g)} className="tile text-left items-start">
                   <span className="font-semibold">{GROUPS[g].name[lang]}</span>
-                  <span className="text-sm opacity-80 truncate w-full">{sel.length ? sel.join(', ') : g === 'milk' ? UI.regular[lang] : '+'}</span>
+                  <span className={`text-sm truncate w-full ${sel.length ? 'font-medium' : 'opacity-80'}`}>
+                    {sel.length ? sel.join(', ') : g === 'milk' ? UI.regular[lang] : '+'}
+                  </span>
                 </button>
               )
             })}
