@@ -154,6 +154,12 @@ export function addLine(lines: CartLine[], pid: string, size: number, mods: stri
   return [...lines, { key, pid, size, mods: [...mods], qty: Math.min(MAX_QTY, qty) }]
 }
 
+/** How many more cups addLine takes for this drink: 0 means nothing would be added. */
+export function room(lines: CartLine[], pid: string, size: number, mods: string[]) {
+  const hit = lines.find((x) => x.key === lineKey(pid, size, mods))
+  return hit ? MAX_QTY - hit.qty : lines.length >= MAX_LINES ? 0 : MAX_QTY
+}
+
 /** The drink or one of its options is in the stop-list. */
 export const lineOff = (l: CartLine) => !!productById[l.pid].off || l.mods.some((id) => modById[id].off)
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, lineKey, cartTotal, cartCount, unitPrice,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, lineKey, cartTotal, cartCount, unitPrice,
   lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill, ticketName, ticketMod,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
@@ -152,7 +152,8 @@ export default function Kiosk() {
   const count = cartCount(lines)
   // A re-read menu may have dropped the open category: show the first one instead of crashing.
   const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
-  const total = cartTotal(lines)
+  // A stop-listed line shows no price, so «Итого» leaves it out too; the barista card is only reachable without one.
+  const total = cartTotal(lines.filter((l) => !lineOff(l)))
   const anyOff = lines.some(lineOff)
 
   useEffect(() => {
@@ -172,7 +173,7 @@ export default function Kiosk() {
   function tap(p: Product, size: number, photo: HTMLElement | null) {
     if (isQuick(p)) {
       // at MAX_QTY or MAX_LINES nothing is added: nothing flies and there is nothing to undo
-      if (cartCount(addLine(lines, p.id, size, [])) === count) return
+      if (room(lines, p.id, size, []) === 0) return
       flyToCart(photo)
       setCart((c) => addLine(c, p.id, size, []))
       setAdded({ key: lineKey(p.id, size, []), name: p.name, ml: p.sizes[size].ml })
@@ -262,6 +263,7 @@ export default function Kiosk() {
               key={open.pid}
               p={openP}
               initSize={open.size}
+              lines={lines}
               lang={lang}
               onClose={closeView}
               onAdd={(size, mods, qty, photo) => {
@@ -387,14 +389,14 @@ export default function Kiosk() {
         <Dialog title={t('clearAsk')}>
           {/* «Начать заново» in the menu goes back to the splash; «Очистить» in the cart stays in the menu */}
           <button className="btn-primary" onClick={screen === 'menu' ? reset : () => { setCart([]); setAdded(null); setAskClear(false) }}>{t('yesClear')}</button>
-          <button className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
+          <button autoFocus className="btn-ghost justify-center" onClick={() => setAskClear(false)}>{t('no')}</button>
         </Dialog>
       )}
 
       {idle !== null && (
         <Dialog title={t('idleTitle')}>
           <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
-          <button className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
+          <button autoFocus className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
           <button className="btn-ghost justify-center" onClick={reset}>{t('restart')}</button>
         </Dialog>
       )}
@@ -685,7 +687,7 @@ function Dialog({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="safe fixed inset-0 z-50 bg-black/45">
       <div className="h-full grid place-items-center p-6">
-        <div role="alertdialog" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
+        <div role="alertdialog" aria-modal="true" aria-label={title} className="bg-sheet text-ink rounded-3xl p-7 w-full max-w-sm grid gap-2 text-center">
           <h2 className="font-display font-semibold text-4xl mb-3">{title}</h2>
           {children}
         </div>
@@ -697,13 +699,14 @@ function Dialog({ title, children }: { title: string; children: ReactNode }) {
 type ViewProps = {
   p: Product
   initSize: number
+  lines: CartLine[]
   lang: Lang
   onClose: () => void
   onAdd: (size: number, mods: string[], qty: number, photo: HTMLElement | null) => void
 }
 
 /** The "wow" screen: dark, a big photo, options as tiles laid over the photo. */
-function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
+function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const [size, setSize] = useState(initSize)
   const [mods, setMods] = useState<string[]>([])
   const [qty, setQty] = useState(1)
@@ -712,6 +715,10 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   const unit = unitPrice({ pid: p.id, size, mods: picked })
+  // At MAX_QTY or MAX_LINES the cart takes fewer cups or none: the stepper and «Добавить» say so instead of a silent clamp.
+  const left = room(lines, p.id, size, picked)
+  const max = Math.max(1, left)
+  const n = Math.min(qty, max)
   const bigger = p.sizes[size + 1]
   const groups = p.mods ?? []
   const ml = UI.ml[lang]
@@ -746,13 +753,13 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
   ]
 
   return (
-    <div role="dialog" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
+    <div role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
       <div className="relative flex-1 min-h-0">
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden" style={{ viewTransitionName: 'drink' }}>
           <Photo p={p} eager className="h-full w-full" />
         </div>
         <div className="absolute inset-0 drink-shade" />
-        <button onClick={onClose} className="glass-btn absolute left-3 top-4 md:left-6 md:top-6">‹ {UI.menu[lang]}</button>
+        <button autoFocus onClick={onClose} className="glass-btn absolute left-3 top-4 md:left-6 md:top-6">‹ {UI.menu[lang]}</button>
         <div className="absolute inset-x-0 bottom-0 px-5 md:px-10 pb-3">
           {p.badge && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
           <h2 className="font-display font-semibold text-[clamp(40px,10vw,76px)] leading-[.95] text-[#F6EEE2]">{p.name[lang]}</h2>
@@ -803,14 +810,14 @@ function DrinkView({ p, initSize, lang, onClose, onAdd }: ViewProps) {
           </div>
         )}
         <div className="flex items-center gap-3">
-          <Stepper value={qty} min={1} onDec={() => setQty((q) => Math.max(1, q - 1))} onInc={() => setQty((q) => Math.min(MAX_QTY, q + 1))} />
+          <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />
           <button
-            onClick={() => onAdd(size, picked, qty, photo.current)}
-            disabled={p.off}
+            onClick={() => onAdd(size, picked, n, photo.current)}
+            disabled={p.off || left === 0}
             className="btn-primary flex-1 min-w-0 justify-between min-h-16 px-4 gap-2 text-lg md:text-xl"
           >
             <span>{p.off ? UI.soldOut[lang] : UI.add[lang]}</span>
-            <span className="tabular-nums">{tenge(unit * qty)}</span>
+            <span className="tabular-nums">{tenge(unit * n)}</span>
           </button>
         </div>
       </div>

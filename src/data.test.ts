@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import {
   PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
-  productById, pruneCart, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
+  productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
 
@@ -106,4 +106,15 @@ it('addLine stops at 20 cups and 30 lines', () => {
   const all = PRODUCTS.flatMap((p) => p.sizes.map((_, i) => [p.id, i] as const))
   const full = all.slice(0, 30).reduce((c, [pid, i]) => addLine(c, pid, i, []), [] as CartLine[])
   expect(addLine(full, all[30][0], all[30][1], [])).toBe(full)
+})
+
+it('room says how many cups addLine still takes for a drink', () => {
+  expect(room([], 'latte', 1, [])).toBe(20)
+  const c = addLine([], 'latte', 1, ['s-vanilla', 'm-oat'], 18)
+  expect(room(c, 'latte', 1, ['m-oat', 's-vanilla'])).toBe(2)
+  expect(room(c, 'latte', 0, [])).toBe(20)
+  const all = PRODUCTS.flatMap((p) => p.sizes.map((_, i) => [p.id, i] as const))
+  const full = all.slice(0, 30).reduce((x, [pid, i]) => addLine(x, pid, i, []), [] as CartLine[])
+  expect(room(full, all[30][0], all[30][1], [])).toBe(0)
+  expect(room(full, all[0][0], all[0][1], [])).toBe(19)
 })
