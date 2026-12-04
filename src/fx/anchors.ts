@@ -2,7 +2,7 @@
 // All in fractions of the product's -big photo (1600×2000), so a new shoot changes only these numbers.
 //   rim   { x, y, w }     hot: centre of the cup's opening and its width — the steam leaves from here
 //   glass { x, y, w, h }  cold: the glass face below the rim (top-left corner and size) — drops form and slide on it
-//   tone 'light'          hot, on a bright background: warm white steam vanishes there, so it is drawn as a darker veil
+//   tone 'light'          hot, on a bright background: warm white steam vanishes there, so it is drawn cooler and denser
 
 export type Rim = { x: number; y: number; w: number }
 export type Glass = { x: number; y: number; w: number; h: number }
@@ -14,7 +14,7 @@ export const ANCHORS: Record<string, Anchor> = {
   cappuccino: { rim: { x: 0.505, y: 0.42, w: 0.28 } },
   latte: { rim: { x: 0.52, y: 0.4, w: 0.42 } },
   raf: { rim: { x: 0.545, y: 0.28, w: 0.4 } },
-  mocha: { rim: { x: 0.48, y: 0.31, w: 0.26 }, tone: 'light' },
+  // mocha: no steam: its rim is under a cap of whipped cream before a white window: a pale veil vanishes there, a dark one reads as smoke
   flatwhite: { rim: { x: 0.5, y: 0.44, w: 0.5 } },
   hotchoc: { rim: { x: 0.52, y: 0.33, w: 0.4 } },
   // cocoa: no steam: its rim sits ~100 px under the frame's top, too little sky for a plume to show; the next shoot needs headroom

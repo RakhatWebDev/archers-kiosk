@@ -9,7 +9,9 @@ import { loop, reduced, type Loop } from './loop'
 export const MAX_PUFFS = 260 // hard cap on live puffs
 const RES = 0.5 // backing store per CSS px: steam is soft, half resolution upscaled looks the same at a fraction of the cost
 const TINT = ['255,216,172', '250,236,214', '238,228,214'] // warm near the cup, cooler as it climbs
-const TINT_LIGHT = ['120,105,95', '135,122,112', '150,140,130'] // backlit steam over a bright background reads as a darker veil
+// over a bright ground warm-white steam vanishes and a dark veil reads as smoke: a cool near-white, drawn denser, reads as haze
+const TINT_LIGHT = ['222,218,212', '234,231,226', '242,240,237']
+const GAIN_LIGHT = 1.8
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 const smooth = (a: number, b: number, v: number) => {
@@ -153,6 +155,7 @@ function sprites() {
 /** Steam over the photo that covers `canvas`'s box (inset 0 in the photo frame). start() → tap() → destroy(). */
 export function steam(canvas: HTMLCanvasElement, rim: Rim, tone?: 'light') {
   const tint = tone === 'light' ? TINT_LIGHT : TINT
+  const gain = tone === 'light' ? GAIN_LIGHT : 1
   const ctx = canvas.getContext('2d')!
   const spr = sprites()
   const sim = plume()
@@ -194,7 +197,7 @@ export function steam(canvas: HTMLCanvasElement, rim: Rim, tone?: 'light') {
     for (const p of sim.P) {
       const k = p.age / p.life
       // steam is invisible right at the surface and condenses a little above it: a slow fade-in, or the rim grows bristles
-      const a = p.a * smooth(0, 0.2, k) * Math.pow(1 - k, 1.6) * smooth(0, fadeLen, p.y)
+      const a = gain * p.a * smooth(0, 0.2, k) * Math.pow(1 - k, 1.6) * smooth(0, fadeLen, p.y)
       if (a < 0.003) continue
       const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - k) * (1 - k))
       const rot = p.r0 + p.spin * p.age + Math.max(-0.5, Math.min(0.5, (p.vx + p.kx) * 0.006)) // lean with the flow, never lie flat

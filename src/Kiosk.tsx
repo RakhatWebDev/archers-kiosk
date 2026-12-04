@@ -112,8 +112,11 @@ export default function Kiosk() {
   useEffect(() => () => shot.current?.kill(), [])
   // a draw in progress relaxes when the screen changes under it (an idle reset, a menu re-read)
   useEffect(() => void (screen !== 'details' && shot.current?.let(false)), [screen])
-  function aim(form: HTMLElement | null) {
+  // create = false: a lift or cancel only moves a live shot; only a press or fire() makes one, or a stray lift (on the
+  // disabled button, or after a press inside the quiet window) leaves an idle shot holding the name as it was then
+  function aim(form: HTMLElement | null, create = true) {
     if (shot.current?.live()) return shot.current
+    if (!create) return null
     if (tooFresh(quiet.current, performance.now())) return null // the 2nd tap of a double tap on «Далее» lands here
     // only from Details: a re-read that sent the guest to the cart meanwhile keeps them there
     return (shot.current = arrowShot(form, name.trim(), () => flushSync(() => setScreen((s) => (s === 'details' ? 'show' : s)))))
@@ -607,7 +610,7 @@ type DetailsProps = {
   note: string
   setNote: Dispatch<SetStateAction<string>>
   onBack: () => void
-  aim: (form: HTMLElement | null) => Shot | null
+  aim: (form: HTMLElement | null, create?: boolean) => Shot | null
 }
 
 /** «Здесь или с собой» + name (+ optional note), typed on the kiosk's own keyboard. */
@@ -732,9 +735,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           onPointerUp={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             const pad = 12 // a little forgiveness round the button
-            aim(formRef.current)?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
+            aim(formRef.current, false)?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
           }}
-          onPointerCancel={() => aim(formRef.current)?.let(false)}
+          onPointerCancel={() => aim(formRef.current, false)?.let(false)}
           // the press already drew the bow, so its own click is spent (also after a slide-off); keyboard and switch control shoot here
           onClick={() => (byPointer.current ? (byPointer.current = false) : aim(formRef.current)?.fire())}
           disabled={here === null}
