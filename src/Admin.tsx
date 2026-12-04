@@ -46,7 +46,7 @@ export default function Admin() {
       <header className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-line bg-sheet">
         <div className="flex items-center gap-3">
           <Mark className="w-10 text-primary" />
-          <h1 className="font-display font-semibold text-3xl text-primary">Админка</h1>
+          <h1 className="font-display text-2xl text-primary">Админка</h1>
           <a href="#/login" className="btn-ghost text-sm text-muted underline">Аккаунт</a>
         </div>
         {data && (
@@ -74,7 +74,7 @@ export default function Admin() {
           {tab === 'drinks'
             ? m.cats.map((c) => (
                 <section key={c.id} className="mb-6">
-                  <h2 className="font-display font-semibold text-2xl text-primary mb-2">{c.name.ru}</h2>
+                  <h2 className="font-display text-xl text-primary mb-2">{c.name.ru}</h2>
                   <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
                     {m.products.filter((p) => p.cat === c.id).map((p) => (
                       <DrinkRow key={p.id} p={p} onToggle={avail('product', p.id, !!p.off)} price={(id) => price('size', id)} onCheck={priceCheck} />
@@ -84,7 +84,7 @@ export default function Admin() {
               ))
             : (Object.keys(m.groups) as (keyof typeof m.groups)[]).map((g) => (
                 <section key={g} className="mb-6">
-                  <h2 className="font-display font-semibold text-2xl text-primary mb-2">{m.groups[g].name.ru}</h2>
+                  <h2 className="font-display text-xl text-primary mb-2">{m.groups[g].name.ru}</h2>
                   <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
                     {m.mods.filter((x) => x.group === g).map((x) => (
                       <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
@@ -127,7 +127,7 @@ function Report() {
   const tile = (label: string, value: string) => (
     <div className="rounded-2xl bg-sheet border border-line px-5 py-4">
       <p className="text-sm text-muted">{label}</p>
-      <p className="font-display font-semibold text-3xl text-primary tabular-nums">{value}</p>
+      <p className="font-display text-2xl text-primary tabular-nums">{value}</p>
     </div>
   )
   return (
@@ -150,7 +150,7 @@ function Report() {
             {tile('Сумма', tenge(r.sum))}
             {tile('Средний чек', r.avg === null ? '—' : tenge(r.avg))}
           </div>
-          <h2 className="font-display font-semibold text-2xl text-primary mb-2">Топ-5 напитков</h2>
+          <h2 className="font-display text-xl text-primary mb-2">Топ-5 напитков</h2>
           {r.top.length > 0 && (
             <ol className="rounded-2xl bg-sheet border border-line divide-y divide-line mb-6">
               {r.top.map((t, i) => <li key={i} className="px-4 py-3 text-lg">{t.title} — {t.qty}</li>)}

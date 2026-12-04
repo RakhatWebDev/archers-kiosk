@@ -28,7 +28,7 @@ function NotConnected() {
     <div className="h-dvh flex flex-col items-center justify-center gap-6 px-6 text-center bg-bg text-ink font-ui">
       <Mark className="w-20 text-primary" />
       {(['kk', 'ru', 'en'] as const).map((l) => (
-        <p key={l} lang={l} className="font-display font-semibold text-2xl md:text-3xl max-w-xl">{UI.notConnected[l]}</p>
+        <p key={l} lang={l} className="font-display text-xl md:text-2xl max-w-xl">{UI.notConnected[l]}</p>
       ))}
       <a href="#/login" className="btn-ghost text-sm text-muted underline">Вход для персонала</a>
     </div>

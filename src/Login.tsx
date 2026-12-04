@@ -57,7 +57,7 @@ export default function Login({ session }: { session: SessionState }) {
       <main className="w-full max-w-md rounded-3xl bg-sheet border border-line p-6 md:p-8">
         <div className="flex items-center gap-3 text-primary mb-6">
           <Mark className="w-10" />
-          <h1 className="font-display font-semibold text-3xl">Вход для персонала</h1>
+          <h1 className="font-display text-2xl">Вход для персонала</h1>
         </div>
         {session && session !== 'offline' ? (
           <>

@@ -284,7 +284,7 @@ export default function Kiosk() {
             <div className="flex items-center gap-2 text-primary">
               <Mark className="w-10 md:w-12" />
               {/* on a phone the name gives way to «Начать заново», so the header stays one line */}
-              <span className={`font-display text-2xl md:text-3xl font-semibold ${count > 0 ? 'max-sm:hidden' : ''}`}>Archer's</span>
+              <span className={`font-display text-xl md:text-2xl ${count > 0 ? 'max-sm:hidden' : ''}`}>Archer's</span>
             </div>
             <div className="flex items-center gap-1 md:gap-3">
               {count > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap">{t('restart')}</button>}
@@ -438,7 +438,7 @@ export default function Kiosk() {
             <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
             {/* for the barista: Russian, big enough to read with the tablet turned at arm's length */}
             <div lang="ru" className="receipt mt-5 text-xl md:text-2xl">
-              {name.trim() && <p className="font-display font-semibold text-[clamp(32px,6vw,48px)] leading-tight mb-2">{name.trim()}</p>}
+              {name.trim() && <p className="font-display text-[clamp(26px,4.8vw,38px)] leading-tight mb-2">{name.trim()}</p>}
               <span className={here ? 'pill' : 'pill pill-togo'}>{here ? 'Здесь' : 'С собой'}</span>
               <ul className="mt-4 space-y-3">
                 {lines.map((l) => {
@@ -569,7 +569,7 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
         ) : (
           <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
             {LANGS.map(([code, label]) => (
-              <div key={code} className="flex flex-col justify-end gap-2">
+              <div key={code} lang={code} className="flex flex-col justify-end gap-2">
                 <span className="text-on-dark-2 text-sm md:text-base leading-tight">{CHOOSE[code]}</span>
                 <button onClick={() => onLang(code)} className="btn-primary w-full">{label}</button>
               </div>
@@ -602,8 +602,25 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const t = (k: keyof typeof UI) => UI[k][lang]
   const isName = field === 'name'
   const set = isName ? setName : setNote
-  const type = (ch: string) => set((v) => typeChar(v, ch, isName ? NAME_MAX : NOTE_MAX, isName ? 'words' : 'sentence'))
-  const erase = () => set((v) => v.slice(0, -1))
+  const kbRef = useRef<HTMLDivElement>(null)
+  // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
+  const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
+  const type = (ch: string) => {
+    set((v) => typeChar(v, ch, isName ? NAME_MAX : NOTE_MAX, isName ? 'words' : 'sentence'))
+    showKb()
+  }
+  const erase = () => {
+    set((v) => v.slice(0, -1))
+    showKb()
+  }
+  const pick = (f: 'name' | 'note') => {
+    setField(f)
+    showKb()
+  }
+  // after the render that adds the note field
+  useEffect(() => {
+    if (noteOpen) kbRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [noteOpen])
   const invent = () => {
     setField('name')
     setName((cur) => {
@@ -631,10 +648,10 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
 
   return (
     <div className="details h-full flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col px-5 md:px-10 pt-5 pb-4">
+      <div className="flex-1 min-h-0 overflow-y-auto motion-safe:scroll-smooth flex flex-col px-5 md:px-10 pt-5 pb-4">
         <Back label={t('back')} onClick={onBack} className="self-start" />
-        <h1 className="t-title mt-5">{t('whereQ')}</h1>
-        <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5">
+        <h1 className="t-title mt-5 short:mt-3">{t('whereQ')}</h1>
+        <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5 short:mt-3">
           <button aria-pressed={here === true} onClick={() => setHere(true)} className="choice">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" />
@@ -648,14 +665,14 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
             <span>{t('togo')}</span>
           </button>
         </div>
-        <p className="divider-star my-4 md:my-6" aria-hidden="true">
+        <p className="divider-star my-4 md:my-6 short:my-2" aria-hidden="true">
           <span>✦</span>
         </p>
         <h2 className="t-section">
           {t('nameQ')} <span className="font-ui font-normal text-base md:text-lg opacity-75">{t('optional')}</span>
         </h2>
         <div className="flex gap-3 mt-3">
-          <TypedField value={name} placeholder={t('namePh')} active={isName} full={name.length >= NAME_MAX} onSelect={() => setField('name')} label={t('nameQ')} />
+          <TypedField value={name} placeholder={t('namePh')} active={isName} full={name.length >= NAME_MAX} onSelect={() => pick('name')} label={t('nameQ')} />
           <button onClick={invent} className="btn-outline shrink-0 px-4" aria-label={t('invent')}>
             <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="3.5" />
@@ -669,7 +686,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
         {noteOpen ? (
           <div className="mt-3 flex">
-            <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => setField('note')} label={t('addNote')} />
+            <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => pick('note')} label={t('addNote')} />
           </div>
         ) : (
           <button onClick={() => { setNoteOpen(true); setField('note') }} className="btn-ghost self-start -ml-3 mt-3">
@@ -677,7 +694,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           </button>
         )}
         {/* docked above the confirm button like the iPad's own keyboard: spare space sits above it, not below */}
-        <div className="mt-auto pt-5 max-sm:-mx-3">
+        <div ref={kbRef} className="mt-auto pt-5 short:pt-3 max-sm:-mx-3">
           <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
         </div>
       </div>

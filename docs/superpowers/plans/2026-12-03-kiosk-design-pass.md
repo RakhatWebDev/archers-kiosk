@@ -13,7 +13,7 @@ The showcase plan (`2026-12-02-archers-kiosk-showcase.md`) stays authoritative f
 1. **Brand red is the logo's `#650103`.** One token (`--color-primary`), plus `theme-color` in `index.html` and `public/manifest.webmanifest`, and every literal derived from the old `#6B1E2E` / `rgb(107 30 46 …)`. Admin and Login inherit it.
 2. **Primary buttons on dark grounds are cream with a wine label** (Taste S4, option A). The raspberry `#B8324A` / white pair in `[data-theme='c']` is deleted: one red in the kiosk. If «Добавить» on the drink sheet reads like the chosen size tile, set it in weight 700 (critique S4).
 3. **Splash: calm crossfade** (Apple `splash-calm`): the next photo fades in over the current one (no dip to dark), only the visible photo drifts, once. Pager dots and `.glow` go (Taste S3). **Under Reduce Motion the splash holds the first photo still** (the 6 s interval does not advance while `prefers-reduced-motion: reduce`).
-4. **Display font is NOT changed in this pass.** Cormorant Garamond stays and keeps loading from Google Fonts (only its weights in use). Golos Text is self-hosted now (Taste S14, Golos half). The lead swaps the display face after a comparison.
+4. **Display face is Prata** (one weight, 400), self-hosted like Golos Text (`public/fonts/prata.woff2`, OFL kept in the name table); no Google Fonts left. Decided 2026-12-04 after a comparison; it replaced Cormorant Garamond, which this pass first kept. Prata has no … or №: Georgia draws them.
 5. **Apple input changes approved:** `fresh-screen-guard` (350 ms), `stepper-trash`, `keyboard-typing` part (b) only (⌫ repeats while held; part (a), per-pointer letters, is NOT built), `swipe-down` on the drink photo.
 6. **Taste S15 is cut** (critique). Its no-copy half is built: `document.documentElement.lang = lang` (receipt keeps `lang="ru"`), the menu's category heading becomes the screen's h1, LangSwitch's `aria-label` comes from the existing `CHOOSE[lang]`.
 
@@ -51,7 +51,7 @@ The showcase plan (`2026-12-02-archers-kiosk-showcase.md`) stays authoritative f
 
 ## Not in this pass
 
-Apple `cart-halo`; Apple `keyboard-typing` (a); a new display face (decision 4); the Taste website rules; any new npm dependency, haptics, sound, animation library, `will-change` sprinkling, a transform on the screen root; any change to timers other than decision 3, storage keys, the outbox and sync, the barista card's content and its Russian-only rule, and the plan's guest texts (no new UI keys).
+Apple `cart-halo`; Apple `keyboard-typing` (a); the Taste website rules; any new npm dependency, haptics, sound, animation library, `will-change` sprinkling, a transform on the screen root; any change to timers other than decision 3, storage keys, the outbox and sync, the barista card's content and its Russian-only rule, and the plan's guest texts (no new UI keys).
 
 ## Order
 

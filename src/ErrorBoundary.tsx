@@ -25,7 +25,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
       <div className="h-dvh flex flex-col items-center justify-center gap-6 px-6 text-center bg-bg text-ink font-ui">
         <Mark className="w-20 text-primary" />
         {(['kk', 'ru', 'en'] as const).map((l) => (
-          <p key={l} lang={l} className="font-display font-semibold text-2xl md:text-3xl">{UI.crash[l]}</p>
+          <p key={l} lang={l} className="font-display text-xl md:text-2xl">{UI.crash[l]}</p>
         ))}
       </div>
     )
