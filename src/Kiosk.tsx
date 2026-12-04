@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, lineKey, cartTotal, cartCount, unitPrice,
@@ -8,7 +8,7 @@ import {
 import { Keyboard, typeChar } from './Keyboard'
 import { accept, getStatus, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
-import { rubberband, shouldDismiss } from './gesture'
+import { rubberband, shouldDismiss, tooFresh } from './gesture'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
@@ -97,7 +97,18 @@ export default function Kiosk() {
   const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
   const lastTouch = useRef(Date.now())
   const cardPhoto = useRef<HTMLElement | null>(null)
+  const cartAt = useRef(0) // when the cart appeared: the fresh-screen guard on «Далее»
   const t = (k: keyof typeof UI) => UI[k][lang]
+
+  // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
+  // reset(), the idle reset or pruning: those keep plain setScreen and change at once.
+  function go(s: Screen, also?: () => void) {
+    if (!('startViewTransition' in document)) {
+      also?.()
+      return setScreen(s)
+    }
+    document.startViewTransition(() => flushSync(() => { also?.(); setScreen(s) }))
+  }
 
   function reset() {
     setScreen('splash')
@@ -157,6 +168,10 @@ export default function Kiosk() {
   useEffect(() => {
     if (idle !== null && idle <= 0) reset()
   }, [idle])
+
+  useEffect(() => {
+    if (screen === 'cart') cartAt.current = performance.now()
+  }, [screen])
 
   useEffect(() => {
     if (screen !== 'show') return
@@ -251,7 +266,7 @@ export default function Kiosk() {
 
   return (
     <div className={`kiosk h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}>
-      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => { setLang(l); setScreen('menu') }} />}
+      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => go('menu', () => setLang(l))} />}
 
       {screen === 'menu' && (
         <div className="h-full flex flex-col">
@@ -289,7 +304,7 @@ export default function Kiosk() {
             </ul>
           </main>
           {count > 0 && (
-            <button onClick={() => setScreen('cart')} className="cart-bar">
+            <button onClick={() => go('cart')} className="cart-bar">
               <span className="flex items-baseline gap-3">
                 <span>{drinks(count, lang)}</span>
                 <span className="font-normal opacity-85 tabular-nums">{tenge(total)}</span>
@@ -330,29 +345,32 @@ export default function Kiosk() {
 
       {screen === 'cart' && (
         <div className="h-full flex flex-col">
-          <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 md:px-8 pt-4 pb-3 border-b border-line">
-            <Back label={t('menu')} onClick={() => setScreen('menu')} className="justify-self-start" />
-            <h1 className="font-display text-2xl md:text-4xl font-semibold text-center">{t('yourOrder')}</h1>
-            <button onClick={() => setAskClear(true)} className="btn-ghost justify-self-end text-muted">{t('clear')}</button>
+          {/* the header sits in the list's column, the title on its own line under Back and «Очистить» */}
+          <header className="w-full max-w-2xl mx-auto px-4 md:px-8 pt-4">
+            <div className="flex items-center justify-between gap-3">
+              <Back label={t('menu')} onClick={() => go('menu')} />
+              <button onClick={() => setAskClear(true)} className="btn-ghost text-muted">{t('clear')}</button>
+            </div>
+            <h1 className="t-title mt-4 md:mt-6">{t('yourOrder')}</h1>
           </header>
           <main className="flex-1 overflow-y-auto">
-            <div className="max-w-2xl mx-auto px-4 md:px-8 py-2 space-y-7">
+            <div className="max-w-2xl mx-auto px-4 md:px-8 py-2">
               <ul className="divide-y divide-line">
                 {lines.map((l) => {
                   const p = productById[l.pid]
                   const ml = p.sizes[l.size].ml
                   return (
-                    <li key={l.key} className="py-3 flex items-center gap-3">
-                      <Photo p={p} className="w-14 h-16 shrink-0 rounded-(--r-sm)" />
+                    <li key={l.key} className="py-4 flex items-center gap-4">
+                      <Photo p={p} className="w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm)" />
                       <div className="flex-1 min-w-0">
                         <p className="t-card">
                           {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
                         </p>
-                        {l.mods.length > 0 && <p className="text-sm text-muted">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
+                        {l.mods.length > 0 && <p className="text-base text-ink/80 mt-1">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
                         {lineOff(l) ? (
-                          <p className="font-semibold text-primary mt-0.5">{t('soldOut')}</p>
+                          <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
                         ) : (
-                          <p className="tabular-nums font-semibold mt-0.5">{tenge(unitPrice(l) * l.qty)}</p>
+                          <p className="tabular-nums font-semibold text-lg mt-1">{tenge(unitPrice(l) * l.qty)}</p>
                         )}
                       </div>
                       {lineOff(l) ? (
@@ -370,15 +388,16 @@ export default function Kiosk() {
           </main>
           <footer className="border-t border-line">
             <div className="max-w-2xl mx-auto px-4 md:px-8 pt-3 pb-5">
-              <div className="flex justify-between text-lg mb-3">
-                <span className="text-muted">{t('total')}</span>
-                <span className="font-semibold tabular-nums">{tenge(total)}</span>
+              <div className="flex justify-between items-baseline mb-3">
+                <span className="text-lg text-muted">{t('total')}</span>
+                <span className="text-[1.75rem] font-semibold tabular-nums">{tenge(total)}</span>
               </div>
               {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
-              <button onClick={() => setScreen('details')} disabled={anyOff} className="btn-primary w-full">
+              {/* fresh-screen guard: the 2nd tap of a double tap on «Оформить» must not skip the review */}
+              <button onClick={() => !tooFresh(cartAt.current, performance.now()) && go('details')} disabled={anyOff} className="btn-primary w-full">
                 {t('next')}
               </button>
-              <p className="text-center text-sm text-muted mt-2">{t('payAtBar')}</p>
+              <p className="text-center text-base text-muted mt-2">{t('payAtBar')}</p>
             </div>
           </footer>
         </div>
@@ -394,16 +413,19 @@ export default function Kiosk() {
           setName={setName}
           note={note}
           setNote={setNote}
-          onBack={() => setScreen('cart')}
-          onConfirm={() => setScreen('show')}
+          onBack={() => go('cart')}
+          onConfirm={() => go('show')}
         />
       )}
 
       {screen === 'show' && (
-        <div className="h-full overflow-y-auto bg-paper px-4 md:px-8 pt-4 pb-6">
+        <div className="h-full overflow-y-auto bg-paper px-4 md:px-8 pt-4 pb-6 flex flex-col">
           <div className="w-full max-w-[600px] mx-auto">
-            <Back label={t('back')} onClick={() => setScreen('cart')} />
-            <h1 className="t-title text-primary mt-2">{t('showBarista')}</h1>
+            <Back label={t('back')} onClick={() => go('cart')} />
+          </div>
+          {/* my-auto centres the card on the tall screen and, unlike justify-center, never clips a long order */}
+          <div className="w-full max-w-[600px] mx-auto my-auto pt-4">
+            <h1 className="t-title text-primary">{t('showBarista')}</h1>
             <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
             {/* for the barista: Russian, big enough to read with the tablet turned at arm's length */}
             <div lang="ru" className="receipt mt-5 text-xl md:text-2xl">
@@ -422,15 +444,23 @@ export default function Kiosk() {
                 })}
               </ul>
               {note.trim() && <p className="note mt-4">{note.trim()}</p>}
-              <p className="flex justify-between gap-3 mt-5 pt-4 border-t border-[#EADFD2] font-bold">
+              <p className="flex justify-between gap-3 mt-5 pt-4 border-t border-receipt-line font-bold">
                 <span>Итого</span>
                 <span className="tabular-nums">{tenge(total)}</span>
               </p>
-              <button onClick={accepted} disabled={!armed} className="btn-primary w-full min-h-18 text-2xl mt-5">Принято</button>
+              {/* the fill shows the ARM_MS wait; the timer, not the animation, enables the button */}
+              <button
+                onClick={accepted}
+                disabled={!armed}
+                className="btn-primary w-full min-h-18 text-2xl mt-5"
+                style={{ '--arm': `${ARM_MS}ms` } as CSSProperties}
+              >
+                Принято
+              </button>
             </div>
             {/* fills while the screen waits, then the kiosk returns to the splash on its own */}
             <div className="countdown mt-5" aria-hidden="true">
-              <span style={{ animationDuration: `${SHOW_MS}ms` }} />
+              <span style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
             </div>
             {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
           </div>
@@ -592,8 +622,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
 
   return (
     <div className="details h-full flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto px-5 md:px-10 pt-5 pb-4">
-        <Back label={t('back')} onClick={onBack} />
+      <div className="flex-1 min-h-0 overflow-y-auto flex flex-col px-5 md:px-10 pt-5 pb-4">
+        <Back label={t('back')} onClick={onBack} className="self-start" />
         <h1 className="t-title mt-5">{t('whereQ')}</h1>
         <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5">
           <button aria-pressed={here === true} onClick={() => setHere(true)} className="choice">
@@ -609,7 +639,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
             <span>{t('togo')}</span>
           </button>
         </div>
-        <p className="divider-star my-6 md:my-8" aria-hidden="true">
+        <p className="divider-star my-4 md:my-6" aria-hidden="true">
           <span>✦</span>
         </p>
         <h2 className="t-section">
@@ -633,11 +663,12 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
             <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => setField('note')} label={t('addNote')} />
           </div>
         ) : (
-          <button onClick={() => { setNoteOpen(true); setField('note') }} className="btn-ghost -ml-3 mt-3">
+          <button onClick={() => { setNoteOpen(true); setField('note') }} className="btn-ghost self-start -ml-3 mt-3">
             + {t('addNote')}
           </button>
         )}
-        <div className="mt-5">
+        {/* docked above the confirm button like the iPad's own keyboard: spare space sits above it, not below */}
+        <div className="mt-auto pt-5 max-sm:-mx-3">
           <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
         </div>
       </div>
@@ -653,7 +684,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
 /** Looks like a text field but never opens the system keyboard: keys come from <Keyboard>. */
 function TypedField(props: { value: string; placeholder: string; active: boolean; full: boolean; onSelect: () => void; label: string; small?: boolean }) {
   const { value, placeholder, active, full, onSelect, label, small } = props
-  const caret = active && <span className="caret" aria-hidden="true" />
+  // keyed by length: the blink restarts on every keystroke, so a new letter never lands in the caret's dark half
+  const caret = active && <span key={value.length} className="caret" aria-hidden="true" />
   return (
     <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''} ${full ? 'typed-full' : ''}`}>
       {!value && caret}
@@ -727,7 +759,16 @@ type StepperProps = { value: number; onDec: () => void; onInc: () => void; min?:
 function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) {
   return (
     <div className="stepper">
-      <button onClick={onDec} disabled={value <= min} aria-label="−1">−</button>
+      <button onClick={onDec} disabled={value <= min} aria-label="−1">
+        {/* in the cart the last cup's «−» removes the line: a trash can says so */}
+        {value === 1 && min === 0 ? (
+          <svg viewBox="0 0 24 24" className="w-5 mx-auto" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+          </svg>
+        ) : (
+          '−'
+        )}
+      </button>
       <span className="tabular-nums" aria-live="polite">{value}</span>
       <button onClick={onInc} disabled={value >= max} aria-label="+1">+</button>
     </div>
@@ -778,6 +819,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const pull = useRef<{ id: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
   const spring = useRef<Animation | null>(null)
+  const [shown] = useState(() => performance.now()) // fresh-screen guard: a double tap on a low price chip must not add an untouched drink
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   const unit = unitPrice({ pid: p.id, size, mods: picked })
@@ -932,7 +974,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         <div className="flex items-center gap-3">
           <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />
           <button
-            onClick={() => onAdd(size, picked, n, photo.current)}
+            onClick={() => !tooFresh(shown, performance.now()) && onAdd(size, picked, n, photo.current)}
             disabled={p.off || left === 0}
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >

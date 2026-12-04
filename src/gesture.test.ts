@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { project, rubberband, shouldDismiss } from './gesture'
+import { project, rubberband, shouldDismiss, tooFresh } from './gesture'
 
 const H = 1180 // the iPad's sheet height
 
@@ -23,4 +23,11 @@ it('dismisses past 30% of the sheet, counting where the flick would coast', () =
   expect(shouldDismiss(100, 0, H)).toBe(false) // a short pull, let go
   expect(shouldDismiss(60, 1000, H)).toBe(true) // a short flick down
   expect(shouldDismiss(400, -1000, H)).toBe(false) // pulled down, flicked back up
+})
+
+it('ignores the main button for 350 ms after its screen appears (the 2nd tap of a double tap)', () => {
+  expect(tooFresh(1000, 1000)).toBe(true) // the screen just appeared
+  expect(tooFresh(1000, 1349)).toBe(true) // still inside a double tap
+  expect(tooFresh(1000, 1350)).toBe(false) // a deliberate tap
+  expect(tooFresh(0, 5000)).toBe(false) // never shown yet: no guard
 })

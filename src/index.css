@@ -20,6 +20,9 @@
   --color-paper: #F6F1EA; /* barista screen */
   --color-on-dark: #F6EEE2; /* text on wine and night */
   --color-on-dark-2: #E7D9C4; /* secondary text on night */
+  --color-receipt: #FFFFFF; /* the barista card */
+  --color-receipt-line: #EADFD2; /* its edge and the «Итого» rule */
+  --color-note: #F6E3A8; /* the guest's wish on the card: yellow, so the barista sees it */
   --font-display: "Cormorant Garamond", "Times New Roman", serif;
   --font-ui: "Golos Text", system-ui, sans-serif;
 }
@@ -244,12 +247,17 @@ h1, h2 { text-wrap: balance; }
   .field::placeholder { color: var(--color-muted); opacity: .8; }
 
   /* order details: the wine screen with the kiosk keyboard (its ground and tokens sit with the themes above) */
+  /* a row on the phone, so the keyboard fits; icon over label on the iPad */
   .choice {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem;
-    min-height: 8.5rem; border-radius: var(--r-md); border: 1.5px solid var(--line-ctl);
+    display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .75rem;
+    min-height: 5rem; border-radius: var(--r-md); border: 1.5px solid var(--line-ctl);
     font-family: var(--font-display); font-weight: 600; font-size: var(--t-card);
   }
-  .choice svg { width: 2.6rem; height: 2.6rem; }
+  .choice svg { width: 2rem; height: 2rem; }
+  @media (min-width: 768px) {
+    .choice { min-height: 7.5rem; flex-direction: column; gap: .6rem; }
+    .choice svg { width: 2.6rem; height: 2.6rem; }
+  }
   .choice[aria-pressed="true"] { background: var(--color-cream); color: var(--color-primary); border-color: var(--color-cream); }
   .divider-star { display: flex; align-items: center; gap: 1rem; color: rgb(246 238 226 / .7); }
   .divider-star::before, .divider-star::after { content: ""; flex: 1; height: 1px; background: rgb(246 238 226 / .25); }
@@ -257,35 +265,66 @@ h1, h2 { text-wrap: balance; }
     flex: 1; min-width: 0; display: flex; align-items: center; min-height: 4rem; padding: 0 1.25rem; border-radius: var(--r-md);
     background: var(--color-cream); color: var(--color-ink); font-size: 1.4rem; text-align: left; border: 2px solid transparent;
   }
+  @media (max-width: 639.98px) { .typed { min-height: 3.5rem; } } /* before .typed-sm, which keeps its own */
   .typed[aria-pressed="true"] { border-color: var(--color-accent); }
   /* at the limit: the ring shows on the active field too, which already has the accent border */
   .typed-full { border-color: var(--color-accent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-accent) 70%, transparent); }
   .typed-sm { min-height: var(--tap); font-size: 1.1rem; }
   .caret { flex: none; width: 2px; height: 1.3em; margin: 0 2px; background: var(--color-primary); animation: blink 1s steps(1) infinite; }
-  .kb { display: flex; flex-direction: column; gap: .5rem; }
-  .kb-row { display: flex; justify-content: center; gap: .4rem; }
-  .kb-key {
-    flex: 1 1 0; min-width: 0; max-width: 4.25rem; height: 3.4rem; border-radius: var(--r-sm);
-    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
-    background: rgb(246 238 226 / .13); color: var(--color-on-dark); font-weight: 600; font-size: 1.15rem; transition: background .08s, transform .08s;
+  /* every key one column of the longest row (--cols, set by <Keyboard>). The gaps live inside the keys as a transparent border,
+     so a finger between two keys still types one (padding stays free for the function keys); the negative margin keeps the
+     keyboard's outer edge in line with the fields. */
+  .kb {
+    --kb-gap: .25rem; --kb-row-gap: .375rem;
+    display: flex; flex-direction: column; margin: calc(var(--kb-row-gap) / -2) calc(var(--kb-gap) / -2);
   }
-  .kb-key:active { background: rgb(246 238 226 / .32); transform: scale(.95); }
-  .kb-fn { flex: 0 0 auto; max-width: none; padding: 0 1rem; }
-  .kb-space { flex: 1 1 auto; max-width: none; }
+  .kb-row { display: flex; justify-content: center; }
+  .kb-key {
+    flex: 0 0 calc(100% / var(--cols)); min-width: 0; height: calc(3rem + var(--kb-row-gap));
+    border: solid transparent; border-width: calc(var(--kb-row-gap) / 2) calc(var(--kb-gap) / 2);
+    border-radius: calc(var(--r-sm) + var(--kb-gap) / 2) / calc(var(--r-sm) + var(--kb-row-gap) / 2); /* the visible corner is --r-sm */
+    display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+    /* background-color, not the shorthand: the shorthand resets the clip and the whole cell would light up */
+    background-color: rgb(246 238 226 / .13); background-clip: padding-box;
+    color: var(--color-on-dark); font-weight: 600; font-size: 1.15rem; transition: background-color .08s, transform .08s;
+  }
+  .kb-key:active { background-color: rgb(246 238 226 / .32); transform: scale(.95); }
+  .kb-fn { flex: 0 0 auto; padding-inline: 1rem; }
+  .kb-space { flex: 1 1 auto; }
+  @media (min-width: 640px) {
+    .kb { --kb-gap: .4rem; --kb-row-gap: .5rem; }
+    .kb-key { height: calc(3.4rem + var(--kb-row-gap)); }
+  }
+  @media (min-width: 768px) {
+    .kb { --kb-gap: .5rem; --kb-row-gap: .6rem; }
+    .kb-key { height: calc(3.75rem + var(--kb-row-gap)); font-size: 1.3rem; }
+  }
   .kb-space-mark { width: 1.4rem; height: .45rem; border: 2px solid currentColor; border-top: 0; border-radius: 0 0 3px 3px; }
 
   /* barista card on the «Покажите заказ бариста» screen */
   .receipt {
-    padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left; background: #fff; border: 1px solid #EADFD2;
-    box-shadow: var(--shadow-float);
+    padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left;
+    background: var(--color-receipt); border: 1px solid var(--color-receipt-line); box-shadow: var(--shadow-float);
   }
-  .countdown { height: 6px; border-radius: var(--r-pill); background: #E3D8CB; overflow: hidden; }
-  .countdown > span { display: block; width: 0; height: 100%; background: var(--color-primary); animation: countdown linear forwards; }
+  /* «Принято» shows its ARM_MS wait (--arm from the TS constant) as the real wine filling a pale button, so the end of the
+     fill is the armed button itself: no fade, no colour swap when it enables */
+  .receipt .btn-primary { position: relative; overflow: hidden; isolation: isolate; transition: transform var(--m-out) var(--ease-out); }
+  .receipt .btn-primary:disabled {
+    opacity: 1 !important; /* !important: the unlayered button:disabled fade would otherwise win over this layer */
+    background: color-mix(in oklab, var(--btn-bg) 35%, var(--color-receipt));
+  }
+  .receipt .btn-primary:disabled::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; background: var(--btn-bg);
+    transform-origin: left; animation: arm var(--arm) linear forwards;
+  }
+  /* SHOW_MS as a bar on the compositor (--d from the TS constant), over a track the barista can see */
+  .countdown { height: 6px; border-radius: var(--r-pill); background: var(--line-ctl); overflow: hidden; }
+  .countdown > span { display: block; height: 100%; background: var(--color-primary); transform-origin: left; animation: countdown var(--d) linear; }
   .pill { display: inline-block; font-size: .85rem; font-weight: 600; padding: .2rem .65rem; border-radius: var(--r-pill); background: color-mix(in oklab, var(--color-ink) 8%, transparent); }
   .pill-togo { background: var(--color-ink); color: var(--color-bg); }
   /* the barista picks the cup by it */
   .receipt .pill { font-size: 1.6rem; padding: .3rem 1rem; }
-  .note { padding: .55rem .8rem; border-radius: var(--r-sm); background: #F6E3A8; color: #2B1B1E; font-weight: 500; }
+  .note { padding: .55rem .8rem; border-radius: var(--r-sm); background: var(--color-note); color: var(--color-ink); font-weight: 500; }
   .note::before { content: "Пожелание: "; font-weight: 700; }
 
   /* type: four Cormorant steps over Golos UI text */
@@ -365,7 +404,8 @@ h1, h2 { text-wrap: balance; }
 .steam path:nth-child(2) { animation-delay: .8s; }
 .steam path:nth-child(3) { animation-delay: 1.6s; }
 
-@keyframes countdown { to { width: 100%; } }
+@keyframes countdown { from { transform: scaleX(0); } }
+@keyframes arm { from { transform: scaleX(0); } }
 @keyframes blink { 50% { opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
@@ -378,6 +418,9 @@ h1, h2 { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .steam { display: none; }
+  /* time, not motion: the barista's 2-minute bar and the «Принято» arming fill keep their real length */
+  .countdown > span { animation-duration: var(--d) !important; }
+  .receipt .btn-primary::before { animation-duration: var(--arm) !important; }
   /* a press is only the deeper tone: nothing scales, a card photo darkens instead of leaning in */
   :root { --press-scale: 1; --press-wide: 1; --lean: 1; }
   .card-photo:active:not(:disabled) img, li:has(> .card-name:active:not(:disabled)) .card-photo img { filter: brightness(.9); }

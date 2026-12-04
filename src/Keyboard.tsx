@@ -1,3 +1,4 @@
+import { useEffect, useRef, type CSSProperties } from 'react'
 import type { Lang } from './data'
 
 // On-screen keyboard for the kiosk: the system keyboard covers half the iPad and lacks easy Kazakh letters.
@@ -29,8 +30,25 @@ type Props = {
 }
 
 export function Keyboard({ layout, onLayout, onChar, onBackspace }: Props) {
+  // ⌫ held: after 450 ms it repeats every 90 ms until the finger lifts, slides off or the keyboard goes
+  const rep = useRef({ timer: 0, n: 0 })
+  const stop = () => {
+    clearTimeout(rep.current.timer)
+    clearInterval(rep.current.timer)
+  }
+  useEffect(() => stop, [])
+  const hold = () => {
+    stop()
+    rep.current.n = 0
+    rep.current.timer = setTimeout(() => {
+      const tick = () => { rep.current.n++; onBackspace() }
+      tick()
+      rep.current.timer = setInterval(tick, 90)
+    }, 450)
+  }
   return (
-    <div className="kb" role="group" aria-label="Клавиатура">
+    // every key as wide as one in the longest row; shorter rows are centred
+    <div className="kb" role="group" aria-label="Клавиатура" style={{ '--cols': Math.max(...ROWS[layout].map((r) => r.length)) } as CSSProperties}>
       {ROWS[layout].map((row) => (
         <div key={row} className="kb-row">
           {[...row].map((k) => (
@@ -53,7 +71,23 @@ export function Keyboard({ layout, onLayout, onChar, onBackspace }: Props) {
           <span className="kb-space-mark" />
         </button>
         <button type="button" className="kb-key" onClick={() => onChar('-')}>-</button>
-        <button type="button" className="kb-key kb-fn" onClick={onBackspace} aria-label="Стереть">
+        <button
+          type="button"
+          className="kb-key kb-fn"
+          onPointerDown={(e) => {
+            e.currentTarget.releasePointerCapture(e.pointerId) // touch captures the pointer: without this, sliding off fires no pointerleave
+            hold()
+          }}
+          onPointerUp={stop}
+          onPointerCancel={stop}
+          onPointerLeave={stop}
+          // a tap erases on release, as before; after a held repeat the release adds nothing
+          onClick={() => {
+            if (!rep.current.n) onBackspace()
+            rep.current.n = 0
+          }}
+          aria-label="Стереть"
+        >
           <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
             <path d="M9 5h11v14H9l-6-7z" />
             <path d="M12.5 9.5l5 5M17.5 9.5l-5 5" />
