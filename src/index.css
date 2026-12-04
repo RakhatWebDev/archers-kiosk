@@ -373,6 +373,8 @@ h1, h2 { text-wrap: balance; }
 .hero.on { z-index: 1; opacity: 1; transition: opacity 1.6s ease-in-out; animation: drift 7.6s cubic-bezier(.33, 1, .68, 1) both; }
 /* photographs are shown as they are: a shade sits only behind words (the language labels, the drink name) */
 .splash-shade { background: linear-gradient(180deg, transparent 52%, rgb(26 15 18 / .55) 70%, rgb(26 15 18 / .92) 90%); }
+/* steam and drops join a beat after the sheet: already moving, so they fade in, never pop */
+.drink-fx { animation: fade-in .36s ease-out .34s both; }
 .drink-shade { background: linear-gradient(180deg, transparent 45%, rgb(26 15 18 / .7) 78%, var(--color-bg) 100%); }
 
 /* drink screen: the option panel rises from the tiles below as one surface (backwards: no held transform, presses still show) */

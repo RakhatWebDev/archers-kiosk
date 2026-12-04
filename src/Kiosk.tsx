@@ -9,6 +9,9 @@ import { Keyboard, typeChar } from './Keyboard'
 import { accept, getStatus, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
+import { ANCHORS } from './fx/anchors'
+import { steam } from './fx/steam'
+import { cold } from './fx/cold'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
@@ -845,6 +848,9 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const pull = useRef<{ id: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
   const spring = useRef<Animation | null>(null)
+  const fxCanvas = useRef<HTMLCanvasElement>(null)
+  const fx = useRef<{ tap(x: number, y: number): void } | null>(null)
+  const anchor = ANCHORS[p.id]
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   const unit = unitPrice({ pid: p.id, size, mods: picked })
@@ -881,6 +887,21 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
       </button>
     )),
   ]
+
+  // Steam over a hot drink, drops on a cold glass: they join a beat after the sheet (the canvas fades in from 340 ms, CSS)
+  // as an already formed plume, and stop with the sheet. Reduced motion: one still frame, no loop.
+  useEffect(() => {
+    const c = fxCanvas.current
+    if (!c || !anchor) return
+    const h = 'rim' in anchor ? steam(c, anchor.rim, anchor.tone) : cold(c, anchor.glass)
+    const t = setTimeout(h.start, calm() ? 0 : 340)
+    fx.current = h
+    return () => {
+      clearTimeout(t)
+      h.destroy()
+      fx.current = null
+    }
+  }, [anchor])
 
   // Swipe-down: the photo follows the finger and, let go far or fast enough, puts the drink back (maths in gesture.ts).
   // Written straight to the sheet's style, not through state on every frame; never while the options panel is open.
@@ -925,7 +946,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
       const z = s[s.length - 1]
       const v = ((z.y - a.y) / Math.max(1, z.t - a.t)) * 1000
       if (e.type === 'pointerup' && shouldDismiss(g.dy, v, sh.offsetHeight)) return onClose()
-    }
+    } else if (e.type === 'pointerup') fx.current?.tap(e.clientX, e.clientY) // a tap, not a drag: the steam parts, a drop runs
     // springs back from a pull, or from a caught spring the finger then only tapped
     const from = sh.style.transform
     if (!from) return
@@ -938,6 +959,8 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
       <div className="relative flex-1 min-h-0" onPointerDown={pullStart} onPointerMove={pullMove} onPointerUp={pullEnd} onPointerCancel={pullEnd}>
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none" style={{ viewTransitionName: 'drink' }}>
           <Photo p={p} big className="h-full w-full" />
+          {/* inside the morphing frame, under the shade and the name; the frame keeps the view-transition name */}
+          {anchor && <canvas ref={fxCanvas} aria-hidden="true" className={`drink-fx absolute pointer-events-none ${'rim' in anchor ? 'inset-0 h-full w-full' : ''}`} />}
         </div>
         <div className="absolute inset-0 drink-shade touch-none" />
         {/* a tap outside the open panel closes it; «Меню» comes later, so it stays on top */}

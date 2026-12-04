@@ -1,0 +1,37 @@
+// Where the drink sheet's effects sit on each photo: design data, not server data (the menu rows never carry it).
+// All in fractions of the product's -big photo (1600×2000), so a new shoot changes only these numbers.
+//   rim   { x, y, w }     hot: centre of the cup's opening and its width — the steam leaves from here
+//   glass { x, y, w, h }  cold: the glass face below the rim (top-left corner and size) — drops form and slide on it
+//   tone 'light'          hot, on a bright background: warm white steam vanishes there, so it is drawn as a darker veil
+
+export type Rim = { x: number; y: number; w: number }
+export type Glass = { x: number; y: number; w: number; h: number }
+export type Anchor = { rim: Rim; tone?: 'light' } | { glass: Glass }
+
+export const ANCHORS: Record<string, Anchor> = {
+  espresso: { rim: { x: 0.51, y: 0.45, w: 0.27 }, tone: 'light' },
+  americano: { rim: { x: 0.535, y: 0.42, w: 0.48 } },
+  cappuccino: { rim: { x: 0.505, y: 0.42, w: 0.28 } },
+  latte: { rim: { x: 0.52, y: 0.4, w: 0.42 } },
+  raf: { rim: { x: 0.545, y: 0.28, w: 0.4 } },
+  mocha: { rim: { x: 0.48, y: 0.31, w: 0.26 }, tone: 'light' },
+  flatwhite: { rim: { x: 0.5, y: 0.44, w: 0.5 } },
+  hotchoc: { rim: { x: 0.52, y: 0.33, w: 0.4 } },
+  // cocoa: no steam: its rim sits ~100 px under the frame's top, too little sky for a plume to show; the next shoot needs headroom
+  matchalatte: { rim: { x: 0.47, y: 0.3, w: 0.4 } },
+  'iced-latte': { glass: { x: 0.34, y: 0.52, w: 0.45, h: 0.3 } },
+  'iced-americano': { glass: { x: 0.29, y: 0.68, w: 0.46, h: 0.19 } },
+  'iced-matcha': { glass: { x: 0.35, y: 0.33, w: 0.27, h: 0.4 } },
+  frappe: { glass: { x: 0.44, y: 0.36, w: 0.24, h: 0.48 } },
+  glace: { glass: { x: 0.3, y: 0.36, w: 0.42, h: 0.22 } },
+}
+
+const ASPECT = 0.8 // width / height of every product photo (1600×2000 and the 480×600 card file it falls back to)
+
+/** The photo as `object-fit: cover` lays it in a W×H box, centred: its displayed size and offset in px.
+ *  A photo fraction f maps to ox + f·w across and oy + f·h down. */
+export function cover(W: number, H: number, aspect = ASPECT) {
+  const w = Math.max(W, H * aspect)
+  const h = w / aspect
+  return { w, h, ox: (W - w) / 2, oy: (H - h) / 2 }
+}
