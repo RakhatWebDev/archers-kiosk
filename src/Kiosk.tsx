@@ -106,6 +106,8 @@ export default function Kiosk() {
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
   const hush = () => (quiet.current = performance.now())
+  // «Принято» records once: two clicks in one task both see the old render's armed=true, the ref flips at once
+  const armedNow = useRef(false)
   const t = (k: keyof typeof UI) => UI[k][lang]
   // «Подтвердить заказ» shoots the arrow, then the Show screen goes in. It lives here, not in Details: it outlasts that screen.
   const shot = useRef<Shot | null>(null)
@@ -195,11 +197,12 @@ export default function Kiosk() {
 
   useEffect(() => {
     if (screen !== 'show') return
-    const arm = setTimeout(() => setArmed(true), ARM_MS)
+    const arm = setTimeout(() => { armedNow.current = true; setArmed(true) }, ARM_MS)
     const tm = setTimeout(reset, SHOW_MS)
     return () => {
       clearTimeout(arm)
       clearTimeout(tm)
+      armedNow.current = false
       setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
     }
   }, [screen])
@@ -281,6 +284,8 @@ export default function Kiosk() {
   }
 
   function accepted() {
+    if (!armedNow.current) return
+    armedNow.current = false
     accept({ lines, name, here: here!, note }) // here is set: «Подтвердить заказ» needs it
     reset()
   }
@@ -623,7 +628,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const set = isName ? setName : setNote
   const kbRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLDivElement>(null)
-  const byPointer = useRef(false)
+  const lifted = useRef(-Infinity) // when a finger last let the bow go: that press's own click is spent
   // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
   const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
   const type = (ch: string) => {
@@ -724,7 +729,6 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         <button
           onPointerDown={(e) => {
             if (e.button > 0 || here === null || reduced()) return
-            byPointer.current = true
             try {
               e.currentTarget.setPointerCapture(e.pointerId)
             } catch {
@@ -735,11 +739,18 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           onPointerUp={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
             const pad = 12 // a little forgiveness round the button
-            aim(formRef.current, false)?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
+            const s = aim(formRef.current, false)
+            if (s) lifted.current = performance.now()
+            s?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
           }}
-          onPointerCancel={() => aim(formRef.current, false)?.let(false)}
-          // the press already drew the bow, so its own click is spent (also after a slide-off); keyboard and switch control shoot here
-          onClick={() => (byPointer.current ? (byPointer.current = false) : aim(formRef.current)?.fire())}
+          onPointerCancel={() => {
+            const s = aim(formRef.current, false)
+            if (s) lifted.current = performance.now()
+            s?.let(false)
+          }}
+          // the press already drew the bow, so its own click is spent (also after a slide-off, which may send no click at all,
+          // hence a time and not a flag that could swallow a later VoiceOver tap); keyboard and switch control shoot here
+          onClick={() => performance.now() - lifted.current > 600 && aim(formRef.current)?.fire()}
           disabled={here === null}
           className="btn-primary w-full"
         >
