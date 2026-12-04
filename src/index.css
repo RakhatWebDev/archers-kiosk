@@ -183,7 +183,7 @@ h1, h2 { text-wrap: balance; }
   .count-pill > span { min-width: 2.75rem; padding: 0 .9rem; text-align: center; }
   .count-pill > span:only-child { min-width: var(--tap); } /* number only (a sheet drink): a circle, as tall as it is wide */
   .count-dec {
-    pointer-events: auto; width: var(--tap); height: var(--tap); border-radius: var(--r-pill); font-size: 1.5rem; line-height: 1;
+    pointer-events: auto; width: var(--tap); height: var(--tap); border-radius: var(--r-pill) 0 0 var(--r-pill); /* straight divider */ font-size: 1.5rem; line-height: 1;
     border-right: 1px solid color-mix(in oklab, var(--color-on-primary) 30%, transparent);
   }
 

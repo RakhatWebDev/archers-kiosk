@@ -97,7 +97,10 @@ export default function Kiosk() {
   const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
   const lastTouch = useRef(Date.now())
   const cardPhoto = useRef<HTMLElement | null>(null)
-  const cartAt = useRef(0) // when the cart appeared: the fresh-screen guard on «Далее»
+  // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
+  // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
+  const quiet = useRef(0)
+  const hush = () => (quiet.current = performance.now())
   const t = (k: keyof typeof UI) => UI[k][lang]
 
   // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
@@ -169,9 +172,7 @@ export default function Kiosk() {
     if (idle !== null && idle <= 0) reset()
   }, [idle])
 
-  useEffect(() => {
-    if (screen === 'cart') cartAt.current = performance.now()
-  }, [screen])
+  useEffect(() => void hush(), [screen, open])
 
   useEffect(() => {
     if (screen !== 'show') return
@@ -211,6 +212,7 @@ export default function Kiosk() {
   const decLast = (pid: string) => {
     const last = [...lines].reverse().find((l) => l.pid === pid)
     if (last) inc(last.key, -1)
+    hush() // at 1 the pill unmounts: the 2nd tap must not quick-add on the photo
   }
 
   function tap(p: Product, size: number, photo: HTMLElement | null) {
@@ -265,7 +267,15 @@ export default function Kiosk() {
   }
 
   return (
-    <div className={`kiosk h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}>
+    <div
+      className={`kiosk h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}
+      onClickCapture={(e) => {
+        if (tooFresh(quiet.current, performance.now())) {
+          e.stopPropagation()
+          e.preventDefault()
+        }
+      }}
+    >
       {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => go('menu', () => setLang(l))} />}
 
       {screen === 'menu' && (
@@ -317,7 +327,7 @@ export default function Kiosk() {
             {/* gone from the cart (cleared, pruned by a menu re-read): nothing left to undo */}
             {added && lines.some((l) => l.key === added.key) && (
               <button
-                onClick={() => { inc(added.key, -1); setAdded(null) }}
+                onClick={() => { inc(added.key, -1); setAdded(null); hush() }}
                 className="toast toast-in"
               >
                 {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
@@ -393,8 +403,7 @@ export default function Kiosk() {
                 <span className="text-[1.75rem] font-semibold tabular-nums">{tenge(total)}</span>
               </div>
               {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
-              {/* fresh-screen guard: the 2nd tap of a double tap on «Оформить» must not skip the review */}
-              <button onClick={() => !tooFresh(cartAt.current, performance.now()) && go('details')} disabled={anyOff} className="btn-primary w-full">
+              <button onClick={() => go('details')} disabled={anyOff} className="btn-primary w-full">
                 {t('next')}
               </button>
               <p className="text-center text-base text-muted mt-2">{t('payAtBar')}</p>
@@ -437,7 +446,7 @@ export default function Kiosk() {
                   const ml = p.sizes[l.size].ml
                   return (
                     <li key={l.key}>
-                      <p className="font-semibold">{l.qty}× {ticketName(p)}{ml ? <span className="font-normal"> {ml} мл</span> : null}</p>
+                      <p className="font-semibold">{l.qty}× {ticketName(p)}{ml ? <>{' '}<span className="font-normal whitespace-nowrap">{ml} мл</span></> : null}</p>
                       {l.mods.map((id) => <p key={id} className="pl-7">+ {ticketMod(modById[id])}</p>)}
                     </li>
                   )
@@ -478,7 +487,7 @@ export default function Kiosk() {
       {idle !== null && (
         <Dialog title={t('idleTitle')}>
           <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
-          <button autoFocus className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
+          <button autoFocus className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null); hush() }}>{t('keep')}</button>
           <button className="btn-outline" onClick={reset}>{t('restart')}</button>
         </Dialog>
       )}
@@ -819,7 +828,6 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const sheet = useRef<HTMLDivElement>(null)
   const pull = useRef<{ id: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
   const spring = useRef<Animation | null>(null)
-  const [shown] = useState(() => performance.now()) // fresh-screen guard: a double tap on a low price chip must not add an untouched drink
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   const unit = unitPrice({ pid: p.id, size, mods: picked })
@@ -859,6 +867,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
 
   // Swipe-down: the photo follows the finger and, let go far or fast enough, puts the drink back (maths in gesture.ts).
   // Written straight to the sheet's style, not through state on every frame; never while the options panel is open.
+  // The sheet's ground runs on below its edge (the shadow), so an upward rubber band never shows the menu behind.
   function pullStart(e: PE<HTMLDivElement>) {
     const sh = sheet.current
     if (!sh || panel || !e.isPrimary || (e.target as Element).closest('button')) return
@@ -908,7 +917,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   }
 
   return (
-    <div ref={sheet} role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col">
+    <div ref={sheet} role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col shadow-[0_50vh_0_var(--color-bg)]">
       <div className="relative flex-1 min-h-0" onPointerDown={pullStart} onPointerMove={pullMove} onPointerUp={pullEnd} onPointerCancel={pullEnd}>
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none" style={{ viewTransitionName: 'drink' }}>
           <Photo p={p} big className="h-full w-full" />
@@ -974,7 +983,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         <div className="flex items-center gap-3">
           <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />
           <button
-            onClick={() => !tooFresh(shown, performance.now()) && onAdd(size, picked, n, photo.current)}
+            onClick={() => onAdd(size, picked, n, photo.current)}
             disabled={p.off || left === 0}
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >

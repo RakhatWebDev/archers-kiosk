@@ -10,6 +10,6 @@ export const rubberband = (o: number, dim: number, c = 0.55) => (o * dim * c) / 
 /** Put the drink back once the pull plus where its flick would coast passes 30% of the sheet. */
 export const shouldDismiss = (dy: number, v: number, h: number) => dy + project(v) > 0.3 * h
 
-/** Shown at `shownAt`, a screen ignores its main button until 350 ms later (about iOS's double-tap window):
- *  the 2nd tap of a double tap on the control before it must not land there. */
+/** Shown at `shownAt`, a screen (or anything that appeared or vanished under the finger) ignores taps until 350 ms later
+ *  (about iOS's double-tap window): the 2nd tap of a double tap must not land on what is now underneath. */
 export const tooFresh = (shownAt: number, now: number) => now - shownAt < 350
