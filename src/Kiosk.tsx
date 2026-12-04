@@ -12,6 +12,8 @@ import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS } from './fx/anchors'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
+import { reduced } from './fx/loop'
+import { arrowShot, type Shot } from './fx/arrow'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
@@ -105,6 +107,17 @@ export default function Kiosk() {
   const quiet = useRef(0)
   const hush = () => (quiet.current = performance.now())
   const t = (k: keyof typeof UI) => UI[k][lang]
+  // «Подтвердить заказ» shoots the arrow, then the Show screen goes in. It lives here, not in Details: it outlasts that screen.
+  const shot = useRef<Shot | null>(null)
+  useEffect(() => () => shot.current?.kill(), [])
+  // a draw in progress relaxes when the screen changes under it (an idle reset, a menu re-read)
+  useEffect(() => void (screen !== 'details' && shot.current?.let(false)), [screen])
+  function aim(form: HTMLElement | null) {
+    if (shot.current?.live()) return shot.current
+    if (tooFresh(quiet.current, performance.now())) return null // the 2nd tap of a double tap on «Далее» lands here
+    // only from Details: a re-read that sent the guest to the cart meanwhile keeps them there
+    return (shot.current = arrowShot(form, name.trim(), () => flushSync(() => setScreen((s) => (s === 'details' ? 'show' : s)))))
+  }
 
   // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
   // reset(), the idle reset or pruning: those keep plain setScreen and change at once.
@@ -426,7 +439,7 @@ export default function Kiosk() {
           note={note}
           setNote={setNote}
           onBack={() => go('cart')}
-          onConfirm={() => go('show')}
+          aim={aim}
         />
       )}
 
@@ -594,11 +607,11 @@ type DetailsProps = {
   note: string
   setNote: Dispatch<SetStateAction<string>>
   onBack: () => void
-  onConfirm: () => void
+  aim: (form: HTMLElement | null) => Shot | null
 }
 
 /** «Здесь или с собой» + name (+ optional note), typed on the kiosk's own keyboard. */
-function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, onConfirm }: DetailsProps) {
+function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, aim }: DetailsProps) {
   const [field, setField] = useState<'name' | 'note'>('name')
   const [noteOpen, setNoteOpen] = useState(note !== '')
   const [layout, setLayout] = useState<Lang>(lang)
@@ -606,6 +619,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const isName = field === 'name'
   const set = isName ? setName : setNote
   const kbRef = useRef<HTMLDivElement>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+  const byPointer = useRef(false)
   // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
   const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
   const type = (ch: string) => {
@@ -651,7 +666,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
 
   return (
     <div className="details h-full flex flex-col">
-      <div className="flex-1 min-h-0 overflow-y-auto motion-safe:scroll-smooth flex flex-col px-5 md:px-10 pt-5 pb-4">
+      <div ref={formRef} className="flex-1 min-h-0 overflow-y-auto motion-safe:scroll-smooth flex flex-col px-5 md:px-10 pt-5 pb-4">
         <Back label={t('back')} onClick={onBack} className="self-start" />
         <h1 className="t-title mt-5 short:mt-3">{t('whereQ')}</h1>
         <div className="grid grid-cols-2 gap-3 md:gap-4 mt-5 short:mt-3">
@@ -702,7 +717,29 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
       </div>
       <footer className="border-t border-on-dark/15 px-5 md:px-10 py-4">
-        <button onClick={onConfirm} disabled={here === null} className="btn-primary w-full">
+        {/* a press draws the bow, the lift looses the arrow; sliding off lets the string down and nothing is ordered */}
+        <button
+          onPointerDown={(e) => {
+            if (e.button > 0 || here === null || reduced()) return
+            byPointer.current = true
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId)
+            } catch {
+              // a synthetic event has no pointer to capture
+            }
+            aim(formRef.current)?.hold()
+          }}
+          onPointerUp={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            const pad = 12 // a little forgiveness round the button
+            aim(formRef.current)?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
+          }}
+          onPointerCancel={() => aim(formRef.current)?.let(false)}
+          // the press already drew the bow, so its own click is spent (also after a slide-off); keyboard and switch control shoot here
+          onClick={() => (byPointer.current ? (byPointer.current = false) : aim(formRef.current)?.fire())}
+          disabled={here === null}
+          className="btn-primary w-full"
+        >
           {t('confirm')} · {tenge(total)}
         </button>
       </footer>
