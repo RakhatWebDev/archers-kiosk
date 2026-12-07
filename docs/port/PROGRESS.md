@@ -1,12 +1,12 @@
 # Port progress
 
-Lock: 2026-12-07T21:05:08Z
+Lock: 2026-12-07T21:05:58Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
 | S1 data + server | done | 0513fbf | tsc -b ok; oxlint 0 errors / 10 warnings (all pre-existing, same as baseline); vitest 10 files / 233 tests (baseline 7/46; discount.test 167); vite build ok, dist has no dev code; SQL applied and checked on a local scratch PG16 (68 checks) |
 | S2 admin | done | 541fa60 | tsc -b ok; oxlint 0 errors / 9 warnings (baseline 10, none new); vitest 10 files / 242 tests (adminMath 15); vite build ok, dist grep for fake-db-dev-only / dev-admin / dev-kiosk / DevAdmin / ak.dev.v1 = 0 hits; headless #/dev-admin at 820×1180, 390×844 and 1440×900: all S2 acceptance steps pass, 0 console errors, 0 non-127.0.0.1 requests; #/dev-kiosk: shared fake (admin price shows on the kiosk), dev stop-list and clock, lemonade 1 110 ₸ at 21:00 and 1 390 ₸ at 22:30 |
-| S3 kiosk logic | todo | | |
+| S3 kiosk logic | in progress | | |
 | S4m moments m1–m7 | todo | | |
 | S4a bow + printer + accept | todo | | |
 | S4b tray, keyboard, dust, morph | todo | | |
