@@ -1,12 +1,12 @@
 # Port progress
 
-Lock: 2026-12-07T21:27:36Z
+Lock: 2026-12-07T21:28:25Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
 | S1 data + server | done | 0513fbf | tsc -b ok; oxlint 0 errors / 10 warnings (all pre-existing, same as baseline); vitest 10 files / 233 tests (baseline 7/46; discount.test 167); vite build ok, dist has no dev code; SQL applied and checked on a local scratch PG16 (68 checks) |
 | S2 admin | done | 541fa60 | tsc -b ok; oxlint 0 errors / 9 warnings (baseline 10, none new); vitest 10 files / 242 tests (adminMath 15); vite build ok, dist grep for fake-db-dev-only / dev-admin / dev-kiosk / DevAdmin / ak.dev.v1 = 0 hits; headless #/dev-admin at 820×1180, 390×844 and 1440×900: all S2 acceptance steps pass, 0 console errors, 0 non-127.0.0.1 requests; #/dev-kiosk: shared fake (admin price shows on the kiosk), dev stop-list and clock, lemonade 1 110 ₸ at 21:00 and 1 390 ₸ at 22:30 |
-| S3 kiosk logic | in progress | | |
+| S3 kiosk logic | done | ff497cb | tsc -b ok; oxlint 0 errors / 9 warnings (same 9 as before S3, none new); vitest 11 files / 253 tests (orders.test 8, data.test +3); vite build ok, dist grep for fake-db-dev-only / dev-kiosk / ak.dev.v1 = 0; headless #/dev-kiosk 820×1180: 2 scripts, ~70 checks, all PASS (+ a 390×844 smoke pass, no horizontal scroll) — disc-a chips/«до 22:00»/«−15% сегодня»/«Вы экономите»/barista lines + 3 total rows; stop-a ticket, no discount, card not openable, «Убрать», «Далее» blocked, bar = sum; pale oat «сегодня нет»; 15 s lock (taps at 3 s/12 s record nothing and nudge, then exactly 1 place_order + 'accepted'); Show idle at 120 s, «Продолжить» restarts the bar, then timeout → 1 not_accepted 'timeout'; «Новый заказ» → 1 not_accepted 'new_order'; hold 1.5 s → list, «Принять» (double tap) → 1 job with the same p_id; kk/en render; 0 console errors; 0 non-127.0.0.1 requests |
 | S4m moments m1–m7 | todo | | |
 | S4a bow + printer + accept | todo | | |
 | S4b tray, keyboard, dust, morph | todo | | |
@@ -32,12 +32,22 @@ Lock: 2026-12-07T21:27:36Z
 - S2: под полем цены строки — «→ 950 ₸» (для скринридера «со скидкой»/«сейчас со скидкой»), вино-жирным когда скидка идёт сейчас. Переключатели наличия/скидки/паузы отключены, пока идёт любой запрос; поле цены — пока сохраняется оно само.
 - S2: #/dev-kiosk без правки Kiosk.tsx: src/dev/DevKiosk.tsx подписан на sync.subscribe и после каждого перечитывания (ветка DEV в sync.ts ставит SEED) сразу, до рендера, кладёт меню из общего фейка (devDb) через setMenu. Цены и скидки, изменённые в #/dev-admin, видны на киоске; стоп-лист фейка зеркалится в ak.dev.v1. DEV-панель (слева сверху): день/время Алматы, «Реальное», стоп-лист напитка; в #/dev-admin ещё «Старая БД (без таблицы скидок)».
 - S2: Db = Pick<SupabaseClient,'from'|'rpc'> объявлен в src/admin/ui.tsx (прод-код не импортирует src/dev). fakeDb повторяет проверки 22023 из SQL (set_price/set_available/set_paused/set_discount) и пишет admin_events; старая БД: product_discounts → PGRST205, set_discount → PGRST202.
+- S3, хедлесс: вместо подмены 'ak.menu.v1' (ветка DEV в sync.ts на #/dev-kiosk всегда ставит меню из фейка, кэш перезаписывается) использованы dev-средства S2: Раф −15% «всегда» и Айс латте −20% 20:00–22:00 уже есть в sampleDiscounts, часы — ak.dev.v1.now (пн 21:00), стоп-лист Рафа — живьём кнопкой DEV-панели, m-oat — ak.dev.v1.off. «Сократить таймеры из консоли» сделано через Playwright clock (фейковые часы, без правки кода); под фейковыми часами View Transitions в headless не дорисовываются, поэтому в этом прогоне startViewTransition убран (путь iPadOS 16–17).
+- S3: «Последние заказы» — запись в ak.orders.v1 при появлении Show (id = p_id для place_order), отметки в одном эффекте по смене экрана: Show→cart = 'changed', Show→иное = 'missed' (+ logEvent not_accepted {reason, total, cups, shown_s} из записи — корзина к этому моменту уже очищена reset()). Причина 'new_order' — только кнопка «Новый заказ»; всё остальное (таймаут Show, «Начать заново» в диалоге «Вы ещё здесь?») — 'timeout'. settle() при загрузке страницы переводит 'shown'→'missed' без события (перезагрузка посреди Show не логируется).
+- S3: запись хранит saving (для «Без скидки / Скидка / Итого» в карточке) и note; строки карточки — текст с disc «1 390 → 1 110 ₸ · скидка 20%». Строгая проверка: lines и cart непустые, CartLine с key/pid/size/qty/mods/at.
+- S3: «Принять» у персонала: сначала пробный rpcArgs (напитка/размера нет в меню → «Не удалось: напитка нет в меню», запись НЕ помечается и может быть принята позже), затем mark(…,'accepted') и accept() — ровно один раз.
+- S3: «Бариста: принято» никогда не disabled (aria-disabled), нажатие до 15 с — nudge строки «Эту кнопку нажимает бариста». «Показать бариста» в деталях тоже стал aria-disabled (иначе тап не доходит до nudge строки «Выберите: здесь или с собой»); визуально как disabled.
+- S3: карточка «Сегодня нет»: кнопки aria-disabled вместо disabled (pointerdown должен дойти до «пружины» билетика). Серый слой — второй <img> (grayscale + opacity .55) на непрозрачной подложке цвета фона фото, иначе цветное фото просвечивало. Анимация (600 мс серый, билетик clip-path 360 мс с +200 мс) только при живом изменении (класс so-live), при монтировании — сразу. Класс .sold-out/.sold-out-label оставлен для «Как видит гость» в админке.
+- S3: счётчик и сумма в баре, «Итого» и «Вы экономите» — одна функция cartSums() по доступным строкам; бар виден при lines.length > 0, «Начать заново» в шапке — тоже. Быстрое добавление: ключ для «Отменить» берётся из mergeTarget/новой строки; «+»/«−» в корзине и undo через stepLine.
+- S3: перерисовка на границе окна скидки — setState(pctSignature()) раз в 15 с вне сплэша (одинаковая строка не вызывает рендер). Удалены старые классы .switch* из index.css (админка их не использует).
+- S3: на телефоне (≤640 px) строка «Последних заказов» перестраивается: статус-чип под именем.
 
 ## Open issues
-- S1→S3: пока Kiosk.tsx не обновлён, карточки меню и пилюли размеров показывают прайсовую цену, а кнопка «Добавить», корзина и итог — уже со скидкой (unitPrice). S3 должен показать скидку по disc-a.
-- S1→S3: undo-тост быстрого добавления ищет строку по lineKey(...) — если после окна добавлен второй (полноценовой) экземпляр, отмена уменьшит первую строку. S3: брать ключ из mergeTarget/добавленной строки.
 - Владелец: db-check-раздел скидок не запускался здесь (нет ключей); запустить `npm run db:check` после применения 20261208000000_discounts.sql.
-- S2→S3/fix: в index.css остались классы старого переключателя админки (.switch, .switch-track, .switch-thumb) — админка их больше не использует; S2 не может трогать index.css, удалить при S3/fix.
 - S2 (dev): пауза, поставленная в #/dev-admin, на #/dev-kiosk не видна — ветка DEV в sync.ts всегда ставит paused=false (sync.ts вне файлов S2). Цены, скидки и стоп-лист передаются.
 - S2: поле времени скидки (type=time) показывает 12/24 ч по языку браузера; на iPad с русским языком будет 24 ч. В headless (en-US) видно AM/PM.
 - S2: массовая скидка пишет в журнал по строке на каждый напиток (так устроен set_discount); «Вернуть» работает по одному напитку.
+- S3→S4: смена цены при открытии/закрытии окна скидки сейчас без анимации (статическая «Тихая цена»); «прокрутка» числа и прорисовка зачёркивания из disc.js — работа моментов S4m (одометр).
+- S3: при перезагрузке страницы посреди Show заказ становится «не принят», но события not_accepted нет (settle() без логов) — решить в review, нужно ли логировать reason 'reload'.
+- S3 (dev): часы #/dev-kiosk пересчитываются при каждом sync(), поэтому serverNow «откатывается» к заданному времени после каждого возврата на сплэш; порядок записей в «Последних заказах» в dev может не совпадать с реальным. В проде не влияет.
+- S3: стрелка (src/fx/arrow.ts) накрывает Show ещё ~1–2 с после появления карточки; заменяется «Прицелом» в S4a.
