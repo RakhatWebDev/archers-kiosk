@@ -10,7 +10,7 @@ const TAU = Math.PI * 2
 
 /** The glass in canvas px; `unit` is the photo's displayed width, so a drop is the same size on any glass. */
 export type Box = { W: number; H: number; unit: number }
-type Drop = { x: number; y: number; r: number; g: number; grow: number; state: 'form' | 'rest' | 'slide' | 'gone'; vy: number; y0: number; ph: number; fade: number }
+type Drop = { x: number; y: number; r: number; g: number; grow: number; state: 'form' | 'rest' | 'slide' | 'gone'; vy: number; y0: number; ph: number; fade: number; sx?: number }
 
 /** The drops without a canvas: pure, so a test can run them for minutes. */
 export function drops(rnd = Math.random) {
@@ -65,7 +65,15 @@ export function drops(rnd = Math.random) {
           d.vy += (70 + d.r * 14 - d.vy) * (1 - Math.exp(-dt * 1.4))
           d.y += d.vy * (0.55 + 0.45 * Math.sin(t * 6 + d.ph)) * dt // stick-slip, as on real glass
           if (d.y > b.H * 0.96) d.state = 'gone'
-        } else if (d.state === 'gone') {
+        }
+        if (d.sx) {
+          // m1: a finger's sideways push, damped
+          d.x = Math.min(b.W * 0.97, Math.max(b.W * 0.03, d.x + d.sx * dt))
+          d.sx *= Math.exp(-dt * 4)
+          if (Math.abs(d.sx) < 1) d.sx = 0
+          else moving = true
+        }
+        if (d.state === 'gone') {
           d.fade -= dt * 0.5
           if (d.fade <= 0) {
             D[i] = D[D.length - 1]
@@ -74,6 +82,16 @@ export function drops(rnd = Math.random) {
         }
       }
       return moving
+    },
+    /** m1: a finger moving at vx px/s past x,y pushes the drops within r sideways; a hard flick sets one running. */
+    push(x: number, y: number, vx: number, r = 90) {
+      for (const d of D) {
+        if (d.state === 'gone') continue
+        const q = Math.hypot(d.x - x, d.y - y)
+        if (q > r) continue
+        d.sx = (d.sx || 0) + vx * 0.5 * (1 - q / r)
+        if (d.state === 'rest' && Math.abs(vx) > 900 && q < r * 0.5) run(d, 40)
+      }
     },
     /** A finger at x,y: the nearest drop that is not already running lets go. */
     runNearest(x: number, y: number) {
@@ -229,6 +247,15 @@ export function cold(canvas: HTMLCanvasElement, glass: Glass) {
         if (sim.step(dt, b)) lp?.boost(250) // a sliding drop is crisp and quick: it gets every frame
         draw()
       }, 30)
+    },
+    /** m1 (additive): a finger moving past clientX/Y at vx (client px/s) pushes the drops sideways. */
+    push(clientX: number, clientY: number, vx: number) {
+      if (!lp) return
+      const r = canvas.getBoundingClientRect()
+      if (!r.width) return
+      const k = b.W / r.width
+      sim.push((clientX - r.left) * k, (clientY - r.top) * k, vx * k, 90)
+      lp.boost(1500)
     },
     /** A tap at clientX/Y: the nearest drop runs. */
     tap(clientX: number, clientY: number) {

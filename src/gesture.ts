@@ -13,3 +13,13 @@ export const shouldDismiss = (dy: number, v: number, h: number) => dy + project(
 /** Shown at `shownAt`, a screen (or anything that appeared or vanished under the finger) ignores taps until 350 ms later
  *  (about iOS's double-tap window): the 2nd tap of a double tap must not land on what is now underneath. */
 export const tooFresh = (shownAt: number, now: number) => now - shownAt < 350
+
+/** Rubber-band a value outside [min, max] (dim: the band's give); inside it passes through. */
+export const band = (v: number, min: number, max: number, dim: number) =>
+  v < min ? min + rubberband(v - min, dim) : v > max ? max + rubberband(v - max, dim) : v
+
+/** The snap point nearest to where a release at pos with velocity v (px/s) would coast. */
+export const snap = (points: number[], pos: number, v = 0) => {
+  const aim = pos + project(v)
+  return points.reduce((a, b) => (Math.abs(b - aim) < Math.abs(a - aim) ? b : a))
+}

@@ -31,3 +31,16 @@ it('ignores the main button for 350 ms after its screen appears (the 2nd tap of 
   expect(tooFresh(1000, 1350)).toBe(false) // a deliberate tap
   expect(tooFresh(0, 5000)).toBe(false) // never shown yet: no guard
 })
+
+it('bands a value outside its range and snaps to the nearest point a flick reaches', async () => {
+  const { band, snap } = await import('./gesture')
+  expect(band(50, 0, 100, 400)).toBe(50)
+  expect(band(-40, 0, 100, 400)).toBeLessThan(0)
+  expect(band(-40, 0, 100, 400)).toBeGreaterThan(-40)
+  expect(band(140, 0, 100, 400)).toBeGreaterThan(100)
+  expect(band(140, 0, 100, 400)).toBeLessThan(140)
+  expect(snap([0, -240], -100, 0)).toBe(0)
+  expect(snap([0, -240], -130, 0)).toBe(-240)
+  expect(snap([0, -240], -60, -1000)).toBe(-240) // a quick flick carries it over
+  expect(snap([0, -240], -200, 1000)).toBe(0)
+})

@@ -32,6 +32,7 @@ export const plumeHeight = (rimY: number, u: number, ceil = 0) => Math.max(40, M
 /** The steam's physics without a canvas: pure, so a test can run it for minutes. */
 export function plume(rnd = Math.random) {
   const P: Puff[] = []
+  let rep: { x: number; y: number; r: number; k: number } | null = null // m1: a finger held over the steam pushes the puffs near it away
   let t = rnd() * 100
   let acc = 0
 
@@ -85,6 +86,14 @@ export function plume(rnd = Math.random) {
       p.ky *= kd
       p.x += (p.vx + p.kx) * dt
       p.y += (p.ky - p.vy * (1 - 0.35 * h)) * dt
+      if (rep) {
+        const dx = p.x - rep.x, dy = p.y - rep.y, d2 = dx * dx + dy * dy
+        if (d2 < rep.r * rep.r) {
+          const d = Math.sqrt(d2) || 1, f = 1 - d / rep.r, k = f * f * rep.k * dt
+          p.kx += (dx / d) * k
+          p.ky += (dy / d) * k
+        }
+      }
     }
   }
 
@@ -106,7 +115,10 @@ export function plume(rnd = Math.random) {
     for (let i = 0; i < 10; i++) emit(g, true)
   }
 
-  return { P, step, burst, sim: (sec: number, g: Geom) => { for (let i = 0, n = Math.round(sec * 30); i < n; i++) step(1 / 30, g) } }
+  /** m1: a repulsor at x,y (radius r px) while a finger is held there; repel(null) lets go. */
+  const repel = (x: number | null, y = 0, r = 90) => void (rep = x == null ? null : { x, y, r, k: 2600 })
+
+  return { P, step, burst, repel, sim: (sec: number, g: Geom) => { for (let i = 0, n = Math.round(sec * 30); i < n; i++) step(1 / 30, g) } }
 }
 
 function valueNoise(seed: number) {
@@ -240,6 +252,15 @@ export function steam(canvas: HTMLCanvasElement, rim: Rim, tone?: 'light') {
       if (!b.width) return
       sim.burst(((clientX - b.left) / b.width) * W, ((clientY - b.top) / b.height) * H, g)
       lp.boost(2000) // the reaction to a finger runs at the display rate
+    },
+    /** m1 (additive): a finger held at clientX/Y parts the steam around it (r ≈ 90 px); touch(null) lets go. */
+    touch(clientX: number | null, clientY = 0) {
+      if (!lp) return
+      if (clientX == null) return sim.repel(null)
+      const b = canvas.getBoundingClientRect()
+      if (!b.width) return
+      sim.repel(((clientX - b.left) / b.width) * W, ((clientY - b.top) / b.height) * H, 90)
+      lp.boost(1500)
     },
     destroy() {
       running = false
