@@ -40,6 +40,7 @@ export function drag(el: HTMLElement, { axis = 'both', threshold = SLOP, down, s
 
   function onDown(e: PointerEvent) {
     if (g || e.button > 0 || !e.isPrimary) return
+    if ((e.target as Element | null)?.closest?.('button, [data-nodrag]')) return // controls keep their taps
     const x = e.clientX, y = e.clientY
     g = { id: e.pointerId, sx: x, sy: y, x0: x, y0: y, x, y, vx: 0, vy: 0, on: false, samples: [{ x, y, t: e.timeStamp || performance.now() }] }
     down?.(view(e))

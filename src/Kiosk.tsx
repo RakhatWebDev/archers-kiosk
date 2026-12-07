@@ -14,6 +14,8 @@ import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, tintOf } from './fx/anchors'
+import { levels, sizeRig, wave } from './fx/size'
+import { Odo } from './Odo'
 import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
@@ -42,6 +44,7 @@ const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
 const clock = () => Date.now()
+const PRICE_SUFFIX = tenge(0).slice(1) // the narrow space and ₸ of tenge()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A copy of the drink photo flies into the cart bar: the guest sees where the drink went. */
@@ -1207,10 +1210,19 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const [panel, setPanel] = useState<GroupId | null>(null)
   const photo = useRef<HTMLDivElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
-  const pull = useRef<{ id: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
+  const pull = useRef<{ id: number; x0: number; y0: number; b: number; dy: number; on: boolean; s: { y: number; t: number }[] } | null>(null)
   const spring = useRef<Animation | null>(null)
   const fxCanvas = useRef<HTMLCanvasElement>(null)
   const fx = useRef<{ tap(x: number, y: number): void } | null>(null)
+  // m4: the cup, the size pill and the glass gauge that one spring moves
+  const cup = useRef<HTMLDivElement>(null)
+  const sizesEl = useRef<HTMLDivElement>(null)
+  const pillEl = useRef<HTMLSpanElement>(null)
+  const trackEl = useRef<HTMLSpanElement>(null)
+  const gaugeEl = useRef<SVGSVGElement>(null)
+  const lvEl = useRef<SVGGElement>(null)
+  const crestEl = useRef<SVGPathElement>(null)
+  const rig = useRef<ReturnType<typeof sizeRig> | null>(null)
   const anchor = ANCHORS[p.id]
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
@@ -1273,6 +1285,22 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
     }
   }, [anchor])
 
+  // m4: built as the sheet mounts (before it paints, so m3's flight starts from the scaled cup); keyed on the drink
+  useLayoutEffect(() => {
+    if (!photo.current || !cup.current) return
+    const r = sizeRig(
+      { photo: photo.current.parentElement ?? photo.current, cup: cup.current, sizes: sizesEl.current, pill: pillEl.current, track: trackEl.current, gauge: gaugeEl.current, lv: lvEl.current, crest: crestEl.current },
+      { pid: p.id, mls: p.sizes.map((x) => x.ml ?? 0), size, onSize: setSize },
+    )
+    rig.current = r
+    return () => {
+      r.dispose()
+      rig.current = null
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one rig per sheet; size changes go through to()
+  }, [p.id])
+  useEffect(() => rig.current?.to(size), [size])
+
   // Swipe-down: the photo follows the finger and, let go far or fast enough, puts the drink back (maths in gesture.ts).
   // Written straight to the sheet's style, not through state on every frame; never while the options panel is open.
   // The sheet's ground runs on below its edge (the shadow), so an upward rubber band never shows the menu behind.
@@ -1287,14 +1315,17 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
     e.currentTarget.setPointerCapture(e.pointerId)
     // shortcut: b is the visual offset, so catching an upward rubber band mid-spring jumps a few px; invert rubberband() if seen
     const b = sh.style.transform ? new DOMMatrix(sh.style.transform).m42 : 0
-    pull.current = { id: e.pointerId, y0: e.clientY, b, dy: b, on: false, s: [] }
+    pull.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, b, dy: b, on: false, s: [] }
   }
   function pullMove(e: PE<HTMLDivElement>) {
     const g = pull.current
     const sh = sheet.current
     if (!g || e.pointerId !== g.id || !sh) return // a second finger (a pinch) never moves the sheet
     if (!g.on) {
-      if (Math.abs(e.clientY - g.y0) < 10) return
+      const ax = Math.abs(e.clientX - g.x0), ay = Math.abs(e.clientY - g.y0)
+      if (Math.max(ax, ay) < 10) return
+      // the dominant axis decides: sideways is m4's size drag, never a pull or a tap
+      if (ax > ay) return void (pull.current = null)
       g.on = true
       g.y0 = e.clientY // tracking starts here, so the sheet does not jump the 10 px
     }
@@ -1329,16 +1360,40 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
       <div className="relative flex-1 min-h-0" onPointerDown={pullStart} onPointerMove={pullMove} onPointerUp={pullEnd} onPointerCancel={pullEnd}>
         <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none">
           {/* m4 scales this about the cup's foot; the photo and its steam move as one */}
-          <div className="sheet-cup absolute inset-0">
+          <div ref={cup} className="sheet-cup absolute inset-0">
             <Photo p={p} big className="h-full w-full" />
             {anchor && <canvas ref={fxCanvas} aria-hidden="true" className={`drink-fx absolute pointer-events-none ${'rim' in anchor ? 'inset-0 h-full w-full' : ''}`} />}
           </div>
         </div>
+        {/* m4: the glass silhouette and the ml figure, the «Меню» button's mirror */}
+        {p.sizes.length > 1 && (
+          <div className="m4-gauge" aria-hidden="true">
+            <svg ref={gaugeEl} viewBox="-2 0 46 56">
+              <defs>
+                <clipPath id={`m4clip-${p.id}`}>
+                  <path d="M6.6 5 L10.7 48.4 Q11 51 13.6 51 L26.4 51 Q29 51 29.3 48.4 L33.4 5 Z" />
+                </clipPath>
+              </defs>
+              <g clipPath={`url(#m4clip-${p.id})`}>
+                <g ref={lvEl}>
+                  <rect x="0" y="0" width="40" height="60" className="m4-liq" />
+                  <path ref={crestEl} className="m4-liq" d={wave()} />
+                </g>
+              </g>
+              <path className="m4-glass" d="M3.6 3 L8.2 48.6 Q8.7 54 14 54 L26 54 Q31.3 54 31.8 48.6 L36.4 3" />
+              {levels(p.sizes.map((x) => x.ml ?? 1)).map((y, i) => <path key={i} className="m4-tick" d={`M38.6 ${y.toFixed(2)} H43`} />)}
+            </svg>
+            <span className="m4-fig">
+              <Odo className="m4-ml" value={p.sizes[size].ml ?? 0} />
+              <span className="m4-unit">{ml}</span>
+            </span>
+          </div>
+        )}
         {/* m3: the photo's flyer between the card and the sheet (filled by fx/sheet.ts) */}
         <div className="m3-fly-host absolute inset-0 pointer-events-none" aria-hidden="true" />
         <div className="absolute inset-0 drink-shade touch-none" />
         {/* a tap outside the open panel closes it; «Меню» comes later, so it stays on top */}
-        {panel && <div aria-hidden="true" className="absolute inset-0" onClick={() => setPanel(null)} />}
+        {panel && <div aria-hidden="true" data-nodrag className="absolute inset-0" onClick={() => setPanel(null)} />}
         <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
         {/* the open panel covers the name: hidden, so its letters do not peek past the panel's rounded corners */}
         <div className={`sheet-head absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
@@ -1359,7 +1414,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         </div>
         {/* a solid card anchored just above the controls, near the finger that opened it */}
         {panel && (
-          <div className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
+          <div data-nodrag className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
             <p className="pb-3 text-lg font-semibold">
               {GROUPS[panel].name[lang]}
               {GROUPS[panel].max === 2 && <span className="font-normal text-muted"> · {UI.upToTwo[lang]}</span>}
@@ -1372,16 +1427,36 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
 
       <div className="sheet-ctl px-4 md:px-10 pt-3 pb-5 space-y-3">
         {p.sizes.length > 1 && (
-          <div className="grid grid-cols-2 gap-2">
+          // on the touch (m4); a keyboard's click (detail 0) too. One cream pill moves over the tiles with dark label copies.
+          <div ref={sizesEl} className="sizes m4 grid grid-cols-2 gap-2">
             {p.sizes.map((_, i) => (
-              <button key={i} aria-pressed={i === size} onClick={() => setSize(i)} className="tile">
+              <button
+                key={i}
+                aria-pressed={i === size}
+                onPointerDown={(e) => e.button === 0 && setSize(i)}
+                onClick={(e) => e.detail === 0 && setSize(i)}
+                className="tile"
+              >
                 <PriceRows p={p} i={i} lang={lang} at={now} big />
               </button>
             ))}
+            <span ref={pillEl} className="m4-pill" aria-hidden="true">
+              <span ref={trackEl} className="m4-track">
+                {p.sizes.map((_, i) => (
+                  <span key={i} className="m4-copy">
+                    <PriceRows p={p} i={i} lang={lang} at={now} big />
+                  </span>
+                ))}
+              </span>
+            </span>
           </div>
         )}
         {next && (
-          <button onClick={() => setSize(up + 1)} className={bigger ? 'upsell' : 'upsell invisible'}>
+          <button
+            onPointerDown={(e) => e.button === 0 && bigger && setSize(up + 1)}
+            onClick={(e) => e.detail === 0 && setSize(up + 1)}
+            className={bigger ? 'upsell' : 'upsell invisible'}
+          >
             {fill(UI.sizeUp[lang], { ml: next.ml ?? '', d: tenge(sizePrice(p, up + 1, now) - sizePrice(p, up, now)) })}
           </button>
         )}
@@ -1409,7 +1484,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >
             <span>{p.off ? UI.soldOut[lang] : UI.add[lang]}</span>
-            <span className="tabular-nums">{tenge(unit * n)}</span>
+            <Odo className="tabular-nums" value={unit * n} suffix={PRICE_SUFFIX} text={tenge(unit * n)} />
           </button>
         </div>
       </div>
