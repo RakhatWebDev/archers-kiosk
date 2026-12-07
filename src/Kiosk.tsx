@@ -23,7 +23,9 @@ import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
 import { reduced } from './fx/loop'
-import { arrowShot, type Shot } from './fx/arrow'
+import { bowLabel, createAim, type Aim, type Hit } from './fx/aim'
+import { reveal, still } from './fx/reveal'
+import { thanks } from './fx/beans'
 import { vitrina } from './fx/vitrina'
 import { deal, enterMenu, leave, movePill, placePill, tint, TONE, visible } from './fx/tabs'
 
@@ -123,19 +125,47 @@ export default function Kiosk() {
   // «Принято» records once: two clicks in one task both see the old render's armed=true, the ref flips at once
   const armedNow = useRef(false)
   const t = (k: keyof typeof UI) => UI[k][lang]
-  // «Подтвердить заказ» shoots the arrow, then the Show screen goes in. It lives here, not in Details: it outlasts that screen.
-  const shot = useRef<Shot | null>(null)
-  useEffect(() => () => shot.current?.kill(), [])
-  // a draw in progress relaxes when the screen changes under it (an idle reset, a menu re-read)
-  useEffect(() => void (screen !== 'details' && shot.current?.let(false)), [screen])
-  // create = false: a lift or cancel only moves a live shot; only a press or fire() makes one, or a stray lift (on the
-  // disabled button, or after a press inside the quiet window) leaves an idle shot holding the name as it was then
-  function aim(form: HTMLElement | null, create = true) {
-    if (shot.current?.live()) return shot.current
-    if (!create) return null
-    if (tooFresh(quiet.current, performance.now())) return null // the 2nd tap of a double tap on «Далее» lands here
-    // only from Details: a re-read that sent the guest to the cart meanwhile keeps them there
-    return (shot.current = arrowShot(form, name.trim(), () => flushSync(() => setScreen((s) => (s === 'details' ? 'show' : s)))))
+  // S4a: the bow «Прицел» lives in Details (fx/aim.ts). When its close-up is done the Show renders over the details,
+  // which stay mounted (held, inert) under m8's opening paper; m9's thank-you plays on the Show after «Бариста: принято».
+  const [detailsHeld, setDetailsHeld] = useState(false)
+  const [thanking, setThanking] = useState(false)
+  const screenNow = useRef<Screen>('splash')
+  useLayoutEffect(() => void (screenNow.current = screen), [screen])
+  const showScreen = useRef<HTMLDivElement>(null)
+  const showScroller = useRef<HTMLDivElement>(null)
+  const emblemSlot = useRef<HTMLDivElement>(null)
+  const printer = useRef<HTMLDivElement>(null)
+  const revealStop = useRef<(() => void) | null>(null)
+  const thanksStop = useRef<(() => void) | null>(null)
+  const stopEnding = () => {
+    revealStop.current?.()
+    revealStop.current = null
+    thanksStop.current?.()
+    thanksStop.current = null
+  }
+  useEffect(() => stopEnding, [])
+  // the Show is left (or never came): m8 finishes at once, the held details go
+  useEffect(() => {
+    if (screen === 'show') return
+    revealStop.current?.()
+    revealStop.current = null
+  }, [screen])
+
+  /** The bow's close-up is done: the Show renders over the held details and m8 plays (only from Details: a re-read that
+   *  sent the guest to the cart meanwhile keeps them there). The shot itself recorded nothing. */
+  function shotDone(h: Hit) {
+    if (screenNow.current !== 'details') return
+    const em = still(h.world) // read the world as drawn BEFORE the Show renders
+    flushSync(() => {
+      setDetailsHeld(true)
+      setScreen('show')
+    })
+    h.world.style.visibility = 'hidden'
+    const scr = showScreen.current, scroller = showScroller.current, slot = emblemSlot.current
+    if (!scr || !scroller || !slot) return setDetailsHeld(false)
+    revealStop.current = reveal({ screen: scr, scroller, slot, prn: printer.current }, em, {
+      center: h.center, k: h.k, calm: h.calm, onOut: () => setDetailsHeld(false),
+    })
   }
 
   // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
@@ -149,6 +179,9 @@ export default function Kiosk() {
   }
 
   function reset() {
+    stopEnding()
+    setDetailsHeld(false)
+    setThanking(false)
     setStaff(false)
     setAskNew(false)
     setScreen('splash')
@@ -211,13 +244,13 @@ export default function Kiosk() {
   // «Вы ещё здесь?»: 60 s without a touch on the menu, cart, details or the open staff screen; on the Show the SHOW_MS
   // timer opens it instead. Either way it then counts down here.
   useEffect(() => {
-    if (screen === 'splash' && !staff) return
+    if ((screen === 'splash' && !staff) || thanking) return // the thank-you hands back to the splash by itself
     lastTouch.current = Date.now()
     const iv = setInterval(() => {
       setIdle((s) => (s === null ? (screen !== 'show' && Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
     }, 1000)
     return () => clearInterval(iv)
-  }, [screen, staff])
+  }, [screen, staff, thanking])
 
   // A discount window opens or closes: one re-render with the new prices. Cart lines keep their own moment (grace).
   useEffect(() => {
@@ -244,10 +277,10 @@ export default function Kiosk() {
   }, [screen])
   // no «Бариста: принято» in SHOW_MS: «Вы ещё здесь?»; «Продолжить» bumps showRound and the wait starts over
   useEffect(() => {
-    if (screen !== 'show') return
+    if (screen !== 'show' || thanking) return
     const tm = setTimeout(() => setIdle(IDLE_COUNT), SHOW_MS)
     return () => clearTimeout(tm)
-  }, [screen, showRound])
+  }, [screen, showRound, thanking])
 
   // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
   const openP = open && productById[open.pid]
@@ -496,14 +529,27 @@ export default function Kiosk() {
   // whatever closed the sheet (an add, a reset, a re-read): no field or hidden photo is left behind
   useEffect(() => void (!open && settleMorph()), [open])
 
-  // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead.
-  function accepted() {
+  // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead. Unlocked: FIRST the order
+  // is recorded (once), then m9's thank-you plays (no idle, no Show timer, no pruning bounce; its layer swallows taps)
+  // and hands back to the splash at 3.3 s.
+  function accepted(e: ME<HTMLButtonElement>) {
     if (!armedNow.current) return nudge(onlyBarista.current, calm())
     armedNow.current = false
     const id = entryId.current ?? uuid()
     mark(id, 'accepted')
     accept({ id, lines, name, here: here!, note }) // here is set: «Показать бариста» needs it
-    reset()
+    accepting.current = true
+    setIdle(null)
+    setThanking(true)
+    const b = e.currentTarget.getBoundingClientRect()
+    const key = e.detail === 0 // Enter / VoiceOver: from the button's centre
+    const scr = showScreen.current
+    if (!scr) return reset()
+    thanksStop.current = thanks({
+      screen: scr, button: e.currentTarget, name,
+      x: key ? b.left + b.width / 2 : e.clientX, y: key ? b.top + b.height / 2 : e.clientY,
+      commit: () => flushSync(reset),
+    })
   }
 
   // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id).
@@ -678,50 +724,65 @@ export default function Kiosk() {
         </div>
       )}
 
-      {screen === 'details' && (
-        <Details
-          lang={lang}
-          total={total}
-          here={here}
-          setHere={setHere}
-          name={name}
-          setName={setName}
-          note={note}
-          setNote={setNote}
-          onBack={() => go('cart')}
-          aim={aim}
-        />
+      {(screen === 'details' || detailsHeld) && (
+        // one wrapper either way, so the held details (and their bow) are the same mounted tree under the Show's paper
+        <div className={screen === 'details' ? 'h-full' : 'absolute inset-0'} inert={screen !== 'details' || undefined}>
+          <Details
+            lang={lang}
+            total={total}
+            here={here}
+            setHere={setHere}
+            name={name}
+            setName={setName}
+            note={note}
+            setNote={setNote}
+            onBack={() => go('cart')}
+            blocked={() => tooFresh(quiet.current, performance.now())}
+            onDone={shotDone}
+          />
+        </div>
       )}
 
       {screen === 'show' && (
-        <div className="h-full overflow-y-auto bg-paper px-4 md:px-8 pt-4 pb-6 flex flex-col">
-          <div className="w-full max-w-[600px] mx-auto flex items-center justify-between gap-3">
-            <Back label={t('editOrder')} onClick={() => go('cart')} />
-            <button onClick={() => setAskNew(true)} className="btn-ghost text-muted">{t('newOrder')}</button>
-          </div>
-          {/* my-auto centres the card on the tall screen and, unlike justify-center, never clips a long order */}
-          <div className="w-full max-w-[600px] mx-auto my-auto pt-4">
-            <h1 className="t-title text-primary">{t('showBarista')}</h1>
-            <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
-            <Receipt className="mt-5" e={{ ...snapshot({ id: '', name, here: !!here, note, lines }), saving, total }}>
-              {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
-              <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
-              {/* never disabled: a locked tap must reach accepted() to nudge the line above. The fill shows ARM_MS. */}
-              <button
-                lang="ru"
-                onClick={accepted}
-                aria-disabled={!armed}
-                className="btn-primary w-full min-h-18 text-2xl mt-2"
-                style={{ '--arm': `${ARM_MS}ms` } as CSSProperties}
-              >
-                Бариста: принято
-              </button>
-            </Receipt>
-            {/* fills while the screen waits, then «Вы ещё здесь?» */}
-            <div className="countdown mt-5" aria-hidden="true">
-              <span key={showRound} style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
+        // the outer layer carries the paper (m8 opens it as a circle) and m9's thank-you; the column scrolls inside it
+        <div ref={showScreen} className="show-screen relative isolate h-full bg-paper">
+          <div ref={showScroller} className="show h-full overflow-y-auto overflow-x-hidden px-4 md:px-8 pt-4 pb-6 flex flex-col">
+            <div className="show-top w-full max-w-[600px] mx-auto flex items-center justify-between gap-3">
+              <Back label={t('editOrder')} onClick={() => go('cart')} />
+              <button onClick={() => setAskNew(true)} className="btn-ghost text-muted">{t('newOrder')}</button>
             </div>
-            {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
+            <div className="show-main w-full max-w-[600px] mx-auto">
+              {/* m8: the target the arrow hit lands here as the emblem */}
+              <div ref={emblemSlot} className="m8-slot" aria-hidden="true" />
+              <h1 className="t-display show-thanks">{name.trim() ? fill(t('thanksName'), { n: name.trim() }) : t('thanks')}</h1>
+              <p className="show-sub">{t('showBarista')}</p>
+              <p className="show-pay">{t('payAtBar')}</p>
+              {/* the printer: rendered here, fx/printer.ts only animates it */}
+              <div ref={printer} className="prn mt-5">
+                <div className="prn-slot" aria-hidden="true" />
+                <div className="prn-feed">
+                  <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines }), saving, total }}>
+                    {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
+                    <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
+                    {/* never disabled: a locked tap must reach accepted() to nudge the line above. The fill shows ARM_MS. */}
+                    <button
+                      lang="ru"
+                      onClick={accepted}
+                      aria-disabled={!armed}
+                      className="btn-primary w-full min-h-18 text-2xl mt-2"
+                      style={{ '--arm': `${ARM_MS}ms` } as CSSProperties}
+                    >
+                      Бариста: принято
+                    </button>
+                  </Receipt>
+                </div>
+              </div>
+              {/* SHOW_MS still runs (then «Вы ещё здесь?»), but its bar stays hidden: the 15 s fill is the one bar here (m8) */}
+              <div className="countdown mt-5 invisible" aria-hidden="true">
+                <span key={showRound} style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
+              </div>
+              {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
+            </div>
           </div>
         </div>
       )}
@@ -940,11 +1001,12 @@ type DetailsProps = {
   note: string
   setNote: Dispatch<SetStateAction<string>>
   onBack: () => void
-  aim: (form: HTMLElement | null, create?: boolean) => Shot | null
+  blocked: () => boolean // the quiet window after a screen change: a touch then is not a press on the bow
+  onDone: (h: Hit) => void // the bow's close-up is done: the Show takes over
 }
 
 /** «Здесь или с собой» + name (+ optional note), typed on the kiosk's own keyboard. */
-function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, aim }: DetailsProps) {
+function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, blocked, onDone }: DetailsProps) {
   const [field, setField] = useState<'name' | 'note'>('name')
   const [noteOpen, setNoteOpen] = useState(note !== '')
   const [layout, setLayout] = useState<Lang>(lang)
@@ -953,8 +1015,37 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const set = isName ? setName : setNote
   const kbRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLDivElement>(null)
-  const lifted = useRef(-Infinity) // when a finger last let the bow go: that press's own click is spent
+  const rootRef = useRef<HTMLDivElement>(null)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const footRef = useRef<HTMLElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
   const pickLine = useRef<HTMLParagraphElement>(null)
+  // «Прицел»: one bow per details screen. A press on «Показать бариста» brings the bow, arrow and target in and draws the
+  // string; dragging from the button pulls it like a slingshot; a plain tap, Enter or VoiceOver shoots by itself. From the
+  // release (onShot) the form is inert: no «Назад», no typing, no second shot. Nothing is recorded until the barista accepts.
+  const [sent, setSent] = useState(false)
+  const bow = useRef<Aim | null>(null)
+  const cb = useRef({ blocked, onDone })
+  useLayoutEffect(() => void (cb.current = { blocked, onDone }))
+  const aimTexts = { pull: t('aimPull'), go: t('aimGo'), full: t('aimFull') }
+  useEffect(() => {
+    const a = createAim({
+      host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, footRef.current!],
+      reveal: true, label: bowLabel(name, tenge(total)), texts: aimTexts,
+      blocked: () => cb.current.blocked(),
+      onShot: () => flushSync(() => setSent(true)),
+      onDone: (h) => cb.current.onDone(h),
+    })
+    bow.current = a
+    return () => {
+      a.dispose()
+      bow.current = null
+    }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one bow per screen; the label and texts follow below
+  }, [])
+  useEffect(() => bow.current?.label(bowLabel(name, tenge(total))), [name, total])
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- the words change with the language only
+  useEffect(() => bow.current?.bind({ texts: aimTexts }), [lang])
   // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
   const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
   const type = (ch: string) => {
@@ -985,8 +1076,12 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   // A laptop demo can type on the physical keyboard too. No deps: always bound to the current field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'Backspace') {
+      if (e.metaKey || e.ctrlKey || e.altKey || sent) return
+      const on = document.activeElement
+      if (e.key === 'Enter' && (!on || on === document.body || !on.closest('button, a, input, textarea'))) {
+        e.preventDefault()
+        bow.current?.fire() // Enter on the focused «Показать бариста» clicks it (detail 0): the bow fires that itself
+      } else if (e.key === 'Backspace') {
         e.preventDefault()
         erase()
       } else if (e.key.length === 1 && /[\p{L}\d ,-]/u.test(e.key)) {
@@ -999,7 +1094,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   })
 
   return (
-    <div className="details h-full flex flex-col">
+    <div ref={rootRef} className="details relative h-full flex flex-col" inert={sent || undefined}>
+      {/* the bow's layer: React leaves it empty, fx/aim.ts fits its design box into it */}
+      <div ref={hostRef} className="aim-host" aria-hidden="true" />
       <div ref={formRef} className="flex-1 min-h-0 overflow-y-auto motion-safe:scroll-smooth flex flex-col px-5 md:px-10 pt-5 pb-4">
         <Back label={t('back')} onClick={onBack} className="self-start" />
         <h1 className="t-title mt-5 short:mt-3">{t('whereQ')}</h1>
@@ -1050,38 +1147,14 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
         </div>
       </div>
-      <footer className="border-t border-on-dark/15 px-5 md:px-10 py-4">
+      <footer ref={footRef} className="border-t border-on-dark/15 px-5 md:px-10 py-4">
         {/* until «Здесь / С собой» is picked; a tap on the locked confirm nudges it */}
         {here === null && <p ref={pickLine} className="pick-where">{t('pickWhere')}</p>}
-        {/* a press draws the bow, the lift looses the arrow; sliding off lets the string down and nothing is ordered */}
+        {/* fx/aim.ts owns the press: a tap shoots, a drag pulls the string, sliding back under 40 px sends nothing.
+            Locked (no «Здесь / С собой» yet) a tap only nudges the line above. */}
         <button
-          onPointerDown={(e) => {
-            if (e.button > 0 || here === null || reduced()) return
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId)
-            } catch {
-              // a synthetic event has no pointer to capture
-            }
-            aim(formRef.current)?.hold()
-          }}
-          onPointerUp={(e) => {
-            const r = e.currentTarget.getBoundingClientRect()
-            const pad = 12 // a little forgiveness round the button
-            const s = aim(formRef.current, false)
-            if (s) lifted.current = performance.now()
-            s?.let(e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad)
-          }}
-          onPointerCancel={() => {
-            const s = aim(formRef.current, false)
-            if (s) lifted.current = performance.now()
-            s?.let(false)
-          }}
-          // the press already drew the bow, so its own click is spent (also after a slide-off, which may send no click at all,
-          // hence a time and not a flag that could swallow a later VoiceOver tap); keyboard and switch control shoot here
-          onClick={() => {
-            if (here === null) return nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']) // on the wine ground
-            if (performance.now() - lifted.current > 600) aim(formRef.current)?.fire()
-          }}
+          ref={confirmRef}
+          onClick={() => void (here === null && nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']))}
           aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >

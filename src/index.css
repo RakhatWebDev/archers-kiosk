@@ -388,29 +388,84 @@ h1, h2 { text-wrap: balance; }
 .m3-field { position: fixed; inset: 0; z-index: 30; background: var(--color-night); pointer-events: none; will-change: clip-path; }
 .m3-tint { position: absolute; inset: 0; background: radial-gradient(circle at var(--fx) var(--fy), color-mix(in oklab, var(--tint) 40%, #650103) 0%, color-mix(in oklab, var(--tint) 24%, #1A0F12) 38%, #1A0F12 78%); }
 
-/* «Подтвердить заказ»: the arrow into the target (src/fx/arrow.ts), one overlay above everything; it moves by transform
-   and opacity, the bow is a small canvas. The target is the roundel with its mark covered by rings. */
-.ar { position: fixed; inset: 0; z-index: 70; overflow: hidden; pointer-events: none; touch-action: none; -webkit-user-select: none; user-select: none; }
-.ar > *, .ar-hit > *, .ar-target > *, .ar-q { position: absolute; }
-.ar-bg, .ar-hit, .ar-q { inset: 0; }
-.ar-bg { background: var(--color-primary); opacity: 0; }
-.ar-name { left: 6%; right: 6%; margin: 0; text-align: center; color: var(--color-on-dark); opacity: 0; }
-.ar-target, .ar-target > *, .ar-ripple { border-radius: 50%; }
-.ar-target { box-shadow: 0 22px 44px -22px rgb(0 0 0 / .6); }
-.ar-band { inset: 0; width: 100%; height: 100%; }
-.ar-disc { inset: 22%; background: #fff; } /* the logo's own white, over its bow-and-arrow mark */
-.ar-mid { inset: 30.8%; background: radial-gradient(closest-side, transparent 88%, var(--color-primary) 89.5% 98.5%, transparent 100%); }
-.ar-eye { inset: 42.3%; background: var(--color-primary); }
-.ar-hole { inset: 47.9%; background: var(--color-night); opacity: 0; }
-.ar-ripple { border: 2px solid var(--color-on-dark); opacity: 0; }
-.ar-arrow { left: 0; top: 0; aspect-ratio: 250 / 28; transform-origin: 100% 50%; }
-.ar-q { transform-origin: 100% 50%; }
-.ar-arrow svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.ar-trail { transform-origin: 70% 50%; opacity: 0; }
-.ar-edge, .ar-shaft { fill: none; stroke-linecap: round; }
-.ar-edge { stroke: var(--color-night); stroke-width: 5.6; } /* the dark edge carries the gold over the white disc */
-.ar-shaft { stroke: var(--color-accent); stroke-width: 3.2; }
-.ar-vane, .ar-head { fill: var(--color-on-dark); stroke: var(--color-night); stroke-width: 1.3; stroke-linejoin: round; paint-order: stroke; }
+/* S4a · «Прицел», the bow (src/fx/aim.ts). Design-box px (820×1180): .aim-box is fitted into the fixed .aim-host by
+   transform (uniform scale, centred), so everything inside keeps the prototype's numbers. */
+.aim-host { position: fixed; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; }
+.aim-box { position: absolute; left: 0; top: 0; width: 820px; height: 1180px; transform-origin: 0 0; }
+.aim-surface { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.aim-world { position: absolute; inset: 0; z-index: var(--aim-z, 4); pointer-events: none; transform-origin: 490px 300px; }
+.aim-world > *, .aim-hit > *, .aim-target > *, .aim-q { position: absolute; }
+.aim-hit { inset: 0; transform-origin: 490px 300px; }
+.aim-target, .aim-ripple { left: 340px; top: 150px; width: 300px; height: 300px; border-radius: 50%; }
+.aim-target { box-shadow: 0 22px 44px -22px rgb(0 0 0 / .6); opacity: 0; }
+.aim-target > * { border-radius: 50%; }
+.aim-band { inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; }
+.aim-disc { inset: 22%; background: #fff; } /* the logo's own white, over its bow-and-arrow mark */
+.aim-mid { inset: 30.8%; background: radial-gradient(closest-side, transparent 88%, var(--color-primary) 89.5% 98.5%, transparent 100%); }
+.aim-eye { inset: 42.3%; background: var(--color-primary); }
+.aim-flash { inset: 34%; background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)); opacity: 0; }
+.aim-hole { inset: 47.9%; background: var(--color-night); opacity: 0; }
+.aim-ripple { border: 2px solid var(--color-on-dark); opacity: 0; }
+/* above the target: the dotted arc comes in from below and would run through it */
+.aim-chip { left: 330px; width: 320px; top: 72px; margin: 0; display: grid; justify-items: center; gap: 2px; text-align: center; color: var(--color-on-dark); opacity: 0; }
+.aim-chip b { font: 400 22px/1.2 var(--font-display); font-synthesis: none; }
+.aim-chip span { font-size: 20px; color: var(--color-on-dark); }
+.aim-cv { left: 0; top: 0; width: 820px; height: 1180px; }
+.aim-arrow { left: 0; top: 0; width: 230px; height: 25.76px; margin: -12.88px 0 0 -230px; transform-origin: 100% 50%; }
+.aim-q { inset: 0; transform-origin: 100% 50%; }
+.aim-arrow svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.aim-edge, .aim-shaft { fill: none; stroke-linecap: round; }
+.aim-edge { stroke: var(--color-night); stroke-width: 5.6; } /* the dark edge carries the gold over the white disc */
+.aim-shaft { stroke: var(--color-accent); stroke-width: 3.2; }
+.aim-vane, .aim-head { fill: var(--color-on-dark); stroke: var(--color-night); stroke-width: 1.3; stroke-linejoin: round; paint-order: stroke; }
+/* layers only while the string moves under a finger: written every frame, so Safari must not repaint them */
+.aim-world.is-live :is(.aim-arrow, .aim-target, .aim-chip) { will-change: transform, opacity; }
+/* the coach (only without reveal): a ghost finger that pulls the string and lets go */
+.aim-ghost {
+  position: absolute; left: 0; top: 0; z-index: calc(var(--aim-z, 4) + 1); width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(closest-side, rgb(255 255 255 / .55), rgb(255 255 255 / .28) 60%, rgb(255 255 255 / 0));
+  box-shadow: 0 0 0 2px rgb(255 255 255 / .7), 0 6px 24px rgb(0 0 0 / .35);
+}
+
+/* S4a · the Show: the emblem above «Спасибо, <имя>!», the words, the printed card (m8) */
+.m8-slot { position: relative; width: 170px; height: 170px; margin: 24px auto 44px; pointer-events: none; }
+.m8-emblem { pointer-events: none; }
+.m8-paper { position: absolute; z-index: -1; border-radius: 50%; background: var(--color-paper); pointer-events: none; }
+.show-thanks { color: var(--color-primary); text-align: center; }
+.show-sub { font-size: 1.5rem; font-weight: 600; line-height: 1.3; color: var(--color-primary); margin-top: 10px; text-align: center; }
+.show-pay { font-size: 1.125rem; color: var(--color-muted); margin-top: 4px; text-align: center; }
+@media (max-width: 639.98px) {
+  .m8-slot { margin: 12px auto 28px; }
+  .show-sub { font-size: 1.25rem; }
+}
+/* the printer (fx/printer.ts): a thin wine slot on the paper's top edge; the feed clips (static, never animated); the paper
+   has square corners and a torn zigzag edge (mask), its teeth take no text */
+.prn { position: relative; }
+.prn-feed { overflow: hidden; margin: 0 -6px; padding: 0 6px; }
+.prn-slot {
+  position: absolute; z-index: 1; left: -14px; right: -14px; top: -4px; height: 8px; border-radius: 999px;
+  background: var(--color-primary); box-shadow: inset 0 -3px 0 rgb(0 0 0 / .4); pointer-events: none;
+}
+.prn-paper {
+  border-radius: 0; border-bottom: 0; box-shadow: none; margin-top: 0; padding-bottom: calc(1.5rem + 9px);
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 18px 9px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / 18px 9px repeat-x;
+}
+
+/* S4a · m9 «Принято»: the cream dot from the finger, the thank-you layer (it swallows taps while it plays), the copy that
+   closes into the tap point over the splash */
+.receipt .btn-primary .m9-dot { position: absolute; z-index: -1; border-radius: 50%; background: var(--color-cream); transform: scale(0); pointer-events: none; }
+.m9 { position: absolute; inset: 0; z-index: 5; pointer-events: auto; }
+.m9-beans { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.m9-disc {
+  position: absolute; border-radius: 50%; background: var(--color-primary);
+  box-shadow: 0 18px 40px -18px rgb(101 1 3 / .55), inset 0 0 0 5px var(--color-primary), inset 0 0 0 7px rgb(251 246 236 / .35);
+}
+.m9-disc svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.m9-check { fill: none; stroke: var(--color-cream); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.m9-thanks { position: absolute; left: 24px; right: 24px; margin: 0; text-align: center; color: var(--color-primary); }
+.m9-close { position: fixed; z-index: 45; overflow: hidden; pointer-events: none; }
+.m9-close > .show-screen { height: 100%; }
 
 /* stop-list: the drink stays visible but reads as unavailable */
 .sold-out .card-photo:disabled { opacity: 1; } /* the photo fades via its own filter, so the label stays crisp */
