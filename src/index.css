@@ -598,6 +598,23 @@ h1, h2 { text-wrap: balance; }
 .m4-copy :is(.is-disc, .was) { color: var(--tile-on-fg); }
 .sizes.m4 .tile[aria-pressed="true"] { background-color: var(--color-sheet); color: var(--color-ink); box-shadow: none; border-color: var(--line-ctl); }
 
+/* S4m · m5: a chosen option fills with wine from the finger; the drop, the ripple and a carried option */
+.sheet .panel-in .opt.m5 { touch-action: none; }
+.opt.m5 { position: relative; overflow: hidden; }
+.sheet .opt.m5, .m5-ghost .opt.m5 { background-color: var(--color-bg); }
+.sheet .opt.m5[aria-pressed="true"], .m5-ghost .opt.m5[aria-pressed="true"] { color: var(--color-on-dark); border-color: rgb(239 227 207 / .55); }
+.opt.m5 > span:not(.m5-fill) { position: relative; }
+.m5-fill { position: absolute; inset: 0; background: var(--color-primary); pointer-events: none; }
+.m5-fx { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.m5-ghost { position: absolute; pointer-events: none; will-change: transform; color: var(--color-ink); }
+.m5-ghost > .opt { width: 100%; height: 100%; box-shadow: 0 22px 40px -14px rgb(0 0 0 / .7); }
+.m5-drop-x { position: absolute; width: 0; height: 0; will-change: transform; }
+.m5-drop { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 2px #650103, 0 3px 8px rgb(0 0 0 / .45); will-change: transform; }
+.m5-ripple { position: absolute; width: 0; height: 0; pointer-events: none; }
+.m5-ripple > i { position: absolute; border-radius: 50%; opacity: 0; }
+.m5-ring { border: 2px solid rgb(101 1 3 / .75); }
+.m5-target { position: absolute; border-radius: 50%; border: 1.5px dashed rgb(251 246 236 / .75); pointer-events: none; }
+
 /* S4m · rolling numbers (fx/odometer.ts): 420 ms --ease-out, 30 ms stagger per column (set in JS) */
 .odo { display: inline-flex; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .odo-digits { display: inline-flex; }

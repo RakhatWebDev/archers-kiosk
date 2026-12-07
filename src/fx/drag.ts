@@ -9,6 +9,7 @@ export type G = { x: number; y: number; dx: number; dy: number; vx: number; vy: 
 type Opts = {
   axis?: 'x' | 'y' | 'both'
   threshold?: number
+  ignore?: string // presses that start inside these are not ours (default: controls keep their taps)
   down?: (g: G) => void
   start?: (g: G) => boolean | void // false: not ours after all (the gesture is let go)
   move?: (g: G) => void
@@ -16,7 +17,7 @@ type Opts = {
   tap?: (g: G) => void
 }
 
-export function drag(el: HTMLElement, { axis = 'both', threshold = SLOP, down, start, move, end, tap }: Opts = {}) {
+export function drag(el: HTMLElement, { axis = 'both', threshold = SLOP, ignore = 'button, [data-nodrag]', down, start, move, end, tap }: Opts = {}) {
   let g: {
     id: number; sx: number; sy: number; x0: number; y0: number; x: number; y: number; vx: number; vy: number; on: boolean
     samples: { x: number; y: number; t: number }[]
@@ -40,7 +41,7 @@ export function drag(el: HTMLElement, { axis = 'both', threshold = SLOP, down, s
 
   function onDown(e: PointerEvent) {
     if (g || e.button > 0 || !e.isPrimary) return
-    if ((e.target as Element | null)?.closest?.('button, [data-nodrag]')) return // controls keep their taps
+    if (ignore && (e.target as Element | null)?.closest?.(ignore)) return
     const x = e.clientX, y = e.clientY
     g = { id: e.pointerId, sx: x, sy: y, x0: x, y0: y, x, y, vx: 0, vy: 0, on: false, samples: [{ x, y, t: e.timeStamp || performance.now() }] }
     down?.(view(e))

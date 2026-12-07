@@ -13,8 +13,9 @@ import { Keyboard, typeChar } from './Keyboard'
 import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
-import { ANCHORS, tintOf } from './fx/anchors'
-import { levels, sizeRig, wave } from './fx/size'
+import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
+import { cupPoint, levels, sizeRig, wave } from './fx/size'
+import { carry, centre, local, pour, syncFills } from './fx/extras'
 import { Odo } from './Odo'
 import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
@@ -1241,29 +1242,115 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const now = serverNow()
   const pct = pctAt(p, now)
 
+  // m5: an option answers on the touch (its wine fill opens from the finger, a drop flies into the cup); the choice is
+  // committed on the lift or after 180 ms, so a press that becomes a carry is undone before the price ever rolls
+  const panelEl = useRef<HTMLDivElement>(null)
+  const fxHost = useRef<HTMLDivElement>(null)
+  const surfaceHost = useRef<HTMLDivElement>(null)
+  const press = useRef<{ id: string; before: string[]; after: string[]; done: boolean; go: () => void; flight: { cancel(): void } | null; timer: number } | null>(null)
+  const latest = useRef(picked)
+  useEffect(() => void (latest.current = picked))
+  const base = () => (press.current && !press.current.done ? press.current.after : latest.current)
+  const choose = (cur: string[], id: string) => (id === 'regular' ? cur.filter((m) => modById[m].group !== 'milk') : toggleMod(cur, id))
+  const onIn = (mods: string[]) => (id: string) => (id === 'regular' ? !mods.some((m) => modById[m]?.group === 'milk') : mods.includes(id))
+  const surface = () => {
+    const c = cupPoint(cup.current!, p.id, 'surface')
+    return { x: c.x, y: c.y, local: c.local, wLocal: c.local.w }
+  }
+  function pressOpt(e: PE<HTMLButtonElement>, id: string) {
+    if (e.button > 0) return
+    const opt = e.currentTarget
+    press.current?.go() // an earlier quick press lands first
+    const before = base()
+    const after = choose(before, id)
+    if (panelEl.current) syncFills(panelEl.current, opt, local(opt, e.clientX, e.clientY), onIn(after))
+    const pr = { id, before, after, done: false, flight: null as { cancel(): void } | null, timer: 0, go: () => {} }
+    pr.go = () => {
+      if (pr.done) return
+      pr.done = true
+      clearTimeout(pr.timer)
+      removeEventListener('pointerup', pr.go)
+      setMods(pr.after)
+    }
+    pr.timer = window.setTimeout(pr.go, 180)
+    addEventListener('pointerup', pr.go)
+    press.current = pr
+    if (id !== 'regular' && after.includes(id) && !reduced() && fxHost.current && surfaceHost.current && cup.current) {
+      pr.flight = pour(fxHost.current, surfaceHost.current, surface, MOD_COLOR[id] ?? '#F1E4CF', e.clientX, e.clientY)
+    }
+  }
+  useEffect(() => () => {
+    const pr = press.current
+    if (pr) { clearTimeout(pr.timer); removeEventListener('pointerup', pr.go) }
+  }, [])
+  // m5: an option can be carried onto the cup (bound while its panel is open)
+  useEffect(() => {
+    const el = panelEl.current
+    if (!el || !fxHost.current || !surfaceHost.current) return
+    const offs = [...el.querySelectorAll<HTMLButtonElement>('.opt[data-mod]:not([aria-disabled="true"])')]
+      .filter((o) => o.dataset.mod !== 'regular')
+      .map((opt) => {
+        const id = opt.dataset.mod!
+        return carry(opt, {
+          fx: fxHost.current!, surfaceHost: surfaceHost.current!, surface, color: MOD_COLOR[id] ?? '#F1E4CF',
+          zone: () => {
+            const hero = (photo.current?.parentElement ?? el).getBoundingClientRect()
+            return new DOMRect(hero.left, hero.top, hero.width, el.getBoundingClientRect().top - hero.top)
+          },
+          start() {
+            // the press that turned into this carry is not a choice
+            const pr = press.current
+            if (pr?.id !== id) return
+            pr.flight?.cancel()
+            clearTimeout(pr.timer)
+            removeEventListener('pointerup', pr.go)
+            press.current = null
+            if (pr.done) setMods(pr.before)
+            pr.done = true
+            syncFills(el, opt, centre(opt), onIn(pr.before))
+          },
+          drop() {
+            const cur = latest.current
+            if (cur.includes(id)) return
+            const after = toggleMod(cur, id)
+            setMods(after)
+            if (panelEl.current) syncFills(panelEl.current, opt, centre(opt), onIn(after))
+          },
+        })
+      })
+    return () => offs.forEach((off) => off())
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- rebound per open panel
+  }, [panel])
+
   // the panel enters as one surface: the tiles neither wave in nor pop, so a pick never replays an entrance
   const opts = (g: GroupId) => [
     ...(g === 'milk'
       ? [
           <button
             key="regular"
+            data-mod="regular"
             aria-pressed={!picked.some((m) => modById[m].group === 'milk')}
-            onClick={() => setMods(picked.filter((m) => modById[m].group !== 'milk'))}
-            className="opt"
+            onPointerDown={(e) => pressOpt(e, 'regular')}
+            onClick={(e) => e.detail === 0 && setMods(choose(picked, 'regular'))}
+            className="opt m5"
           >
+            <span className="m5-fill" aria-hidden="true" />
             <span>{UI.regular[lang]}</span>
           </button>,
         ]
       : []),
-    // a stop-listed option stays in its slot, pale, and takes no taps
+    // a stop-listed option stays in its slot, pale, and takes no taps (and no fill)
     ...MODS.filter((m) => m.group === g).map((m) => (
       <button
         key={m.id}
+        data-mod={m.id}
         aria-pressed={m.off ? undefined : picked.includes(m.id)}
         aria-disabled={m.off || undefined}
-        onClick={() => !m.off && setMods(toggleMod(picked, m.id))}
-        className={`opt ${m.off ? 'opt-off' : ''}`}
+        onPointerDown={(e) => !m.off && pressOpt(e, m.id)}
+        onClick={(e) => e.detail === 0 && !m.off && setMods(toggleMod(picked, m.id))}
+        className={`opt ${m.off ? 'opt-off' : 'm5'}`}
       >
+        {!m.off && <span className="m5-fill" aria-hidden="true" />}
         <span>{m.name[lang]}</span>
         <span className="opt-price">{m.off ? UI.notToday[lang] : `+${tenge(m.price)}`}</span>
       </button>
@@ -1362,6 +1449,8 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           {/* m4 scales this about the cup's foot; the photo and its steam move as one */}
           <div ref={cup} className="sheet-cup absolute inset-0">
             <Photo p={p} big className="h-full w-full" />
+            {/* m5: ripples on the drink's surface scale with the cup, under the steam */}
+            <div ref={surfaceHost} className="absolute inset-0 pointer-events-none" aria-hidden="true" />
             {anchor && <canvas ref={fxCanvas} aria-hidden="true" className={`drink-fx absolute pointer-events-none ${'rim' in anchor ? 'inset-0 h-full w-full' : ''}`} />}
           </div>
         </div>
@@ -1414,7 +1503,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         </div>
         {/* a solid card anchored just above the controls, near the finger that opened it */}
         {panel && (
-          <div data-nodrag className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
+          <div ref={panelEl} data-nodrag className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
             <p className="pb-3 text-lg font-semibold">
               {GROUPS[panel].name[lang]}
               {GROUPS[panel].max === 2 && <span className="font-normal text-muted"> · {UI.upToTwo[lang]}</span>}
@@ -1488,6 +1577,8 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           </button>
         </div>
       </div>
+      {/* m5: the flying drop and a carried option (filled by fx/extras.ts) */}
+      <div ref={fxHost} className="m5-fx" aria-hidden="true" />
     </div>
   )
 }
