@@ -28,6 +28,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const [tab, setTab] = useState<'report' | 'drinks' | 'mods'>('report')
   const [now, setNow] = useState(serverNow)
   const [rev, setRev] = useState(0)
+  const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
   const [panel, setPanel] = useState<Panel | null>(null)
   const [journal, setJournal] = useState(false)
   const [guest, setGuest] = useState(false)
@@ -60,6 +61,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   /** The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls. */
   async function run(calls: Call[], text: string, undo?: Call[]): Promise<boolean> {
     setMsg(null)
+    setSaving((n) => n + 1)
     let error: { code?: string; message?: string } | null = null
     for (const c of calls) {
       try {
@@ -70,6 +72,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
       if (error) break
     }
     await load()
+    setSaving((n) => n - 1)
     setNow(serverNow())
     setRev((r) => r + 1)
     if (error) {
@@ -101,7 +104,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
           </div>
           <div className="a-top-tools">
             {data && (
-              <button type="button" role="switch" aria-checked={!data.paused} className="a-pause" onClick={togglePause}
+              <button type="button" role="switch" aria-checked={!data.paused} className="a-pause" onClick={togglePause} disabled={saving > 0}
                 aria-label={data.paused ? 'Киоск на паузе. Нажмите, чтобы снова принимать заказы' : 'Киоск принимает заказы. Нажмите, чтобы поставить на паузу'}>
                 <span className="a-dot" aria-hidden="true" />{data.paused ? 'На паузе' : 'Принимает заказы'}
               </button>
@@ -127,9 +130,9 @@ export default function Admin({ db = supabase }: { db?: Db }) {
 
       {tab === 'report' ? <Report db={db} canDiscount={data?.canDiscount} /> : m && data && (
         tab === 'drinks'
-          ? <Drinks data={data} now={now} ask={ask} run={run}
+          ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
               onPanel={setPanel} onGuest={() => setGuest(true)} />
-          : <Mods menu={m} ask={ask} run={run} />
+          : <Mods menu={m} busy={saving > 0} ask={ask} run={run} />
       )}
 
       {panel && m && (
@@ -162,8 +165,8 @@ export default function Admin({ db = supabase }: { db?: Db }) {
 
 type RunFn = (calls: Call[], text: string, undo?: Call[]) => Promise<boolean>
 
-function Drinks({ data, now, ask, run, onPanel, onGuest }: {
-  data: Data; now: number; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onGuest: () => void
+function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
+  data: Data; now: number; busy: boolean; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onGuest: () => void
 }) {
   const m = data.menu
   const can = data.canDiscount
@@ -256,7 +259,7 @@ function Drinks({ data, now, ask, run, onPanel, onGuest }: {
             </div>
             <ul className="a-cat-list">
               {items.map((p) => (
-                <DrinkRow key={p.id} p={p} can={can} now={now} selected={sel.has(p.id)} ask={ask} run={run}
+                <DrinkRow key={p.id} p={p} can={can} now={now} busy={busy} selected={sel.has(p.id)} ask={ask} run={run}
                   onSel={(on) => pick([p.id], on)} onAvail={() => avail(p)} onDisc={() => onPanel({ ids: [p.id] })} onDiscToggle={() => toggleDisc(p)} />
               ))}
             </ul>
@@ -277,8 +280,8 @@ function Drinks({ data, now, ask, run, onPanel, onGuest }: {
   )
 }
 
-function DrinkRow({ p, can, now, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle }: {
-  p: Product; can: boolean; now: number; selected: boolean; ask: AskFn; run: RunFn
+function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle }: {
+  p: Product; can: boolean; now: number; busy: boolean; selected: boolean; ask: AskFn; run: RunFn
   onSel: (on: boolean) => void; onAvail: () => void; onDisc: () => void; onDiscToggle: () => void
 }) {
   const r = can ? p.disc : undefined
@@ -305,7 +308,7 @@ function DrinkRow({ p, can, now, selected, ask, run, onSel, onAvail, onDisc, onD
         <div className="a-cell-disc">
           {r ? (
             <div className="a-disc">
-              <Switch small on={on} onToggle={onDiscToggle} label={`Скидка на ${p.name.ru} ${on ? 'включена' : 'выключена'}`} text="Скидка" />
+              <Switch small on={on} disabled={busy} onToggle={onDiscToggle} label={`Скидка на ${p.name.ru} ${on ? 'включена' : 'выключена'}`} text="Скидка" />
               <button type="button" className="a-disc-btn" onClick={onDisc} aria-label={`Изменить скидку: ${p.name.ru}, ${ruleText(r)}`}>
                 <StatusChip rule={r} now={now} />
                 <span className="a-disc-desc">{ruleText(r)}</span>
@@ -317,7 +320,7 @@ function DrinkRow({ p, can, now, selected, ask, run, onSel, onAvail, onDisc, onD
         </div>
       )}
       <div className="a-cell-avail">
-        <Switch on={!p.off} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} text={p.off ? 'Сегодня нет' : 'В наличии'} />
+        <Switch on={!p.off} disabled={busy} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} text={p.off ? 'Сегодня нет' : 'В наличии'} />
       </div>
     </li>
   )
@@ -385,7 +388,7 @@ function PriceField({ label, owner, value, after, ask, onSave }: {
   )
 }
 
-function Mods({ menu, ask, run }: { menu: Menu; ask: AskFn; run: RunFn }) {
+function Mods({ menu, busy, ask, run }: { menu: Menu; busy: boolean; ask: AskFn; run: RunFn }) {
   return (
     <main className="a-mods">
       {(Object.keys(menu.groups) as (keyof Menu['groups'])[]).map((g) => (
@@ -399,7 +402,7 @@ function Mods({ menu, ask, run }: { menu: Menu; ask: AskFn; run: RunFn }) {
                   onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: n } }],
                     `${x.name.ru}: ${tenge(x.price)} → ${tenge(n)}`,
                     [{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: x.price } }])} />
-                <Switch on={!x.off} label={`${x.name.ru}: ${x.off ? 'сегодня нет' : 'в наличии'}`} text={x.off ? 'Сегодня нет' : 'В наличии'}
+                <Switch on={!x.off} disabled={busy} label={`${x.name.ru}: ${x.off ? 'сегодня нет' : 'в наличии'}`} text={x.off ? 'Сегодня нет' : 'В наличии'}
                   onToggle={() => void run([{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !!x.off } }],
                     x.off ? `${x.name.ru}: снова в наличии` : `${x.name.ru}: сегодня нет`,
                     [{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !x.off } }])} />

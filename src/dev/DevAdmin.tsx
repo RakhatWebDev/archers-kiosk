@@ -14,10 +14,9 @@ export default function DevAdmin() {
   return (
     <>
       <Admin key={`${old}-${n}`} db={db} />
-      <DevBar onClock={() => { setClockOffset(devOffset()); setN((x) => x + 1) }} />
-      <label style={{ position: 'fixed', right: 8, bottom: 8, zIndex: 1000, font: '13px system-ui', background: 'rgb(20 20 20 / .88)', color: '#fff', padding: '6px 10px', borderRadius: 8 }}>
-        <input type="checkbox" checked={old} onChange={(e) => setOld(e.target.checked)} /> Старая БД
-      </label>
+      <DevBar onClock={() => { setClockOffset(devOffset()); setN((x) => x + 1) }}>
+        <label><input type="checkbox" checked={old} onChange={(e) => setOld(e.target.checked)} /> Старая БД (без таблицы скидок)</label>
+      </DevBar>
     </>
   )
 }

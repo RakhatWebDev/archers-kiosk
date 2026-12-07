@@ -58,6 +58,7 @@
 .adm .a-pause .a-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--a-ok); margin-left: 6px; }
 .adm .a-pause[aria-checked="false"] { background: #F6DADA; color: var(--a-danger); }
 .adm .a-pause[aria-checked="false"] .a-dot { background: var(--a-danger); }
+.adm .a-pause:disabled { opacity: .6; }
 .adm .a-note { padding: 10px var(--a-pad) 0; font-size: 13px; color: var(--color-muted); }
 .adm .a-old-db { margin: 12px 0 0; padding: 10px 14px; border-radius: var(--a-r-md); background: var(--color-sheet); border: 1px solid var(--a-line); border-left: 4px solid var(--color-accent); font-weight: 600; }
 .adm .a-load-err { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px var(--a-pad) 0; font-weight: 600; color: var(--color-primary); }
@@ -103,7 +104,7 @@
 .adm .a-search input:focus { border-color: var(--color-primary); outline: none; }
 .adm .a-toolbar-actions { display: flex; gap: 6px; margin-left: auto; }
 @media (max-width: 699px) {
-  .adm .a-filters { flex: 1 1 100%; margin: 0 calc(-1 * var(--a-pad)); padding: 0 var(--a-pad); }
+  .adm .a-filters { flex: 1 1 100%; margin: 0 -8px; padding: 0 8px; }   /* .a-drinks has 8px sides on a phone */
   .adm .a-search { max-width: none; flex: 1 1 100%; }
   .adm .a-toolbar-actions { margin-left: 0; width: 100%; }
   .adm .a-toolbar-actions .a-btn { flex: 1; }
@@ -192,8 +193,8 @@
 
 /* ---- bulk bar, toast ---- */
 .adm .a-bulkbar {
-  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 25;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 16px);
+  position: fixed; left: 8px; right: 8px; margin: 0 auto; width: fit-content; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 25;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   background: var(--color-ink); color: var(--color-sheet); border-radius: var(--a-r-md); padding: 8px 8px 8px 16px; box-shadow: var(--shadow-float);
   animation: a-rise .22s var(--ease-out);
 }
@@ -201,13 +202,12 @@
 .adm .a-bulkbar .a-btn-primary { background: var(--color-sheet); color: var(--color-primary); }
 .adm .a-bulkbar .a-btn-ghost { color: var(--color-sheet); }
 .adm .a-bulkbar .a-btn-ghost:hover { background: rgb(255 255 255 / .1); }
-@keyframes a-rise { from { transform: translate(-50%, 16px); opacity: 0; } }
+@keyframes a-rise { from { transform: translateY(16px); opacity: 0; } }
 @media (max-width: 699px) {
-  .adm .a-bulkbar { left: 8px; right: 8px; transform: none; max-width: none; padding: 8px; animation-name: a-rise-m; }
+  .adm .a-bulkbar { width: auto; padding: 8px; }
   .adm .a-bb-count { flex: 1 1 100%; padding-left: 6px; }
   .adm .a-bulkbar .a-btn { flex: 1 1 auto; }
 }
-@keyframes a-rise-m { from { transform: translateY(16px); opacity: 0; } }
 .adm .a-toast-wrap { position: fixed; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); z-index: 70; display: flex; justify-content: center; pointer-events: none; padding: 0 8px; }
 .adm:has(.a-bulkbar) .a-toast-wrap { bottom: 88px; }
 @media (max-width: 699px) { .adm:has(.a-bulkbar) .a-toast-wrap { bottom: 150px; } }

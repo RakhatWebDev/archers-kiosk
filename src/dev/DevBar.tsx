@@ -1,11 +1,12 @@
 // DEV only: the small control strip of the offline routes. The clock (Almaty day and time) for both, and for
 // #/dev-kiosk a stop-list switch per drink. The state lives in ak.dev.v1 (see seedRows.ts), so a reload keeps it.
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { DAYS, almaty, almatyMoment, parseTime } from '../discount'
 import { readDev, writeDev } from './seedRows'
 
-export function DevBar({ onClock, drinks, onStop }: {
+export function DevBar({ onClock, drinks, onStop, children }: {
   onClock: () => void
+  children?: ReactNode   // more dev controls (#/dev-admin: «Старая БД»)
   /** #/dev-kiosk only: the drinks and their stop-list state. */
   drinks?: { id: string; name: string; off: boolean }[]
   onStop?: (id: string, off: boolean) => void
@@ -48,6 +49,7 @@ export function DevBar({ onClock, drinks, onStop }: {
             <button type="button" style={btn} onClick={apply}>Поставить</button>
             <button type="button" style={btn} onClick={() => setClock()}>Реальное</button>
           </div>
+          {children}
           {drinks && onStop && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
               <span>Стоп-лист:</span>
