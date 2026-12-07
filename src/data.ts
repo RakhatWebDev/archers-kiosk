@@ -302,6 +302,8 @@ export const UI = {
   keep: l('Продолжить', 'Жалғастыру', 'Continue'),
   restart: l('Начать заново', 'Қайта бастау', 'Start over'),
   undo: l('Отменить', 'Болдырмау', 'Undo'),
+  added: l('Добавлено', 'Қосылды', 'Added'),
+  swipeHint: l('Свайпните влево, чтобы убрать', 'Өшіру үшін солға сырғытыңыз', 'Swipe left to remove'),
   done: l('Готово', 'Дайын', 'Done'),
   remove: l('Убрать', 'Алып тастау', 'Remove'),
   offNote: l(

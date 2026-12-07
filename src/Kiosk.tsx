@@ -17,6 +17,7 @@ import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
 import { carry, centre, local, pour, syncFills } from './fx/extras'
 import { Odo } from './Odo'
+import { caught, holder, rise, token, toss } from './fx/toCart'
 import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
@@ -47,40 +48,6 @@ const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.we
 const clock = () => Date.now()
 const PRICE_SUFFIX = tenge(0).slice(1) // the narrow space and ₸ of tenge()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** A copy of the drink photo flies into the cart bar: the guest sees where the drink went. */
-function flyToCart(from: Element | null) {
-  if (!from || calm()) return
-  const a = from.getBoundingClientRect()
-  const big = a.width > 320 // the drink sheet's photo, not a card: a large moving object travels semi-transparent
-  const ghost = from.cloneNode(true) as HTMLElement
-  Object.assign(ghost.style, {
-    position: 'fixed', left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px`,
-    margin: '0', zIndex: '60', pointerEvents: 'none', borderRadius: 'var(--r-lg)', overflow: 'hidden', viewTransitionName: 'none',
-  })
-  document.body.appendChild(ghost)
-  requestAnimationFrame(() => {
-    const bar = document.querySelector('.cart-bar')?.getBoundingClientRect()
-    const tx = bar ? bar.left + 40 : innerWidth / 2
-    const ty = bar ? bar.top + bar.height / 2 : innerHeight - 50
-    const dx = tx - (a.left + a.width / 2)
-    const dy = ty - (a.top + a.height / 2)
-    ghost
-      .animate(
-        [
-          { transform: 'translate(0,0) scale(1)', opacity: 1 },
-          { transform: `translate(${dx * 0.5}px, ${dy * 0.35}px) scale(.55)`, opacity: big ? 0.6 : 1, offset: 0.55 },
-          { transform: `translate(${dx}px, ${dy}px) scale(.1)`, opacity: 0 },
-        ],
-        { duration: 620, easing: 'cubic-bezier(.45,.05,.55,.95)' },
-      )
-      .finished.finally(() => {
-        ghost.remove()
-        // the bar answers when the cup lands in it, not at the tap
-        document.querySelector('.cart-bar')?.animate({ transform: ['none', 'scale(1.03)', 'none'] }, { duration: 300, easing: 'ease-out' })
-      })
-  })
-}
 
 /** No morph (iPadOS 16–17, Reduce Motion) and every «Добавить»: the dark sheet fades instead of cutting dark ↔ cream.
  *  A sheet the finger pulled down leaves from where it was let go: opacity only. */
@@ -136,6 +103,11 @@ export default function Kiosk() {
   const cool = useRef<HTMLDivElement>(null)
   const swap = useRef(0)
   const fieldHost = useRef<HTMLDivElement>(null) // m3: the drink's colour field pours here, under the sheet
+  const fxLayer = useRef<HTMLDivElement>(null) // m6: the token, the holder and the burst fly here, above every screen
+  // m6: the bar's numbers stay at their old values until the drink lands (first: the label waits too)
+  const [barHold, setBarHold] = useState<{ count: number; total: number; first: boolean } | null>(null)
+  const flights = useRef(0)
+  const resets = useRef(0) // a flight that outlives a reset adds nothing
   // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
@@ -184,6 +156,10 @@ export default function Kiosk() {
     setShownCat('coffee')
     clearTimeout(swap.current)
     setHeld(false)
+    resets.current++
+    flights.current = 0
+    setBarHold(null)
+    fxLayer.current?.replaceChildren()
     sync() // every return to the splash re-reads the menu
   }
 
@@ -372,10 +348,25 @@ export default function Kiosk() {
       // at MAX_QTY or MAX_LINES nothing is added: nothing flies and there is nothing to undo
       const at = serverNow()
       if (room(lines, p.id, size, [], at) === 0) return
-      flyToCart(photo)
       // the undo takes back this cup: the line it merged into, or the new one (after a window, a line of its own)
       const next = addLine(lines, p.id, size, [], 1, at)
-      setCart(next)
+      const fx = fxLayer.current
+      if (reduced() || !photo || !fx) setCart(next)
+      else {
+        // m6 quickAdd: the card photo, cut to a round token, takes the arc into the bar's count
+        const tk = token(fx, photo)
+        holdBar()
+        flushSync(() => setCart(next))
+        const bar = document.querySelector<HTMLElement>('.cart-bar')
+        if (!bar) {
+          tk.wx.remove()
+          landBar()
+        } else {
+          const land = landingPoint(bar)
+          if (lines.length === 0) rise(bar)
+          void toss(tk, land).then(landBar)
+        }
+      }
       setAdded({ key: mergeTarget(lines, p.id, size, [], at)?.key ?? next[next.length - 1].key, name: p.name, ml: p.sizes[size].ml })
       return
     }
@@ -388,6 +379,51 @@ export default function Kiosk() {
     if (!photo || !b || !parts || !card) return void fadeSheet(false)
     // m3: the card photo flies into the sheet and the drink's colour pours out of the card
     openMorph(parts, card, photo, { x: b.left, y: b.top, w: b.width, h: b.height }, tintOf(p))
+  }
+
+  // ---- m6: the bar holds its numbers while a drink is in the air; the last one to land lets them roll ----
+  function holdBar() {
+    flights.current++
+    setBarHold((h) => h ?? { count, total, first: lines.length === 0 })
+  }
+  function landBar() {
+    if (flights.current > 0) flights.current--
+    const bar = document.querySelector<HTMLElement>('.cart-bar')
+    if (flights.current === 0) flushSync(() => setBarHold(null))
+    if (bar && fxLayer.current && !reduced()) caught(fxLayer.current, bar, bar.querySelector('.cb-l'), landingPoint(bar))
+  }
+  function landingPoint(bar: HTMLElement) {
+    const c = (bar.querySelector('.cb-count') ?? bar).getBoundingClientRect()
+    return { x: c.left + Math.min(c.width / 2, 24), y: bar.getBoundingClientRect().top + 8 }
+  }
+  /** «Добавить»: the button becomes a cup holder, the drink drops in as a token and is tossed into the bar. */
+  async function addFromSheet(pid: string, size: number, mods: string[], qty: number, parts: { photo: HTMLElement | null; cup: HTMLElement | null; button: HTMLElement; sheet: HTMLElement | null }) {
+    const fx = fxLayer.current
+    const { photo, cup, button, sheet } = parts
+    if (reduced() || !fx || !photo || !cup || !sheet) {
+      setCart((c) => addLine(c, pid, size, mods, qty))
+      return closeSheet()
+    }
+    sheet.classList.add('leaving') // its buttons stop answering
+    const gen = resets.current
+    const first = lines.length === 0
+    const c = cupPoint(cup, pid, 'center')
+    holdBar()
+    const tk = await holder(fx, { photo, cup, button, sheet, center: { x: c.x, y: c.y, w: c.w }, added: t('added') })
+    if (gen !== resets.current) return tk.wx.remove() // reset meanwhile: nothing is added
+    flushSync(() => {
+      setCart((x) => addLine(x, pid, size, mods, qty))
+      setOpen((o) => (o?.pid === pid ? null : o))
+    })
+    const bar = document.querySelector<HTMLElement>('.cart-bar')
+    if (!bar) {
+      tk.wx.remove()
+      return landBar()
+    }
+    const land = landingPoint(bar)
+    if (first) rise(bar)
+    await toss(tk, land)
+    if (gen === resets.current) landBar()
   }
 
   /** The open sheet's parts the m3 morph animates (React rendered them; the hosts are empty). */
@@ -512,10 +548,14 @@ export default function Kiosk() {
           </main>
           {lines.length > 0 && (
             <button onClick={() => go('cart')} className="cart-bar">
-              <span className="flex items-baseline gap-3">
-                <span>{drinks(count, lang)}</span>
+              {/* m6: the numbers roll when the drink lands (held until then); a first bar's label shows with it */}
+              <span className="cb-l flex items-baseline gap-3" style={barHold?.first ? { opacity: 0 } : undefined}>
+                <span className="cb-count">
+                  <Odo value={barHold?.count ?? count} text={drinks(barHold?.count ?? count, lang)} />
+                  <span aria-hidden="true">{' '}{drinks(barHold?.count ?? count, lang).replace(/^\d+ /, '')}</span>
+                </span>
                 <span className="font-normal opacity-85 tabular-nums">
-                  {tenge(total)}
+                  <Odo value={barHold?.total ?? total} suffix={PRICE_SUFFIX} text={tenge(barHold?.total ?? total)} />
                   {anyOff && <span className="opacity-75"> · {t('soldOut')}</span>}
                 </span>
               </span>
@@ -544,11 +584,7 @@ export default function Kiosk() {
               lines={lines}
               lang={lang}
               onClose={closeView}
-              onAdd={(size, mods, qty, photo) => {
-                flyToCart(photo)
-                setCart((c) => addLine(c, open.pid, size, mods, qty))
-                closeSheet()
-              }}
+              onAdd={(size, mods, qty, parts) => void addFromSheet(open.pid, size, mods, qty, parts)}
             />
           )}
         </div>
@@ -669,6 +705,8 @@ export default function Kiosk() {
           </div>
         </div>
       )}
+
+      <div ref={fxLayer} className="fx-layer" aria-hidden="true" />
 
       {staff && <Orders onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
 
@@ -1200,7 +1238,7 @@ type ViewProps = {
   lines: CartLine[]
   lang: Lang
   onClose: () => void
-  onAdd: (size: number, mods: string[], qty: number, photo: HTMLElement | null) => void
+  onAdd: (size: number, mods: string[], qty: number, parts: { photo: HTMLElement | null; cup: HTMLElement | null; button: HTMLElement; sheet: HTMLElement | null }) => void
 }
 
 /** The "wow" screen: dark, a big photo, options as tiles laid over the photo. */
@@ -1568,7 +1606,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         <div className="flex items-center gap-3">
           <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />
           <button
-            onClick={() => onAdd(size, picked, n, photo.current)}
+            onClick={(e) => onAdd(size, picked, n, { photo: photo.current, cup: cup.current, button: e.currentTarget, sheet: sheet.current })}
             disabled={p.off || left === 0}
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >

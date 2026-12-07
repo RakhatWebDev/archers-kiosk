@@ -615,6 +615,19 @@ h1, h2 { text-wrap: balance; }
 .m5-ring { border: 2px solid rgb(101 1 3 / .75); }
 .m5-target { position: absolute; border-radius: 50%; border: 1.5px dashed rgb(251 246 236 / .75); pointer-events: none; }
 
+/* S4m · m6: the token, the cup holder and the landing flash fly in .fx-layer, above every screen, under the dialogs */
+.fx-layer { position: fixed; inset: 0; z-index: 50; pointer-events: none; overflow: hidden; }
+.m6-fly { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.m6-shot { position: absolute; overflow: hidden; will-change: transform, clip-path; }
+.m6-shot .sheet-cup { position: absolute; inset: 0; }
+.m6-shot img { width: 100%; height: 100%; object-fit: cover; }
+.m6-front { position: absolute; will-change: transform, opacity; }
+.m6-front > .btn-primary { width: 100%; height: 100%; box-shadow: inset 0 -10px 18px -12px rgb(101 1 3 / .35); }
+.m6-mouth { position: absolute; border-radius: 50%; background: #D8C6AC; box-shadow: inset 0 3px 5px rgb(43 27 30 / .35); }
+.m6-burst { position: absolute; overflow: visible; pointer-events: none; }
+.m6-burst line { stroke: var(--color-primary); stroke-width: 2.4; stroke-linecap: round; }
+.m6-burst circle { fill: none; stroke: var(--color-primary); stroke-width: 1.5; }
+
 /* S4m · rolling numbers (fx/odometer.ts): 420 ms --ease-out, 30 ms stagger per column (set in JS) */
 .odo { display: inline-flex; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .odo-digits { display: inline-flex; }
