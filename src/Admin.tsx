@@ -1,111 +1,421 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { supabase } from './lib/supabase'
-import { tenge, type Product } from './data'
+import { serverNow, tenge, type Menu, type Product } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu } from './menuRows'
-import { bigChange, bizDay, parsePrice, report, type ReportRow } from './adminMath'
+import { describeRule, discounted, isActive, type Rule } from './discount'
+import { bigChange, bizDay, dayRange, errText, num, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
 import { Mark } from './Drink'
+import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
+import GuestView from './admin/GuestView'
+import Journal from './admin/Journal'
+import { nDrinks, photoUrl, useConfirm, useToast, type AskFn, type Db } from './admin/ui'
+import './admin/admin.css'
 
-type Rpc = 'set_price' | 'set_available' | 'set_paused'
+type Data = ReturnType<typeof rowsToMenu>
+type Filter = 'all' | 'now' | 'disc' | 'off'
+type Panel = { ids: string[]; kicker?: string }
 
-// Report, stop-list, prices and pause on the server. Its own copy of the menu: the admin never touches the kiosk's live menu.
-export default function Admin() {
-  const [data, setData] = useState<ReturnType<typeof rowsToMenu>>()
+const ruleText = (r: Rule) => `${describeRule(r)}${r.on ? '' : ' (выключена)'}`
+const sizeName = (p: Product, i: number) => (p.sizes[i].ml ? `${p.name.ru} ${p.sizes[i].ml} мл` : p.name.ru)
+
+// Report, stop-list, prices, discounts and pause on the server. Its own copy of the menu: the admin never touches the
+// kiosk's live menu. db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
+export default function Admin({ db = supabase }: { db?: Db }) {
+  const [data, setData] = useState<Data>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [tab, setTab] = useState<'report' | 'drinks' | 'mods'>('report')
+  const [now, setNow] = useState(serverNow)
+  const [rev, setRev] = useState(0)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [journal, setJournal] = useState(false)
+  const [guest, setGuest] = useState(false)
+  const [toast, toastEl] = useToast()
+  const [ask, askEl] = useConfirm()
+
+  // the discount statuses change with the clock alone: re-read it every 15 s and on coming back to the tab
+  useEffect(() => {
+    const t = () => setNow(serverNow())
+    const id = setInterval(t, 15_000)
+    const vis = () => document.visibilityState === 'visible' && t()
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis) }
+  }, [])
 
   const loads = useRef(0)
-  async function load() {
+  const load = useCallback(async () => {
     const n = ++loads.current   // two quick saves: only the last re-read may set the screen
     try {
-      const next = rowsToMenu(await fetchMenuRows())
+      const next = rowsToMenu(await fetchMenuRows(db))
       if (n !== loads.current) return
       setData(next)
       setLoadError(null)
     } catch (e) {
-      if (n === loads.current) setLoadError(e instanceof Error ? e.message : String(e))
+      if (n === loads.current) setLoadError(errText({ message: e instanceof Error ? e.message : String(e) }))
     }
-  }
-  useEffect(() => void load(), [])
+  }, [db])
+  useEffect(() => void load(), [load])
 
-  async function save(fn: Rpc, args: Record<string, unknown>) {
+  /** The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls. */
+  async function run(calls: Call[], text: string, undo?: Call[]): Promise<boolean> {
     setMsg(null)
-    const { error } = await supabase.rpc(fn, args)
-    if (error) setMsg(`Не сохранилось: ${error.message}`)
-    await load()   // either way: the screen shows what the server has
+    let error: { code?: string; message?: string } | null = null
+    for (const c of calls) {
+      try {
+        error = (await db.rpc(c.fn, c.args)).error
+      } catch (e) {
+        error = { message: e instanceof Error ? e.message : String(e) }
+      }
+      if (error) break
+    }
+    await load()
+    setNow(serverNow())
+    setRev((r) => r + 1)
+    if (error) {
+      setMsg(`Не сохранилось: ${errText(error)}`)
+      return false
+    }
+    toast(text, undo && (() => void run(undo, `Отменено: ${text}`)))
+    return true
   }
-  const price = (p_kind: 'size' | 'modifier', p_id: string) => (p_price: number) => save('set_price', { p_kind, p_id, p_price })
-  const avail = (p_kind: 'product' | 'modifier', p_id: string, p_available: boolean) => () => save('set_available', { p_kind, p_id, p_available })
-  const priceCheck = (ok: boolean) => setMsg(ok ? null : 'Цена — целое число от 0 до 100 000 ₸')   // a good entry clears an old error
+
   const show = (t: typeof tab) => { setTab(t); setMsg(null) }   // an old error must not read as one on the new tab
+
+  async function togglePause() {
+    if (!data) return
+    const p = !data.paused
+    if (p && !(await ask({ title: 'Поставить киоск на паузу?', text: 'Киоск перестанет принимать заказы, пока вы не включите приём снова.', yes: 'Поставить на паузу' }))) return
+    await run([{ fn: 'set_paused', args: { p_paused: p } }], p ? 'Киоск на паузе' : 'Киоск снова принимает заказы', [{ fn: 'set_paused', args: { p_paused: !p } }])
+  }
 
   const m = data?.menu
   return (
-    <div className="min-h-dvh bg-bg text-ink font-ui">
-      <header className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-line bg-sheet">
-        <div className="flex items-center gap-3">
-          <Mark className="w-10 text-primary" />
-          <h1 className="font-display text-2xl text-primary">Админка</h1>
-          <a href="#/login" className="btn-ghost text-sm text-muted underline">Аккаунт</a>
+    <div className="adm min-h-dvh bg-bg text-ink font-ui">
+      <header className="a-top">
+        <div className="a-top-row">
+          <div className="a-brand">
+            <Mark className="w-9 text-primary" />
+            <h1 className="a-brand-title">Админка</h1>
+            <a href="#/login" className="a-link a-small">Аккаунт</a>
+          </div>
+          <div className="a-top-tools">
+            {data && (
+              <button type="button" role="switch" aria-checked={!data.paused} className="a-pause" onClick={togglePause}
+                aria-label={data.paused ? 'Киоск на паузе. Нажмите, чтобы снова принимать заказы' : 'Киоск принимает заказы. Нажмите, чтобы поставить на паузу'}>
+                <span className="a-dot" aria-hidden="true" />{data.paused ? 'На паузе' : 'Принимает заказы'}
+              </button>
+            )}
+            {data && <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => setJournal(true)}>Журнал</button>}
+          </div>
         </div>
-        {data && (
-          <Switch on={!data.paused} onToggle={() => save('set_paused', { p_paused: !data.paused })}
-            label="Планшет принимает заказы" text="Планшет принимает заказы" />
-        )}
-        <div className="seg seg-sm">
-          <button aria-pressed={tab === 'report'} onClick={() => show('report')}>Отчёт</button>
-          <button aria-pressed={tab === 'drinks'} onClick={() => show('drinks')}>Напитки</button>
-          <button aria-pressed={tab === 'mods'} onClick={() => show('mods')}>Добавки</button>
-        </div>
+        <nav className="a-tabs" aria-label="Разделы">
+          {([['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки']] as const).map(([k, t]) => (
+            <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}>{t}</button>
+          ))}
+        </nav>
       </header>
-      <p className="px-6 pt-4 text-sm text-muted">Планшет увидит изменения при возврате на заставку или в течение 5 минут.</p>
+      <p className="a-note">Планшет увидит изменения при возврате на заставку или в течение 5 минут.</p>
       {loadError && (
-        <div role="alert" className="flex flex-wrap items-center gap-3 px-6 pt-4">
-          <p className="font-semibold text-primary">Не удалось загрузить меню: {loadError}</p>
-          <button className="btn-outline" onClick={load}>Повторить</button>
+        <div role="alert" className="a-load-err">
+          <p>Не удалось загрузить меню: {loadError}</p>
+          <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={load}>Повторить</button>
         </div>
       )}
       {/* sticky: the admin edits far down the list, an error at the top of the page would go unseen */}
-      {msg && <p role="alert" className="sticky top-0 z-10 mx-6 mt-4 rounded-2xl bg-ink text-bg px-5 py-3 font-semibold">{msg}</p>}
+      {msg && <p role="alert" className="a-msg">{msg}</p>}
 
-      {tab === 'report' ? <Report /> : m && (
-        <main className="px-6 py-5 pb-12">
-          {tab === 'drinks'
-            ? m.cats.map((c) => (
-                <section key={c.id} className="mb-6">
-                  <h2 className="font-display text-xl text-primary mb-2">{c.name.ru}</h2>
-                  <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
-                    {m.products.filter((p) => p.cat === c.id).map((p) => (
-                      <DrinkRow key={p.id} p={p} onToggle={avail('product', p.id, !!p.off)} price={(id) => price('size', id)} onCheck={priceCheck} />
-                    ))}
-                  </ul>
-                </section>
-              ))
-            : (Object.keys(m.groups) as (keyof typeof m.groups)[]).map((g) => (
-                <section key={g} className="mb-6">
-                  <h2 className="font-display text-xl text-primary mb-2">{m.groups[g].name.ru}</h2>
-                  <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
-                    {m.mods.filter((x) => x.group === g).map((x) => (
-                      <li key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-                        <span className={`flex-1 min-w-32 text-lg ${x.off ? 'text-muted line-through' : ''}`}>{x.name.ru}</span>
-                        <PriceInput label="Цена" owner={x.name.ru} value={x.price} onSave={price('modifier', x.id)} onCheck={priceCheck} />
-                        <Switch on={!x.off} onToggle={avail('modifier', x.id, !!x.off)} label={x.name.ru} />
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-        </main>
+      {tab === 'report' ? <Report db={db} canDiscount={data?.canDiscount} /> : m && data && (
+        tab === 'drinks'
+          ? <Drinks data={data} now={now} ask={ask} run={run}
+              onPanel={setPanel} onGuest={() => setGuest(true)} />
+          : <Mods menu={m} ask={ask} run={run} />
       )}
+
+      {panel && m && (
+        <DiscountPanel key={panel.ids.join()} products={panel.ids.map((id) => m.products.find((p) => p.id === id)!).filter(Boolean)}
+          kicker={panel.kicker} now={now} ask={ask} onClose={() => setPanel(null)}
+          onSave={(ids, rule, text) => {
+            // the inverse: every drink back to its own rule before, one call per distinct rule
+            const groups = new Map<string, { rule: Rule | null; ids: string[] }>()
+            for (const id of ids) {
+              const before = m.products.find((p) => p.id === id)?.disc ?? null
+              const k = JSON.stringify(before)
+              const g = groups.get(k) ?? { rule: before, ids: [] }
+              g.ids.push(id)
+              groups.set(k, g)
+            }
+            const undo = [...groups.values()].map((g): Call => ({ fn: 'set_discount', args: { p_product_ids: g.ids, p_rule: g.rule } }))
+            return run([{ fn: 'set_discount', args: { p_product_ids: ids, p_rule: rule } }], text, undo)
+          }} />
+      )}
+      {journal && m && data && (
+        <Journal db={db} menu={m} paused={data.paused} rev={rev} ask={ask} onClose={() => setJournal(false)}
+          run={(calls, text) => run(calls, text)} />
+      )}
+      {guest && m && <GuestView menu={data!.canDiscount ? m : { ...m, products: m.products.map((p) => ({ ...p, disc: undefined })) }} now={now} onClose={() => setGuest(false)} />}
+      {toastEl}
+      {askEl}
     </div>
   )
 }
 
+type RunFn = (calls: Call[], text: string, undo?: Call[]) => Promise<boolean>
+
+function Drinks({ data, now, ask, run, onPanel, onGuest }: {
+  data: Data; now: number; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onGuest: () => void
+}) {
+  const m = data.menu
+  const can = data.canDiscount
+  const [filter, setFilter] = useState<Filter>('all')
+  const [q, setQ] = useState('')
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const live = (p: Product) => isActive(p.disc, now)
+
+  const test: Record<Filter, (p: Product) => boolean> = { all: () => true, now: live, disc: (p) => !!p.disc, off: (p) => !!p.off }
+  const counts = Object.fromEntries((Object.keys(test) as Filter[]).map((k) => [k, m.products.filter(test[k]).length])) as Record<Filter, number>
+  const f = can ? filter : filter === 'off' ? 'off' : 'all'
+  const needle = q.trim().toLowerCase()
+  const shown = m.products.filter((p) => test[f](p) && (!needle || p.name.ru.toLowerCase().includes(needle) || p.desc.ru.toLowerCase().includes(needle)))
+  const picked = m.products.filter((p) => sel.has(p.id))
+
+  const pick = (ids: string[], on: boolean) => setSel((s) => {
+    const n = new Set(s)
+    ids.forEach((id) => (on ? n.add(id) : n.delete(id)))
+    return n
+  })
+  const avail = (p: Product) => {
+    const off = !p.off   // the new state
+    void run([{ fn: 'set_available', args: { p_kind: 'product', p_id: p.id, p_available: !off } }],
+      off ? `${p.name.ru}: сегодня нет` : `${p.name.ru}: снова в наличии`,
+      [{ fn: 'set_available', args: { p_kind: 'product', p_id: p.id, p_available: off } }])
+  }
+  const availMany = (makeOff: boolean) => {
+    const ch = picked.filter((p) => !!p.off !== makeOff)
+    if (!ch.length) return
+    const call = (p: Product, a: boolean): Call => ({ fn: 'set_available', args: { p_kind: 'product', p_id: p.id, p_available: a } })
+    void run(ch.map((p) => call(p, !makeOff)), makeOff ? `Сегодня нет: ${nDrinks(ch.length)}` : `Снова в наличии: ${nDrinks(ch.length)}`,
+      ch.map((p) => call(p, makeOff)))
+  }
+  const toggleDisc = (p: Product) => {
+    const r = p.disc!
+    const next = { ...r, on: !r.on }
+    void run([{ fn: 'set_discount', args: { p_product_ids: [p.id], p_rule: next } }],
+      `${p.name.ru}: скидка ${next.on ? 'включена' : 'выключена'} (${describeRule(next)})`,
+      [{ fn: 'set_discount', args: { p_product_ids: [p.id], p_rule: r } }])
+  }
+  const filters: [Filter, string][] = can
+    ? [['all', 'Все'], ['now', 'Скидка идёт сейчас'], ['disc', 'Со скидкой'], ['off', 'Сегодня нет']]
+    : [['all', 'Все'], ['off', 'Сегодня нет']]
+
+  return (
+    <main className="a-drinks">
+      {!can && <p className="a-old-db" role="note">Скидки появятся после обновления базы.</p>}
+      <div className="a-toolbar" role="search">
+        <div className="a-filters" role="group" aria-label="Показать">
+          {filters.map(([k, t]) => (
+            <button key={k} type="button" aria-pressed={f === k} onClick={() => setFilter(k)}>{t} <span className="a-n">{counts[k]}</span></button>
+          ))}
+        </div>
+        <label className="a-search">
+          <span className="sr-only">Найти напиток</span>
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M13 13l4.5 4.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          <input type="search" placeholder="Найти напиток" autoComplete="off" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <div className="a-toolbar-actions">
+          <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={onGuest}>Как видит гость</button>
+        </div>
+      </div>
+
+      {!shown.length ? (
+        <div className="a-empty">
+          <p>{f === 'disc' ? 'Скидок пока нет.' : f === 'now' ? 'Сейчас скидка не идёт ни на один напиток.' : f === 'off' ? 'Сегодня всё в наличии.' : 'Ничего не нашлось.'}</p>
+          <button type="button" className="a-btn a-btn-outline" onClick={() => { setFilter('all'); setQ('') }}>Показать все напитки</button>
+        </div>
+      ) : m.cats.map((c) => {
+        const items = shown.filter((p) => p.cat === c.id)
+        if (!items.length) return null
+        const nSel = items.filter((p) => sel.has(p.id)).length
+        const narrowed = f !== 'all' || !!needle
+        return (
+          <section key={c.id} className="a-cat" aria-labelledby={`a-cat-${c.id}`}>
+            <div className="a-cat-head">
+              <label className="a-check">
+                <input type="checkbox" checked={nSel === items.length} aria-label={`Выбрать все: ${c.name.ru}`}
+                  ref={(el) => { if (el) el.indeterminate = nSel > 0 && nSel < items.length }}
+                  onChange={(e) => pick(items.map((p) => p.id), e.target.checked)} />
+              </label>
+              <h2 id={`a-cat-${c.id}`}>{c.name.ru}</h2>
+              <span className="a-count">{items.length}</span>
+              {can && (
+                <button type="button" className="a-btn a-btn-ghost a-btn-sm a-cat-disc"
+                  onClick={() => onPanel({ ids: items.map((p) => p.id), kicker: `${c.name.ru}${narrowed ? ' · только показанные' : ''}` })}>
+                  Скидка на категорию
+                </button>
+              )}
+            </div>
+            <ul className="a-cat-list">
+              {items.map((p) => (
+                <DrinkRow key={p.id} p={p} can={can} now={now} selected={sel.has(p.id)} ask={ask} run={run}
+                  onSel={(on) => pick([p.id], on)} onAvail={() => avail(p)} onDisc={() => onPanel({ ids: [p.id] })} onDiscToggle={() => toggleDisc(p)} />
+              ))}
+            </ul>
+          </section>
+        )
+      })}
+
+      {sel.size > 0 && (
+        <div className="a-bulkbar" role="region" aria-label="Действия с выбранными">
+          <span className="a-bb-count" aria-live="polite">Выбрано: {nDrinks(sel.size)}</span>
+          {can && <button type="button" className="a-btn a-btn-primary a-btn-sm" onClick={() => onPanel({ ids: picked.map((p) => p.id) })}>Скидка для выбранных</button>}
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={() => availMany(true)}>Сегодня нет</button>
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={() => availMany(false)}>В наличии</button>
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={() => setSel(new Set())}>Снять выбор</button>
+        </div>
+      )}
+    </main>
+  )
+}
+
+function DrinkRow({ p, can, now, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle }: {
+  p: Product; can: boolean; now: number; selected: boolean; ask: AskFn; run: RunFn
+  onSel: (on: boolean) => void; onAvail: () => void; onDisc: () => void; onDiscToggle: () => void
+}) {
+  const r = can ? p.disc : undefined
+  const on = !!r?.on
+  const liveNow = !!r && isActive(r, now)
+  return (
+    <li className={`a-row${p.off ? ' is-off' : ''}${selected ? ' is-sel' : ''}`}>
+      <label className="a-check"><input type="checkbox" checked={selected} onChange={(e) => onSel(e.target.checked)} aria-label={`Выбрать: ${p.name.ru}`} /></label>
+      <img className="a-thumb" src={photoUrl(p)} alt="" width={48} height={60} loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+      <div className="a-cell-name">
+        <p className="a-name">{p.name.ru}</p>
+        <p className="a-sub">{p.off ? 'В стоп-листе: гости видят «Сегодня нет»' : p.desc.ru}</p>
+      </div>
+      <div className="a-cell-prices">
+        {p.sizes.map((s, i) => (
+          <PriceField key={i} label={s.ml ? `${s.ml} мл` : 'Цена'} owner={sizeName(p, i)} value={s.price} ask={ask}
+            after={on ? { price: discounted(s.price, r!.pct), live: liveNow } : undefined}
+            onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: n } }],
+              `${sizeName(p, i)}: ${tenge(s.price)} → ${tenge(n)}`,
+              [{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: s.price } }])} />
+        ))}
+      </div>
+      {can && (
+        <div className="a-cell-disc">
+          {r ? (
+            <div className="a-disc">
+              <Switch small on={on} onToggle={onDiscToggle} label={`Скидка на ${p.name.ru} ${on ? 'включена' : 'выключена'}`} text="Скидка" />
+              <button type="button" className="a-disc-btn" onClick={onDisc} aria-label={`Изменить скидку: ${p.name.ru}, ${ruleText(r)}`}>
+                <StatusChip rule={r} now={now} />
+                <span className="a-disc-desc">{ruleText(r)}</span>
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="a-add-disc" onClick={onDisc} aria-label={`Добавить скидку: ${p.name.ru}`}>+ Скидка</button>
+          )}
+        </div>
+      )}
+      <div className="a-cell-avail">
+        <Switch on={!p.off} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} text={p.off ? 'Сегодня нет' : 'В наличии'} />
+      </div>
+    </li>
+  )
+}
+
+/** A price field: «1 290» with spaces; Enter or leaving it saves; >50% asks first; «Сохранено ✓» for 2 s. */
+function PriceField({ label, owner, value, after, ask, onSave }: {
+  label: string; owner: string; value: number; ask: AskFn
+  after?: { price: number; live: boolean }   // the discounted price under the field
+  onSave: (n: number) => Promise<boolean>
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [bad, setBad] = useState(false)
+  const [saved, setSaved] = useState(0)
+  const draftRef = useRef<string | null>(null)
+  const set = (v: string | null) => { draftRef.current = v; setDraft(v) }
+  useEffect(() => {
+    if (!saved) return
+    const id = setTimeout(() => setSaved(0), 2000)
+    return () => clearTimeout(id)
+  }, [saved])
+
+  async function commit() {
+    const d = draftRef.current
+    if (d === null || busy) return
+    const n = parsePrice(d)
+    setBad(n === null)
+    if (n === null) return
+    if (n === value) return set(null)
+    if (bigChange(value, n) && !(await ask({
+      title: 'Цена меняется больше чем на 50%',
+      text: `${owner}: было ${tenge(value)}, станет ${tenge(n)}. Сохранить?`,
+      yes: 'Сохранить',
+    }))) return set(null)
+    setBusy(true)
+    const ok = await onSave(n)
+    setBusy(false)
+    set(null)   // after the re-read, so the field never flashes the old price
+    if (ok) setSaved((s) => s + 1)
+  }
+  const id = useId()
+  return (
+    <div className="a-pf">
+      <label className="a-pf-lbl" htmlFor={id}>{label}</label>
+      <div className="a-pf-box">
+        <input id={id} inputMode="numeric" enterKeyHint="done" autoComplete="off" disabled={busy}
+          aria-label={`${owner}, цена в тенге`} aria-invalid={bad || undefined} aria-describedby={`${id}-a`}
+          value={draft ?? num(value)}
+          onChange={(e) => { set(e.target.value); if (bad && parsePrice(e.target.value) !== null) setBad(false) }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            // preventDefault: otherwise this same Enter «clicks» the focused button of the >50% confirm
+            if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
+            if (e.key === 'Escape') { set(null); setBad(false); e.currentTarget.blur() }
+          }} />
+        <span aria-hidden="true">₸</span>
+      </div>
+      <p className={`a-pf-after${after?.live ? ' live' : ''}`} id={`${id}-a`}>
+        {after && <><span className="sr-only">{after.live ? 'сейчас со скидкой' : 'со скидкой'} </span>→ {tenge(after.price)}</>}
+      </p>
+      {bad && <p className="a-pf-err" role="alert">Целое число от 0 до 100 000</p>}
+      <span className={`a-pf-saved${saved ? ' show' : ''}`} aria-hidden={!saved}>Сохранено ✓</span>
+    </div>
+  )
+}
+
+function Mods({ menu, ask, run }: { menu: Menu; ask: AskFn; run: RunFn }) {
+  return (
+    <main className="a-mods">
+      {(Object.keys(menu.groups) as (keyof Menu['groups'])[]).map((g) => (
+        <section key={g} className="a-cat">
+          <div className="a-cat-head"><h2>{menu.groups[g].name.ru}</h2></div>
+          <ul className="a-cat-list">
+            {menu.mods.filter((x) => x.group === g).map((x) => (
+              <li key={x.id} className={`a-mrow${x.off ? ' is-off' : ''}`}>
+                <span className="a-name">{x.name.ru}</span>
+                <PriceField label="Цена" owner={x.name.ru} value={x.price} ask={ask}
+                  onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: n } }],
+                    `${x.name.ru}: ${tenge(x.price)} → ${tenge(n)}`,
+                    [{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: x.price } }])} />
+                <Switch on={!x.off} label={`${x.name.ru}: ${x.off ? 'сегодня нет' : 'в наличии'}`} text={x.off ? 'Сегодня нет' : 'В наличии'}
+                  onToggle={() => void run([{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !!x.off } }],
+                    x.off ? `${x.name.ru}: снова в наличии` : `${x.name.ru}: сегодня нет`,
+                    [{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !x.off } }])} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </main>
+  )
+}
+
 // Orders accepted at the tablet for one business day; all statuses count (nothing changes status any more).
-function Report() {
+function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)   // null: today's business day, which rolls over at 05:00
-  const day = picked ?? bizDay(new Date())
+  const day = picked ?? bizDay(serverNow())
   const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; error?: string }>()
   const [tick, setTick] = useState(0)
   // The owner leaves the tab open on the phone: coming back to it re-reads the numbers.
@@ -116,111 +426,71 @@ function Report() {
   }, [])
   useEffect(() => {
     let live = true   // a slower answer for an earlier date must not overwrite this one
-    // shortcut: PostgREST returns at most 1000 orders; page with .range() if a day ever has more
-    supabase.from('orders').select('total, order_items(product_id, title, qty)').eq('biz_day', day).then(({ data, error }) => {
-      if (live) setGot(error ? { day, error: error.message } : { day, r: report(data as ReportRow[]) })
-    })
+    const [from, to] = dayRange(day)
+    // shortcut: PostgREST returns at most 1000 orders; page with .range() if a day ever has more.
+    // '*' works before and after the discounts migration: the new columns are simply absent on an old DB.
+    Promise.all([
+      db.from('orders').select('*, order_items(*)').eq('biz_day', day),
+      db.from('kiosk_events').select('order_id, at').eq('kind', 'not_accepted').gte('at', from).lt('at', to),
+    ]).then(([o, ev]) => {
+      if (!live) return
+      // a failed event read only loses the «не приняты» count, never the report
+      setGot(o.error ? { day, error: errText(o.error) } : { day, r: report(o.data as ReportRow[], ev.error ? [] : ev.data as NotAccepted[]) })
+    }, (e) => live && setGot({ day, error: errText({ message: String(e) }) }))
     return () => void (live = false)
-  }, [day, tick])
+  }, [db, day, tick])
   const { r, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
 
-  const tile = (label: string, value: string) => (
-    <div className="rounded-2xl bg-sheet border border-line px-5 py-4">
-      <p className="text-sm text-muted">{label}</p>
-      <p className="font-display text-2xl text-primary tabular-nums">{value}</p>
+  const tile = (label: string, value: string, sub?: string) => (
+    <div className="a-tile">
+      <p className="a-tile-lbl">{label}</p>
+      <p className="a-tile-val">{value}</p>
+      {sub && <p className="a-tile-sub">{sub}</p>}
     </div>
   )
   return (
-    <main className="px-6 py-5 pb-12">
-      <div className="flex flex-wrap items-end gap-3 mb-4">
-        <label className="flex flex-col text-sm text-muted">
+    <main className="a-report">
+      <div className="a-report-bar">
+        <label className="a-date">
           <span>День</span>
           {/* a cleared field keeps the day: an empty date is no query */}
           <input type="date" value={day}
-            onChange={(e) => e.target.value && setPicked(e.target.value === bizDay(new Date()) ? null : e.target.value)}
-            className="field mt-1 w-48" />
+            onChange={(e) => e.target.value && setPicked(e.target.value === bizDay(serverNow()) ? null : e.target.value)} />
         </label>
-        <button className="btn-outline" onClick={() => setTick((n) => n + 1)}>Обновить</button>
+        <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => setTick((n) => n + 1)}>Обновить</button>
       </div>
-      {error && <p role="alert" className="font-semibold text-primary mb-4">Не удалось загрузить отчёт: {error}</p>}
+      {error && <p role="alert" className="a-err">Не удалось загрузить отчёт: {error}</p>}
       {r && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3 mb-6">
+          <div className="a-tiles">
             {tile('Принято заказов', String(r.count))}
             {tile('Сумма', tenge(r.sum))}
             {tile('Средний чек', r.avg === null ? '—' : tenge(r.avg))}
+            {canDiscount && tile('Скидки', r.discount ? `−${tenge(r.discount)}` : '0 ₸', `чашек со скидкой: ${r.discountCups}`)}
+            {canDiscount && tile('Расхождения цены', String(r.mismatch), 'сумма киоска ≠ сумма сервера')}
+            {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не нажал «Принято»')}
           </div>
-          <h2 className="font-display text-xl text-primary mb-2">Топ-5 напитков</h2>
+          <h2 className="a-h2">Топ-5 напитков</h2>
           {r.top.length > 0 && (
-            <ol className="rounded-2xl bg-sheet border border-line divide-y divide-line mb-6">
-              {r.top.map((t, i) => <li key={i} className="px-4 py-3 text-lg">{t.title} — {t.qty}</li>)}
+            <ol className="a-top5">
+              {r.top.map((t, i) => <li key={i}>{t.title} — {t.qty}</li>)}
             </ol>
           )}
         </>
       )}
-      <p className="text-sm text-muted">Это заказы, собранные на планшете. Точные продажи — в Quick Resto.</p>
+      <p className="a-muted a-small">Это заказы, собранные на планшете; «Сумма» — по ценам киоска. Точные продажи — в Quick Resto.</p>
     </main>
   )
 }
 
-function DrinkRow({ p, onToggle, price, onCheck }: {
-  p: Product; onToggle: () => void; price: (sizeId: string) => (n: number) => Promise<void>; onCheck: (ok: boolean) => void
+function Switch({ on, onToggle, label, text, disabled, small }: {
+  on: boolean; onToggle: () => void; label: string; text?: ReactNode; disabled?: boolean; small?: boolean
 }) {
   return (
-    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${p.off ? 'bg-[#F0E4D4]' : ''}`}>
-      <img
-        src={`${import.meta.env.BASE_URL}photos/${p.id}.webp`}
-        alt=""
-        className={`w-14 h-16 rounded-xl object-cover bg-[#E6D8C4] ${p.off ? 'grayscale opacity-60' : ''}`}
-        onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-      />
-      <div className="flex-1 min-w-48">
-        <p className={`text-lg font-medium ${p.off ? 'text-muted' : ''}`}>{p.name.ru}</p>
-        <p className="text-sm text-muted">{p.off ? 'В стоп-листе: гости видят «Сегодня нет»' : p.desc.ru}</p>
-      </div>
-      <div className="flex gap-2">
-        {p.sizes.map((s) => (
-          <PriceInput key={s.id} label={s.ml ? `${s.ml} мл` : 'Цена'} owner={p.name.ru} value={s.price} onSave={price(String(s.id))} onCheck={onCheck} />
-        ))}
-      </div>
-      <Switch on={!p.off} onToggle={onToggle} label={p.name.ru} />
-    </li>
-  )
-}
-
-function PriceInput({ label, owner, value, onSave, onCheck }: { label: string; owner: string; value: number; onSave: (n: number) => Promise<void>; onCheck: (ok: boolean) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  async function commit() {
-    if (draft === null) return
-    const n = parsePrice(draft)
-    onCheck(n !== null)
-    if (n !== null && n !== value && (!bigChange(value, n) || confirm(`Цена меняется больше чем на 50%: было ${tenge(value)}, станет ${tenge(n)}. Сохранить?`))) await onSave(n)
-    setDraft(null)   // after the re-read, so the field never flashes the old price
-  }
-  return (
-    <label className="flex flex-col text-xs text-muted">
-      <span>{label}</span>
-      <span className="relative mt-1">
-        <input
-          aria-label={`${owner}, ${label}`}
-          inputMode="numeric"
-          value={draft ?? String(value)}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          className="field w-32 pr-8 text-base tabular-nums"
-        />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink">₸</span>
-      </span>
-    </label>
-  )
-}
-
-function Switch({ on, onToggle, label, text = on ? 'В наличии' : 'Нет' }: { on: boolean; onToggle: () => void; label: string; text?: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={onToggle} className="switch">
-      <span className="switch-track"><span className="switch-thumb" /></span>
-      <span className="min-w-24 text-left text-sm font-medium">{text}</span>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onToggle} disabled={disabled}
+      className={small ? 'a-mini' : 'a-switch'}>
+      <span className="a-track"><span className="a-knob" /></span>
+      {text !== undefined && <span className="a-lbl" aria-hidden={small ? true : undefined}>{text}</span>}
     </button>
   )
 }

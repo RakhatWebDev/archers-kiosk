@@ -1,9 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import Kiosk from './Kiosk'
 import Admin from './Admin'
 import Login, { useSession } from './Login'
 import { Mark } from './Drink'
 import { UI } from './data'
+
+// DEV only: the offline routes on the in-memory fake (src/dev). In a build the ternary is false and Vite drops both.
+const DevKiosk = import.meta.env.DEV ? lazy(() => import('./dev/DevKiosk')) : () => null
+const DevAdmin = import.meta.env.DEV ? lazy(() => import('./dev/DevAdmin')) : () => null
 
 // Routes: / kiosk (role kiosk), #/login staff sign-in, #/admin (role admin). Old #/bar and #/demo land on the kiosk.
 export default function App() {
@@ -14,7 +18,9 @@ export default function App() {
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
-  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Kiosk />   // dev server only: headless checks without a session
+  // dev server only: headless checks without a session or network
+  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense><DevKiosk /></Suspense>
+  if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense><DevAdmin /></Suspense>
   if (route === '#/login') return <Login session={session} />
   if (session === undefined) return <div className="h-dvh bg-bg" />
   const role = session && session !== 'offline' ? session.user.app_metadata.role : undefined

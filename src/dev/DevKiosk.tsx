@@ -1,0 +1,34 @@
+// DEV only (#/dev-kiosk): the kiosk on the same in-memory fake as #/dev-admin (seed menu, sample discounts: cold
+// drinks and lemonades −20% every day 20:00–22:00, Раф −15% always), with the dev clock and a stop-list switch.
+// sync.ts's dev branch re-reads SEED and the clock from ak.dev.v1 on every refresh; right after it, before React
+// renders, this puts the fake's menu in, so a price, discount or pause set in #/dev-admin shows here too.
+import { useEffect, useReducer } from 'react'
+import Kiosk from '../Kiosk'
+import { PRODUCTS, setClockOffset, setMenu } from '../data'
+import { rowsToMenu } from '../menuRows'
+import { subscribe, sync } from '../sync'
+import { devDb } from './fakeDb'
+import { DevBar } from './DevBar'
+import { devOffset } from './seedRows'
+
+const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
+
+export default function DevKiosk() {
+  const [, redraw] = useReducer((x: number) => x + 1, 0)
+  useEffect(() => {
+    apply()
+    return subscribe(() => { apply(); redraw() })
+  }, [])
+  return (
+    <>
+      <Kiosk />
+      <DevBar
+        onClock={() => { setClockOffset(devOffset()); sync() }}
+        drinks={PRODUCTS.map((p) => ({ id: p.id, name: p.name.ru, off: !!p.off }))}
+        onStop={async (id, off) => {
+          await devDb().rpc('set_available', { p_kind: 'product', p_id: id, p_available: !off })
+          sync()
+        }} />
+    </>
+  )
+}
