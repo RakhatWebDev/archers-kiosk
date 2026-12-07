@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lab · textmorph</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+  #kiosk { display: flex; flex-direction: column; gap: 28px; padding: 48px 40px; }
+  :root { --color-on-dark: #F6EEE2; --line-ctl: color-mix(in oklab, var(--color-primary) 40%, var(--color-bg)); }
+  h1 { font: 400 46px/1.15 var(--font-display); margin: 0; }
+  h2 { font: 600 15px/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); margin: 12px 0 -14px; }
+  .full { width: 100%; }
+  .add .add-price { opacity: .85; font-weight: 400; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .btn-outline { color: var(--color-primary); }
+  .dark { background: var(--color-primary); color: var(--color-on-dark); border-radius: 24px; padding: 28px; display: grid; gap: 20px; }
+  .dark .btn-primary { background: var(--color-cream); color: var(--color-primary); }
+  .dark h1 { color: var(--color-on-dark); }
+</style>
+</head>
+<body>
+<div id="kiosk">
+  <h2>Шторка напитка: «Добавить» → «Добавлено»</h2>
+  <button class="btn-primary full add" id="add"><span id="add-l">Добавить</span><span class="add-price">· 1 450 ₸</span></button>
+
+  <h2>Корзина: «Далее» → «Показать бариста · 4 020 ₸»</h2>
+  <button class="btn-primary full" id="next"><span id="next-l">Далее</span></button>
+
+  <h2>Кнопка по содержимому (ширина пружинит)</h2>
+  <div class="row"><button class="btn-outline" id="back"><span id="back-l">Назад</span></button><button class="btn-primary" id="small"><span id="small-l">Ок</span></button></div>
+
+  <h2>Язык: ru ↔ kk ↔ en</h2>
+  <div class="dark">
+    <h1 id="q">Как вас зовут?</h1>
+    <h1 id="w" style="font-size:34px">Здесь или с собой?</h1>
+    <button class="btn-primary full" id="conf"><span id="conf-l">Показать бариста · 4 020 ₸</span></button>
+  </div>
+</div>
+<script type="module">
+  import { bar, probe, idle, reads, sleep } from '../lab.js'; // first: its rAF wrapper must be in place
+  import { morph, finish } from './textmorph.js';
+
+  const $ = (id) => document.getElementById(id);
+  const L = {
+    ru: { q: 'Как вас зовут?', w: 'Здесь или с собой?', conf: 'Показать бариста · 4 020 ₸', back: 'Назад' },
+    kk: { q: 'Атыңыз кім?', w: 'Осында ма, әлде өзіңізбен бе?', conf: 'Баристаға көрсету · 4 020 ₸', back: 'Артқа' },
+    en: { q: "What's your name?", w: 'For here or to go?', conf: 'Show the barista · 4 020 ₸', back: 'Back' },
+  };
+  const langs = ['ru', 'kk', 'en'];
+  let li = 0, added = false, nexted = false, small = 0;
+  const SMALL = ['Ок', 'Готово', 'Принято', 'Ок'];
+
+  const setLang = (i) => { li = i % 3; const s = L[langs[li]]; return Promise.all(['q', 'w', 'back'].map((k) => morph($(k === 'back' ? 'back-l' : k), s[k])).concat(morph($('conf-l'), s.conf))); };
+  const toggleAdd = () => morph($('add-l'), (added = !added) ? 'Добавлено' : 'Добавить');
+  const toggleNext = () => morph($('next-l'), (nexted = !nexted) ? 'Показать бариста · 4 020 ₸' : 'Далее');
+  const stepSmall = () => morph($('small-l'), SMALL[small = (small + 1) % SMALL.length]);
+  $('add').onclick = toggleAdd;
+  $('next').onclick = toggleNext;
+  $('small').onclick = stepSmall;
+  $('back').onclick = () => setLang(li + 1);
+  $('conf').onclick = () => setLang(li + 1);
+
+  const out = bar([
+    { label: 'Язык', run: () => setLang(li + 1) },
+    { label: 'Добавить', run: toggleAdd },
+    { label: 'Далее', run: toggleNext },
+    { label: 'Быстро ×6', run: () => hammer() },
+  ]);
+
+  const ids = ['add-l', 'next-l', 'small-l', 'back-l', 'q', 'w', 'conf-l'];
+  const style0 = Object.fromEntries(ids.map((id) => [id, $(id).getAttribute('style')]));
+  const clean = () => ids.every((id) => $(id).children.length === 0 && $(id).getAttribute('style') === style0[id]);
+  /** Everything at once (7 labels, one language switch + 3 buttons), measured: pacing, reads in frames, idle rAF. */
+  window.measure = async () => {
+    reads.reset();
+    const pr = probe();
+    const t0 = performance.now();
+    await Promise.all([setLang(li + 1), toggleAdd(), toggleNext(), stepSmall()]);
+    const ms = Math.round(performance.now() - t0);
+    const pacing = pr.stop();
+    const r = { ms, pacing, readsInFrames: reads.count, readNames: reads.names, spansLeft: !clean(), idleRaf2s: await idle(2000) };
+    out(r);
+    return r;
+  };
+  /** Retarget mid-morph: 6 changes 70 ms apart on every label, then settle; checks the final text and cleanup. */
+  window.hammer = async () => {
+    reads.reset();
+    const pr = probe();
+    for (let i = 0; i < 6; i++) { setLang(li + 1); toggleAdd(); toggleNext(); stepSmall(); await sleep(70); }
+    await sleep(900);
+    const r = { pacing: pr.stop(), readsInFrames: reads.count, clean: clean(), texts: ids.map((id) => $(id).textContent), labels: [...document.querySelectorAll('button')].map((b) => b.textContent) };
+    out(r);
+    return r;
+  };
+  window.demo = { morph, finish, setLang, toggleAdd, toggleNext, stepSmall, clean };
+</script>
+</body>
+</html>

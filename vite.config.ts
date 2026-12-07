@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
@@ -8,4 +9,6 @@ export default defineConfig({
   // host: true lets a phone on the same Wi-Fi open the dev server
   server: { host: true },
   preview: { host: true },
+  // prototype/ is the approved static motion prototype kept for the port; its own node tests are not app tests
+  test: { exclude: ['**/node_modules/**', 'prototype/**'] },
 })

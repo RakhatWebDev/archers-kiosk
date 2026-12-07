@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lab · tray</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* the cart and the details, as motion/styles.css draws them */
+  :root { --r-sm: 12px; --tap: 56px; --color-on-dark: #F6EEE2; --color-accent: #C9A46A; --line-ctl: color-mix(in oklab, var(--color-primary) 40%, var(--color-bg)); }
+  p { margin: 0; } ul { margin: 0; padding: 0; list-style: none; } h1, h2 { margin: 0; }
+  .cart { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--color-bg); }
+  .cart header { padding: 16px 32px 8px; }
+  .cart header .row { display: flex; justify-content: space-between; align-items: center; }
+  .btn-back { min-height: 56px; padding: 0 1.1rem; gap: .5rem; font-size: 18px; }
+  .btn-ghost { min-height: 56px; padding: 0 .75rem; color: var(--color-muted); font-weight: 500; }
+  .t-title { font: 400 46px/1.1 var(--font-display); }
+  .cart h1 { margin-top: 24px; }
+  main { flex: 1; overflow-y: auto; padding: 0 32px; }
+  .cart-line { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--color-line); }
+  .cart-line:last-child { border-bottom: 0; }
+  .cart-line img { width: 96px; height: 120px; object-fit: cover; border-radius: var(--r-sm); flex: none; }
+  .cl-body { flex: 1; min-width: 0; }
+  .t-card { font-size: 20.5px; line-height: 1.2; }
+  .cl-ml, .cl-mods { font-size: 16px; color: var(--color-muted); }
+  .cl-price { font-weight: 600; font-size: 1.125rem; margin-top: 4px; }
+  .cart-foot { border-top: 1px solid var(--color-line); }
+  .cart-foot-in { max-width: 672px; margin: 0 auto; padding: 12px 32px 20px; }
+  .cart-tot { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
+  .cart-tot > span:first-child { font-size: 1.125rem; color: var(--color-muted); }
+  .cart-total { font-size: 1.75rem; font-weight: 600; }
+  .cart-foot .btn-primary { width: 100%; }
+  .cart-foot p { text-align: center; color: var(--color-muted); margin-top: 8px; }
+
+  /* the panel: where it rests when open; its background and radius are the skin's target */
+  .tray-panel {
+    position: absolute; left: 0; right: 0; bottom: 0; visibility: hidden;
+    background: var(--color-primary); color: var(--color-on-dark); border-radius: 28px 28px 0 0;
+    display: flex; flex-direction: column; padding: 20px 40px 24px; gap: 16px;
+  }
+  .tray-panel .btn-outline { color: var(--color-on-dark); border-color: rgb(246 238 226 / .35); align-self: flex-start; }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .choice { min-height: 96px; border-radius: var(--r-md); border: 1.5px solid rgb(246 238 226 / .35); font: 400 22px/1 var(--font-display); }
+  .choice[aria-pressed="true"] { background: var(--color-cream); color: var(--color-primary); border-color: var(--color-cream); }
+  .t-section { font: 400 30px/1.15 var(--font-display); }
+  .t-section span { font: 400 18px/1 var(--font-ui); opacity: .75; }
+  .typed { display: flex; align-items: center; min-height: 64px; padding: 0 1.25rem; border-radius: var(--r-md); background: var(--color-cream); color: var(--color-muted); font-size: 1.4rem; border: 2px solid var(--color-accent); }
+  .kb-ph { height: 300px; border-radius: var(--r-md); border: 1.5px dashed rgb(246 238 226 / .3); display: grid; place-items: center; color: rgb(246 238 226 / .6); font-size: 16px; transition: none; }
+  .kb-ph.tall { height: 380px; }
+  .need-where { text-align: center; font-size: 16px; color: rgb(246 238 226 / .8); }
+  .tray-panel .confirm { background: var(--color-cream); color: var(--color-primary); width: 100%; }
+</style>
+</head>
+<body>
+<div id="kiosk">
+  <section class="cart" id="cart">
+    <header>
+      <div class="row"><button class="btn-outline btn-back">‹ Меню</button><button class="btn-ghost">Очистить</button></div>
+      <h1 class="t-title">Ваш заказ</h1>
+    </header>
+    <main><ul id="list"></ul></main>
+    <footer class="cart-foot"><div class="cart-foot-in">
+      <div class="cart-tot"><span>Итого</span><span class="cart-total">4 020 ₸</span></div>
+      <button class="btn-primary" id="next">Далее</button>
+      <p>Оплата на кассе</p>
+    </div></footer>
+  </section>
+
+  <section class="tray-panel" id="panel" aria-label="Детали заказа">
+    <button class="btn-outline btn-back" id="back">‹ Назад</button>
+    <h1 class="t-title">Здесь или с собой?</h1>
+    <div class="choices">
+      <button class="choice" data-here="1" aria-pressed="false">Здесь</button>
+      <button class="choice" data-here="0" aria-pressed="false">С собой</button>
+    </div>
+    <h2 class="t-section">Как вас зовут? <span>по желанию</span></h2>
+    <div class="typed">Ваше имя</div>
+    <div class="kb-ph" id="kb">клавиатура</div>
+    <p class="need-where" id="need">Выберите: здесь или с собой</p>
+    <button class="btn-primary confirm" id="confirm" disabled>Показать бариста · 4 020 ₸</button>
+  </section>
+</div>
+<script type="module">
+  import { bar, probe, idle, reads, sleep } from '../lab.js'; // first: its rAF wrapper must be in place
+  import { tray } from './tray.js';
+
+  const $ = (id) => document.getElementById(id);
+  const P = '../../motion/assets/photos/';
+  $('list').innerHTML = [['cappuccino', 'Капучино', '350 мл', 'Овсяное молоко', '1 450 ₸'], ['berry-target', 'Ягодный таргет', '450 мл', '', '1 900 ₸'], ['espresso', 'Эспрессо', '', '', '670 ₸']]
+    .map(([id, n, ml, mods, price]) => `<li class="cart-line"><img src="${P}${id}.webp" alt="" draggable="false"><div class="cl-body"><p class="t-card">${n} <span class="cl-ml">${ml}</span></p>${mods ? `<p class="cl-mods">${mods}</p>` : ''}<p class="cl-price">${price}</p></div></li>`).join('');
+
+  const t = tray({ button: $('next'), panel: $('panel'), behind: $('cart') });
+  $('next').onclick = t.open;
+  $('back').onclick = t.close;
+  // a choice removes the hint: the panel gets shorter and its top edge springs down
+  const choose = (v) => {
+    document.querySelectorAll('.choice').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.here === v)));
+    $('need').hidden = v !== null;
+    $('confirm').disabled = v === null;
+  };
+  document.querySelectorAll('.choice').forEach((b) => (b.onclick = () => choose(b.dataset.here)));
+  const toggleKb = () => $('kb').classList.toggle('tall');
+
+  const out = bar([
+    { label: 'Далее', run: t.open },
+    { label: 'Назад', run: t.close },
+    { label: 'Высота ±', run: toggleKb },
+    { label: 'Сброс выбора', run: () => choose(null) },
+  ]);
+
+  const settled = () => sleep(1000);
+  /** One open, one resize while open, one close: pacing, reads in frames, idle rAF after. */
+  window.measure = async () => {
+    if (t.isOpen) { t.close(); await settled(); }
+    reads.reset();
+    const r = {};
+    let pr = probe(); t.open(); await settled(); r.open = pr.stop();
+    pr = probe(); toggleKb(); await settled(); r.resize = pr.stop();
+    pr = probe(); t.close(); await settled(); r.close = pr.stop();
+    toggleKb();
+    Object.assign(r, { readsInFrames: reads.count, readNames: reads.names, idleRaf2s: await idle(2000), state: snapshot() });
+    out(r);
+    return r;
+  };
+  /** Interruptions: Back mid-expand, «Далее» mid-collapse, 8 rapid toggles 60 ms apart, a resize mid-expand. */
+  window.hammer = async () => {
+    reads.reset();
+    const pr = probe();
+    t.open(); await sleep(120); t.close(); await sleep(120); $('next').click(); await sleep(150);
+    for (let i = 0; i < 8; i++) { i % 2 ? t.open() : t.close(); await sleep(60); }
+    t.open(); await sleep(80); toggleKb(); await sleep(80); toggleKb();
+    await settled();
+    const openState = snapshot();
+    t.close(); await settled();
+    const r = { pacing: pr.stop(), readsInFrames: reads.count, openState, closedState: snapshot() };
+    out(r);
+    return r;
+  };
+  /** What is left in the DOM: closed must be the page as it was. */
+  function snapshot() {
+    const k = $('kiosk');
+    return {
+      isOpen: t.isOpen, panelVisible: getComputedStyle($('panel')).visibility, panelInert: $('panel').inert, cartInert: $('cart').inert,
+      cartTransform: $('cart').style.transform || 'none', buttonOpacity: getComputedStyle($('next')).opacity, kioskChildren: k.children.length,
+      willChange: [...k.querySelectorAll('*')].filter((e) => e.style.willChange).length, running: document.getAnimations().filter((a) => a.playState === 'running').length,
+      focus: document.activeElement?.id || document.activeElement?.tagName,
+    };
+  }
+  window.demo = { t, choose, toggleKb, snapshot };
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+﻿{
+    "principles":  [
+                       "One easing family, extending the kiosk\u0027s own tokens: --ease-out cubic-bezier(.23,1,.32,1) for everything that appears or answers a touch; --ease-in-out cubic-bezier(.77,0,.175,1) for things travelling across the screen (flying photo, syrup drop, circle close); the existing drawer curve cubic-bezier(.32,.72,0,1) for sheets; linear only for loops (ticker, liquid surface, wait ring). No ease-in on UI.",
+                       "One spring set, run by the existing arrow.ts spring() (semi-implicit Euler, h=1/240): «касание» damping 1 / response .25 (k≈632, c≈50) for snap-backs; «посадка» damping .8 / response .4 (k≈247, c≈25) for settles and size changes; «бросок» damping .75 / response .35 (k≈322, c≈27) seeded with release velocity after drags. The arrow keeps its own springs as the signature.",
+                       "Respond on pointerdown, never wait for click; every motion is interruptible and retargets from the presented value (commitStyles + cancel); drags track 1:1 with grab offset, 10 px hysteresis, Apple momentum projection and rubber-banding.",
+                       "Loud only where it is rare: Витрина, Выстрел, Принято carry the delight budget. Chips, tabs and size answer in ≤300 ms; the keyboard stays near-imperceptible.",
+                       "Palette: motion is drawn in wine #650103 and cream #FBF6EC/#F3EADB only; drink colour fields are always mixed with wine (≈60% wine) so the system never turns into a rainbow.",
+                       "Spatial consistency: things leave the way they came (sheet shrinks back into its card, circles close into the point they opened from).",
+                       "Performance budget on iPad Safari: animate transform, opacity, clip-path only; ≤10 moving layers at once; at most one extra canvas loop besides steam/drops; no animated blur over ~4 px and no backdrop-filter animation; pause all loops off-screen and when document.hidden; DPR cap 2. WebGL only for the optional crema swirl on the splash.",
+                       "Reduced motion ships with each moment: same timing as opacity crossfades, numbers swap, no tilt/drag preview/particles, arrow shown in the target."
+                   ],
+    "moments":  [
+                    {
+                        "id":  "m1-vitrina",
+                        "screen":  "Splash / attract loop (idle)",
+                        "name_ru":  "Витрина",
+                        "what_guest_sees_ru":  "Каждые ~7 с новая «глава»: фон плавно перекрашивается под напиток (винный, кофейный, прохладный для холодных), фото въезжает и мягко садится, название крупным Prata поднимается по словам, внизу медленно бежит «Латте · Раф · Матча · Лимонады…», в углу дышит кольцо «Коснитесь». Если провести пальцем по фото, чашка наклоняется за пальцем, по ней скользит блик, пар расступается вокруг пальца, а капли на холодном стакане сползают в сторону.",
+                        "spec":  "Trigger: idle on the splash, chapter clock 7.2 s. Ground: 2-3 stacked radial-gradient layers crossfading opacity 900 ms ease-in-out cubic-bezier(.77,0,.175,1); never animate gradient colours. Photo enter: translateY 24px→0 + scale .96→1 + opacity, 700 ms --ease-out (.23,1,.32,1). Headline: per-word overflow-hidden mask, translateY 100%→0, 60 ms stagger, 520 ms --ease-out (no animated blur). Ticker: CSS translateX linear 40 s loop. «Коснитесь» ring: scale 1→1.06 + opacity, 2.4 s ease-in-out alternate. Touch: pointerdown on photo → rotateX/rotateY toward finger, max 8°, driven by the existing arrow.ts spring() in rAF with the «посадка» spring (damping .8, response .4 → k≈247, c≈25); gloss is a pseudo-element translated by tilt; release springs back to 0. steam.ts gets a repulsor point (r≈90 px) at the finger; cold.ts drops get a sideways push from finger velocity. Optional phase 2 (the only WebGL in the plan, gain is big for an advert screen): on latte chapters a single 512 px WebGL canvas swirls the crema of our photo under the finger (displacement shader), DPR cap 2, runs only while touched + 1.5 s decay, fallback = tilt. Layers: photo, ground, steam/drops canvas, text, ticker, ring (≤6 moving). Reduced motion: chapters crossfade opacity only 900 ms, static drink list instead of ticker, no tilt/swirl, steam frozen. Perf: pause clock and canvas when not on splash or document.hidden; no backdrop-filter animation.",
+                        "inspired_by":  [
+                                            "freestyle-attract",
+                                            "bloomburr",
+                                            "unbound-attract",
+                                            "spire2-official",
+                                            "phin-stir",
+                                            "equinox"
+                                        ],
+                        "replaces_or_keeps":  "Splash crossfade GROWS into chapters (crossfade remains only as the photo-to-photo base). Steam and drops STAY and GROW: they now answer the finger and also live on the splash."
+                    },
+                    {
+                        "id":  "m2-menu-entry-tabs",
+                        "screen":  "Language → menu; category switch",
+                        "name_ru":  "Меню: вход и вкладки",
+                        "what_guest_sees_ru":  "Нажал язык, и от пальца раскрывается кремовый круг на весь экран, на нём «раздаются» карточки напитков, одна за другой. При смене категории винная «капля» перетекает к выбранной вкладке, чуть вытягиваясь, старые карточки уходят вниз, новые поднимаются волной, фон чуть теплеет или холодеет.",
+                        "spec":  "Entry: on language click, menu layer clip-path circle(0 at x y) → circle(150% at x y), 560 ms --ease-out, from the tap point; splash photo scale 1→1.04 + fade under it. Cards: translateY 24px + opacity 0 → rest, 360 ms --ease-out, 40 ms stagger, only first 9 cards animate, rest appear instantly. Tabs: one absolutely positioned wine pill; phase 1 (0–120 ms) scaleX stretch spanning from→to with origin at the leading edge, phase 2 (120–300 ms) contract onto target, WAAPI --ease-out; no SVG goo filter (iPad cost), stretch fakes it. Rapid taps retarget from the current transform (commitStyles + cancel, as Kiosk.tsx already does for the sheet). Cards out: opacity 0 + translateY 8px 140 ms; in: translateY 16px→0 300 ms, 30 ms stagger. Ground tint: two stacked layers crossfade opacity 400 ms. Reduced motion: 240 ms crossfade, pill moves with a 150 ms fade. Perf: clip-path on one promoted layer, ≤10 cards moving.",
+                        "inspired_by":  [
+                                            "spire-real-tap",
+                                            "dialed-easteregg",
+                                            "rive-liquid-ui-segmented",
+                                            "dialed-flavors"
+                                        ],
+                        "replaces_or_keeps":  "New (today a plain screen cut and a plain tab colour swap). Press feedback tokens (--m-in/--m-out/--press-scale) stay."
+                    },
+                    {
+                        "id":  "m3-card-to-sheet",
+                        "screen":  "Card press → drink sheet",
+                        "name_ru":  "Карточка → напиток",
+                        "what_guest_sees_ru":  "Палец коснулся карточки, и фото напитка приподнимается, чуть выходя за край. Отпустил: фото летит и вырастает в большой экран напитка (как сейчас), а за ним из карточки разливается цветное поле напитка; соседние карточки отступают и гаснут. Потом снизу поднимаются размеры и кнопка «Добавить».",
+                        "spec":  "pointerdown: card photo scale 1→1.05 + translateY −6px, 120 ms --ease-out (respond on down; existing slide-off cancel logic kept). Release: existing ::view-transition-group(drink) 460 ms stays; add a backdrop colour field revealed by clip-path circle from the card centre, 520 ms --ease-out; field = radial gradient with the drink tint color-mix(in oklab, tint 40%, #650103). Neighbours scale .94 + opacity .4, 280 ms. Sheet content order: size row translateY 24px→0 at +120 ms, CTA at +180 ms, 320 ms --ease-out. Back: same path in reverse (sheet shrinks into the card, circle closes into it). Reduced motion: crossfade only. Perf: transform/opacity/clip-path only.",
+                        "inspired_by":  [
+                                            "rive-product-card-addtocart",
+                                            "spire-real-tap",
+                                            "freestyle9100-tap",
+                                            "equinox"
+                                        ],
+                        "replaces_or_keeps":  "Card photo morph (View Transition) STAYS as the core; it gains the press lift and the colour circle."
+                    },
+                    {
+                        "id":  "m4-size",
+                        "screen":  "Drink sheet: size 350 / 450 мл",
+                        "name_ru":  "Размер, который видно",
+                        "what_guest_sees_ru":  "Выбрал размер: чашка на фото заметно растёт или уменьшается с мягкой пружиной, в силуэте стакана рядом жидкость доливается до новой отметки с волной, большие цифры «мл» и цена прокручиваются, как счётчик. Можно просто провести пальцем по фото влево-вправо, и размер переключится под пальцем.",
+                        "spec":  "Tap a size: photo scale S .92 / M 1.0 / L 1.06 via arrow.ts spring() with «посадка» (k≈247, c≈25, slight overshoot). Glass silhouette: small inline SVG clipPath; level translateY on the same spring; surface = sine path translateX linear 1.6 s while settling, stops at rest. Odometer for мл and price: digit columns translateY, 420 ms --ease-out, 30 ms stagger right-to-left, no blur filter. Drag: horizontal pointer on photo with setPointerCapture, 10 px hysteresis, 1:1 scale preview interpolated between sizes and keeping the grab offset; release → Apple momentum projection (v/1000·0.998/(1−0.998)) → snap to nearest size with «бросок» spring (damping .75, response .35 → k≈322, c≈27) seeded with release velocity; rubber-band past the ends. Chips still work. Reduced motion: no scale, level and numbers swap with a 150 ms fade. Perf: one photo layer + small SVG, no canvas.",
+                        "inspired_by":  [
+                                            "piccolo",
+                                            "rive-coffee-selector-swipe",
+                                            "seeing-double",
+                                            "rive-coffee-machine-demo",
+                                            "drinkapp",
+                                            "bloomburr"
+                                        ],
+                        "replaces_or_keeps":  "New. Steam/drops over the photo stay and scale with it."
+                    },
+                    {
+                        "id":  "m5-extras",
+                        "screen":  "Drink sheet: milk and syrups",
+                        "name_ru":  "Добавки в чашку",
+                        "what_guest_sees_ru":  "Выбранное молоко или сироп заливается винным цветом от места касания, выделение перетекает каплей. Сироп «капает» в напиток: маленькая капля его цвета летит от кнопки в чашку, по поверхности расходится круг. Сироп можно и перетащить пальцем прямо на чашку.",
+                        "spec":  "Chip select: wine fill via clip-path circle from the touch point 0→150%, 260 ms --ease-out; pill stretch as in m2 where chips form a row. Syrup drop: 10 px element, x on ease-in-out (.77,0,.175,1), y split ease-out up / ease-in down for an arc, 520 ms; landing fires the existing ripple fx on the photo surface, 400 ms. Drag: chip ghost follows finger 1:1 with grab offset, rotate = clamp(vx·0.02, ±12°) for a lagging tilt; drop over photo = add; elsewhere = spring back with «касание» (damping 1, response .25 → k≈632, c≈50). Reduced motion: fill crossfade, no flight, no ripple. Perf: one tiny moving element + one ripple.",
+                        "inspired_by":  [
+                                            "rive-liquid-ui-segmented",
+                                            "rive-cocktail-maker",
+                                            "rive-coffee-machine-demo"
+                                        ],
+                        "replaces_or_keeps":  "New; reuses the existing ripple effect. Syrup panel open animation (panel-in .28s) stays."
+                    },
+                    {
+                        "id":  "m6-add-to-cart",
+                        "screen":  "«Добавить» → cart bar",
+                        "name_ru":  "В корзину",
+                        "what_guest_sees_ru":  "«Добавить» на миг становится подставкой, фото напитка падает в неё и по дуге летит в нижнюю панель корзины. Панель принимает напиток: чуть приседает, вокруг вспыхивают тонкие винные лучики, число напитков и сумма прокручиваются.",
+                        "spec":  "CTA morph: pseudo-element scaleX + border-radius to a cup-holder shape, 200 ms --ease-out (no width animation). Photo clone: existing fly-to-cart becomes an arc, x with ease-in-out (.77,0,.175,1), y with ease-out/ease-in split, scale 1→.18, 620 ms. Landing: cart bar scaleY .96 then «посадка» spring back; burst = 8 SVG lines stroke-dashoffset + 3 circles scale .6→1 with opacity out, 380 ms --ease-out (same graphic language as the arrow\u0027s ripples); bar label crossfade with a 1.03 bump; count and total odometer as in m4. Reduced motion: photo fades into the bar 200 ms, no burst, numbers swap. Perf: ≤12 small elements for 400 ms.",
+                        "inspired_by":  [
+                                            "rive-product-card-addtocart",
+                                            "kfc-ribot",
+                                            "freestyle9100-tap",
+                                            "drinkapp"
+                                        ],
+                        "replaces_or_keeps":  "Flying photo GROWS (arc path, landing squash, burst, odometer)."
+                    },
+                    {
+                        "id":  "m7-cart-name",
+                        "screen":  "Cart, here/to-go, name keyboard",
+                        "name_ru":  "Корзина и имя (тихий момент)",
+                        "what_guest_sees_ru":  "Строки заказа «раздаются» сверху вниз, лишнее можно смахнуть влево, и строка мягко сопротивляется у края. Сумма прокручивается. Буквы имени ложатся крупным Prata. Специально тихо: здесь гость думает и печатает.",
+                        "spec":  "Cart open: lines translateY 12px→0 + opacity, 280 ms --ease-out, 40 ms stagger. Swipe-left delete: 10 px hysteresis, 1:1 tracking, Apple rubberband(overshoot, dim, .55) past the delete threshold, release projects momentum → commit or spring back («бросок»). Total: odometer. Keyboard: keep existing 60/220 ms press only; typed letter opacity 0→1 + translateY 4px→0, 120 ms (high-frequency input stays near-imperceptible). Reduced motion: no stagger, delete fades.",
+                        "inspired_by":  [
+                                            "drinkapp",
+                                            "kfc-ribot"
+                                        ],
+                        "replaces_or_keeps":  "Keyboard and button press feedback STAY as is; cart gets stagger, swipe and odometer."
+                    },
+                    {
+                        "id":  "m8-shot",
+                        "screen":  "«Подтвердить заказ» → «Покажите заказ бариста» (Show)",
+                        "name_ru":  "Выстрел",
+                        "what_guest_sees_ru":  "Держишь кнопку, тетива натягивается, стрела летит в мишень (как сейчас). Круги от попадания расходятся в винный круг на весь экран, он открывает карточку заказа, которая «раздаётся» сверху, с именем крупным Prata. Рядом с именем тонкое кольцо медленно наполняется, как чашка, и в конце кремом рисуется сердечко латте-арта. Заказ при этом полностью читаем.",
+                        "spec":  "Arrow (arrow.ts) unchanged, its own springs. After the 330 ms thud: the outer ripple becomes clip-path circle from the target centre to 150%, 600 ms --ease-out, revealing Show. Receipt card dealt: translateY −24px + rotate −1.5°→0 + opacity, 420 ms with «посадка» spring settle. Ring by the name: SVG circle stroke-dashoffset over the existing wait time (linear), then latte-art heart path dash draw 900 ms --ease-out. Order text never moves after landing. Reduced motion: arrow end state, crossfade to Show, ring static full.",
+                        "inspired_by":  [
+                                            "dialed-easteregg",
+                                            "delta-beans",
+                                            "rive-a-coffee-on-me",
+                                            "milkinside",
+                                            "phin-drip"
+                                        ],
+                        "replaces_or_keeps":  "Arrow STAYS unchanged (the kiosk\u0027s signature); followed by the circle reveal and dealt card. The thin progress line under the receipt grows into the ring."
+                    },
+                    {
+                        "id":  "m9-accepted",
+                        "screen":  "Barista taps «Принято» → back to splash",
+                        "name_ru":  "Принято",
+                        "what_guest_sees_ru":  "Кремовая точка на кнопке растёт в винный круг, рисуется галочка, круг чуть подпрыгивает. «Спасибо, Айгерим!» крупно, зёрна слетаются со всех сторон и складываются в мишень Archer\u0027s. Через пару секунд круг закрывается туда, откуда открылся, и снова начинается витрина.",
+                        "spec":  "Disc: scale .6→1 + opacity, 300 ms --ease-out, then check stroke-dashoffset 400 ms, pop 1→1.08→1 with «посадка» spring (not the 1.3 of the reference). Beans: 2D canvas, ~40 bean sprites from screen edges to precomputed points on the target rings (SVG getPointAtLength once), 1.4 s, per-bean delay 0–300 ms, ease-out (.23,1,.32,1) per bean, then canvas stops. Exit: clip-path circle closes into the Принято button point, 520 ms ease-in-out, splash chapter 1 begins. Reduced motion: check appears with fade, no beans, crossfade to splash. Perf: one canvas only while beans fly; steam/drops paused.",
+                        "inspired_by":  [
+                                            "burgerking-confirm",
+                                            "rive-liquid-download",
+                                            "delta-beans"
+                                        ],
+                        "replaces_or_keeps":  "New (today «Принято» resets with a cut)."
+                    }
+                ],
+    "rejected":  [
+                     "True 3D rotation of the drink (Coffee Selector handle swing, Dialed/Chillo can spins, CoffeeTech drag-rotate): we only have flat photos; we take size growth and the drag gesture, not rotation.",
+                     "Rive runtime as a base layer (canvas WASM ≈567 KB compressed, illustration art vs our real photos, Boil Button needs the Rive Renderer). Revisit only for an illustrated \u0027готовим\u0027 loop.",
+                     "Stock Lottie loops (Order Preparing, LottieFiles coffee stock) and segment-per-pair dotLottie tab bars: generic look, does not scale.",
+                     "Venetian-blind wipe from LGC Coffee: too busy for one calm premium system.",
+                     "Real SVG goo filters (Liquid UI, Boil Button metaballs) on large areas: costly in iPad Safari; faked with a scaleX stretch.",
+                     "Animated motion blur on big layers (Unbound word blur, Drink App digit blur, Freestyle whips): Safari cost; replaced by mask rise and plain odometer roll.",
+                     "Background video, macro pour footage, Cumulus-style image sequences: we have no footage. Good later if the owner films pours.",
+                     "Mascots and speech bubbles (KFC Colonel), flying characters (Mana), Sgrappa type tunnel, Chillo floating balloons: off-brand.",
+                     "A long \u0027your drink is being made\u0027 stage show on the Show screen (Milkinside, A Coffee On Me in full, Bloom \u0026 Burr stages): the barista reads that screen and the wait is short; only a small filling ring is kept.",
+                     "PHIN stir as a required step inside the drink sheet: it would slow ordering; kept only as an optional splash toy (phase 2, WebGL).",
+                     "Costa-style hot/cold split as the first screen: adds a step to the flow.",
+                     "Sticker pops (Bunta) and floating ingredient sprites (Dialed) on the drink sheet: one more channel than a calm system needs next to steam/drops and the size spring."
+                 ]
+}

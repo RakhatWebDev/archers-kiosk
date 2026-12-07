@@ -1,0 +1,32 @@
+/* m4 · «Размер, который видно» (owner: builder B, see m4.js). Loaded after styles.css. */
+
+/* the cup grows about its foot: m4.js sets transform-origin from fx/anchors.js and drives the scale */
+.sheet-cup { will-change: transform; }
+
+/* the glass silhouette and the big «мл» figure, top right of the photo (the «Меню» button's mirror) */
+.m4-gauge {
+  position: absolute; z-index: 2; top: 24px; right: 40px; height: 92px; padding: 0 22px 0 14px;
+  display: flex; align-items: center; gap: 10px; pointer-events: none;
+  border-radius: var(--r-md); border: 1.5px solid var(--line-ctl); background: rgb(26 15 18 / .7); color: var(--color-on-dark);
+}
+.m4-gauge svg { width: 50px; height: 64px; overflow: visible; }
+.m4-glass { fill: none; stroke: var(--color-on-dark); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.m4-tick { stroke: var(--color-on-dark); stroke-width: 1.5; stroke-linecap: round; opacity: .55; }
+.m4-liq { fill: var(--color-cream); }
+.m4-fig { display: inline-flex; align-items: baseline; }
+.m4-ml { font-family: var(--font-display); font-size: 46px; line-height: 1; }
+.m4-unit { margin-left: 6px; font-size: 18px; font-weight: 500; color: var(--color-on-dark-2); }
+.sheet.leaving .m4-gauge { opacity: 0; transition: opacity 150ms var(--ease-out); }
+
+/* one cream pill over the size tiles, moved by the same spring as the cup (and 1:1 under a drag). It carries dark copies
+   of the labels (.m4-track, shifted back by the pill's offset), so a label is dark exactly where the pill covers it. */
+.sizes.m4 { position: relative; }
+.m4-pill { position: absolute; left: 0; top: 0; z-index: 2; overflow: hidden; border-radius: var(--r-md); background: var(--tile-on-bg); pointer-events: none; will-change: transform; }
+.m4-track { position: absolute; left: 0; top: 0; will-change: transform; }
+.m4-copy {
+  position: absolute; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem;
+  padding: .5rem .9rem; border: 1.5px solid transparent; color: var(--tile-on-fg); line-height: inherit;
+}
+.sizes.m4 .size[aria-pressed="true"] { background-color: var(--color-sheet); color: var(--color-ink); box-shadow: none; border-color: var(--line-ctl); }
+.m4-copy .s-ml { font-size: 1.125rem; font-weight: 600; }
+.m4-copy .s-pr { font-variant-numeric: tabular-nums; }

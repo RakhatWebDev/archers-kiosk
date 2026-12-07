@@ -1,0 +1,15 @@
+/* m2 · «Меню: вход и вкладки»: one wine pill for the tabs, and the ground that warms or cools with the category. */
+
+/* the ground: two stacked tints behind everything in the menu (z -1 inside the screen), crossfaded by opacity */
+.m2-tint { position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; }
+.m2-warm { background: radial-gradient(140% 72% at 50% 0%, rgb(201 164 106 / .34), rgb(201 164 106 / 0) 72%); }
+.m2-cool { background: radial-gradient(140% 72% at 50% 0%, rgb(118 134 154 / .3), rgb(118 134 154 / 0) 72%); } /* a steel blue, greyed toward wine */
+
+/* the pill: a wine layer over the tabs with a cream copy of their labels, cut to one tab by clip-path (m2.js moves it) */
+.m2-pill {
+  position: absolute; inset: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 32px;
+  background: var(--color-primary); pointer-events: none; clip-path: inset(50% 50% 50% 50% round 999px);
+}
+.m2-ghost { display: inline-flex; align-items: center; justify-content: center; color: var(--color-on-primary); border-color: transparent; }
+/* under the pill the real tabs stay plain: the pill is the selection */
+.tabs.m2-on .tab[aria-pressed="true"] { background: transparent; color: var(--color-muted); border-color: var(--line-ctl); }

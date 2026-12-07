@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>lab · последние заказы</title>
+<!-- the lab stage first, then the shell's own styles (receipt, pill, buttons, menu header), then the module -->
+<link rel="stylesheet" href="../lab.css">
+<link rel="stylesheet" href="../../motion/styles.css">
+<link rel="stylesheet" href="orders.css">
+<style>
+  #kiosk { transform-origin: 50% 50%; color: var(--color-ink); font: 400 16px/1.5 var(--font-ui); user-select: none; -webkit-user-select: none; }
+  .brand img { width: 48px; height: 48px; }
+  .demo-body { padding: 40px 32px; display: grid; gap: 16px; align-content: start; color: var(--color-muted); font-size: 1.125rem; }
+  .demo-body b { color: var(--color-ink); }
+  .splash { background: var(--color-night); color: var(--color-on-dark); display: grid; place-items: center; align-content: center; gap: 24px; text-align: center; }
+  .splash-logo img { width: 150px; height: 150px; }
+  .splash p { color: var(--color-on-dark-2); font-size: 1.125rem; }
+</style>
+</head>
+<body>
+<div id="kiosk" lang="ru">
+  <section class="screen menu is-on" data-screen="menu">
+    <header class="menu-head">
+      <div class="brand"><img src="../../motion/assets/logo-round.svg" alt="Archer's Coffee" draggable="false"><span>Archer's Coffee</span></div>
+      <div class="menu-head-r"><div class="seg"><button aria-pressed="false">Қаз</button><button aria-pressed="true">Рус</button><button aria-pressed="false">Eng</button></div></div>
+    </header>
+    <main class="demo-body">
+      <p><b>Для персонала:</b> удерживайте логотип 1,5 с — откроются «Последние заказы».</p>
+      <p>Короткое касание делает то же, что и раньше (здесь — строка внизу слева). Отпустить раньше или сдвинуть палец больше чем на 10 px — ничего не откроется.</p>
+    </main>
+  </section>
+  <section class="screen splash" data-screen="splash" data-theme="c">
+    <h1 class="splash-logo"><img src="../../motion/assets/logo-round.svg" alt="Archer's Coffee" draggable="false"></h1>
+    <p>Заставка: удерживайте логотип 1,5 с</p>
+  </section>
+</div>
+<script type="module">
+  import { bar, probe, idle, reads, sleep } from '../lab.js';
+  import * as D from '../../motion/data.js';
+  import { KEY, record, mark, snapshot, settle, openOrders, holdToOpen, selfCheck } from './orders.js';
+
+  const kiosk = document.getElementById('kiosk');
+  const screens = [...kiosk.querySelectorAll('.screen')];
+  let staff = null;
+  let out = () => {};
+  const open = () => {
+    if (staff) return;
+    out('открыто удержанием');
+    staff = openOrders(kiosk, {
+      onAccept: (o) => out(`Принят: ${o.name || 'Без имени'} — киоск отправил бы его тем же путём, что «Бариста: принято»`),
+      onClose: () => { staff = null; },
+    });
+  };
+  // the logos: hold opens; a plain tap keeps doing what it did (here: a line in the output)
+  for (const el of [kiosk.querySelector('.brand'), kiosk.querySelector('.splash-logo')]) {
+    holdToOpen(el, open);
+    el.addEventListener('click', () => out(`обычное касание логотипа (${el.className.split(' ')[0]})`));
+  }
+  const toggle = () => { staff?.close(); screens.forEach((s) => s.classList.toggle('is-on')); };
+
+  // fake orders: [minutes ago, name, here, cart, status]
+  const L = (pid, size = 0, mods = [], qty = 1) => ({ pid, size, mods, qty });
+  const FAKE = [
+    [58, 'Әлия', true, [L('latte', 1, ['m-oat']), L('red-arrow')], 'accepted'],
+    [41, 'Ерлан', false, [L('americano', 1, ['s-caramel'])], 'missed'],
+    [26, 'Анна-Мария', true, [L('cappuccino', 0, ['m-almond', 's-vanilla'], 2), L('raf', 1), L('tea-kazakh'), L('espresso', 1, [], 3), L('iced-matcha', 0, ['m-coco'])], 'accepted'],
+    [12, '', false, [L('flatwhite'), L('lem-kiwi', 0, [], 2)], 'missed'],
+    [6, 'Данияр', false, [L('mocha')], 'changed'],
+    [5, 'Данияр', false, [L('mocha', 1), L('hotchoc')], 'accepted'],
+    [1, 'Айгерим', false, [L('latte', 0, ['s-salted']), L('iced-latte')], 'shown'],
+  ];
+  const at = (min) => Math.max(new Date().setHours(0, 0, 0, 0) + 1000, Date.now() - min * 60_000);
+  const clear = () => { try { localStorage.removeItem(KEY); } catch {} };
+  function seedAll() {
+    clear();
+    for (const [min, name, here, cart, status] of FAKE) {
+      const id = record({ ...snapshot({ name, here, cart }, D), at: at(min) });
+      if (status !== 'shown') mark(id, status);
+    }
+    out('7 заказов во всех статусах');
+  }
+  function seedMany() {
+    clear();
+    for (let i = 40; i > 0; i--) {
+      const [, name, here, cart] = FAKE[i % FAKE.length];
+      const id = record({ ...snapshot({ name: name ? `${name} ${i}` : '', here, cart }, D), at: at(i * 3) });
+      mark(id, ['accepted', 'missed', 'changed', 'accepted'][i % 4]);
+    }
+    out('40 записано — в списке последние 30');
+  }
+  const corrupt = () => { localStorage.setItem(KEY, '[{"id":1},"x",{"oops":'); out('в хранилище испорченный JSON'); };
+
+  // frame pacing for each animation, layout reads in frames, rAF while idle
+  async function measure() {
+    staff?.close();
+    await sleep(300);
+    seedAll();
+    const logo = kiosk.querySelector('.screen.is-on :is(.brand, .splash-logo)');
+    const r = logo.getBoundingClientRect();
+    const pt = { pointerId: 9, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: r.left + 24, clientY: r.top + 24 };
+    const res = {};
+    reads.reset();
+    let p = probe();
+    logo.dispatchEvent(new PointerEvent('pointerdown', pt));
+    await sleep(1450);
+    res.ring = p.stop();
+    p = probe();
+    await sleep(400); // opens at 1500, the screen fades in
+    res.open = p.stop();
+    logo.dispatchEvent(new PointerEvent('pointerup', pt));
+    await sleep(100);
+    p = probe();
+    staff.el.querySelector('.ord-row').click();
+    await sleep(450);
+    res.detail = p.stop();
+    p = probe();
+    staff.el.querySelector('[data-o="back"]').click();
+    await sleep(450);
+    res.back = p.stop();
+    p = probe();
+    staff.el.querySelector('[data-o="close"]').click();
+    await sleep(350);
+    res.close = p.stop();
+    res.readsInFrames = reads.count;
+    res.idleRaf2s = await idle(2000);
+    out(res);
+    return res;
+  }
+
+  out = bar([
+    { label: 'Меню ↔ заставка', run: toggle },
+    { label: 'Все статусы', run: seedAll },
+    { label: '40 заказов', run: seedMany },
+    { label: 'Испортить хранилище', run: corrupt },
+    { label: 'Пусто', run: () => { clear(); out('пусто'); } },
+    { label: 'Замер', run: measure },
+  ]);
+  const check = selfCheck();
+  console.log(check);
+  settle();
+  if (!new URLSearchParams(location.search).has('empty')) seedAll();
+  out(check);
+  Object.assign(window, { measure, seedAll, seedMany, corrupt, toggle, openStaff: open, staff: () => staff });
+</script>
+</body>
+</html>

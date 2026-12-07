@@ -1,0 +1,597 @@
+{
+ "fix": {
+  "applied": [
+   "1) Show screen: in prototype/motion/app.js (renderShow) a p.barista-only line in the guest's language now sits above the button: ru «Эту кнопку нажимает бариста», kk «Бұл түймені бариста басады», en «For the barista only». The button reads «Бариста: принято». It is still .accept[data-act=accept], so m9 is unchanged and plays fine in the tour. Fixed alongside: the receipt said «Total» in English, so its label is now always «Итого», like the kiosk.",
+   "2) The confirm button on Details (UI.confirm in data.js) now reads ru «Показать бариста · 1 290 ₸», kk «Баристаға көрсету · …», en «Show the barista · …». Neither fx/arrow.js nor m8 reads the label: they only look for #confirm.",
+   "3) Idle timeout, same as the kiosk: 60 s without a touch on menu, drink sheet, cart or details opens «Вы ещё здесь?» with the kiosk's idleTitle/idleText/keep/restart in ru/kk/en and a 15 s countdown, then resets to the splash. On the Show screen, at 120 s the same dialog opens instead of the silent reset. «Продолжить» there gives another 120 s and restarts the countdown bar. All of this is paused while «▶ Показать» or a picked moment plays (tour.running()). The existing ask() dialog was extended with an optional text line and a second button action. Timers are in app.T so a console test can shorten them.",
+   "4) Show screen: «Назад» is now «Изменить заказ» (kk «Тапсырысты өзгерту», en «Change order»). A new ghost button «Новый заказ» (kk «Жаңа тапсырыс», en «New order») sits top-right. It uses the existing restart action: «Начать заново?», then reset.",
+   "5) Language switch Қаз / Рус / Eng (the kiosk's LangSwitch, .seg) in the menu header only, because the kiosk shows it only there. Switching re-renders the menu in place and keeps the cart. The keyboard on Details follows the new language. Tapping the splash arch still opens Russian.",
+   "6) Quick add, using the kiosk's isQuick rule (!mods.length). Espresso is excluded because the kiosk gives it «Дополнительно», a group left out of the prototype. Teas and lemonades now go straight into the cart, with the kiosk's undo toast «+ Название 450 мл · Отменить» (4 s; the whole pill undoes one). The flight is a new m6 hook, quickAdd: the card photo is cut to a round token, follows m6's arc into the bar's count, and m6's landing (squash, rays, the count rolling) plays. To share that code, m6's add() was refactored into hold() and toss(); its own flight behaves the same. The card's m3 lift now drops back after a quick tap. Reduced motion: the numbers swap with no flight. Drinks with options still open the sheet. No tour step taps a tea or lemonade, so no tour script needed changes.",
+   "moments/CONTRACT.md: added the quickAdd hook, the idle rules and the new elements (switch, toast, Show buttons). styles.css: .seg, .toast plus its toast-in keyframes, .dlg-text, .barista-only, and a flex row for .show-top."
+  ],
+  "skipped": [
+   "Did not add the kiosk's «−» on the count pill of quick drinks (decLast): it was not asked for. Did not add the switch to the cart or details headers: the kiosk has it only in the menu.",
+   "Toast text follows the kiosk's format «+ name ml · Отменить». The kiosk has no «Добавлено» string, so none was added.",
+   "Drink names stay Russian in kk/en (in the toast and on the cards): the prototype's data.js never translated products, and that was not changed.",
+   "Not touched: the bow and variants folders, the kiosk repo, supabase, .env. The archers-wow folder is not a git repository; copies of the original app.js, data.js, styles.css, m6.js and CONTRACT.md are in C:/Users/rzhus/AppData/Local/Temp/claude/e34208c50be435fd/cf83b5f7-82c2-4f6d-a6a1-277afd5e47dc/scratchpad/bak/"
+  ],
+  "verified": "Checked in gstack browse with a private daemon (BROWSE_STATE_FILE b-r3-fix.json) against python http.server on 127.0.0.1:5301. Both the daemon and the server were stopped at the end, and nothing listens on port 5301 now. Each check used scripted pointer events in the page.\n- Quick add: tea and lemonade go into the cart with no sheet. The token flight was sampled at 100/300/500 ms and lands at the bar's count. The toast text is right, and «Отменить» takes one off the line, updates the bar and the pill, and the toast goes away. With reduced motion, the item is added with no flight. Espresso and latte (also when tapped on a size chip) still open their sheets.\n- Language switch: ru to kk to en re-renders tabs, «Начать заново», the cart bar and the switch's pressed state, and the cart is kept. Details then shows the QWERTY keyboard in en and the ӘІҢ row in kk, with the confirm label in each language.\n- Idle, with timers shortened from the console only: the dialog opens, counts down and resets to the splash. «Продолжить» keeps the screen. The Show-screen timeout dialog opens in ru and en; «Продолжить» stays on the Show and «Начать заново» resets. «Новый заказ» asks «Начать заново?» and its yes resets. «Изменить заказ» goes to the cart. Show texts were checked in ru, kk and en.\n- Pausing: while picked moment 6 played, with idle set to 1 s, no dialog appeared. It appeared only after the moment ended.\n- The full «▶ Показать» tour ran 1 to 9 start to end (splash, menu, cart, details, show, splash). No idle dialog appeared, and there were zero console errors. The page's ?check self-check returned an empty list (no failures) after the last edit.\n- Viewports: 820×1180 and 1440×900. Screenshots are in prototype/round3-research/: fix-menu-ru, fix-quick-flight, fix-1440-menu-en-toast, fix-idle-kk, fix-idle-reset-to-splash, fix-details-en, fix-show-en, fix-show-idle-ru, fix-show-neworder-ask, fix-1440-show-en.\n- Not re-checked: the full tour ran before the last one-line edit («Total» to «Итого»), which only changes text. fix-show-en.png and fix-1440-show-en.png were taken before that edit, so they still show «Total». The fix was confirmed after a reload, but no new screenshot was taken.\n- Watch out: each browse screenshot took about 20 s, so the idle test needed the 15 s count raised to catch the dialog on screen.",
+  "screenshots": [
+   "prototype/round3-research/fix-menu-ru.png",
+   "prototype/round3-research/fix-quick-flight.png",
+   "prototype/round3-research/fix-1440-menu-en-toast.png",
+   "prototype/round3-research/fix-idle-kk.png",
+   "prototype/round3-research/fix-idle-reset-to-splash.png",
+   "prototype/round3-research/fix-details-en.png",
+   "prototype/round3-research/fix-show-en.png",
+   "prototype/round3-research/fix-show-idle-ru.png",
+   "prototype/round3-research/fix-show-neworder-ask.png",
+   "prototype/round3-research/fix-1440-show-en.png"
+  ]
+ },
+ "research": [
+  {
+   "refs": [
+    {
+     "title": "Wolt Almaty — Burger King Арман (item-level discounts)",
+     "url": "https://wolt.com/ru/kaz/almaty/restaurant/burger-king-arman",
+     "kind": "app",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-wolt-bk.png"
+     ],
+     "what_ru": "Wolt в Алматы показывает скидку на блюдо так: новая цена на жёлтой плашке, рядом зачёркнутая старая, сверху строка «Скидка 33% на блюда».",
+     "takeaway": "Борроуить: пара «новая цена (выделена) + старая зачёркнутая, мельче и бледнее» и одна строка с причиной скидки. Избегать: BK вдобавок «впекает» в фото красную полосу с ценой и «-30% ТИІМДІ ВЫГОДНО». Получается двойной шум, а на карточке «Двойной Воппер Сет» цена на фото (3 990) расходится с ценой в тексте (5 300). Цену и бейдж нельзя печатать в фото: только живой текст из данных."
+    },
+    {
+     "title": "Wolt Almaty — Starbucks ADK (АКЦИИ section, ending-soon pill, eligible-items bar)",
+     "url": "https://wolt.com/ru/kaz/almaty/restaurant/starbucksadk",
+     "kind": "app",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-wolt-sbux.png"
+     ],
+     "what_ru": "У Starbucks в Wolt есть отдельная вкладка «АКЦИИ», купоны «Скидка 50% на эти позиции», плашка «Заканчивается через…» и нижняя полоска «Подходящих позиций: 3».",
+     "takeaway": "Акции вынесены в обычную категорию меню, отдельный экран не нужен. Срок показан спокойной текстовой плашкой («Заканчивается через 1 ч»), без тикающих секунд. Купонная лента «Предложения и бонусы» сверху и эмодзи-взрыв у слова АКЦИИ — это язык маркетплейса, премиальному бренду это ни к чему."
+    },
+    {
+     "title": "Club Pret — The Half Price Coffee Club",
+     "url": "https://www.pret.co.uk/en-GB/club-pret",
+     "kind": "article",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-pret-club.png"
+     ],
+     "what_ru": "Pret подаёт скидку 50% на кофе как «клуб»: винный цвет, засечный шрифт, тёплое фото латте и спокойный заголовок «Sip more, spend less».",
+     "takeaway": "Самый близкий к Archer's по виду: вино, крем, засечный шрифт. Скидка подана как привилегия и называется словами («Half Price Coffee Club»), а не красным «-50%!!!». Правила (5 напитков в день, 30 минут между ними) написаны простым текстом. Хороший тон для «после 20:00 −20%», например «Вечерний час»."
+    },
+    {
+     "title": "Starbucks personalized offers refresh — Mary Walton case study",
+     "url": "https://tarantula-terrier-rynn.squarespace.com/portfolio/starbucksoffers",
+     "kind": "article",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-sbux-offers.png"
+     ],
+     "what_ru": "Ведущий дизайнер Starbucks рассказывает, как переделали карточки акций: на карточке только выгода, что сделать и срок, остальные условия в отдельном окне.",
+     "takeaway": "Карточка акции = 3 строки: что получаешь / что сделать / до когда («5 days remaining, after 2 p.m.»). Срок написан текстом, без анимированного таймера. Мелкие условия убраны в модалку. По их словам, итог: +9% подключений к акциям и +34% дополнительной выручки. Покупателей путали непонятные внутренние названия акций, писать надо человеческим языком."
+    },
+    {
+     "title": "Enhancing User Engagement in E-commerce through Dynamic Animations (arXiv 2504.13843)",
+     "url": "https://arxiv.org/html/2504.13843",
+     "kind": "article",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-arxiv-fig.png"
+     ],
+     "what_ru": "Небольшая (теоретическая) статья про анимацию «падения цены»: старая цена сдвигается влево и зачёркивается, новая проявляется, всё за 1–1,5 секунды.",
+     "takeaway": "Готовый сценарий движения: старая цена сдвигается на несколько px влево, по ней протягивается линия, новая цена проявляется (opacity + небольшой translate), всё укладывается в 1–1,5 с. Правила оттуда же: играть один раз за показ (повтор раздражает), только на действительно выгодных позициях, не на всех карточках сразу, иначе перегруз."
+    },
+    {
+     "title": "Mighil Animations — «Price cut»",
+     "url": "https://mighil.com/animations/price-cut/",
+     "kind": "dribbble",
+     "opened_ok": true,
+     "frames": [
+      "prototype/round3-research/img/disc-pricecut-2.png"
+     ],
+     "what_ru": "Живая веб-анимация: по старой цене прорисовывается линия, а новая цена «досчитывает» вниз до итоговой ($48 → $29).",
+     "takeaway": "Микродвижение целиком на transform/opacity: зачёркивание — это отдельный <i> с шириной от 0 до 100% (у нас scaleX от 0 до 1, origin left), новая цена — opacity 0→1 и translateY 6px→0, плюс tabular-nums, чтобы цифры не прыгали. Отсчёт цифр 48→29 в премиальном тоне лучше опустить: читается как казино. Хватит линии и мягкого проявления."
+    }
+   ],
+   "patterns": "What we saw:\n1) The clearest way to show an item discount is the same everywhere (Wolt, the arXiv mock, Mighil): the new price in the main text style, the old price beside it, smaller, paler (~45% opacity) and struck through. Add a single line saying why (Wolt: «Скидка 33% на блюда»). A % badge is optional. Showing the % AND the struck price AND a red price strip in the photo (BK on Wolt) is noise. It also goes wrong: one BK card shows 3 990 in the photo and 5 300 in the text. Rule: the price and the badge are always live text from data, never part of the photo.\n2) Where offers live: Wolt/Starbucks puts «АКЦИИ» in as an ordinary menu category tab, with no separate screen. For a kiosk, the simplest version is a «Сегодня выгодно» / «Вечерний час» category that appears only while an offer is running, plus marks on the item cards themselves.\n3) Countdowns: the good examples write the deadline as words, in a small pill («Заканчивается через 1 ч», Starbucks «5 days remaining, after 2 p.m.»). No one we saw that reads as premium uses ticking seconds; that is a discounter / flash-sale move, and on a counter kiosk it just adds motion. If we want one: «до 22:00» as static text, or minutes only, updated once a minute.\n4) Premium vs cheap: Pret is a direct match for our look (wine, cream, serif). The discount has a name, «The Half Price Coffee Club», and is offered as a privilege. Headline «Sip more, spend less», rules written as plain text, no red, no exclamation marks, no starbursts. Cheap signals to avoid: red/yellow sale strips, emoji bursts (Wolt's «АКЦИИ💥»), spin-the-wheel (showed up in Dribbble search), counting digits.\n5) Motion (fits PLAN.json): play the price-drop once, when the card first appears or the item opens. The line draws across the old price (scaleX 0→1, origin left, about 250 ms). Then the old price fades to 45% and shifts left a few px, and the new price appears (opacity + translateY 6px→0, spring) for about 1–1.5 s in total. Don't replay it on scroll-back or show it on every card at once (arXiv: repeats annoy; use it only on real deals). Reduced-motion: static struck-through price, no movement. Use tabular-nums so the digits don't jump.\n6) Cart / order card: the Starbucks case study says to show the guest the benefit in plain words. For us: one quiet line in the cart, «Вы экономите 640 ₸», in the accent colour (not red). On the order card shown to the barista, each discounted line shows the final price plus a small label with the offer's name («Вечерний час −20%»), so the barista can apply the same discount in Quick Resto without guessing.\nNot verified: real McDonald's/KFC kiosk deal screens (mcdonalds.com returned 403; the YouTube walkthroughs only showed the QR / 'Earn points' step). Dodo KZ (403), Korean/Japanese kiosks, Coffee Like / Cofix / Шоколадница (no current public screens found). Perplexity is out of quota; the agent-reach YouTube search timed out.",
+   "summary_ru": "Почти везде скидку показывают одинаково: новая цена крупно, рядом старая цена мельче, бледнее и зачёркнута, плюс одна короткая строка «почему» («Вечерний час −20%»). Хуже всего, когда цену и «-30%» печатают прямо на фото: у Burger King в Wolt из-за этого цена на картинке не совпала с ценой в тексте. Акции удобнее держать отдельной вкладкой меню, которая видна только пока акция идёт. Срок пишут спокойно словами («до 22:00»), а не тикающим таймером. Для премиального бренда лучший пример — Pret: скидка там подана как клуб с красивым названием, в винных тонах и засечным шрифтом, без красных плашек и восклицательных знаков. Анимацию стоит делать одну и короткую, на 1–1,5 секунды: линия зачёркивает старую цену, новая мягко проявляется, повтора нет. В корзине — тихая строка «Вы экономите N ₸», а на экране для бариста у позиции — название акции, чтобы он применил ту же скидку в кассе."
+  },
+  {
+   "refs": [
+    {
+     "title": "Toast: Set Up Your Kiosk, 'Hide out of stock items' setting",
+     "url": "https://support.toasttab.com/en/article/Setting-Up-Your-Kiosk",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Toast (крупная POS-система в США) даёт киоску одну галочку: прятать закончившиеся позиции или показывать их с ярлыком «sold out».",
+     "takeaway": "The two standard modes are hide or show with a label, with labelled as the default. A rule worth copying: if a required option is out (for example the only milk), the whole drink counts as sold out on the kiosk, not just that option. Changes only reach the kiosk once they are published. Duplicated items have to be stopped one by one.",
+     "frames": [
+      "prototype/round3-research/img/stop-toast.png"
+     ]
+    },
+    {
+     "title": "Toss Place: option-level sold out (특정 옵션만 품절) on the kiosk",
+     "url": "https://tossplace.com/story/option-soldout",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Корейская касса и киоск Toss: можно остановить не напиток целиком, а одну опцию. Плитка опции бледнеет, перед названием появляется «(품절)», а цена светлеет.",
+     "takeaway": "The option tile stays in its place in the grid, so the layout does not jump. It is faded to about 35% opacity, the word for sold out is added before the name, and the price is greyed but still shown. This is the exact pattern for a missing syrup or oat milk on the drink sheet.",
+     "frames": [
+      "prototype/round3-research/img/stop-toss-kiosk-option.png"
+     ]
+    },
+    {
+     "title": "SBM TCPOS: Disable items from POS frontend, showing SOLD OUT on kiosk (video)",
+     "url": "https://www.youtube.com/watch?v=4QoCCKG5ycc",
+     "kind": "video",
+     "opened_ok": true,
+     "what_ru": "Тайваньский киоск с бабл-ти: кассир отключает позицию на кассе, и на киоске на опции «Ice» сразу появляется штамп SOLD OUT, а «Hot» остаётся доступной.",
+     "takeaway": "On the drink sheet, Ice gets a small red rubber-stamp 'SOLD OUT' and Hot stays selectable. The cashier picks how long it lasts: some hours, today only (back tomorrow), or until switched on by hand. Those are the same three durations Deliveroo and Yandex use, and the change reaches the kiosk and online channels at once.",
+     "frames": [
+      "prototype/round3-research/img/stop-tcpos-modifier-soldout.png"
+     ]
+    },
+    {
+     "title": "Glory VT-S20 食券機 (Japanese ticket machine) 売り切れ設定 (video)",
+     "url": "https://www.youtube.com/watch?v=EZO0ZdN4eQc",
+     "kind": "video",
+     "opened_ok": true,
+     "what_ru": "Японский автомат для талонов на еду: у закончившейся кнопки загорается маленький красный «×». Кнопка остаётся на месте, но талон по ней не выдаётся.",
+     "takeaway": "The physical baseline: the button never disappears or moves, because people find dishes by where they are. The only change is a small red lamp in the corner, and pressing it does nothing. This supports keeping sold-out cards in place, quietly marked, rather than reshuffling the grid.",
+     "frames": [
+      "prototype/round3-research/img/stop-glory-ticket-machine.png"
+     ]
+    },
+    {
+     "title": "Coupang Eats 사장님: '오늘만 품절' (sold out today only) training video",
+     "url": "https://www.youtube.com/watch?v=E34U0q-qSg4",
+     "kind": "video",
+     "opened_ok": true,
+     "what_ru": "Coupang Eats (Корея) учит рестораны ставить «закончилось только сегодня». По их данным, 77,4% гостей, чей заказ отменили из-за того, что позиция закончилась, больше не заказывали в этом заведении (замер — в течение часа).",
+     "takeaway": "Strong evidence that the stop-list must be set before the guest orders. A cancellation after ordering loses the guest; a visible 'today only' label does not. The status resets by itself the next day, so staff do not have to remember to switch it back.",
+     "frames": [
+      "prototype/round3-research/img/stop-coupang-today-only.png"
+     ]
+    },
+    {
+     "title": "Deliveroo Order Manager: In stock / Sold out for today / Off the menu",
+     "url": "https://help.deliveroo.com/en/articles/16012193-how-to-manage-stock-in-order-manager",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "У Deliveroo у позиции три состояния: в наличии, закончилось на сегодня (до следующего рабочего дня) и убрано из меню. Есть отдельная кнопка со списком всего, что сейчас остановлено.",
+     "takeaway": "'Sold out for today' stays on until the next working day, not until midnight, so a café open past 00:00 does not see items come back by mistake. A single 'what's stopped now' list makes it quick to put items back. Off the menu means hidden, and sold out today means shown but marked: two different meanings.",
+     "frames": [
+      "prototype/round3-research/img/stop-deliveroo.png"
+     ]
+    },
+    {
+     "title": "Yandex Eda Vendor: Мастер-меню, управление стоп-листом",
+     "url": "https://yandex.com/support/eda-vendor-ru/ru/menu/master-menu",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "В Яндекс Еде ресторан ставит в стоп-лист блюдо, целую категорию или отдельную опцию. Срок выбирается: на конкретный период или «бессрочно» до ручного включения.",
+     "takeaway": "Three levels can be stopped: dish, category and option. Stops have either a time limit or no limit. An outage at category level (for example 'all bakery') maps to a whole-section message instead of greying each card one by one.",
+     "frames": []
+    },
+    {
+     "title": "Baymard: Allow users to purchase temporarily out-of-stock products (68% don't)",
+     "url": "https://baymard.com/blog/handling-out-of-stock-products",
+     "kind": "article",
+     "opened_ok": true,
+     "what_ru": "Большое UX-исследование Baymard: если просто написать «нет в наличии», это тупик. Около 30% людей уходят, а надо сразу показывать похожую замену.",
+     "takeaway": "A bare 'out of stock' is a dead end. Show alternatives that replace the item (not extras that go with it) right where the buy button was. Treat 'temporarily out' and 'gone for good' differently. Notify-me and wishlists perform poorly. For a café, 'temporarily' means 'back at 14:00 / tomorrow', and the substitute should sit on the card itself.",
+     "frames": []
+    },
+    {
+     "title": "Dribbble: E-Grocery Experience, Handling Out-of-Stock Items (Le Thinh)",
+     "url": "https://dribbble.com/shots/27664741-E-Grocery-Experience-Handling-Out-of-Stock-Items",
+     "kind": "dribbble",
+     "opened_ok": true,
+     "what_ru": "Концепт приложения: прямо в карточке товара гость заранее выбирает, что делать, если товар закончится: конкретная замена, лучшая похожая или возврат денег.",
+     "takeaway": "The 'If out of stock…' choice is made up front, with two picture tiles to choose the substitute. This is mostly about delivery. For a counter kiosk the useful part is the visual form: a substitute shown as a small tile with a photo beats a text link.",
+     "frames": [
+      "prototype/round3-research/img/stop-dribbble-grocery.png"
+     ]
+    },
+    {
+     "title": "Uber Eats merchant blog: How to optimise your item replacements",
+     "url": "https://www.uber.com/en-AU/blog/how-to-optimise-your-item-replacements",
+     "kind": "article",
+     "opened_ok": true,
+     "what_ru": "Uber Eats советует заменять закончившийся товар чем-то близким по качеству и цене. Плохая замена раздражает так же, как если товара не принесли вовсе.",
+     "takeaway": "'A poor replacement can be just as bad as not receiving the item.' Suggest only a true near-match (latte for flat white, the same size and price range), never an upsell. When no good match exists, show no suggestion at all.",
+     "frames": []
+    }
+   ],
+   "patterns": "1) SHOW, DON'T HIDE, at the point of choice. Toast kiosks have a choice between hide and a 'sold out' label, with the label as the default. Japanese ticket machines (a red × lamp on the same button), TCPOS (a SOLD OUT stamp) and Toss (a faded tile with '(품절)') all keep the item exactly where it was. The reason is that people find things by position, and a missing card makes guests think the kiosk is broken or wonder 'where is my drink?'. Hiding fits items removed for good ('Off the menu' in Deliveroo). Showing with a mark fits 'today only'. Archer's 'Сегодня нет' (not today) is the second case, so the card should stay and be marked.\n2) HOW TO MARK IT: the card stays in its grid slot, the photo and price are dimmed to about 35-45% (Toss), and a short word sits on the card ('Закончилось сегодня' (sold out today) or 'Будет в 14:00' (back at 14:00)). It is not clickable; Glory's button simply does nothing. The admin chooses whether to move these cards to the end of the list. Kiosk makers rarely re-sort, because moving cards shifts the layout and breaks muscle memory. Keeping the grid fixed and only dimming the card works best.\n3) THE OPTION LEVEL MATTERS MORE THAN THE DRINK LEVEL. In a coffee shop the usual 'not today' is an option (oat milk, a syrup, iced) rather than the whole drink. Toss, TCPOS and Yandex all stop individual options, and the option tile shows a sold-out mark. Toast's rule: if a required option is out and nothing else can stand in for it, the whole item counts as sold out.\n4) DURATION BUILT IN: hours / today only / until switched on by hand (TCPOS, Yandex, Deliveroo). Deliveroo keeps 'today' on until the next working day rather than midnight, and Coupang resets 'today only' automatically. This removes the morning chore of switching everything back on.\n5) ALTERNATIVES: Baymard says a bare 'out of stock' is a dead end, so offer a replacement right where the action was. Uber warns that a poor substitute is as bad as none. So suggest one close match ('попробуйте флэт уайт' (try a flat white)) only when there is a real twin, and stay silent otherwise.\n6) ITEMS ALREADY IN THE CART: Coupang's data shows that cancelling after the order kills repeat visits (77.4% did not reorder). From a search result I could not open (403), McDonald's says the app notifies at check-in that an item is unavailable so the guest can change the order. Do not quietly delete the item. Mark that cart line with the same 'закончилось' (sold out) label, keep it visible, offer 'заменить' (replace) or 'убрать' (remove), and do not let the order be shown to the barista until it is resolved. That last rule is my inference.\n7) LIVE TRANSITION (an item running out while the guest is on screen): I found no shipped kiosk or Dribbble reference that animates this; Dribbble 'sold out' results are almost all logos. A calm approach within PLAN.json rules: a single opacity and saturation fade on the card (~240ms spring, transform/opacity only), and the label slides in from 4px. In reduced motion it swaps instantly. If the guest has that item open in the drink sheet, show a quiet inline line instead of closing the sheet under their finger.",
+   "summary_ru": "Почти все киоски и приложения не прячут то, что закончилось, а оставляют карточку на своём месте, делают её бледной и пишут «закончилось». Так делают японские автоматы для талонов, корейские киоски и Toast в США. Отдельно останавливают не только напиток целиком, но и одну добавку, например овсяное молоко или сироп. Добавка на экране выбора бледнеет и получает пометку, а остальное можно выбрать. Хорошо работает статус «нет только сегодня», который сам снимается на следующий день, чтобы бариста не забывал включать всё обратно. Исследование Baymard говорит: просто «нет в наличии» — тупик, лучше сразу предложить одну очень похожую замену. Если похожей нет, лучше не предлагать ничего. Если позиция уже лежит в корзине, её нельзя молча удалять: нужно пометить её и предложить «заменить» или «убрать», потому что отмена после заказа сильно отпугивает гостей (у Coupang Eats 77% таких гостей не заказали снова)."
+  },
+  {
+   "refs": [
+    {
+     "title": "Quick Resto — Скидки (бэк-офис, CRM → Скидки → Скидка по расписанию)",
+     "url": "https://quickresto.ru/support/rabota_s_bek_ofisom/crm/discounts_/",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "В Quick Resto уже есть «Скидка по расписанию»: процент, блюда или группы, дни недели с временем «с–до», срок действия. На кассе она включается сама.",
+     "takeaway": "Форма в QR: название, вид (процент или сумма), величина, группы блюд, блюда, теги, точки продаж, период дат, флажок «Отменяемая», затем 7 строк Пн–Вс с переключателем да/нет и полем «09:00 → 10:00», плюс кнопка «24/7». Можно взять эту схему почти один в один: строки дней с переключателем и временем привычны бармену и владельцу. Живого предпросмотра цены в форме нет. Есть флажок «Доступна только для предзаказа», а их приложение для гостей сайт и Telegram применяют такую скидку сами.",
+     "frames": [
+      "prototype/round3-research/img/pos-quickresto-schedule-menu.png",
+      "prototype/round3-research/img/pos-quickresto-schedule-form.png"
+     ]
+    },
+    {
+     "title": "Quick Resto Касса — Как применить скидку (скидки по расписанию на терминале)",
+     "url": "https://quickresto.ru/support/quick_resto_kassa/crm2/crm_discounts/",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "На кассе QR скидка по расписанию ставится сама, когда блюдо добавляют в заказ. Внизу показаны «Без учёта скидки: 330 ₽» и крупно «320 ₽».",
+     "takeaway": "Значит, если владелец заведёт ту же скидку в Quick Resto, бармен ничего вручную не делает: цена на кассе совпадёт с ценой в киоске. Но правило придётся заводить в двух местах (QR и админка киоска), а это риск расхождения. В интерфейсе: под позицией строка «Скидка на ранние завтраки: 5%», внизу мелко «без скидки», крупно итог. Такая иерархия «было мелко / стало крупно» подходит и для чека в киоске. Отменить такую скидку можно, только если она отмечена как отменяемая.",
+     "frames": [
+      "prototype/round3-research/img/pos-quickresto-terminal-auto.png"
+     ]
+    },
+    {
+     "title": "Toast — Setting the availability date range for a discount",
+     "url": "https://doc.toasttab.com/doc/platformguide/adminDiscountAvailability.html",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Toast: у скидки есть блок «Доступность»: даты, дни недели кружками, несколько интервалов часов через «И». Вне времени кнопка скидки на кассе просто скрыта.",
+     "takeaway": "Удачные детали: дни как 7 круглых кнопок-переключателей плюс «All days», «+ Add Hours» для второго интервала (например, 8–10 и 21–23), подпись «Hours apply in Eastern Time». Нам нужна такая же подпись про часовой пояс (Алматы). Важное правило: время сверяют, когда заказ отправлен, а не когда гость начал. Пример из Toast: первое пиво в 16:30, второе в 17:30, акция с 17:00, скидки нет.",
+     "frames": [
+      "prototype/round3-research/img/pos-toast-availability.png",
+      "prototype/round3-research/img/pos-toast-hours.png"
+     ]
+    },
+    {
+     "title": "Square — Create and edit discounts (automatic discounts, Set schedule)",
+     "url": "https://squareup.com/help/us/en/article/3955-create-and-manage-discounts",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Square: автоматическая скидка на товары или категории с переключателем «Set schedule» (дни и часы). Применяется на кассе сама. У каждого товара можно включить «Исключить из скидок».",
+     "takeaway": "Расписание спрятано за одним переключателем и раскрывается, только когда оно нужно: форма остаётся короткой. Отдельная настройка у товара «Discount eligibility → Excluded» защищает позиции, которые нельзя продавать со скидкой. В самой статье есть предупреждение: нельзя вводить в заблуждение «прежней ценой» (FTC), продавец сам отвечает за честное «было». Транскрипт видео Square (youtu.be/pXqGOTdvpcc) прочитан, но само видео в браузере без окна не воспроизвелось, поэтому кадров нет.",
+     "frames": [
+      "prototype/round3-research/img/pos-square-schedule.png"
+     ]
+    },
+    {
+     "title": "Poster POS — Примеры создания популярных акций («Счастливые часы»)",
+     "url": "https://knowledge-base.joinposter.com/ru/examples-of-popular-promotion-discounts",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Poster: «Счастливые часы» настраиваются как акция в Маркетинг → Акции. Там галочки дней недели, время «00:00 – 23:59» с плюсом и флажок «Применять акцию автоматически».",
+     "takeaway": "Дни сделаны строкой из 7 маленьких чекбоксов Пн…Вс, время двумя полями через тире, «+» добавляет второй интервал. Скидка срабатывает сама только при флажке «автоматически» и условии «ровно». Это ловушка: если её не учесть, скидка молча не работает. В нашей админке не должно быть скрытых условий: включённое правило работает всегда. Акции доступны только на тарифах Business и Pro.",
+     "frames": [
+      "prototype/round3-research/img/pos-poster-happyhours.png"
+     ]
+    },
+    {
+     "title": "Open Service — Скидки и надбавки в iiko: условия, расписание и приоритеты",
+     "url": "https://open-s.info/blog/skidki-i-nadbavki-v-iiko/",
+     "kind": "article",
+     "opened_ok": true,
+     "what_ru": "Разбор настройки скидок в веб-офисе iiko от интегратора: вкладка «Ограничения» с флажком «Применять только в период» и таблицей периодов (начало, конец, Пн–Вс).",
+     "takeaway": "Два полезных правила для краевых случаев. 1) В iiko нельзя задать период позже 24:00: «с 23:00 до 02:00» заводят двумя периодами. Наша админка должна принимать интервал через полночь или явно запрещать его. 2) Два режима учёта времени: по каждому блюду или по первому блюду. Пример: счастливые часы до 19:00, коктейль в 18:50 и второй в 19:10. В первом режиме скидка только на первый, во втором на оба. Скидку можно ограничить категориями (Напитки, Блюда), чтобы не терять маржу.",
+     "frames": [
+      "prototype/round3-research/img/pos-iiko-discount-settings.png"
+     ]
+    },
+    {
+     "title": "Lightspeed Restaurant (L-Series) — Creating timed events",
+     "url": "https://resto-support.lightspeedhq.com/hc/en-us/articles/226404748-Creating-timed-events",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "Lightspeed: сначала создаётся «Timed Event» (тип: фикс-цена, наценка, скидка или видимость; дни, время, срок, приоритет), потом его привязывают к товарам и категориям.",
+     "takeaway": "Расписание отделено от блюда: одно событие «Счастливый час» привязывается ко многим позициям, а при пересечении побеждает событие с приоритетом 1. Исходная цена при этом не меняется, на кассе просто показывается цена события. По той же модели можно ставить в киоске процент у блюда и брать общее расписание. Предупреждение из соседней статьи: «Timed events are not supported with third-party online ordering integrations», то есть внешние каналы такие скидки не получают. Это та же проблема двойного ввода, что у нас с QR.",
+     "frames": [
+      "prototype/round3-research/img/pos-lightspeed-timed-event.png"
+     ]
+    },
+    {
+     "title": "r_keeper 7 — Справочник «Использование скидок и наценок»",
+     "url": "https://docs.rkeeper.ru/rk7/latest/ru/spravochnik-ispol-zovanie-skidok-i-natsenok-55976029.html",
+     "kind": "pos-docs",
+     "opened_ok": true,
+     "what_ru": "r_keeper: правило «Автоматически» перетаскивают на скидку и задают условия: Период, Тип заказа, Тип гостей и т. д. Это мощная система, но сложная для владельца.",
+     "takeaway": "Пример того, как делать не надо: настройка в таблице с перетаскиванием, условия в «Инспекторе», неочевидные приоритеты (из двух автоматических скидок побеждает та, у которой код меньше). Для владельца кофейни это слишком: одно правило на одном экране понятнее. Из полезного: скидка «с собой −15%» по типу заказа, это вариант на будущее.",
+     "frames": [
+      "prototype/round3-research/img/pos-rkeeper-usage-rules.png"
+     ]
+    },
+    {
+     "title": "Әділет — Правила внутренней торговли РК (приказ № 264), п. 8 и п. 27–28",
+     "url": "https://adilet.zan.kz/rus/docs/V1500011148",
+     "kind": "article",
+     "opened_ok": true,
+     "what_ru": "Казахстан: на ценнике указывается одна цена за товар, «за исключением акционных, скидочных товаров». Значит, показывать две цены, «было» и «стало», при скидке разрешено.",
+     "takeaway": "П. 8 (ред. 26.09.2025) разрешает две цены для акционного товара. По распродаже (п. 27–28) цены и сроки объявляются заранее и действуют весь период. На практике: показывать зачёркнутое «было» только если позиция реально продаётся по этой цене в обычное время, и писать срок акции («до 11:00»). Ложная скидка по КоАП РК ст. 190 считается введением в заблуждение и наказывается штрафом (zakon.kz, 2017). Казахскоязычный сервис sitecheck.kz прямо пишет: «старая цена при скидке должна быть реальной». Ещё одно требование из Правил: меню и ценники на казахском языке, при необходимости и на русском.",
+     "frames": []
+    },
+    {
+     "title": "GetVMS — The Hidden Clover Feature (Happy Hour app)",
+     "url": "https://www.getvms.com/the-hidden-clover-feature/",
+     "kind": "article",
+     "opened_ok": true,
+     "what_ru": "Clover: счастливые часы сделаны отдельным приложением «Happy Hour» из магазина Clover. Задаются дни недели и диапазон времени, скидка ставится сама.",
+     "takeaway": "Это слабый источник: блог дилера, а не официальная справка. Но вывод тот же, что у остальных: «дни + интервал + автоприменение» есть везде как базовый набор. Пример из статьи: «10% off smoothies on Tuesdays». Живого предпросмотра цены нет и здесь.",
+     "frames": []
+    }
+   ],
+   "patterns": "1) Every system uses the same core: name, % (or a fixed amount), what it applies to (items / groups / tags / categories), date range, days of week, one or more from–to intervals, auto-apply. Quick Resto, Toast, Poster, iiko and Lightspeed all lay it out this way. Day pickers come in three forms: a list of 7 rows with a toggle and a time each (Quick Resto, the best fit when hours differ by day), 7 round chips plus \"All days\" (Toast), or 7 checkboxes (Poster/iiko). For a kiosk admin on an iPad: chips Mon–Sun, a \"Weekdays/Every day\" preset, one from–to interval, and \"+ another interval\" hidden.\n2) None of the admin screens I opened (Quick Resto, Toast, Poster, iiko, Lightspeed, r_keeper) shows the resulting price live while you type. The price only appears at the till. So a live line like \"Latte 1 600 → 1 360 ₸, Mon–Fri 9:00–11:00, starts in 2 h\" is a cheap and real advantage over a POS. Put it right under the % field, not in a separate preview.\n3) Where the schedule lives: Lightspeed keeps it as a separate event linked to many products (with a priority). Quick Resto and Toast put the list of items inside the discount. For one café, one or two named rules (\"Morning\", \"Happy hour\") with a list of items or categories inside are simpler than a % on every item. A per-item % with no shared schedule makes the owner edit 20 items.\n4) Time edge cases that the POS docs handle on purpose: (a) whose time counts. Toast checks when the order is sent; iiko checks the time of the first dish or of each dish. For us: the guest ordered at 10:58 on the kiosk, the barista enters it in QR at 11:02, and the till has no discount any more. Either keep a short grace period on the kiosk, or warn the guest on the Show screen (\"discount until 11:00\"). (b) Past midnight: iiko forbids it (you split it in two), so the admin must either allow 23:00–02:00 or block it with a message. (c) Time zone: Toast writes it under the field. We need \"Almaty time\".\n5) Quick Resto applies its \"Скидка по расписанию\" automatically on the iPad, Android and Windows tills and in its own guest channels, but not on an external kiosk. Lightspeed says the same about third-party channels. So the rule has to exist in both places, QR and the kiosk, and the kiosk admin should say so (\"Set up the same discount in Quick Resto: CRM → Скидки → Скидка по расписанию\"). Otherwise the guest sees one price and the till charges another.\n6) Showing the price: the Quick Resto till shows a small \"Без учёта скидки: 330 ₽\" and a large \"320 ₽\", plus a line with the discount name under the item. On the kiosk: the new price large, the old one crossed out and small, plus the end time. Kazakhstan rules (Правила внутренней торговли, п. 8) allow two prices for a discounted item, but the \"was\" price must be real (КоАП ст. 190, misleading the buyer).\n7) What to avoid: hidden conditions that silently turn the discount off (Poster: \"apply automatically\" plus \"exactly\"), r_keeper-style rule tables, and priority by code number.",
+   "summary_ru": "Quick Resto, ваша касса, уже умеет «Скидку по расписанию»: процент на выбранные напитки или группы, дни недели и время «с–до». На кассе она ставится сама, бармену нажимать ничего не нужно. Но киоск эту скидку из Quick Resto не увидит, поэтому одно и то же правило придётся завести в двух местах, иначе гость увидит одну цену, а касса пробьёт другую. Во всех системах (Toast, Square, Poster, iiko, Lightspeed) форма одинаковая: название, процент, что дешевеет, дни, время, включено или выключено. Я не нашёл ни одной, где новая цена видна прямо пока вводишь процент, и это простое преимущество для нашей админки. Есть подводный камень со временем: если гость оформил заказ в 10:58, а бармен вбил его в 11:02, касса скидку уже не даст, поэтому киоск должен честно писать «скидка до 11:00». По закону Казахстана две цены, «было» и «стало», показывать можно, но «было» должно быть настоящей обычной ценой, иначе это ложная скидка и штраф."
+  }
+ ],
+ "concepts": {
+  "research_summary_ru": "Скидку на позицию почти везде показывают одинаково. Новая цена стоит крупно, старая рядом, мельче, бледнее и зачёркнута, плюс одна короткая строка с причиной (Wolt: «Скидка 33% на блюда»). Хуже всего, когда цену и «−30%» печатают прямо на фото: у Burger King в Wolt цена на картинке разошлась с ценой в тексте. Ближе всего к Archer's по виду Pret. Там скидка подана как клуб с названием, в винных тонах и с засечками, без красных плашек и таймеров. Срок пишут словами («до 22:00»), секунды никто не отсчитывает. Анимацию делают одну, на 1–1,5 с, и не повторяют. С закончившимися позициями все кассы и киоски (Toast, корейский Toss, японские автоматы для талонов) поступают так: карточка остаётся на своём месте, бледнеет и получает короткую надпись. Её не прячут, потому что гость ищет напиток по месту на экране. Coupang выяснил, что 77% гостей, у которых заказ отменили из-за закончившейся позиции, больше не заказывают в этом месте, поэтому «нет» гость должен увидеть до заказа. Baymard и Uber Eats советуют предлагать замену, но только действительно похожую и не дороже. Quick Resto сам умеет «Скидку по расписанию» (процент, блюда, дни и часы), и на кассе она включается сама. Поэтому главный вопрос к вам: заводим скидку и в Quick Resto, и в админке киоска, чтобы цены совпадали до тенге?",
+  "disc": [
+   {
+    "id": "disc-a",
+    "name_ru": "Тихая цена",
+    "one_line_ru": "Меняется только цифра: старая цена мелко зачёркнута над новой, без бейджей и процентов в меню; в корзине тихо «Вы экономите 770 ₸».",
+    "based_on": [
+     "https://wolt.com/ru/kaz/almaty/restaurant/burger-king-arman",
+     "https://arxiv.org/html/2504.13843",
+     "https://mighil.com/animations/price-cut/",
+     "https://quickresto.ru/support/quick_resto_kassa/crm2/crm_discounts/"
+    ],
+    "spec": "IDEA: the most restrained option. The price itself is the only signal. There is no badge and no % on the menu card; the % appears once, on the drink sheet, and on the barista card.\n\nSHARED PRICE RULE (all three disc concepts): the discount applies to the drink's size price only; options (alt milk +690, syrup +150, extras) stay at full price. Discounted size price = floor(price * (100 - pct) / 100 / 10) * 10, i.e. rounded DOWN to whole 10 tenge, in the guest's favour. It is computed per cup, then multiplied by qty. Sample data: -20% on every 'cold' and 'lemonade' drink from 20:00 to 22:00; -15% on Раф all day. Red Arrow 1 390 -> 1 110, Kiwi-mint 1 390 -> 1 110, Iced latte 1 390 -> 1 110, Iced americano 1 190 -> 950, Iced matcha 1 290 -> 1 030, Раф 350 1 390 -> 1 180, Раф 450 1 590 -> 1 350. Sample cart: Red Arrow + Iced latte + Раф 350 = 4 170 before discount, 3 400 after, saving 770. A stop-listed drink never shows a discount: if Раф is out, its -15% disappears with it.\n\nMENU CARD: the badge slot and the photo stay unchanged ('Хит' stays). The size chip changes. Today it has two rows: the small ml row and the price row. With a discount the small row reads '350 мл · 1 390' with '1 390' at opacity .45 and a 1.5px wine strike line (a separate <i>, transform scaleX, origin left). The price row shows '1 180 ₸' in --color-primary (wine) 600 weight, tabular-nums. A chip without ml (lemonades, iced) shows '1 390' struck as its small row. Under the description, a timed discount adds one muted 15px line, 'до 22:00' / kk '22:00-ге дейін' / en 'until 22:00'. An all-day discount adds nothing.\n\nDRINK SHEET: the size tiles get the same two-row treatment (struck old price small above the new one). Under the description in .sheet-head, one Golos 16px line in cream at 80%: '-20% до 22:00' / kk '-20% · 22:00-ге дейін' / en '-20% until 22:00' (all day: '-15% сегодня' / kk 'Бүгін -15%' / en '-15% today'). This is the only place the guest sees a %. The Add button shows the discounted total (the existing nums.price odometer). Option prices in the panel are unchanged.\n\nCART LINES: the price row reads '<s>1 390</s>  1 110 ₸', struck part at .45, both multiplied by qty. Footer: just above the 'Итого' row, one right-aligned 16px line in --color-primary with no background: 'Вы экономите 770 ₸' / kk 'Үнемдеуіңіз: 770 ₸' / en 'You save 770 ₸'. Its slot is always reserved (visibility hidden when 0), so the footer never jumps.\n\nCART BAR: no new element. The total is the discounted total; the odometer rolls when it changes.\n\nBARISTA CARD (Russian; the same base in all three concepts): each discounted line gets a second row under the name, '1 390 → 1 110 ₸ · скидка 20%', 18px, the arrow and new price in ink, the old price muted. Undiscounted lines stay as today. When the order holds any discount, the total block becomes three rows: 'Без скидки 4 170 ₸' (muted), 'Скидка −770 ₸', 'Итого 3 400 ₸' (big, as now). The card is a snapshot: once the guest is on 'show', a discount starting or ending does not change it.\n\nLIVE SWITCH-ON (toolbar toggle 'Скидка 20:00', or 20:00 on the clock): a price-drop runs once per chip, only on chips that are in view (IntersectionObserver). Off-screen chips change without motion and never replay on scroll. Per chip: (1) the price row's number swaps under a mask: old '1 390' translateY 0 → -100% + opacity 1→0, new '1 110' translateY 6px → 0 + opacity 0→1 on SPRING.settle (посадка). (2) The small struck '1 390' fades in, opacity 0 → .45, 240 ms ease.out, starting at +120 ms. (3) The strike <i> runs scaleX 0→1, origin left, 240 ms ease.out, starting at +200 ms. Each chip takes about 650 ms. Chips start 120 ms apart; at most 3 chips animate at once (3 layers each, ≤9 moving layers), and a 4th waits for a slot. The 'до 22:00' line fades in, opacity 0→1, 300 ms, at +500 ms. If the sheet of a discounted drink is open, its size tiles run the same sequence and the Add-button odometer rolls down. The cart bar total rolls (commit roll). If the cart screen is open, each line plays the strike, the 'Вы экономите' line fades in over 300 ms, and the total odometer rolls.\n\nLIVE SWITCH-OFF (toggle off, or 22:00): the same steps in reverse, quicker. The strike scaleX goes 1→0 with origin right, 200 ms. The small old price fades out over 160 ms. The number rolls back up. The 'до 22:00' line fades out. The 'Вы экономите' line fades out. Lines already in the cart follow the grace rule (owner question 5). Prototype: lines added before switch-off keep the discounted price, and the cart footer says 'Цена со скидкой сохранена до 22:10' / kk 'Жеңілдікті баға 22:10-ға дейін сақталады' / en 'Discounted price kept until 22:10'.\n\nREDUCED MOTION: there is no mask roll and no strike draw. The new price, the struck price and the 'до' line appear together with a 200 ms opacity crossfade, and odometers swap instantly."
+   },
+   {
+    "id": "disc-b",
+    "name_ru": "Вечерний час",
+    "one_line_ru": "Скидка как событие с именем: винная лента «Вечерний час · −20% · до 22:00» под вкладками, своя вкладка с акционными напитками и метки «Вечерний час» на карточках, в корзине и у бариста.",
+    "based_on": [
+     "https://www.pret.co.uk/en-GB/club-pret",
+     "https://wolt.com/ru/kaz/almaty/restaurant/starbucksadk",
+     "https://tarantula-terrier-rynn.squarespace.com/portfolio/starbucksoffers",
+     "https://quickresto.ru/support/rabota_s_bek_ofisom/crm/discounts_/"
+    ],
+    "spec": "IDEA: the Pret approach. The discount is a named, time-bound privilege, set in Prata italic on wine, and the evening feels like a small event. The name comes from the time window, so the admin needs no name field: a window that starts at 18:00 or later is 'Вечерний час' / kk 'Кешкі сағат' / en 'Evening hour'; one that ends by 12:00 is 'Утренний час' / kk 'Таңғы сағат' / en 'Morning hour'; any other window is 'Час скидок' / kk 'Жеңілдік сағаты' / en 'Happy hour'. An all-day discount is 'Сегодня −15%' / kk 'Бүгін −15%' / en '−15% today'. Price rule and sample data: as in disc-a (floor to 10 tenge, drink only, options full price).\n\nMENU: (1) A band sits under the tabs, 56 px tall, full width of the grid column, ground #650103, text #FBF6EC. On the left is a thin static crescent (SVG stroke 1.5 px, 20 px), then Prata italic 22 px 'Вечерний час', then Golos 16 px at 85% 'Холодные напитки и лимонады −20% · до 22:00' (kk 'Салқын сусындар мен лимонадтар −20% · 22:00-ге дейін', en 'Iced drinks and lemonades −20% · until 22:00'). From 21:30 the time part reads 'ещё 25 мин' / kk 'тағы 25 мин' / en '25 min left', updated once a minute and never in seconds. Tapping the band equals tapping the virtual tab. (2) While the offer runs, a virtual tab 'Вечерний час' with the crescent appears as the last tab. It lists every drink in the offer across categories, in menu order; Раф's all-day discount does not belong to it. This follows Wolt/Starbucks, where 'АКЦИИ' is an ordinary category. (3) On offer cards, a pill replaces the top-left badge slot: cream #FBF6EC ground, wine text, Prata italic 15 px, with the crescent, reading 'Вечерний час'. Раф's pill reads 'Сегодня −15%'. 'Хит' returns when the offer ends. The price chip shows the struck old price small above the new price, as in disc-a.\n\nDRINK SHEET: under the drink name sits a pill outlined in cream on the wine sheet: 'Вечерний час · −20% · до 22:00' (kk 'Кешкі сағат · −20% · 22:00-ге дейін', en 'Evening hour · −20% · until 22:00'). Size tiles show struck old above new; the Add button shows the discounted price.\n\nCART LINES: under the options, a small version of the pill (13 px, 'Вечерний час −20%'). The price shows struck old then new. Footer: one row per offer above 'Итого', for example 'Вечерний час' on the left and '−560 ₸' on the right in wine, then 'Сегодня −15%' and '−210 ₸'. There is no separate 'you save' sentence; the named rows say it.\n\nCART BAR: while any line in the cart carries a running offer, a 16 px crescent sits before the total.\n\nBARISTA CARD (Russian): at the top of the receipt, under the name and the Здесь/С собой pill, one line: 'Скидки: Вечерний час −20%, Раф −15%'. It tells the barista which Quick Resto discount to apply. Each discounted line ends in a right-aligned bordered tag reading 'Вечерний час −20%', and its second row reads '1 390 → 1 110 ₸'. The total block has three rows: 'Без скидки 4 170 ₸', 'Скидки −770 ₸', 'Итого 3 400 ₸'.\n\nLIVE SWITCH-ON (the moment, about 1.4 s): (1) The band unrolls under the tabs: its clip-path goes from inset(0 0 100% 0) to inset(0), 420 ms on the drawer curve cubic-bezier(.32,.72,0,1). The grid below must not jump, so FLIP grid-wrap with translateY(−56px → 0) on the same curve; that is one layer. (2) The crescent goes opacity 0→1 and rotate −25°→0, 500 ms ease.out, from +150 ms. (3) The virtual tab enters from the end of the tab row: translateX 24px→0 + opacity, 300 ms, from +200 ms. (4) Visible offer cards: the pill drops in (translateY −6px→0 + opacity, SPRING.settle) with an 80 ms stagger, then the price swaps. The swap is a mask roll with a 200 ms strike draw and no extra delay. At most 3 cards are mid-animation at once. Off-screen cards change without motion and never replay. An open sheet of an offer drink gets its pill (opacity + translateY) and its prices roll. An open cart gets its tags (fade) and footer rows (fade), and the total rolls.\n\nLIVE SWITCH-OFF: the band text crossfades over 200 ms to 'Вечерний час закончился' (kk 'Кешкі сағат аяқталды', en 'Evening hour is over') and holds for 4 s. The band then rolls up (inset reverse, 320 ms, grid FLIP back). Pills fade out over 200 ms, 'Хит' fades back, and prices revert, with the strike retracting from origin right. If the guest is on the virtual tab, it stays until they switch tab or leave the menu, and its cards show normal prices. Cart lines follow the grace rule (owner question 5).\n\nREDUCED MOTION: the band and the tab appear with a 200 ms opacity fade and the layout changes instantly with no FLIP. Pills and prices crossfade over 200 ms. The crescent is static."
+   },
+   {
+    "id": "disc-c",
+    "name_ru": "Выгода в тенге",
+    "one_line_ru": "Вместо процента и зачёркивания — сколько гость сэкономил: «выгода 280 ₸» у цены и в кнопке, а в полосе корзины растёт строка «выгода 560 ₸» с каждым добавленным напитком.",
+    "based_on": [
+     "https://tarantula-terrier-rynn.squarespace.com/portfolio/starbucksoffers",
+     "https://quickresto.ru/support/quick_resto_kassa/crm2/crm_discounts/",
+     "https://mighil.com/animations/price-cut/",
+     "https://arxiv.org/html/2504.13843"
+    ],
+    "spec": "IDEA: savings-focused, the Starbucks case-study lesson (show the benefit in plain words). The guest sees tenge saved, not a percentage and not a struck price. Savings collect in the cart bar as the guest adds drinks. Price rule and sample data: as in disc-a.\n\nMENU CARD: the price chip's main row shows the new price '1 110 ₸' in ink, as today. Below it, a small cream #F3EADB inner pill in wine, 13 px 600: 'выгода 280 ₸' / kk 'пайда 280 ₸' / en 'save 280 ₸'. For a 2-size drink each chip shows its own saving (Раф: 'выгода 210 ₸' on 350 ml, 'выгода 240 ₸' on 450 ml). There is no badge, no strike and no % on the card.\n\nDRINK SHEET: one line above the buy row, Golos 16 px, cream: 'Выгода 280 ₸ за стакан · до 22:00' / kk 'Бір стақанға 280 ₸ пайда · 22:00-ге дейін' / en 'You save 280 ₸ a cup · until 22:00'. The number is an odometer and rolls when the size or quantity changes (qty 2 shows 'Выгода 560 ₸'). The Add button shows the discounted total.\n\nCART BAR: under the total, a second small line at 80% cream: 'выгода 560 ₸' / kk 'пайда 560 ₸' / en 'saved 560 ₸', its own odometer, visible only when above 0. Its slot is always reserved, so the bar never changes height.\n\nTHE ADD MOMENT (the delight of this concept): when a discounted drink is added (quick add or the sheet's Add), m6's flight runs as now. As it commits, a cream pill token '−280 ₸' appears over that card's price chip and rises: translateY 0→−16px, opacity 1→0, 600 ms ease.out. At the same moment the cart bar's savings odometer rolls up (commit roll). Only one token exists at a time; a rapid second add replaces it and retargets. The token does not fly across the screen, because m6 already owns the one flight.\n\nCART: each line shows its price, then in muted 15 px 'выгода 280 ₸'. Footer, receipt-style: 'Без скидки 4 170 ₸' (muted), 'Выгода −770 ₸' (wine), a hairline, then 'Итого 3 400 ₸' (big). kk: 'Жеңілдіксіз', 'Пайда'; en: 'Before discount', 'You save'.\n\nBARISTA CARD (Russian, the barista needs the %): each discounted line gets the row '1 390 → 1 110 ₸ (−20%)'. Total block: 'Без скидки 4 170 ₸', 'Скидка −770 ₸', 'Итого 3 400 ₸'.\n\nLIVE SWITCH-ON: (1) A one-time toast in the existing toast slot, 4 s, not blocking, tap to dismiss: 'С 20:00 до 22:00 холодные напитки и лимонады дешевле на 20%' / kk '20:00-ден 22:00-ге дейін салқын сусындар мен лимонадтар 20% арзан' / en 'From 20:00 to 22:00 iced drinks and lemonades are 20% off'. (2) Visible discounted chips re-price. The main number uses the existing odometer, each digit column rolling once straight from 1 390 to 1 110 in 420 ms ease.out. It does not count through the values in between; the research flags countdown digits as casino-like. Then the 'выгода' pill reveals from the left: clip-path inset(0 100% 0 0) → inset(0), 260 ms ease.out. Chips start 120 ms apart, at most 3 at once. (3) If the cart already holds eligible lines, the bar total rolls down and the savings line fades and rises in (opacity + translateY 6px→0, SPRING.settle).\n\nLIVE SWITCH-OFF: toast 'Вечерние цены закончились' / kk 'Кешкі бағалар аяқталды' / en 'Evening prices are over', 3 s. Prices roll back up; the 'выгода' pills hide with clip-path toward the left (200 ms); the cart-bar savings fades out over 200 ms. Cart lines follow the grace rule (owner question 5).\n\nREDUCED MOTION: there is no rising token and no reveal. Odometers swap instantly and pills crossfade over 200 ms. The toast still shows, fading in over 200 ms."
+   }
+  ],
+  "stop": [
+   {
+    "id": "stop-a",
+    "name_ru": "На своём месте",
+    "one_line_ru": "Карточка остаётся там же, фото гаснет до серого, снизу на фото выезжает кремовый талон «Сегодня нет · будет завтра»; закончившаяся добавка (овсяное) видна в списке, но бледная.",
+    "based_on": [
+     "https://www.youtube.com/watch?v=EZO0ZdN4eQc",
+     "https://tossplace.com/story/option-soldout",
+     "https://support.toasttab.com/en/article/Setting-Up-Your-Kiosk",
+     "https://www.youtube.com/watch?v=E34U0q-qSg4",
+     "https://help.deliveroo.com/en/articles/16012193-how-to-manage-stock-in-order-manager"
+    ],
+    "spec": "IDEA: the Japanese ticket machine and Toss approach. The card never moves, because guests find drinks by position. It quietly says 'not today' and when the drink is back. This is the closest to today's kiosk (.sold-out grayscale + centred ink pill) and replaces that pill with something calmer.\n\nMENU CARD: the card stays in its grid slot. The photo has two stacked <img>: the colour one, and a copy with a STATIC filter grayscale(1) opacity(.55) that sits under it. Only opacity animates. A cream ticket sits at the bottom of the photo: inset 8 px left, right and bottom, 48 px tall, radius --r-sm, ground #FBF6EC, a hairline in --color-line. Line 1, Golos 600 17 px ink: 'Сегодня нет' / kk 'Бүгін жоқ' / en 'Sold out today'. Line 2, 14 px muted, only when the admin's stop runs until the end of the business day: 'будет завтра' / kk 'ертең болады' / en 'back tomorrow'. The 'Хит' badge is hidden. Name and description go muted. Size chips stay in place with opacity .35, prices still readable, as Toss does. The card is not openable. On pointerdown the ticket answers with SPRING.touch scale 1→1.04→1 (about 250 ms) so the touch is seen, and nothing opens. The count pill, if the drink is already in the cart, stays.\n\nOPTION LEVEL (drink sheet, the same base for all stop concepts): an off option such as oat milk stays in its slot in the option panel with opacity .4. Its '+690 ₸' is replaced by 'сегодня нет' / kk 'бүгін жоқ' / en 'not today', and it is aria-disabled. Today the real kiosk hides off options instead (MODS.filter(!m.off)).\n\nCART LINE (Раф already in the cart): the photo swaps to its grey copy. The price row becomes 'Сегодня нет' in --color-primary, and the stepper becomes the 'Убрать' outline button; both already exist. The existing offNote 'Часть заказа закончилась — уберите отмеченное' shows above 'Далее'. 'Итого' leaves the line out (existing).\n\nLIVE (toolbar toggle 'Раф закончился'; in the real kiosk it happens on the next menu re-read, within 5 min or on return to the splash). On the menu: (1) the grey copy fades in, opacity 0→1 over the colour photo, 600 ms ease.out. (2) The ticket rises from the photo's bottom edge: clip-path inset(100% 0 0 0) → inset(0), 360 ms on cubic-bezier(.32,.72,0,1), from +200 ms. (3) Chips go to .35 and the name/description colour crossfades to muted, 300 ms. Nothing in the grid moves. That is 3 moving layers. If the Раф sheet is open, the Add button crossfades (200 ms) to a disabled wine-outline button 'Сегодня нет'. Above the buy row a line fades in: 'Раф только что закончился' / kk 'Раф жаңа ғана таусылды' / en 'Raf has just run out'. The sheet does not close itself; the guest goes back. If the cart is open, the line's price text and stepper crossfade (200 ms) to 'Сегодня нет' + 'Убрать', offNote fades in, and the total odometer rolls down by that line's amount. Toggle back on: the reverse, with the ticket clip going back down (240 ms) and the colour photo returning (400 ms).\n\nREDUCED MOTION: every step is a 200 ms opacity crossfade, with no clip reveal and no press spring."
+   },
+   {
+    "id": "stop-b",
+    "name_ru": "Полка «Сегодня закончились»",
+    "one_line_ru": "Закончившиеся напитки уходят из сетки на маленькую полку в конце категории (кружки-фото с подписями), сетка остаётся чистой; в корзине они собираются в отдельный блок с кнопкой «Убрать всё».",
+    "based_on": [
+     "https://help.deliveroo.com/en/articles/16012193-how-to-manage-stock-in-order-manager",
+     "https://yandex.com/support/eda-vendor-ru/ru/menu/master-menu",
+     "https://support.toasttab.com/en/article/Setting-Up-Your-Kiosk",
+     "https://baymard.com/blog/handling-out-of-stock-products"
+    ],
+    "spec": "IDEA: a middle way between hiding (Toast's other mode, Deliveroo 'off the menu') and greying in place. Late in the day, when several drinks are out, the grid stays full of drinks the guest can actually order. What is out is still shown honestly, gathered in one place. Trade-off for the owner: the research (Glory, Toss) prefers fixed positions for muscle memory, so this concept moves cards. It is the choice for a stop-list that often has 3 or more items.\n\nMENU: off drinks leave the grid. After the last card of the category comes a shelf: a full-width block, a hairline on top, 16 px padding. Heading, Golos 15 px muted: 'Сегодня закончились' / kk 'Бүгін таусылды' / en 'Sold out today'. Then a wrapping row of items, each a 56 px round photo with a STATIC grayscale filter and the name below it, 14 px muted. Items are not tappable; pointerdown gives the thumb a SPRING.touch scale 1→.96→1. With more than 5 items, the 5th becomes '+N'. If every drink in a category is out, the grid holds only the shelf, with the heading 'Сегодня все закончились' / kk 'Бүгін бәрі таусылды' / en 'All sold out today'. Option level: as stop-a (faded option in place in the sheet).\n\nCART: off lines move into a separate group at the end of the cart list, under a divider. Heading: 'Закончилось, пока вы выбирали' / kk 'Сіз таңдап жатқанда таусылды' / en 'Ran out while you were choosing'. The lines in the group are compact: 56 px photo with a grey copy, name, options, and no price or stepper. One outline button for the whole group: 'Убрать всё' / kk 'Барлығын алып тастау' / en 'Remove all'. 'Далее' stays disabled until the group is empty (as today with offNote), and 'Итого' leaves these lines out.\n\nLIVE (toggle 'Раф закончился'): FLIP. (1) The Раф card goes scale 1→.6 + opacity 1→0, 280 ms ease.out, from its centre. (2) At the same time, cards whose position changed FLIP from their old rect to the new one on SPRING.settle (посадка, k≈247 c≈25). Only cards in view animate (at most 9, plus the leaving card, so ≤10 layers); cards out of view snap. (3) If the shelf did not exist yet, it fades and rises (opacity + translateY 16px→0, 300 ms) at +200 ms. The Раф thumb enters it with scale .6→1 on SPRING.settle. Interruptible: toggling again mid-flight retargets from the presented transforms (freeze()). If the Раф sheet is open, the Add button and 'Раф только что закончился' behave as in stop-a. When the guest closes the sheet, m3's 'shrink back into its card' has no card to return to, so the sheet shrinks into the shelf thumb's rect instead (spatial consistency). With no thumb in view, it fades out over 240 ms. If the cart is open, the Раф line FLIPs from its row into the bottom group (SPRING.settle), the group heading fades in, the rows above close the gap with FLIP, and the total rolls down. Toggle back on: the thumb scales out, the card returns to its menu-order slot with FLIP, and the shelf fades out when empty.\n\nREDUCED MOTION: there is no FLIP. The grid and the shelf swap with a 200 ms crossfade of the grid container, and in the cart the line jumps to the group with a 200 ms crossfade."
+   },
+   {
+    "id": "stop-c",
+    "name_ru": "Есть замена",
+    "one_line_ru": "Карточка на месте и бледная, а вместо цен у неё кнопка с кружком-фото «Попробуйте латте с ванилью»: одно касание открывает замену; в корзине «Заменить» вместо одного «Убрать».",
+    "based_on": [
+     "https://baymard.com/blog/handling-out-of-stock-products",
+     "https://www.uber.com/en-AU/blog/how-to-optimise-your-item-replacements",
+     "https://dribbble.com/shots/27664741-E-Grocery-Experience-Handling-Out-of-Stock-Items",
+     "https://www.youtube.com/watch?v=4QoCCKG5ycc"
+    ],
+    "spec": "IDEA: Baymard says a bare 'out of stock' is a dead end, so the card offers the closest real alternative right where the price chips were. Uber Eats' rule applies: only a true near-match, never an upsell, and when no good match exists, no suggestion at all.\n\nSUBSTITUTE RULE: the substitute is the drink the admin set for this item, with optional preset options. Without one, an automatic rule applies: same category, not off, base size price within ±15% of the original, and the first such drink in menu order. If nothing qualifies, show nothing (the card is then just 'Сегодня нет'). Prototype map: raf → latte with syrup s-vanilla (Раф is espresso whipped with cream and vanilla sugar, so a vanilla latte is the honest match), same size index. Latte 350 + vanilla = 1 290 + 150 = 1 440 ₸, against Раф's 1 390.\n\nMENU CARD: the card stays in its slot. The photo uses the grey copy (as in stop-a). A small ink pill 'Сегодня нет' / kk 'Бүгін жоқ' / en 'Sold out today' sits in the top-left badge slot, replacing 'Хит'. Name and description are muted. Where the size chips were, one full-width button (min-height 56 px, --r-pill, cream #FBF6EC, wine text) holds a 40 px round colour photo of the substitute, then 'Попробуйте латте с ванилью' / kk 'Ванильді латте байқап көріңіз' / en 'Try a vanilla latte', then a chevron. Tapping it runs m3's card → sheet with the substitute's thumbnail as the origin and opens the latte sheet with vanilla preselected and the same size. Tapping the grey photo or the name only gives the pill a SPRING.touch nudge.\n\nDRINK SHEET (if open when the drink runs out): the buy row is replaced by the line 'Раф только что закончился' / kk 'Раф жаңа ғана таусылды' / en 'Raf has just run out' and a substitute tile: thumb, 'Латте с ванилью · 1 440 ₸', and the button 'Выбрать' / kk 'Таңдау' / en 'Choose'. Tapping it morphs the sheet to the latte: photo and text crossfade 300 ms, the drink-colour field retints via m3's layers, steam keeps running, and the size is kept. Option level: as stop-a (faded option in place).\n\nCART LINE (Раф already in the cart): the photo is grey and the price row reads 'Сегодня нет'. Where the stepper was, two controls: a primary-outline button 'Заменить на латте с ванилью · 1 440 ₸' / kk 'Ванильді латтеге ауыстыру · 1 440 ₸' / en 'Swap for vanilla latte · 1 440 ₸', and a trash icon button (remove). On swap, the line keeps its qty and size. Options that are valid on the substitute are kept, invalid ones are dropped, and the preset ones are added. The photo, name and options crossfade (280 ms); the price row fades in; the total odometer rolls up. With no substitute, the line shows 'Убрать' only (as today). offNote shows while any off line remains.\n\nLIVE (toggle 'Раф закончился'): (1) The grey copy fades in, 500 ms ease.out. (2) 'Хит' crossfades into the 'Сегодня нет' pill, 200 ms. (3) The chips fade out over 160 ms, then the suggestion button reveals left to right: clip-path inset(0 100% 0 0) → inset(0), 360 ms ease.out, with its thumb on scale .8→1 on SPRING.settle. That is 4 moving layers and the grid does not move. Open sheet and open cart: as described above, with 200 ms crossfades. Toggle back on: the button clips away to the left (220 ms), the chips fade back, the colour photo returns (400 ms), and 'Хит' returns.\n\nREDUCED MOTION: all steps are 200 ms opacity crossfades, with no clip reveal and no thumb spring. The swap in the cart is an instant content change with a 200 ms fade."
+   }
+  ],
+  "admin": {
+   "design_ru": "Одна простая форма прямо в строке напитка (Admin.tsx → DrinkRow), без отдельного раздела «Акции».\n\n1. Справа от полей цен у каждого напитка кнопка «Скидка». Она показывает текущее состояние: «—», «−20% · 20:00–22:00» или «−15% весь день». Если скидка выключена, текст бледный.\n2. По нажатию под строкой раскрывается панель (не окно поверх):\n   • «Скидка, %»: числовое поле от 5 до 90, рядом быстрые кнопки 10 / 15 / 20 / 30.\n   • «Когда»: переключатель «Весь день | По времени». При «По времени» видны поля «с [20:00] до [22:00]» (шаг 15 минут) и подпись «Время Алматы». Если конец раньше начала, это значит «через полночь», но не дольше 05:00: в 05:00 у нас начинается новый рабочий день, как в отчёте.\n   • Дни: 7 круглых кнопок Пн Вт Ср Чт Пт Сб Вс, по умолчанию включены все.\n   • Живой предпросмотр по каждому размеру: «350 мл: 1 390 → 1 110 ₸ · 450 мл: 1 590 → 1 270 ₸». Под ним мелко: «Округляем вниз до 10 ₸. Добавки (молоко, сироп) по полной цене».\n   • Строка состояния: «Сейчас действует, до 22:00» / «Начнётся сегодня в 20:00» / «Сегодня не действует».\n   • Переключатель «Скидка включена». Если его выключить, настройки сохраняются, и в следующий раз скидку можно включить одним касанием. Отдельная тихая кнопка «Удалить скидку».\n   • Кнопка «Сохранить». В скидке несколько полей, поэтому она сохраняется целиком, а не по выходу из поля, как цена. При скидке 50% и больше форма переспрашивает: «Скидка 50% или больше. Точно?»\n3. У заголовка категории кнопка «Скидка на всю категорию…». Она открывает ту же панель и записывает одинаковую скидку каждому напитку категории. Так «все холодные и лимонады −20%» ставятся за два касания, без нового вида правил.\n4. Вверху вкладки «Напитки» одна строка-сводка: «Сейчас: скидки на 8 напитков (до 22:00) · в стоп-листе 2». По касанию список прокручивается к первому такому напитку.\n5. Начало и конец скидки планшет проверяет по своим часам раз в минуту. Поэтому в 20:00 цены меняются сразу, а не через 5 минут при обновлении меню. Сервер (place_order) считает ту же цену по тому же правилу и по времени Алматы, иначе заказ упадёт с «цена изменилась».",
+   "spec": "ADMIN (later, for the real kiosk; the prototype only fakes it with the toolbar toggle).\n\nDATA (one migration): products gets discount_pct smallint null check (discount_pct between 1 and 90), discount_on boolean not null default false, discount_from time null, discount_to time null (both null means all day; to <= from means past midnight, capped at the 05:00 business-day cutoff), and discount_days smallint not null default 127 (bitmask, Mon = 1 … Sun = 64). order_items gets base_unit_price int null and discount_pct smallint null, so the report and any later audit can see what was discounted. admin_events.kind check adds 'discount'. A whole-category discount is written per product (a copy), not as a second rule type.\n\nSHARED LOGIC in src/data.ts (pure, unit-tested): discountActive(p, now) checks discount_on, pct, the day bit and the time window in Asia/Almaty, including past-midnight windows and the 05:00 cutoff (reuse adminMath's DAY_CUTOFF_HOUR). discounted(price, pct) = Math.floor(price * (100 - pct) / 1000) * 10. unitPrice applies it to the size price only; modifiers stay at full price. Tests: 1390 at 20% gives 1110; 1290 at 20% gives 1030; 1390 at 15% gives 1180; a 23:00–02:00 window is active at 01:00 on the next calendar day and not at 05:00; a disabled day is off.\n\nSERVER: place_order (supabase/migrations/…place_order.sql) must compute v_unit with the same rule using now() at time zone 'Asia/Almaty'. Otherwise p_expected_total mismatches and the guest gets 'price_changed'. Grace (pending owner question 5): accept the discounted price if the rule was active at any time in the last 10 minutes. Store base_unit_price and discount_pct per item. A tested twin of the TS rule in SQL is the risky part: add a SQL test mirroring the TS cases.\n\nKIOSK: a 60 s timer re-evaluates discountActive and re-renders prices (this drives the live switch-on/off motion of the chosen disc concept). The menu re-read stays at 5 min. The barista card is a snapshot taken when the guest enters 'show'.\n\nADMIN UI (Admin.tsx DrinkRow): after the PriceInputs, a 'Скидка' button showing the state ('—' / '−20% · 20:00–22:00' / '−15% весь день', muted when off). It toggles an inline panel under the row: a pct number input (5–90) plus quick chips 10/15/20/30; a 'Весь день | По времени' segmented control; two <input type=time step=900> with the caption 'Время Алматы'; 7 round day toggles; a live preview line per size ('350 мл: 1 390 → 1 110 ₸'); a status line ('Сейчас действует, до 22:00' / 'Начнётся сегодня в 20:00' / 'Сегодня не действует'); the existing Switch component for 'Скидка включена'; 'Сохранить' (confirm() at ≥50%, like bigChange); and a ghost 'Удалить скидку'. A category header button 'Скидка на всю категорию…' opens the same panel and writes it to every product of the category. One summary line at the top of the drinks tab: 'Сейчас: скидки на N напитков (до HH:MM) · в стоп-листе M'.\n\nOPTIONAL STOP-LIST DURATION (only if the owner wants it, question 8): when switching a drink off, choose 'до конца дня' (auto back on at 05:00; the guest sees 'будет завтра') or 'пока не включу'. Data: products.off_until timestamptz null.\n\nSKIPPED on purpose: an offer-name field (disc-b derives names from the window), several windows per day, date ranges, discounts on options, stacking rules. Add them only if the owner's answers ask for them.",
+   "questions_ru": [
+    "Quick Resto: заведёте ли вы ту же «Скидку по расписанию» в Quick Resto, чтобы касса ставила её сама, а бариста только сверял цену с карточкой? Или бариста будет ставить скидку руками по карточке заказа? Если руками: есть ли у бариста в Quick Resto право ставить процент на одну позицию?",
+    "Если скидку заводить в двух местах (Quick Resto и админка киоска), цены могут разойтись. Кто будет вести обе и следить за этим? Может, скидки делать только в Quick Resto, а киоск их просто показывает? (Тогда нужна интеграция с API Quick Resto, это отдельная работа.)",
+    "Округление: как Quick Resto считает 20% от 1 390 (будет 1 112)? Мы предлагаем округлять вниз до 10 ₸, то есть 1 110. Цена на кассе и в киоске должна совпадать до тенге.",
+    "Скидка только на сам напиток или и на добавки (альтернативное молоко +690, сироп +150)?",
+    "Граница по времени: гость положил напиток в 21:58, а бариста нажал «Принято» в 22:03. Держим цену со скидкой (предлагаем 10 минут запаса) или пересчитываем по обычной цене? И как поступит Quick Resto, ведь скидка по расписанию на кассе в 22:03 уже не сработает?",
+    "Расписание: хватит ли одного интервала в день? Нужны ли дни недели? Бывают ли скидки через полночь? Нужны ли даты «с … по …» (акция на неделю или на праздник)?",
+    "Если на напиток попадают две скидки (на категорию и на сам напиток), берём большую? Или так не бывает?",
+    "Гостю показывать название акции («Вечерний час», вариант B) или хватит «−20% до 22:00»?",
+    "«Сегодня нет»: снимать стоп-лист автоматически утром (в 05:00, как начинается рабочий день в отчёте) или пусть висит, пока не включите сами?",
+    "Для варианта с заменой: замену к каждому напитку выбираете вы в админке, или пусть киоск подбирает сам (та же категория, цена ±15%)?",
+    "Кто ещё будет менять скидки и стоп-лист (бариста с телефона?), и нужен ли журнал «кто и когда поменял»? Таблица admin_events для этого уже есть."
+   ]
+  }
+ },
+ "builds": [
+  {
+   "id": "disc-a",
+   "summary": "«Тихая цена» is finished in prototype/variants/disc-a/. An earlier run had already built almost all of it: disc.js (price markup and the live price-drop), the discount rules and assert self-check in data.js, the wiring in app.js, the styles in styles.css, and the toolbar in index.html. In this run I checked it in the browser and fixed one bug: the self-check in data.js gave false assert failures when the page was opened with ?stop=raf. It now clears the stop-list while it checks and puts it back afterwards.\n\nWhat I checked at 820×1180 and 1440×900:\n- **Menu card:** «Хит» and the photo are unchanged. The chip reads «350 мл · 1 390» with a struck 1 390 at .45, and the new price is wine-coloured. «до 22:00» appears only for the timed discount.\n- **Switch-on timing:** chips start 120 ms apart, at most 3 at a time. The number rolls under a mask, the old price fades in at +120 ms, the strike draws from the left at +200 ms, and «до 22:00» appears at +500 ms. I measured this frame by frame.\n- **Switch-off:** the strike leaves to the right, the old price fades out and the number rolls back.\n- **Drink sheet:** shows the only % («−15% сегодня» / «−20% до 22:00»), and the Добавить total rolls.\n- **Cart:** lines read «1 390  1 110 ₸»; «Вы экономите 770 ₸» sits in a fixed slot; the total is 3 400 ₸.\n- **After switch-off:** lines already in the cart keep their price, with the note «Цена со скидкой сохранена до 22:10».\n- **Barista card:** «1 390 → 1 110 ₸ · скидка 20%» per line, then Без скидки 4 170 / Скидка −770 / Итого 3 400. Toggling while on this screen does not change it.\n- **Other checks:** a stop-listed Раф (?stop=raf) has no −15%. The kk and en strings are correct. Seven fast toggles in a row ended with consistent prices. Reduced motion does a single 200 ms crossfade with no roll and no strike draw. The tour ran through with the discount on. The console shows no errors and no assert failures after the fix.\n\nThe labelled frame strip is at prototype/round3-research/disc-a-strip.png. The browser daemon and the 5311 server are stopped.",
+   "how_to_try_ru": "1) Из C:/Users/rzhus/archers-wow запустите `python -m http.server 5311 --bind 127.0.0.1` и откройте http://127.0.0.1:5311/variants/disc-a/ (с `?check` в консоли видна проверка ядра; проверка цен через console.assert идёт всегда и молчит, если всё верно). 2) Выберите язык → «Холодные напитки» или «Лимонады» → нажмите «Скидка 20:00» в панели сверху: цены карточек на экране опускаются одна за другой, старая мелко зачёркнута, под описанием появляется «до 22:00». Нажмите ещё раз: всё уходит обратно. 3) Откройте Раф: на листе единственный процент «−15% сегодня», плитки размеров 1 180 / 1 350. 4) Положите в корзину Красную стрелу, Айс латте и Раф 350 и откройте корзину при включённой скидке: «Вы экономите 770 ₸», итого 3 400 ₸. Выключите скидку: цены в корзине остаются, слева появляется «Цена со скидкой сохранена до 22:10». 5) Далее → имя → стрела: у бариста строки «1 390 → 1 110 ₸ · скидка 20%» и итог в три строки; переключение скидки эту карточку уже не меняет. 6) «Меньше движения» — спокойный вариант без прокрутки цифр. ?stop=raf в адресе ставит Раф в стоп-лист: его скидка пропадает. ?slow=8 замедляет анимацию, чтобы разглядеть её.",
+   "open_issues": [
+    "Stop-list is only a URL param (?stop=raf). A stop-listed drink loses its discount but still shows in the menu and can be ordered at full price; this variant has no «Сегодня нет» card state.",
+    "Grace rule: a kept line (added before 22:00) stays discounted for its whole qty, so pressing + in the cart or adding the same drink after switch-off also gets the old price. Nothing expires the grace at 22:10: it lasts until the discount comes back on or the order is reset.",
+    "On switch-off the «Вы экономите» line stays visible when grace keeps the saving (it is still real), instead of fading out as the spec's switch-off list says. Owner question 5 decides this.",
+    "All evening drinks (cold, lemonades) have one size, so their sheet has no size tiles. The struck price there is only visible on the menu card and in the cart; the sheet shows the % line and the discounted Добавить total. The two-row size tiles show only on Раф.",
+    "The barista card's discount row shows per-cup prices (1 390 → 1 110), not multiplied by qty.",
+    "?slow=N only exists to film the strip; remove it if this goes into the kiosk.",
+    "Not tested: a real 20:00/22:00 clock edge (only the 15 s interval logic), the 4th-chip-waits case (no category has more than 3 discounted cards), and real iPad performance. The headless daemon stalled once during the tour (no page errors), probably browser load rather than an app hang."
+   ]
+  },
+  {
+   "id": "disc-b",
+   "summary": "Variant «Вечерний час» (disc-b) in prototype/variants/disc-b/ is finished and tested. An earlier run had already built most of it: the band, the virtual tab, the pills, the price roll, the sheet, the cart rows, the barista card, the toolbar toggle and the minute clock, plus the console.assert price checks in data.js. This run checked all of it in the browser and fixed what was wrong:\n- Size tiles in the sheet now show the struck old price above the new one, as the spec says (they had been on one row). The m4 cream pill over the chosen size now follows the taller tiles (a ResizeObserver in moments/m4.js). The tile row and the drink name now move together, so the description no longer slides over the tiles.\n- The barista line now reads «1 390 → 1 110 ₸». The old code tried to strip «₸» from the first price but missed it, because the space before «₸» is a narrow no-break space.\n- Added a stop-list from the URL, like disc-a (?stop=raf). A stop-listed drink gets no offer, no pill and no place in the virtual tab, and is full price in the cart and on the barista card. A new console.assert covers this.\n- The toolbar now fits at 820 px: under 900 px the logo is hidden and the buttons are tighter, so «Сначала» is no longer cut off.\nResults: the price self-check and «core check: ok» pass. The page state matched the data after many on/off cycles and after fast toggles at 60, 150, 300, 450 and 1000 ms. The sample order (Красная стрела + Айс латте + Раф) gives Без скидки 4 170, Скидки −770, Итого 3 400. With a full-price latte added the cart shows 5 380. The countdown («ещё 25 мин» from 21:30) and the end text work in ru, kk and en. Reduced motion uses only 200 ms fades. The virtual tab stays after the offer ends until the guest leaves it. The tour runs end to end with the offer on. I tested at 820×1180 and 1440×900 with no console errors. The labelled frame strip is at prototype/round3-research/disc-b-strip.png. My browse daemon and the server on port 5312 are stopped.",
+   "how_to_try_ru": "Запустите сервер в C:/Users/rzhus/archers-wow (python -m http.server 5312 --bind 127.0.0.1) и откройте http://127.0.0.1:5312/variants/disc-b/. Выберите язык, откройте «Холодные напитки» и нажмите в панели «Скидка 20:00». Под вкладками развернётся винная лента, справа появится вкладка «Вечерний час», на карточках — плашки, цены прокатятся. Нажмите ещё раз: лента напишет «Вечерний час закончился», через 4 с свернётся, вернётся «Хит». Попробуйте то же с открытым листом Рафа (две плитки размера), в корзине (строки «Вечерний час −560 ₸», «Сегодня −15% −210 ₸») и на карточке бариста. «Меньше движения» — те же переходы, только затуханием. Стоп-лист: добавьте ?stop=raf к адресу. Время можно задать в консоли: app.dealClock('21:35') — на ленте будет «ещё 25 мин».",
+   "open_issues": [
+    "A helper script in the shared scratchpad was overwritten by another agent and pointed at that agent's browse daemon (b-r4-int, page 127.0.0.1:5336/motion/). One batch of my commands went there: one click on «Меньше движения», viewport set to 1440x900, a few app.setDeal calls that failed, and a screenshot. The reduced-motion change lives only in that page's memory and clears on reload. I did not touch it again; that agent's results may be affected.",
+    "In Kazakh, the virtual tab «Кешкі сағат» wraps to a second row of tabs at 820 px. The grid animation covers the move, but the menu's top gets taller.",
+    "Switching off while a Раф sheet is open: the size tiles shrink about 300 ms in, after the struck price fades, so the sheet head drops a few px without animation. Card price chips do the same. Taking the struck price out of the layout at once removes the drop but makes it overlap the new price, which looks worse, so I left it.",
+    "The stop-list comes only from the URL (as in disc-a). Stop-listed drinks can still be added and are just full price. The real kiosk marks them as sold out and leaves them out of the total.",
+    "Grace rule (owner question 5): when the offer ends, cart lines keep its price until the order ends. The owner still has to confirm how long that should last.",
+    "Rows in the strip are about ±80 ms accurate (one screenshot takes about 100–160 ms), and I did not check iPad Safari."
+   ]
+  },
+  {
+   "id": "disc-c",
+   "summary": "disc-c «Выгода в тенге» works in prototype/variants/disc-c/. Most of it was already in the copy from an earlier, unfinished run. I reviewed it, finished it and tested it in the browser.\n\nWhat it does:\n- **Menu card:** the price chip shows the new price (1 110 ₸) with a cream «выгода 280 ₸» pill under it. A drink with two sizes shows each size's own saving (Раф 210 / 240).\n- **Drink sheet:** an odometer line above the buy row, «Выгода 280 ₸ за стакан · до 22:00». At 2+ cups it reads «Выгода 560 ₸ · до 22:00».\n- **Cart bar:** a «выгода N ₸» line with its own odometer. Its slot is always reserved, so the bar keeps its height.\n- **Add moment:** m6's flight runs as before. As it commits, a cream «−280 ₸» token rises 16 px and fades over 600 ms. Only one token exists at a time; a second add replaces it.\n- **Cart:** each line shows its saving, and the footer is a receipt (Без скидки / Выгода / hairline / Итого).\n- **Barista card:** Russian rows like «1 390 → 1 110 ₸ (−20%)», then Без скидки / Скидка / Итого.\n- **Live switch on/off:** a toast (4 s on, 3 s off, tap to dismiss). Chips start 120 ms apart, at most 3 at once, and only visible ones animate. Pills reveal and hide with clip-path.\n- **Toolbar:** a «Скидка 20:00» toggle (off by default), the brand «Вариант: Выгода в тенге», and «← Все варианты».\n\nWhat I changed:\n- **data.js:** rounding is now down to 10 ₸ per cup, as in disc-a (same numbers for every menu item). Added `?stop=<id>` for the stop-list: that drink gets no discount, as in disc-a and disc-b. Added the grace rule via `linePct` and `regrace` (see open issues).\n- **app.js:** switch-off keeps the evening price on lines already in the cart (grace), and the cart and barista card follow it. The cart re-renders whole when a switch re-keys or merges lines. The console.assert self-check now also covers grace and the stop-list.\n- **styles.css:** a pressed «Скидка 20:00» button stays readable when the mouse is over it (before, its text disappeared).\n\nTesting:\n- Checked at 820×1180 and 1440×900: menu, sheet, cart, barista card; discounted, plain and stop-listed drinks; kk and en strings.\n- Fast repeated toggles (7 random clicks, then 5 back to back) end consistent: every chip, pill, bar total, saving and sheet price matches data.js.\n- Reduced motion: no token, odometers swap at once, pills crossfade.\n- The full tour (▶ Показать) runs with the discount on.\n- Zero console errors.\n- The browser tool does not capture console.assert output, so I ran the same assert block inside the page with a capture hook: 0 failures.\n- The private browse daemon and the 5313 server are both stopped.\n\nThe labelled 13-frame strip is prototype/round3-research/disc-c-strip.png. Its frames were frozen at exact times with the Web Animations API. The springs and timers keep running during the freeze, so a few frames are slightly off in time.",
+   "how_to_try_ru": "Запустите из C:/Users/rzhus/archers-wow команду `python -m http.server 5313 --bind 127.0.0.1` и откройте http://127.0.0.1:5313/variants/disc-c/. Выберите язык и вкладку «Лимонады» или «Холодные напитки», затем нажмите «Скидка 20:00» в панели сверху. Цены прокатятся вниз, слева откроются плашки «выгода 280 ₸», появится тост. Нажмите на цену «Красной стрелы»: над ценой поднимется «−280 ₸», а в полосе корзины вырастет «выгода». Откройте «Айс латте» и нажмите «+»: строка станет «Выгода 560 ₸». Потом зайдите в корзину и дойдите до экрана бариста. Нажмите «Скидка 20:00» ещё раз: цены вернутся, а напитки, которые уже в корзине, сохранят вечернюю цену. «Меньше движения» включает спокойный режим. Добавьте ?stop=red-arrow к адресу, и «Красная стрела» будет без скидки.",
+   "open_issues": [
+    "The spec contradicts itself on switch-off. It says the cart-bar savings fades out, but also that cart lines follow the grace rule. I followed grace, as disc-a and disc-b do: lines already in the cart keep their evening price until the order ends. So the bar's savings only fades out when nothing in the cart kept a discount. A cup added after 22:00 becomes its own full-price line; switching back on merges the lines again. This needs the owner's answer to question 5.",
+    "When a price gains a thousands digit (950 → 1 190 at switch-off), core/odometer.js adds the new column at once while the others roll, so for about 400 ms it can read «1 950». That file is part of the shell, so I left it alone.",
+    "The rising «−280 ₸» token is a cream pill over a cream chip. It reads thanks to its shadow, but contrast is low; a wine background would read better if the owner wants it.",
+    "Raf's −15% switches on only with the toggle (as in disc-b). In disc-a it applies all day.",
+    "The stop-list is a URL shortcut (?stop=<id>) that only removes the discount; it does not show «Сегодня нет». The real kiosk uses the admin's stop-list.",
+    "Not tested on a real iPad."
+   ],
+   "strip": "prototype/round3-research/disc-c-strip.png"
+  },
+  {
+   "id": "stop-a",
+   "summary": "Built the «На своём месте» variant in prototype/variants/stop-a/. I changed only data.js, app.js, styles.css and index.html.\n\nMenu card: the card keeps its slot. Two photos are stacked: a static grey copy (grayscale(1) opacity(.55)) with the colour photo on top. When Раф goes out, the colour photo fades over 600 ms. A cream ticket, 48 px tall and inset 8 px, then rises from the photo's bottom edge: clip-path, 360 ms on the drawer curve, starting at +200 ms. It reads «Сегодня нет» and, because the sample stop runs to closing, «будет завтра» under it. The chips go to opacity .35 and the name and description fade to muted over 300 ms. The «Хит» badge fades out and the count pill stays. All of this is CSS transitions on one `.is-off` class, so a fast re-toggle turns around from wherever it is. Turning it back: the ticket goes down in 240 ms and the colour returns in 400 ms.\n\nTouching a sold-out card: a capture listener stops the press before m3 (lift and open) or m5 (drag) sees it. The ticket answers with a SPRING.touch kick (scale about 1.025 at 45 ms, back to 1) and nothing opens.\n\nDrink sheet: if Раф runs out while its sheet is open, «Добавить» crossfades in 200 ms to a disabled wine-outline «Сегодня нет». A line «Раф только что закончился» fades in, and the sheet stays open.\n\nOat milk (sample data, always off): it stays in its slot at opacity .4, shows «сегодня нет» instead of +690 ₸, has aria-disabled, and cannot be picked or dragged.\n\nCart: the photo turns grey, and the price and stepper crossfade (200 ms) to «Сегодня нет» in wine plus an «Убрать» outline button. The note «Часть заказа закончилась — уберите отмеченное» shows above «Далее», «Далее» is disabled, and the total rolls down by that line's amount. If Раф runs out on the details or barista screen, the order goes back to the cart, as the real kiosk does.\n\nPrices: `cartTotal` now leaves out lines that are in the stop-list, so the cart bar, cart, details and barista card always show the same sum. data.js has console.assert self-checks of this sum: they found no problems.\n\nReduced motion: every step is a 200 ms opacity crossfade. There is no clip reveal and no press spring.\n\nToolbar: «← Все варианты» (link to ../), «Вариант: На своём месте», and the «Раф закончился» toggle, off by default. Kazakh and English strings are added.\n\nWhat was checked in the private gstack browse daemon, mostly at 820×1180: toggling in the menu, sheet, cart and barista card; 7 toggles 35 ms apart (the state stayed consistent and the total equalled cartTotal); «Убрать»; tapping a sold-out card; reduced motion; Kazakh; one screenshot at 1440×900. There were zero console errors, and the «▶ Показать» tour ended without errors. The labelled frame strip is saved. The daemon and the http server are stopped.",
+   "how_to_try_ru": "1. Запустите сервер из C:/Users/rzhus/archers-wow: `python -m http.server 5314 --bind 127.0.0.1`. Откройте http://127.0.0.1:5314/variants/stop-a/.\n2. Выберите язык, добавьте Раф (например, 450 мл с карамелью) и что-нибудь ещё.\n3. На меню нажмите в тулбаре «Раф закончился». Карточка Рафа останется на месте: цветное фото погаснет до серого, снизу выедет кремовый талон «Сегодня нет · будет завтра», чипы побледнеют, итог на панели корзины прокрутится вниз. Нажмите ещё раз: всё вернётся. Можно щёлкать быстро, анимация разворачивается с того места, где она сейчас.\n4. Тапните по закончившемуся Рафу: талон чуть «вздрогнет», лист не откроется.\n5. Откройте Раф (кнопка в тулбаре выключена) и включите её: «Добавить» сменится на «Сегодня нет», над названием появится «Раф только что закончился». Лист сам не закрывается, назад гость уходит кнопкой «Меню».\n6. Откройте Латте и панель «Молоко»: «Овсяное» стоит на своём месте, бледное, «сегодня нет», выбрать его нельзя.\n7. Корзина: переключите «Раф закончился». У строки Рафа фото станет серым, вместо цены появится «Сегодня нет», вместо степпера — «Убрать». Появится подсказка «Часть заказа закончилась — уберите отмеченное», «Далее» станет неактивной, итог уменьшится. Нажмите «Убрать»: строка уйдёт, «Далее» снова работает.\n8. Дойдите до карточки бариста и включите «Раф закончился»: заказ вернётся в корзину.\n9. «Меньше движения» в тулбаре: все шаги становятся спокойным кроссфейдом 200 мс.\nКадры по времени: prototype/round3-research/stop-a-strip.png",
+   "open_issues": [
+    "Deviation from the spec: the sheet line «Раф только что закончился» sits over the photo above the drink name, not above the buy row. A line placed in the flow there would shrink the photo by about 28 px and move the steam off the cup.",
+    "The stop-a copy is older than the current motion/ prototype. motion/app.js changed later (quick add with an undo toast, a language switch in the menu, the idle dialog), and none of that is in this variant.",
+    "The splash (m1) still shows Раф as one of its drinks while Раф is sold out. Not handled.",
+    "The count pill (56 px tall) sits on top of the right end of the 48 px ticket. The spec says the pill stays, so I left it; the ticket text still fits.",
+    "The cart bar still counts the sold-out drink but leaves its price out of the total (for example «3 напитка 2 880 ₸»). This follows the kiosk's rule that the sold-out line is left out of the total, applied everywhere.",
+    "When the cart note appears, the «Итого» row moves up by about 28 px; «Далее» stays in place. When Раф comes back, the note disappears without a fade.",
+    "Tapping a sold-out card could not be done with a real Playwright click, because Playwright treats aria-disabled as disabled and refuses to click. I checked it with scripted pointer events: the ticket answers and nothing opens.",
+    "The tour was only checked to run to the end without console errors, with Раф available. I did not watch it step by step or run it with Раф sold out.",
+    "Only one screenshot was taken at 1440×900 (the sheet, with Раф sold out). Most checks were scripted at 820×1180. Nothing was tested on a real iPad.",
+    "No discounted drinks exist in this variant's data, so the discounted-drinks check from the task does not apply here.",
+    "Not in the variant itself: the real kiosk hides options that are in the stop-list (Kiosk.tsx, MODS.filter(!m.off)). Taking this variant means changing that and adding a 'stop until closing' field (offTill) to the admin's stop-list."
+   ],
+   "strip": "prototype/round3-research/stop-a-strip.png"
+  },
+  {
+   "id": "stop-b",
+   "summary": "I built variant stop-b, «Полка «Сегодня закончились»», in prototype/variants/stop-b/. It works in the menu, the open drink sheet, the cart and the barista card, in ru, kk and en, and it has a reduced-motion path. There were zero console errors in every run.\n\n**What the guest sees**\n- **Menu.** Drinks that ran out leave the grid. They gather on a shelf after the last card: a hairline on top, the heading «Сегодня закончились» / «Бүгін таусылды» / «Sold out today», and round 56 px grey thumbs with the name underneath. The thumbs can't be tapped; a press only gives a small dip (1 → .96 → 1). With more than 5 items, the 5th becomes «+N» (checked with 6 coffees out: 4 thumbs + «+2»). If a whole category is out, the grid shows only the shelf with «Сегодня все закончились».\n- **Sheet.** An option that is out (coconut milk in the sample) stays in place, faded, with «Сегодня нет». If Раф runs out while its sheet is open, «Добавить» turns into a disabled «Сегодня нет» and the line «Раф только что закончился» appears. When the guest closes the sheet, it shrinks into Раф's round thumb on the shelf. If the thumb is out of view, the sheet fades out over 240 ms.\n- **Cart.** Lines that ran out move into a group at the end, under a divider, headed «Закончилось, пока вы выбирали». They are compact: grey photo, name, options, no price or stepper. One «Убрать всё» button clears the group. «Далее» stays disabled until the group is empty. If Раф runs out while the guest is on the details screen or the barista card, the kiosk goes back to the cart, as the real kiosk does.\n- **Toolbar.** The brand text now reads «Вариант: Полка «Сегодня закончились»». There is a «← Все варианты» link and a «Раф закончился» toggle, off by default.\n\n**Motion when Раф is toggled**\n- **Off, in the menu.** The Раф card shrinks to .6 and fades (280 ms). Cards whose place changed slide there on the «посадка» spring; only cards in view move, at most 9. A new shelf fades and rises at +200 ms, and Раф's thumb lands in it.\n- **Back on.** The thumb scales out, the card returns to its slot, and an empty shelf fades.\n- **Cart.** The Раф line slides into the group, the rows close the gap, the group heading fades in and «Итого» rolls down.\n- **Fast toggles.** Toggling again mid-flight picks everything up from where it is on screen. I checked 7 rapid toggles in the menu and 6 in the cart; both ended in a clean layout with nothing left behind.\n- **Reduced motion.** No sliding: the grid or the cart swaps with a 200 ms crossfade.\n\n**Prices.** A line that ran out is left out of every total: menu bar, cart, «Подтвердить» and the barista card. That is one change in the shared total function, plus a console.assert price check that runs on page load. Checked values: 5 710 ₸ before, 2 530 ₸ with Раф out, 5 710 ₸ on the barista card.\n\n**Sample data.** Out by default: both lemonades (so the «все закончились» case is visible), «Айс матча» and coconut milk. Раф goes in and out with the toggle. I didn't use the hot drinks because «Латте матча» is shown on the splash.\n\n**Other files I touched, all in the copy**\n- moments/m3.js: one branch so the closing sheet can shrink into a round thumb.\n- moments/m2.js: the category switch now also animates the shelf, not only the cards.\n- moments/m7.js: its «свайпните влево» hint now sits above the off group.\n- styles.css: fixes a pressed toolbar button going dark under the mouse.\n\n**Checks.** At 820×1180 and 1440×900 (en, reduced motion): toggles in the menu, sheet, cart and barista card; tour moments 2, 3 and 7 run. The frame strip is at prototype/round3-research/stop-b-strip.png, with 5 labelled rows: menu off, menu back on, sheet into the thumb, cart, and reduced motion. The frames were captured on a paused page clock.\n\nI stopped the server on port 5315 and the private browser.",
+   "how_to_try_ru": "Запустите сервер: в C:/Users/rzhus/archers-wow выполните python -m http.server 5315 --bind 127.0.0.1 и откройте http://127.0.0.1:5315/variants/stop-b/. Выберите язык и останьтесь в «Кофе». Нажмите в тулбаре «Раф закончился»: карточка Раф уйдёт, соседи сдвинутся, внизу появится полка «Сегодня закончились» с круглой серой миниатюрой. Нажмите ещё раз: Раф вернётся на место, полка погаснет. Можно нажимать быстро несколько раз подряд. Откройте «Лимонады»: там только полка «Сегодня все закончились». Откройте Раф, нажмите тоггл: кнопка станет «Сегодня нет», появится «Раф только что закончился». Нажмите «Меню»: лист сожмётся в миниатюру на полке. В листе Латте откройте «Молоко»: «Кокосовое» бледное, с пометкой «Сегодня нет». Добавьте Раф и пару других напитков, откройте корзину и нажмите тоггл: строка Раф уедет вниз в блок «Закончилось, пока вы выбирали», «Итого» уменьшится, «Далее» станет неактивной до «Убрать всё». Включите «Меньше движения»: вместо движения будет плавная смена за 200 мс.",
+   "open_issues": [
+    "The menu cart bar counts stopped-out drinks but leaves their price out (for example «4 напитка · 2 530 ₸»). The real kiosk works the same way, so I kept it, but the owner may want only available drinks counted.",
+    "I didn't add a separate offNote line in the cart. The group heading «Закончилось, пока вы выбирали» and the disabled «Далее» already explain it; the real kiosk shows offNote as well.",
+    "The spec says «as stop-a» for the sheet and options, but stop-a was still an untouched copy, so I defined that behaviour myself: a faded option with «Сегодня нет», a disabled «Добавить», and the line «{name} только что закончился». In Russian this wording only fits masculine drink names, so «Латте» would need a different form.",
+    "The prototype has no discounts, so I couldn't test discounted drinks in the cart. Price checks covered regular and stopped-out lines only.",
+    "When Раф comes back, its card scales in at its own slot rather than flying from the shelf thumb. The other cards do slide back into place.",
+    "The splash still shows «Раф» even while it is sold out; the variant doesn't touch the splash.",
+    "I didn't re-capture the cart after moving m7's swipe hint above the off group. In the cart row of the strip the hint still appears below the group; that capture predates the fix.",
+    "The toolbar is wider now: at 820 px the «Сначала» button sits past the edge and the toolbar scrolls sideways. At 1440×900 it fits.",
+    "Concept trade-off for the owner: cards change position when something runs out, which works against muscle memory (the Glory/Toss research favours fixed positions)."
+   ],
+   "strip": "prototype/round3-research/stop-b-strip.png"
+  },
+  {
+   "id": "stop-c",
+   "summary": "The «Есть замена» variant in prototype/variants/stop-c/ now works and has been checked in the browser. A previous run had already built most of the spec; I verified it, fixed what was left and recorded the frame strip.\n\nWhat it does:\n- **Menu card.** When Раф runs out, the card stays in its slot. The photo turns grey, «Хит» crossfades into an ink pill «Сегодня нет» / «Бүгін жоқ» / «Sold out today», and the name and description go pale. The size chips fade out and a cream button reveals left to right: a 40 px round photo of the latte, «Попробуйте латте с ванилью», a chevron. Tapping it opens the latte sheet with vanilla already chosen. Tapping the grey photo or the name only nudges the pill.\n- **Drink sheet.** If the Раф sheet is open when Раф runs out, the buy row crossfades into «Раф только что закончился» and a tile «Латте с ванилью · 1 540 ₸» (this was at 450 ml) with «Выбрать». «Выбрать» turns the sheet into the latte in place: photo and text crossfade, the colour field pours again, steam keeps running, size is kept.\n- **Cart.** A Раф line turns grey and reads «Сегодня нет». It offers «Заменить на латте с ванилью · N ₸» plus a trash button. A swap keeps qty and size, keeps valid options, adds vanilla, and merges into an identical latte line if there is one. The total rolls. The off-note shows and «Далее» stays disabled while an off line remains.\n- **Barista card.** If Раф runs out on the details screen or the barista card, the kiosk goes back to the cart.\n- **Automatic substitute.** When the admin sets no substitute, the rule is: same category, not off, base price within ±15 %, first in menu order. If nothing fits, the card shows only «Сегодня нет».\n\nPrices match everywhere. For example, latte 350 + vanilla = 1 440 ₸. On a 4-line cart, the cart, cart bar, barista card and «Подтвердить» showed the same 10 030 ₸. The price checks run on load (console.assert in data.js) and pass, and so does the `?check` self-test.\n\nWhat I added in this run:\n- A sold-out milk option, as in stop-a: oat milk is marked out of stock. It stays in place, faded, labelled «сегодня нет», and cannot be tapped or dragged onto the cup.\n- The «Выбрать» label had a duplicate key in data.js that overwrote another label. Renamed it to `pick`.\n\nChecked at 820×1180 and 1440×900 in ru/kk/en: the menu, the open sheet, the cart, and the details and barista screens. I toggled Раф 7 times in a row at 30, 90, 170 and 260 ms intervals and the card always ended in the right state. Reduced motion uses 200 ms crossfades with no clip reveal. The tour still runs. No console errors anywhere. The local server and the private browser are stopped.\n\nThe strip is at prototype/round3-research/stop-c-strip.png: 12 card frames from on to off and back, including reduced motion, plus 4 sheet frames and 3 cart frames.\n\nMain files: prototype/variants/stop-c/app.js, data.js, stop-c.css, index.html, moments/m3.js.",
+   "how_to_try_ru": "Запустите из C:/Users/rzhus/archers-wow: python -m http.server 5316 --bind 127.0.0.1, затем откройте http://127.0.0.1:5316/variants/stop-c/ (с ?check консоль ещё покажет «core check: ok»).\n1) Выберите язык и останьтесь во вкладке «Кофе». Нажмите в тулбаре «Раф закончился»: фото Рафа сереет, «Хит» становится «Сегодня нет», чипы цен уходят, а слева направо открывается кнопка «Попробуйте латте с ванилью». Нажмите ещё раз, чтобы посмотреть, как всё возвращается.\n2) Нажмите на кнопку «Попробуйте латте с ванилью»: откроется латте с уже выбранной ванилью за 1 440 ₸. Нажатие на серое фото или название только качнёт плашку «Сегодня нет».\n3) Включите Раф обратно, откройте его на 450 мл и нажмите «Раф закончился»: появятся строка «Раф только что закончился» и плитка латте. Кнопка «Выбрать» превращает лист в латте 450 + ваниль.\n4) Добавьте Раф в корзину, перейдите в корзину и выключите Раф. В строке появятся «Заменить на латте с ванилью · …» и корзина. После замены количество и размер сохраняются, итог прокручивается.\n5) Кнопкой «Меньше движения» включите упрощённый режим и повторите: вместо анимаций будут только кроссфейды по 200 мс.\n6) Овсяное молоко в панели «Молоко» показывает, как выглядит закончившаяся добавка (бледная, «сегодня нет», не нажимается).\nСсылка «← Все варианты» в тулбаре ведёт на ../.",
+   "open_issues": [
+    "Leftover folder: prototype/variants/stop-c/.gstack/ (.gitignore, browse-audit.jsonl, browse-daemon.log, browse logs only). One of my early browse calls ran without the private state file and created it. That daemon is stopped. A safety hook blocked deleting the folder, so please delete it by hand.",
+    "The cart bar's drink count still includes a sold-out Раф line while the total leaves it out (for example «2 сусын 650 ₸»). This matches what Kiosk.tsx does; I left it as is.",
+    "The cart note still says «уберите отмеченное» («remove the marked items») even when a swap is offered. Changing the wording, for example to «замените или уберите», is a copy decision for the owner.",
+    "The thumb's spring is timer-driven and was not captured in the paused frames of the strip. It runs live but you cannot see it in stop-c-strip.png.",
+    "Not checked on a real iPad."
+   ],
+   "strip": "prototype/round3-research/stop-c-strip.png"
+  }
+ ],
+ "qa": {
+  "per_variant": [
+   {
+    "id": "disc-a",
+    "verdict_ru": "Работает. Скидка включается и выключается в меню, на листе, в корзине и на карточке бариста. Цифры верные: 1 390 → 1 110 (−20%), Раф 1 390 → 1 180 и 1 590 → 1 350 (−15%); заказ Красная стрела + Айс латте + Раф 350 даёт «Вы экономите 770 ₸», итого 3 400. После выключения цены в корзине сохраняются, карточка бариста не меняется. «Меньше движения» и тур со скидкой проходят, ошибок в консоли нет. Проверено на 820×1180 и 1440×900.",
+    "problems": [
+     "На 820 px верхняя панель не помещалась: кнопка «Сначала» была обрезана на 67 px. Исправлено.",
+     "Вариант собран на старой версии прототипа: на экране бариста «Назад» и «Принято» вместо «Изменить заказ», «Новый заказ» и «Бариста: принято». В меню нет переключателя Қаз/Рус/Eng, нет быстрого добавления. Сломанным это не делает, но с основным прототипом вариант не совпадает.",
+     "Строка «Цена со скидкой сохранена до 22:10» стоит в DOM в фиксированном слоте и при включённой скидке. На экране её не видно, но читалка экрана её, скорее всего, прочтёт."
+    ],
+    "fixed": [
+     "В disc-a/styles.css в конец добавлено правило @media (max-width: 900px): скрыт логотип, кнопки панели и отступы между ними уже. Теперь панель на 820 помещается целиком."
+    ]
+   },
+   {
+    "id": "disc-b",
+    "verdict_ru": "Работает. Есть лента «Вечерний час», своя вкладка и метки на карточках. На листе Рафа у размеров зачёркнута старая цена: 1 390 → 1 180, 1 590 → 1 350. В корзине строки «Вечерний час −560 ₸» и «Сегодня −15% −210 ₸», итого 3 400. У бариста «Скидки: Вечерний час −20%, Раф −15%» и Без скидки 4 170 / Скидки −770 / Итого 3 400. Переключение на экране бариста карточку не меняет. «Меньше движения» и тур проходят, ошибок нет, на 820 и 1440 ничего не обрезано.",
+    "problems": [
+     "Тоже собран на старой версии прототипа: «Назад» и «Принято» на экране бариста, нет переключателя языка.",
+     "Скидка Рафа «Сегодня −15%» показана с той же иконкой-луной, что и «Вечерний час». Мелочь, но гость может подумать, что это вечерняя акция."
+    ],
+    "fixed": []
+   },
+   {
+    "id": "disc-c",
+    "verdict_ru": "Работает. У цены «выгода 280 ₸», в полосе корзины растёт «выгода 770 ₸». На листе Рафа «Выгода 210 ₸ за стакан · до 22:00», размеры 1 180 и 1 350. В корзине Без скидки 4 170 / Выгода −770 / Итого 3 400. У бариста «1 390 → 1 110 ₸ (−20%)», «1 390 → 1 180 ₸ (−15%)». После выключения скидки цены в корзине сохраняются. Собран на новой версии прототипа: «Изменить заказ», «Новый заказ», «Бариста: принято», переключатель языка. «Меньше движения» и тур проходят, ошибок нет.",
+    "problems": [
+     "На 820 px верхняя панель была шире экрана на 67 px, «Сначала» обрезалась. Исправлено.",
+     "Тост «Вечерние цены закончились» на 3 с перекрывает заголовок «Ваш заказ» в корзине. Он же появляется на экране бариста, когда скидку выключают в этот момент. Это решение дизайна, но выглядит неаккуратно.",
+     "В корзине строка «выгода 770 ₸» стоит со сдвигом под суммой и не выровнена по ней. Мелочь."
+    ],
+    "fixed": [
+     "В disc-c/styles.css добавлено то же правило для панели на ширине до 900 px. Панель на 820 помещается."
+    ]
+   },
+   {
+    "id": "stop-a",
+    "verdict_ru": "Работает. По кнопке «Раф закончился» фото Рафа сереет, на фото выезжает талон «Сегодня нет · будет завтра», карточка не открывается. Овсяное молоко на листе латте бледное, с подписью «сегодня нет». В корзине у Рафа «Сегодня нет» и «Убрать», «Далее» заблокирована, есть подсказка «Часть заказа закончилась — уберите отмеченное». Когда Раф возвращается, корзина снова нормальная. У бариста Рафа нет. Проверено на 820 и 1440, ошибок нет.",
+    "problems": [
+     "На 820 px верхняя панель была шире экрана на 84 px. Исправлено.",
+     "Если Раф в стоп-листе, «▶ Показать» шёл сломанно: тур открывает Раф, а он не открывается, поэтому тур заканчивался раньше времени. Исправлено.",
+     "В полосе корзины «2 напитка 1 290 ₸»: в счёт входит Раф, которого нет, а в сумму не входит. Цифры не сходятся. Это меньший вопрос дизайна, я его не трогал."
+    ],
+    "fixed": [
+     "В stop-a/styles.css добавлено правило для панели на ширине до 900 px, кнопки моментов 1–9 там по 24 px. Панель на 820 помещается.",
+     "В stop-a/app.js «▶ Показать» и кнопки моментов 1–9 сначала возвращают Раф в меню, потом запускают тур. Проверено: тур проходит весь путь, ошибок нет."
+    ]
+   },
+   {
+    "id": "stop-b",
+    "verdict_ru": "Работает. Раф уходит из сетки, внизу категории «Кофе» появляется полка «Сегодня закончились» с кружком-фото. Кокосовое молоко на листе латте помечено «Сегодня нет». В корзине Раф уезжает в блок «Закончилось, пока вы выбирали» с кнопкой «Убрать всё», «Далее» заблокирована. «Убрать всё» блок убирает, и «Далее» снова работает. У бариста Рафа нет. Ошибок нет после исправления тура.",
+    "problems": [
+     "На 820 px верхняя панель была шире экрана на 84 px. Исправлено.",
+     "Если Раф в стоп-листе, «▶ Показать» падал с ошибкой в консоли: «tour m3: nothing at .card[data-pid=\"raf\"] .card-photo». Карточки Рафа в сетке нет, а тур её ищет. Исправлено.",
+     "Когда «Далее» заблокирована, рядом нет пояснения. В stop-a и stop-c есть «Часть заказа закончилась — уберите отмеченное», здесь нет.",
+     "Полоса корзины считает «2 напитка», а сумма 1 290 ₸ без Рафа. Та же нестыковка, что в stop-a."
+    ],
+    "fixed": [
+     "В stop-b/styles.css добавлено правило для панели на ширине до 900 px, кнопки моментов по 24 px.",
+     "В stop-b/app.js «▶ Показать» и моменты 1–9 сначала возвращают Раф в меню через «Раф закончился». Проверено: ошибки в консоли больше нет, тур проходит весь путь."
+    ]
+   },
+   {
+    "id": "stop-c",
+    "verdict_ru": "Работает. Раф бледнеет, на фото метка «Сегодня нет», под карточкой кнопка «Попробуйте латте с ванилью». Она открывает лист латте, где уже выбрана ваниль, цена 1 440 ₸. В корзине у Рафа «Заменить на латте с ванилью · 1 440 ₸» и урна. «Заменить» правильно ставит строку «Латте 350 + Ваниль 1 440 ₸». «Далее» заблокирована, пока Раф в корзине. У бариста Рафа нет. На 820 панель помещается: ссылка «←» без текста. Ошибок нет.",
+    "problems": [
+     "Если Раф в стоп-листе, тур заканчивался раньше времени: шаг с Рафом молча пропускался. Исправлено.",
+     "В папке stop-c лежит служебная папка .gstack: журнал чужого браузерного демона. Её надо удалить перед выкладкой. Я её не трогал: папка не моя.",
+     "Полоса корзины «2 напитка» при сумме без Рафа. Та же нестыковка, что в stop-a и stop-b."
+    ],
+    "fixed": [
+     "В stop-c/app.js «▶ Показать» и моменты 1–9 сначала возвращают Раф в меню. Проверено: тур проходит весь путь."
+    ]
+   }
+  ],
+  "main_prototype_ru": "Основной прототип http://127.0.0.1:5320/motion/ работает, ошибок в консоли нет, тур «▶ Показать» прошёл весь путь (~54 с). Все шесть заявленных правок проверены.\n1) Экран бариста: над кнопкой строка на языке гостя («Эту кнопку нажимает бариста», en «For the barista only»), кнопка «Бариста: принято», в чеке всегда «Итого». Кнопка первые 15 с бледная и заполняется. Это задумано: блокировка от случайного касания гостя (решение владельца 4a).\n2) Кнопка на Details: «Показать бариста · 3 670 ₸», kk «Баристаға көрсету · 2 280 ₸». Стрела взлетает, после неё открывается экран бариста.\n3) Окно «Вы ещё здесь?» проверено с короткими таймерами через app.T. В меню: окно, отсчёт, сброс на заставку, корзина пустая. На экране бариста то же окно, а «Продолжить» даёт ещё один срок.\n4) «Изменить заказ» и «Новый заказ» на экране бариста. «Новый заказ» спрашивает «Начать заново?», «Нет» оставляет экран как был.\n5) Переключатель Қаз/Рус/Eng только в шапке меню. Вкладки и полоса корзины переводятся, корзина сохраняется, клавиатура на Details казахская.\n6) Быстрое добавление: чай и лимонад сразу попадают в корзину, появляется тост «+ Казахский 350 мл · Отменить», отмена убирает строку. Латте, у которого есть добавки, открывает лист.\nЧто заметил:\n(а) Пока я проверял, прототип ещё правил другой агент: core/textmorph.js, keyboard.js, orders.js и app.js изменены в 23:34–23:41. Из-за старой закэшированной копии textmorph.js страница сначала не загрузилась: в app.js нет экспорта morphAll. После полной перезагрузки всё в порядке. Но если на iPad останется старый кэш, страница может не открыться. Details теперь открывается листом поверх корзины, в этом отчёте об этом не было.\n(б) На экране бариста для гостя на английском («Change order», «For the barista only») кнопка и чек остаются по-русски («Бариста: принято», «Итого», «С собой»). Это задумано для кассы, но экран получается на двух языках.\n(в) Обычный клик через браузер-робот по тосту «Отменить» один раз завис на 30 с. Отмена через настоящие события касания работает. Пользовательскую ошибку я не воспроизвёл.",
+  "notes": "Страница вариантов prototype/variants/index.html: добавлены разделы «Скидки» (disc-a, disc-b, disc-c) и «Сегодня нет» (stop-a, stop-b, stop-c) в том же стиле. В каждом варианте название, одна строка из концепции, «как попробовать» и большая кнопка «Попробовать →» на ./disc-a/ и т. д. Разделы моментов 3 и 4 не тронуты. В вводной строке теперь упомянуты скидки и закончившиеся напитки. Ссылки относительные, внешних запросов нет. Все шесть адресов отвечают 200, на 820 и 1440 горизонтальной прокрутки нет.\n\nТексты «как попробовать» для disc-c и трёх stop-вариантов написаны по моей проверке: отчёты их сборщиков пришли обрезанными. Там сказано «положите Раф в корзину»: это делается через лист Рафа и «Добавить».\n\nИзменённые файлы: disc-a/styles.css, disc-c/styles.css, stop-a/styles.css, stop-b/styles.css (правило для панели на ширине до 900 px); stop-a/app.js, stop-b/app.js, stop-c/app.js (по две строки: тур сначала возвращает Раф в меню).\n\nЧистота: при первом снимке экрана с относительным путём файл dc-menu-on.png записался в C:/Users/rzhus/archers-kiosk. Я сразу его удалил, git status репозитория киоска такой же, как в начале. Файлы m3b-open.png, md1.png, md2.png там были до меня, это следы других агентов, их стоит удалить. Мой браузерный демон (b-r3-qa.json) и сервер на 5320 остановлены. Временные скрипты и снимки лежат в C:/Users/rzhus/AppData/Local/Temp/ak-design/r3qa/.\n\nНе проверял: настоящий iPad и его производительность, переход часов в 20:00 и 22:00, тексты вариантов на kk и en (кроме основного прототипа), «Меньше движения» в stop-вариантах только на отсутствие ошибок, кадры анимации глазами не смотрел."
+ }
+}

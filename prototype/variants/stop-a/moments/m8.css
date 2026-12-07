@@ -1,0 +1,23 @@
+/* m8 · styles of this moment only (owner: see m8.js). Loaded after styles.css. */
+
+/* the cup by the name: it takes the countdown line's place (the 120 s timeout itself still runs) */
+.show.m8 .countdown { visibility: hidden; }
+.show.m8 .receipt { position: relative; }
+.show.m8 .receipt-name { padding-right: 100px; }
+.m8-cup { position: absolute; top: 20px; right: 20px; width: 88px; height: 88px; pointer-events: none; }
+.m8-cup svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.m8-track, .m8-arc { fill: none; stroke-width: 3; }
+.m8-track { stroke: rgb(101 1 3 / .14); }
+.m8-arc { stroke: var(--color-primary); stroke-linecap: round; }
+/* coffee, mixed with the wine (PLAN: drink colours are ≈60% wine), rising in a cream cup */
+.m8-liq { position: absolute; inset: 7.5px; clip-path: circle(50%); background: var(--color-bg); }
+.m8-liq > i {
+  position: absolute; inset: 0; display: block;
+  background: color-mix(in oklab, var(--color-primary) 60%, #8a5733);
+  box-shadow: inset 0 2px 0 rgb(251 246 236 / .18);
+}
+.m8-heart {
+  fill: var(--color-cream); stroke: var(--color-cream); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round;
+  transform-box: fill-box; transform-origin: 50% 60%;
+}
+.m8-tail { fill: none; stroke: #F3EADB; stroke-opacity: .95; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 31 40; }

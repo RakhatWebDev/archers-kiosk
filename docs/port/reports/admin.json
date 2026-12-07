@@ -1,0 +1,421 @@
+{
+ "refs": {
+  "refs": [
+   {
+    "title": "Uber Eats Orders: как пометить позицию «нет в наличии» (официальный learning center)",
+    "url": "https://merchants.ubereats.com/gb/en/resources/learning-center/uber-eats-orders-app/",
+    "opened_ok": true,
+    "what_ru": "Меню кофейни (Iced Americano, Macchiato, Piccolo…) списком. В каждой строке кнопка-пилюля «In stock ▾». Сверху есть фильтр-чип «Sold out (20)». Позицию снимают «на сегодня» или «бессрочно». Если товар кончился посреди заказа, его отмечают через «⋯» у строки.",
+    "takeaway": "Стоп-лист делаем пилюлей прямо в строке напитка, без захода в карточку. Варианты: «Есть», «Сегодня нет» (сама вернётся завтра) и «Снято надолго». Сверху нужен чип-фильтр «Сегодня нет (N)», чтобы за секунду увидеть, что выключено.",
+    "frames": [
+     "prototype/admin-research/img/ref-ubereats-in-stock-pill.png"
+    ]
+   },
+   {
+    "title": "Square: Mark items and modifiers as sold out (help 8430)",
+    "url": "https://squareup.com/help/gb/en/article/8430-mark-items-and-modifiers-as-sold-out",
+    "opened_ok": true,
+    "what_ru": "В Item library у каждой позиции есть пилюля статуса («Available»). Клик открывает окно: «Sold out» и переключатель «Choose a time to reset to available». Если у позиции есть варианты (размеры), выбирают конкретный вариант. На странице нет картинок, только текст.",
+    "takeaway": "Доступность ставится на уровне размера, а не только напитка («нет 0,4 л, а 0,3 л есть»). Сама возвращается в «есть» в заданное время: по умолчанию завтра в час открытия, и владелец не забудет включить.",
+    "frames": []
+   },
+   {
+    "title": "Saby Presto: Добавить блюдо в стоп-лист",
+    "url": "https://saby.ru/help/presto/menu/stop",
+    "opened_ok": true,
+    "what_ru": "Блюдо выбирают из каталога, где рядом видны остаток и цена. Затем заполняют карточку стоп-листа: остаток в порциях, «Отсутствует с … по …» (если дата неизвестна, поле оставляют пустым), точки продаж и причину («Ждём поставку мяса»). Есть история стоп-листа.",
+    "takeaway": "Для «Сегодня нет» достаточно «с сейчас по конец дня» и необязательной причины. Короткая история «кто и когда выключил» даёт тот же эффект, что и отмена. Остаток в порциях нам не нужен: это лишний ввод.",
+    "frames": [
+     "prototype/admin-research/img/ref-saby-stoplist-until.png"
+    ]
+   },
+   {
+    "title": "Saby Presto: Настроить акцию «Счастливый час»",
+    "url": "https://saby.ru/help/presto/sistema/popular/lucky_hour",
+    "opened_ok": true,
+    "what_ru": "Форма акции читается как фраза: «Скидка % [30] на товары». Есть переключатель «Вручную / Автоматически». Окно «Период действия»: даты, время 19:30–20:30, дни недели чипами пн…вс с кнопкой «выбрать все». Товары отмечают галочками в каталоге с поиском, там видны остаток и цена.",
+    "takeaway": "Расписание: одна строка времени «с–до» плюс 7 чипов дней, по умолчанию выбраны все («ежедневно»). Тумблер «Вручную/Автоматически» — это та же развилка, что и наш открытый вопрос про кассу Quick Resto. Режим кассы лучше показать в форме явно, а не прятать.",
+    "frames": [
+     "prototype/admin-research/img/ref-saby-happyhour-days.png",
+     "prototype/admin-research/img/ref-saby-happyhour-items-auto.png"
+    ]
+   },
+   {
+    "title": "Quick Resto — акция «Счастливые часы» (видео Pos-Life, YouTube)",
+    "url": "https://www.youtube.com/watch?v=Lm_VxHXrrI0",
+    "opened_ok": true,
+    "what_ru": "Видео о бэк-офисе той самой кассы, что стоит в кофейне. По субтитрам: «Скидка → Скидка по расписанию → Создать». Дальше название, тип (процентная или абсолютная), процент, группы или отдельные блюда, места реализации, период действия (по умолчанию ставится на 5 лет), дни недели (в примере только четверг) и время. Кадры раскадровки мелкие (160×90), по ним видна только модальная форма и сетка календаря.",
+    "takeaway": "В Quick Resto есть автоскидка по расписанию на группы и блюда. Значит, ту же акцию можно завести в кассе, и кассир ничего не будет делать руками. Поэтому в нашей админке рядом со скидкой нужен простой статус «Касса: настроено в Quick Resto / кассир вручную». Решает это владелец.",
+    "frames": [
+     "prototype/admin-research/img/ref-quickresto-happyhour-storyboard.png"
+    ]
+   },
+   {
+    "title": "Toast: How to Set Up Discounts (официальное видео, YouTube)",
+    "url": "https://www.youtube.com/watch?v=Jzr3uytzY6M",
+    "opened_ok": true,
+    "what_ru": "Toast Web, вкладка Availability у скидки: «Dates available» с–по и кнопка Clear, «Days of the Week Available» — круглые чипы Su…Sa с галочкой «All days», «Hours available» («hours apply in Eastern time») и «+ Add hours». В списке скидок есть тумблер Active. Изменения нужно отдельно «Save and Publish».",
+    "takeaway": "Круглые чипы дней с «Все дни», часовой пояс прямо в подписи («время Алматы») и тумблер «Активна» в списке, чтобы выключать без удаления. Отдельный шаг «Publish» у Toast путает, у нас сохранение должно сразу идти на киоск.",
+    "frames": [
+     "prototype/admin-research/img/ref-toast-discount-availability.png"
+    ]
+   },
+   {
+    "title": "Toast Platform Guide: Time-specific price",
+    "url": "https://doc.toasttab.com/doc/platformguide/adminTimeSpecificPrice.html",
+    "opened_ok": true,
+    "what_ru": "Цена позиции зависит от времени: Base Price плюс таблица Time Prices из строк «начало, конец, дни, цена». Документация прямо предупреждает о пересечении интервалов (12:00 одновременно и конец, и начало). В общей таблице позиций такие цены видны, но не редактируются. Время берётся местное для каждой точки. Скриншотов на странице нет.",
+    "takeaway": "Базовая цена остаётся неизменной, а скидка — это слой поверх неё со своим окном времени. Пересечения окон и «до» раньше «с» (например 22:00–02:00) нужно проверять сразу при вводе, а не на киоске. В строке таблицы показываем итог («−20% 20:00–22:00»), но, в отличие от Toast, даём править его там же.",
+    "frames": []
+   },
+   {
+    "title": "Wolt Merchant Portal: A guide to managing your menu",
+    "url": "https://merchant.wolt.com/en/ltu/learning-center/manage-menu",
+    "opened_ok": true,
+    "what_ru": "В Listing manager слева коллекции «All items / All disabled / Items with no category» и категории со счётчиками. Справа список с чекбоксами, «Select all N items», поиск и цена в строке. В «tableview» прямо в строке правятся название, цена, цена со скидкой и вкл/выкл, можно сразу несколько позиций, потом «сохранить или отменить» пачкой. Остальные поля открываются в боковой панели.",
+    "takeaway": "Самое близкое к нашей задаче: инлайн-таблица «цена → цена со скидкой → вкл/выкл», чекбоксы для массовых действий и одна общая кнопка «Сохранить / Отменить изменения». Коллекция «Выключенные (N)» в боковом меню дублирует чип стоп-листа.",
+    "frames": [
+     "prototype/admin-research/img/ref-wolt-listing-manager.png"
+    ]
+   },
+   {
+    "title": "Яндекс Еда Вендор: Акции (справка)",
+    "url": "https://yandex.com/support/eda-vendor-ru/ru/tools/stocks",
+    "opened_ok": true,
+    "what_ru": "Создание акции в две колонки. Слева форма (состав, рестораны «Выбрано 3 из 14», период «17—31.03.2026», размер выбирается готовыми чипами 30/50/100/150). Справа «Предпросмотр» — как это увидит гость в приложении, с бейджем «−20%». Внизу закреплённая панель «Сохранить / Отменить» или «Запустить».",
+    "takeaway": "Живой предпросмотр рядом с формой: при вводе % сразу видно «1 290 → 1 030 ₸» и мини-карточку напитка, как на киоске. Частые значения процента даём чипами (10/15/20/30) и полем «своё». Панель «Сохранить / Отменить» закрепляем снизу, это удобно и на телефоне.",
+    "frames": [
+     "prototype/admin-research/img/ref-yandex-eda-promo-preview.png",
+     "prototype/admin-research/img/ref-yandex-eda-promo-form.png"
+    ]
+   },
+   {
+    "title": "Square: Bulk Edit Your Item Library (официальное видео, YouTube)",
+    "url": "https://www.youtube.com/watch?v=3SDqr9MhGWo",
+    "opened_ok": true,
+    "what_ru": "Square Item library: у позиции (Bomber) вложенные строки вариантов Small/Medium/Large, у каждой своя цена и остаток. Массовая правка идёт через экспорт в Excel и обратный импорт. Ведущий сам предупреждает, что этот путь хрупкий: нельзя трогать заголовки, нужны обязательные поля, спецсимволы ломают импорт.",
+    "takeaway": "Каждый размер — подстрока под напитком со своей ценой, доступностью и итоговой ценой со скидкой. Массовую правку через Excel не делаем, для 30–50 напитков хватит чекбоксов и действия «Скидка для выбранных».",
+    "frames": [
+     "prototype/admin-research/img/ref-square-item-library-variations.png"
+    ]
+   },
+   {
+    "title": "Square: Create and edit discounts (help 3955; ссылка 6606 «Happy Hour» ведёт сюда)",
+    "url": "https://squareup.com/help/gb/en/article/6606-happy-hour-and-discounts-with-square-for-restaurants",
+    "opened_ok": true,
+    "what_ru": "Скидки бывают ручные (кассир нажимает) и автоматические (касса применяет сама, когда выполнены условия). Правила одинаковы для обоих типов: категория или позиции, расписание (дни и время, пример — Happy Hour) и диапазон дат. Тип ручных: сумма, процент или «процент на кассе». Ручную скидку суммой нельзя дать на позицию, только на весь чек. Картинок на странице нет.",
+    "takeaway": "Слова «ручная / автоматическая» — готовая формулировка для нашего вопроса про кассу Quick Resto. Скидка задаётся одной сущностью «−20%, ежедневно 20:00–22:00» с списком напитков или категорий. Копировать её в каждую строку не нужно.",
+    "frames": []
+   }
+  ],
+  "patterns": "ЧТО ПОВТОРЯЕТСЯ У ЛУЧШИХ\n\n1. Стоп-лист — одна пилюля в строке, а не форма. Так сделано у Uber Eats («In stock ▾»), Square (status pill) и Wolt (вкл/выкл в tableview). Варианты: «Есть / Сегодня нет / Снято». «Сегодня нет» само возвращается завтра: у Uber «for the day», у Square «reset to available at…», у Saby «по …». Сверху чип-фильтр «Сегодня нет (N)» (Uber «Sold out (20)», Wolt «All disabled»). Для нас это значит: тап по пилюле → «Сегодня нет» по умолчанию до открытия завтра (по Алматы) и необязательная причина. Доступность ставится и на уровне размера: Square позволяет снять один вариант.\n\n2. Цены правятся прямо в таблице, размеры — подстроки. У Square Item library варианты Small/Medium/Large идут подстроками со своими ценами. У Wolt tableview в строке правятся цена, цена со скидкой и вкл/выкл, можно сразу несколько позиций, затем общая кнопка «сохранить / отменить». Для нас: строка напитка, под ней строки размеров, у каждой «Цена | −% | Итог | Наличие». Несохранённые правки подсвечиваются, и снизу закреплена панель «Сохранить N изменений / Отменить».\n\n3. Скидка — отдельная сущность с расписанием, а не поле цены. У всех (Square, Toast, Saby, Quick Resto) это «% + дни недели + время с–до (+ даты) + к каким позициям или группам». Расписание оформлено одинаково: 7 чипов дней с «Все дни» (Toast, Saby) и одна пара времени. Toast подписывает часовой пояс прямо у поля. У Toast time-specific price базовая цена не меняется, скидка лежит слоем поверх. Для нас: «−20% · ежедневно · 20:00–22:00 · время Алматы» и список напитков. В строке таблицы показываем результат («1 290 → 1 030 ₸, 20:00–22:00»).\n\n4. Живой предпросмотр результата. Яндекс Еда Вендор держит форму слева и «Предпросмотр» глазами гостя справа, с бейджем «−20%». Предлагаем: при вводе % сразу пересчитывать итог для каждого выбранного размера (1 290 → 1 030 ₸) с правилом округления до 10 ₸, видимым и проверенным тестом. Рядом мини-карточка, как на киоске. Частые проценты даём чипами 10/15/20/30 и полем «своё» (у Яндекса суммы бонуса тоже чипами).\n\n5. Массовые действия. У Wolt чекбоксы и «Select all N items», у Saby отметка товаров в каталоге с поиском, у Square/Toast скидка на категорию. Для нас: выбрать несколько напитков или всю категорию → «Скидка…», «Сегодня нет», «Вернуть всё». Массовую правку через Excel не делаем (Square сам показывает, как это ломается).\n\n6. Что действует сейчас и что по расписанию. Обычно это тумблер Active у скидки (Toast) и статус «Используется» (Saby). Для нас: в шапке плашка «Сейчас: −20% на 6 напитков до 22:00» или «Следующая: сегодня 20:00». В списке статусы «Идёт сейчас / Ждёт 20:00 / Выключена», а тумблер выключает скидку без удаления.\n\n7. Риск и отмена. Явное подтверждение нужно только для массовых и денежных операций («Изменить цену у 12 позиций?»). После тумблера наличия хватит тоста «Отменить» на 5–10 с. У Saby есть история стоп-листа. Для нас: короткий журнал «кто / что / когда» и отмена последнего действия. При вводе проверяем окно времени («до» раньше «с», пересечение двух скидок на один напиток) и итоговую цену ≤ 0.\n\n8. Телефон и iPad. Uber Eats Orders работает с планшета и телефона, у Яндекса панель «Сохранить / Отменить» закреплена снизу. Для нас: на узком экране таблица превращается в карточки напитков, а размеры раскрываются аккордеоном. Пилюля наличия и ввод % крупные, под палец (≥ 44 px).\n\n9. Открытый вопрос про кассу. Saby (тумблер «Вручную / Автоматически») и Square (ручные и автоматические скидки) считают это главной развилкой. Quick Resto, по видео, умеет «Скидку по расписанию» на группы и блюда, значит автоматический вариант возможен. Решать будет владелец, но в форме скидки нужна строка «Касса: настроено в Quick Resto автоматически / кассир даёт вручную» и предупреждение, если расписания на киоске и в кассе могут разойтись.",
+  "summary_ru": "Нашёл и открыл 11 источников: Uber Eats, Square (3), Saby Presto (2), Quick Resto (видео), Toast (видео и документация), Wolt, Яндекс Еда Вендор. В prototype/admin-research/img/ сохранено 12 кадров ref-*.png.\n\nВывод для админки. Рабочий стол — таблица напитков с подстроками размеров: «Цена | −% | Итог | Наличие». Наличие — пилюля в строке, «Сегодня нет» само возвращается завтра. Над таблицей чип «Сегодня нет (N)». Скидка — отдельная сущность «−20% · ежедневно 20:00–22:00 (Алматы) · напитки». Дни выбираются чипами, при вводе процента сразу виден итог (1 290 → 1 030 ₸) и мини-карточка, как на киоске. Чекбоксы позволяют сделать массовую скидку или стоп. Плашка показывает, что действует сейчас, а что начнётся позже. Снизу закреплена панель «Сохранить / Отменить» и есть тост «Отменить». По Quick Resto: в видео бэк-офиса есть «Скидка по расписанию» на группы и блюда, так что касса, похоже, может давать скидку сама. Это должен подтвердить владелец; в форме нужна строка о режиме кассы.\n\nЧего нет и что не проверено. YouTube не воспроизводит видео в headless-браузере («Что-то пошло не так»), поэтому кадры видео взяты из официальных раскадровок YouTube. У Toast они читаемые (320×180), у Quick Resto мелкие (160×90), там видна только общая форма. Perplexity без квоты, вместо него работал WebSearch. Справки Quick Resto в открытом доступе не нашлось, вывод о ней сделан по субтитрам партнёрского видео. Glovo, Lightspeed, Poster, iiko и Shopify не открывал: у Poster и Shopify подходящие страницы не нашлись или перенаправили на другие. Приватный демон браузера остановлен, никуда не входил."
+ },
+ "audit": {
+  "can_today_ru": "Админка сейчас (src/Admin.tsx, вход только с ролью admin по адресу #/admin) умеет следующее.\n1) Шапка. Переключатель «Планшет принимает заказы» включает и выключает паузу всего киоска (RPC set_paused). Срабатывает с одного нажатия.\n2) Вкладка «Отчёт». Выбираете день (рабочий день считается до 05:00 по Алматы) и видите число принятых заказов, сумму, средний чек и топ-5 напитков. Кнопка «Обновить»; при возврате на вкладку цифры перечитываются сами. Внизу честная подпись: «Точные продажи — в Quick Resto».\n3) Вкладка «Напитки». Напитки сгруппированы по категориям: фото, название, у каждого размера своё поле цены (350 мл, 450 мл) и переключатель «В наличии / Нет». «Нет» ставит напиток в стоп-лист, и гость видит «Сегодня нет».\n4) Вкладка «Добавки». Молоко, сиропы и прочее: цена и переключатель наличия.\nКак меняется цена: нажать на поле, ввести число, нажать Enter или нажать в другое место. Цена сохраняется сразу (RPC set_price). Получается 2 касания и ввод. Допустимы целые числа от 0 до 100 000 ₸. Если цена меняется больше чем на 50%, появится окно «Сохранить?», оно защищает от опечатки вроде 13900 вместо 1390. Любое изменение записывается в журнал admin_events («было → стало», кто изменил), но в админке этот журнал нигде не показан.\nКогда изменения увидит киоск: по подсказке на экране, «при возврате на заставку или в течение 5 минут».\nСкидок нет совсем: в базе нет ни поля, ни функции для скидки, и киоск о скидках не знает.",
+  "problems": [
+   {
+    "severity": "bug",
+    "problem_ru": "Стык времени скидки и цены на сервере. Киоск перечитывает меню раз в 5 минут, а сервер считает цену заново при каждом заказе (place_order). Если границу 20:00 или 22:00 решать по «последнему прочитанному меню», то гость увидит одну сумму, а сервер посчитает другую. Тогда очередь отправки молча подменит сумму на серверную (outbox.ts, price_changed → repriced). Если суммы разойдутся повторно, заказ вообще выпадет из отчёта (dropped: true).",
+    "fix": "Время скидки хранить как правило: процент и часы с–до. Проверять его на киоске по серверным часам (у киоска уже есть server_now() со сдвигом) и на сервере в place_order по now() в Asia/Almaty. Формула округления должна быть одна и та же в TS и SQL. На экранах корзины и «Покажите бармену» пересчитывать цену в момент показа, а не брать её при добавлении в корзину."
+   },
+   {
+    "severity": "bug",
+    "problem_ru": "Повторная заливка меню (npm run db:seed, сгенерированный 20261201120338_menu_seed.sql) перезаписывает цены значениями из data.ts. Все цены, которые менеджер поменял в админке, при этом молча откатятся. Это было и раньше, но со скидками и живыми ценами риск растёт.",
+    "fix": "Перестать запускать сид на рабочей базе либо убрать price из списка on conflict do update. Новые поля скидки в сид не добавлять."
+   },
+   {
+    "severity": "bug",
+    "problem_ru": "Таблица admin_events принимает только kind in ('price','available','pause'). Если записать туда изменение скидки, функция упадёт с ошибкой проверки.",
+    "fix": "В той же миграции расширить check до 'discount'."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "После сохранения нет подтверждения «Сохранено». Появляется только ошибка, и то с текстом Postgres вроде «invalid_input: price». Пока запрос идёт, переключатель и поле не показывают, что работа идёт. На телефоне сохранение срабатывает от любого касания мимо поля, и человек не понимает, сохранилось или нет.",
+    "fix": "Короткая отметка «Сохранено ✓» у поля на 2 секунды. Пока идёт запрос, кнопку блокировать. Коды ошибок переводить на человеческий язык."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "Отменить изменение нельзя, история не видна. Журнал «было → стало» в базе есть, но менеджер не может ни посмотреть, кто и когда менял цену, ни вернуть прошлое значение.",
+    "fix": "Небольшой список «Последние изменения» (10 строк из admin_events) с кнопкой «Вернуть», которая вызывает set_price со старым значением."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "Паузу всего киоска можно включить случайным касанием. Она стоит в шапке рядом с вкладками и работает без подтверждения. На телефоне промахнуться легко, и киоск перестанет принимать заказы. При этом подпись одинаковая в обоих состояниях, отличается только цвет переключателя.",
+    "fix": "Перед включением паузы спрашивать подтверждение. Подпись менять по состоянию: «Принимает заказы» / «На паузе». Можно вынести переключатель из ряда вкладок."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "Стоп-лист «Сегодня нет» сам не снимается. Если напиток выключили вечером, на следующий день он так и останется выключенным, пока кто-то не вспомнит.",
+    "fix": "Спросить у владельца. Если «сегодня» значит именно сегодня, хранить дату и снимать отметку в 05:00, на смене рабочего дня, как уже считается biz_day."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "Отчёт не показывает потерянные и расхождения. Киоск пишет события send_failed, price_changed и unavailable (kiosk_events), но в админке их не видно. Со скидками они как раз и покажут, где сумма киоска разошлась с кассой. Кроме того, отчёт берёт не больше 1000 заказов за день (известное ограничение, в коде помечено как shortcut).",
+    "fix": "В отчёт добавить строку «Расхождения цены / не отправлено: N» со списком. Когда появятся скидки, добавить строку «Скидки за день: −X ₸»."
+   },
+   {
+    "severity": "should",
+    "problem_ru": "Карточка «Покажите бармену» показывает только итог, без цен по строкам. Если на кассе Quick Resto скидку пробивают вручную, кассир не узнает из карточки, что скидка была. Гость увидит 1 030, а кассир пробьёт 1 290.",
+    "fix": "Зависит от ответа владельца. Если скидку делают вручную, на карточке нужна строка «Скидка −20% (20:00–22:00): −560 ₸» над «Итого». Если Quick Resto применяет её сам, хватит короткой пометки «со скидкой»."
+   },
+   {
+    "severity": "nit",
+    "problem_ru": "Часовой пояс. Алматы с 2024 года в UTC+5. Устаревшая база часовых поясов в Postgres или на iPad всё ещё даёт +6, и тогда окно скидки и рабочий день сдвинутся на час. Сейчас это уже влияет на biz_day.",
+    "fix": "Один раз проверить на сервере: select now() at time zone 'Asia/Almaty', и сравнить с часами на iPad. Ничего не запускал, это вопрос к проверке."
+   },
+   {
+    "severity": "nit",
+    "problem_ru": "Порог рабочего дня 05:00 продублирован в adminMath.ts (DAY_CUTOFF_HOUR). Если поменять настройку в базе, отчёт в админке разойдётся с сервером.",
+    "fix": "Брать day_cutoff_hour из settings, которые и так загружаются вместе с меню."
+   },
+   {
+    "severity": "nit",
+    "problem_ru": "Верстку на телефоне проверить не удалось: для этого нужен вход. Судя по коду, строка напитка переносится (flex-wrap), поля цены по 128 px, отступы 24 px. Поля размеров подписаны только «350 мл», без названия напитка над ними. Если добавить поля скидки в ту же строку, на телефоне она станет слишком длинной.",
+    "fix": "Скидку не втискивать в строку. Сделать её раскрывающимся блоком или отдельной вкладкой «Скидки», где одна скидка выбирается галочками сразу на несколько напитков."
+   }
+  ],
+  "discount_touchpoints": "End-to-end touchpoints for a daily % discount (read-only audit; nothing was changed):\n\n1. SCHEMA (new migration). Smallest option: columns on public.products: discount_pct int check (discount_pct between 1 and 90) null, discount_from time, discount_to time, plus a check that all three are null or all are set. All times are Almaty local. If \"how long it runs\" also means a date range, add discount_until date. The discount applies to every size of the product. Modifiers are not discounted (decide this explicitly). Alternative: a promos table (pct, from, to, product_ids) makes \"turn off the evening promo\" one action. It is more code, so start with columns plus a bulk RPC. Existing RLS \"roles read\" policy, the table-level SELECT grant and the supabase_realtime publication on products already cover new columns. Also: ALTER the admin_events kind check to add 'discount'. Add order_items.discount_pct int (snapshot) so the report and any reconciliation with Quick Resto can see which lines were discounted. order_items.unit_price then stores the discounted unit.\n\n2. RPC set_discount(p_ids text[], p_pct int, p_from time, p_to time): SECURITY DEFINER, app_role() = 'admin' only, like set_price. Validates pct 1–90 or all null (null clears), from <> to, non-empty ids, every id found. Writes one admin_events row per id with before/after jsonb. Grants as in ops.sql: revoke from public, anon; grant to authenticated.\n\n3. ONE pricing function, identical in SQL and TS. Window check in Almaty time: t := (now() at time zone 'Asia/Almaty')::time. active := from < to ? (t >= from and t < to) : (t >= from or t < to), which handles windows that cross midnight (22:00–02:00). Rounding in integer math so JS and PG agree: disc(price,pct) = ((price*(100-pct) + 500) / 1000) * 10, i.e. to the nearest 10 ₸. Example: 1290 at -20% gives 1032, rounded to 1030, which matches the owner's example. In SQL use integer division; in TS use Math.floor. Add a shared test table of cases, e.g. in data.test.ts.\n\n4. place_order (latest body in 20261201131044_review_fixes.sql, CREATE OR REPLACE): change `v_unit := v_size.price + v_mods_price` to the discounted size price plus mods. Evaluate the window once per call at now(), before the loop. Store discount_pct in the items jsonb and the insert. p_expected_total stays the guard, so a kiosk/server mismatch returns price_changed as today.\n\n5. Kiosk read path. In sync.ts:51 add the discount columns to the products select. In menuRows.ts add them to the MenuRows type and map them into Product in rowsToMenu. In data.ts add Product.discount?: {pct, from, to}. Change unitPrice() (data.ts:143) to apply disc() when active at serverNow(). cartTotal and outbox p_expected_total (outbox.ts:36) then follow automatically. Displays that read s.price directly need the discounted value plus the old price struck through: Kiosk.tsx 829, 1048, 1055 (size-up delta), 1082. Add a re-render tick at window boundaries, because the 5-min SYNC_MS must not decide when the price flips. The localStorage menu cache (MENU_KEY) must store raw rows, never pre-discounted prices.\n\n6. Boundary behaviour. A cart built at 21:59 and confirmed at 22:01: the server charges full price, and the outbox reprices once silently (outbox.ts:90–95). A second mismatch drops the order from the report. Decide a rule: either recompute on the cart and barista screens before «Принято» (simplest), or accept and log it.\n\n7. Barista card (Kiosk.tsx ~464–483) shows only Итого. Depending on the owner's answer about Quick Resto, add \"Скидка −20%: −N ₸\" above Итого (cashier applies it by hand) or a short \"со скидкой\" note (QR applies it).\n\n8. Admin UI: a Скидки tab or a collapsible section, not inline in DrinkRow, which wraps on phones. Fields: % input plus from/to time inputs, a live preview of every size price (\"1 290 → 1 030 ₸\") using the same disc() function, a multi-select of drinks, an \"Активна сейчас / с 20:00\" status, a Выключить button, and a reminder \"Настройте ту же скидку в Quick Resto\" if QR does not sync.\n\n9. Report: orders.total already becomes the discounted sum. Optionally show \"скидки за день −X ₸\" from order_items (base minus unit). Show kiosk_events price_changed count so drift between the kiosk and the till is visible.\n\n10. Verify once: the Postgres and iPad tzdata both give Asia/Almaty = UTC+5. biz_day already depends on this.",
+  "summary_ru": "Коротко для владельца.\n\nЧто есть сейчас. В админке три вкладки. «Отчёт» показывает заказы, сумму, средний чек и топ-5 за выбранный день. «Напитки» и «Добавки» дают поменять цену каждого размера и отметить напиток «В наличии / Сегодня нет». Ещё есть общий переключатель «Планшет принимает заказы». Цена меняется в 2 касания и сохраняется сразу. Если цена прыгает больше чем на 50%, админка переспросит. Скидок пока нет совсем: ни в базе, ни на киоске.\n\nЧто неудобно или рискованно для менеджера:\n- После сохранения нет надписи «Сохранено», а ошибки выводятся техническим текстом.\n- Изменение нельзя отменить, и не видно, кто что менял, хотя журнал в базе ведётся.\n- Паузу всего киоска легко включить случайным касанием на телефоне.\n- «Сегодня нет» само не снимается на следующий день.\n- Отчёт не показывает заказы, где цена разошлась или заказ не дошёл.\n- Повторная заливка меню разработчиком откатывает цены, которые вы поменяли.\n\nКак сделать скидку правильно. Скидка задаётся правилом «каждый день с 20:00 до 22:00, −20%» на выбранные напитки, можно сразу на несколько. Когда вводите процент, рядом сразу видна новая цена: 1 290 → 1 030 ₸. Цена округляется до 10 ₸, и это правило нужно утвердить. Одну и ту же формулу должны считать и планшет, и сервер, по времени Алматы. Тогда сумма у гостя, на карточке для бармена и в отчёте совпадёт. Добавки (молоко, сироп) предлагаю не скидывать.\n\nВопрос к вам, от него зависит карточка бармена. Quick Resto сам применяет такую же скидку на кассе, или кассир вводит её вручную? Если вручную, на карточке «Покажите бармену» будет строка «Скидка −20%: −560 ₸», чтобы кассир не пробил полную цену. И ещё: «сколько будет действовать» значит только часы каждый день или ещё и даты, например до конца месяца?\n\nЧто я не проверял. Админку не запускал, потому что нужен вход, поэтому вид на телефоне оценён только по коду. Часовой пояс Алматы (UTC+5) на сервере и на iPad не проверял. Код не менял."
+ },
+ "build": {
+  "summary": "The clickable admin prototype is at prototype/admin/ and works at 1440×900, 820×1180 and 390×844. The console showed zero errors throughout, and the self-test passes 84/84 in the browser and in Node under four real time zones (UTC−8, 0, +9, +14). Most of it came from an earlier, untested run of this step. I tested it end to end and fixed what broke.\n\n**Bugs fixed:**\n1. Typo guard skipped (the serious one). Pressing Enter in a price field saved a change of more than 50% (1 290 → 12 900) without asking: the same Enter keypress clicked the confirm dialog's «Сохранить» button. Now Enter cannot reach the dialog, and every confirm opens with «Отмена» selected.\n2. Status chips never updated over time. The 15-second clock tick crashed every time because of a one-character typo in admin.js.\n3. Wrong Russian word forms: «Применить к 4 напитка» and «Для 4 напитка» now read «Применить к 4 напиткам» and «Для 4 напитков».\n4. Display fixes:\n   - Price fields show «1 290» with a space.\n   - The discount column is wider, so «20:00–22:00» stays on one line.\n   - The day chips Пн…Вс fit on one line in the panel.\n   - Guest cards had a large gap between name and description.\n5. Phone header. It stayed pinned at about 180 px and filled the screen. On phones it now scrolls away and takes two rows. The pause label now reads «Принимает заказы» / «На паузе», as the audit suggested.\n\n**Matched to the round-3 concept:** a window over midnight is allowed only up to 05:00, when the business day turns. So 22:00–02:00 works, and 10:00–06:00 is caught as a likely typo. The banner also says how many discounts are active right now.\n\n**What it has:**\n- **Drinks:** photo, name, a price field per size, and an «В наличии / Сегодня нет» switch. Every change gets a «Сохранено» mark, a toast with «Отменить», and a journal entry with «Вернуть».\n- **Discount panel:** % field plus quick chips; live «1 290 → 1 030 ₸» for every size; «По расписанию / Всегда»; day chips plus «Каждый день»; time from–to in Almaty time; on/off switch; a «Сейчас» status line; a guest-card preview; the Quick Resto reminder; «Удалить скидку». Each row shows a status chip («Действует сейчас» / «Сегодня с 20:00» / «Выключена») and a one-tap on/off switch.\n- **Bulk:** tick several drinks or a whole category, apply one discount after a summary of what changes (including which drinks' current discount it replaces), or mark them «Сегодня нет» / «В наличии».\n- **Filters:** Все / Со скидкой / Сегодня нет, with counts, plus search.\n- **Как видит гость:** the menu with the old price struck through, the new price and «−20%».\n- **Rounding:** down to 10 ₸, stated with a worked example in the discount panel.\n- **Demo clock:** shows any day and time in Almaty; real time ignores the computer's time zone.\n- **Quick Resto banner:** a «Quick Resto сам / Кассир вручную / Не решено» choice, left for the owner to decide.\n- **State:** survives a reload; «Сбросить демо» clears it.\n\nThe real kiosk repo was not touched (git status shows only the three untracked png files that were already there). The server and the private browser were stopped at the end.",
+  "how_to_try_ru": "1. Запустите сервер: cd C:/Users/rzhus/archers-wow && python -m http.server 5351 --bind 127.0.0.1\n2. Откройте http://127.0.0.1:5351/admin/. Если раньше открывали прототип, обновите страницу с Ctrl+F5: браузер мог запомнить старые файлы.\n3. Цена: в поле «350 мл» у Американо введите 1 250 и нажмите Enter. Появится «Сохранено ✓» и всплывающее сообщение с кнопкой «Отменить». Теперь введите 12900: админка переспросит, по умолчанию выбрано «Отмена».\n4. Наличие: одним нажатием переведите Эспрессо в «Сегодня нет» и нажмите «Отменить» во всплывающем сообщении.\n5. Скидка: у Американо нажмите «+ Скидка» и наберите 20. Цены по размерам пересчитаются сразу, например 1 190 → 950 ₸. Выберите дни, укажите время 22:00–02:00, нажмите «Сохранить» и посмотрите на статус в строке. Время 22:00–06:00 админка не примет.\n6. Массово: отметьте галочкой категорию «Холодные напитки», нажмите «Скидка для выбранных» и прочитайте сводку. Потом «Применить к N напиткам».\n7. Нажмите «Как видит гость». Чтобы проверить вечер, нажмите на часы в шапке и выберите «пн 21:00». Статусы и цены поменяются.\n8. Попробуйте фильтры «Со скидкой» и «Сегодня нет» и поиск. Откройте «Журнал»: там есть «Вернуть». Обновите страницу: всё сохранится. «Сбросить демо» возвращает всё к началу.\n9. Самопроверка: http://127.0.0.1:5351/admin/selftest.html (должно быть 84 из 84) или node discount.test.js в папке admin.\n10. Телефон и планшет: включите режим устройства в инструментах разработчика (ширина 390 или 820).",
+  "open_issues": [
+   "The screenshot build-guest-1440.png was taken before the fix for the gap between the drink name and its description on guest cards. The phone guest screenshot shows the fixed version.",
+   "The browser cache kept an old discount.js after it was edited (python http.server sends no cache headers). Anyone who opened the prototype before should reload with Ctrl+F5.",
+   "The real time-zone check ran in Node (UTC−8, 0, +9, +14). The browse tool blocks time-zone emulation, so in the browser only the built-in test that fakes the clock's local time ran.",
+   "Journal undo restores the old value even if the same field changed again later. That is fine for a prototype; the real admin would need a check against the current value.",
+   "Questions for the owner: (1) does Quick Resto apply the discount at the till by itself, or does the cashier enter it by hand (the banner offers this choice)? (2) is rounding down to 10 ₸ the same as Quick Resto's? (3) are add-ons discounted? (4) does a discount over midnight end no later than 05:00?",
+   "Not done on purpose: date ranges («с … по …»), several time windows per day, a «снято надолго» stop-list option, availability per size, and real «Отчёт» and «Добавки» tabs (they are placeholders)."
+  ],
+  "decisions": [
+   "I kept and fixed the earlier build instead of rewriting it: it already met almost every requirement and only needed testing and fixes.",
+   "Over-midnight windows end at 05:00 at the latest (the business-day cutoff, as in the round-3 concept). This catches typos like 10:00–06:00.",
+   "Every confirm dialog opens with «Отмена» selected, because each one guards against a mistake (a typo in a price, pause, reset).",
+   "On phones the header scrolls away with the page instead of staying pinned.",
+   "The rounding rule appears once, in the discount panel with a worked example. The math lives in one function (discounted in discount.js) used everywhere."
+  ],
+  "files": [
+   "prototype/admin/index.html",
+   "prototype/admin/admin.js",
+   "prototype/admin/admin.css",
+   "prototype/admin/discount.js",
+   "prototype/admin/discount.test.js",
+   "prototype/admin/selftest.html",
+   "prototype/admin/data.js",
+   "prototype/admin/fonts/",
+   "prototype/admin/photos/",
+   "prototype/admin-research/build-desktop-1440.png",
+   "prototype/admin-research/build-panel-1440.png",
+   "prototype/admin-research/build-bulk-summary-1440.png",
+   "prototype/admin-research/build-tablet-820.png",
+   "prototype/admin-research/build-tablet-820-panel.png",
+   "prototype/admin-research/build-phone-390.png",
+   "prototype/admin-research/build-phone-390-panel.png",
+   "prototype/admin-research/build-phone-390-guest.png",
+   "prototype/admin-research/build-selftest.png"
+  ]
+ },
+ "reviews": [
+  {
+   "verdict_ru": "Я проверил прототип в браузере в трёх размерах: телефон 390×844, iPad 820×1180 и ноутбук 1440×900. Время ставил демо-часами на пн 21:00. Ошибок в консоли нет, самотест в Node проходит 84/84. Репозиторий киоска не тронут: git status показывает только три png, которые там уже были. Сервер на порту 5352 и браузер остановлены.\n\nВсе пять задач выполнимы:\n(a) Раф в «Сегодня нет» и обратно ставится одним нажатием. Появляется всплывающее сообщение «Отменить», строка становится серой.\n(b) Цена: ввод и Enter сохраняют её, появляется «Сохранено ✓» и сообщение с «Отменить». Опечатку 12900 админка переспрашивает, по умолчанию выбрано «Отмена». Esc отменяет. Enter больше не проскакивает вопрос, это проверено.\n(c) «Скидка на категорию» у «Холодных напитков»: −20%, каждый день 20:00–22:00 стоит по умолчанию. Цены пересчитываются сразу: 1 390 → 1 110, 1 190 → 950, 1 290 → 1 030 ₸. После этого одно нажатие на «Применить к 3 напиткам». Всего около трёх нажатий.\n(d) и (e) работают, но с оговорками, они в замечаниях ниже.\n\nГде подтверждения стоят правильно: пауза киоска и сброс спрашивают, включение приёма заказов не спрашивает. «Сегодня нет», выключение и удаление скидки проходят без вопроса, но их можно отменить в сообщении или в журнале, и это правильно.\n\nГде менеджер ошибётся:\n1. «Вернуть» в журнале на старой записи молча затирает более поздние правки. Это воспроизведено.\n2. В каждой строке два одинаковых бордовых переключателя: наличие и скидка. У переключателя скидки нет подписи, а на iPad они стоят друг над другом.\n3. Нельзя быстро увидеть, что со скидкой прямо сейчас. Фильтр «Со скидкой» смешивает действующие, будущие и выключенные скидки.\n4. Тексты про Quick Resto противоречат выбранному ответу «Кассир вручную». Вопрос, который решает владелец, занимает почти полэкрана телефона на рабочем экране менеджера.\n5. В массовой скидке строка «Заменит текущую скидку» спрятана внизу панели, а кнопка «Применить» видна всегда.\n\nВнешний вид аккуратный и единый: фирменный бордовый, крупные зоны нажатия, читаемые цены «1 290 ₸». Русский в целом чистый. Неудачные места: «сейчас действуют на 5», обрезанное «Вернётся завтра в…» на телефоне, заголовок «Скидка для выбранных», когда ничего не выбрано.\n\nНе проверено: настоящий iOS Safari (цифровая клавиатура без Enter, колесо выбора времени); формат времени 12 ч в браузере с английским языком; замечание 8 про потерянное нажатие найдено только по коду. Скриншоты лежат в C:\\Users\\rzhus\\AppData\\Local\\Temp\\claude\\e34208c50be435fd\\cf83b5f7-82c2-4f6d-a6a1-277afd5e47dc\\scratchpad (m*.png — телефон, t1.png — iPad, d*.png — ноутбук).",
+   "findings": [
+    {
+     "severity": "should",
+     "problem": "«Вернуть» в журнале на старой записи восстанавливает её значение «было» вслепую и затирает всё, что меняли после неё. Сообщение при этом описывает старое изменение, а не то, что произошло на самом деле. То же будет при отмене массовой скидки, если потом поправили одну из строк.",
+     "repro": "Американо 350 мл: 1 190 → 1 250 (Enter), потом 1 250 → 1 300 (Enter). Журнал → «Вернуть» у записи «1 190 ₸ → 1 250 ₸». Цена становится 1 190 вместо 1 300, сообщение пишет «Отменено: Американо, 350 мл: 1 190 ₸ → 1 250 ₸». У записи «1 250 → 1 300» по-прежнему висит «Вернуть», и она вернёт 1 250.",
+     "fix": "admin.js undo(): перед применением сравнить текущее значение поля с c.after. Если хоть одно не совпадает, спросить через ask() «После этого меняли ещё раз: сейчас 1 300 ₸. Вернуть 1 190 ₸?» или показывать «Вернуть» только у последней записи по этому полю."
+    },
+    {
+     "severity": "should",
+     "problem": "В строке два одинаковых бордовых переключателя: «В наличии» с подписью и включение скидки без подписи. На iPad 820 px они стоят друг над другом в одной колонке, на телефоне — в разных углах, но выглядят одинаково. В 21:00 менеджер, который хочет поставить Капучино в «Сегодня нет», легко выключит скидку, и та молча перестанет действовать.",
+     "repro": "Ширина 820×1180, строка Капучино: верхний переключатель — наличие, нижний (на 50 px ниже, тот же вид) — скидка. Подписан только верхний.",
+     "fix": "Дать переключателю скидки видимую подпись, как у наличия: добавить <span class=\"lbl\">Скидка</span> в .mini в rowHtml(). Или перенести его внутрь блока статуса скидки, чтобы он не выглядел как второй переключатель наличия."
+    },
+    {
+     "severity": "should",
+     "problem": "Ответить на вопрос «что со скидкой прямо сейчас» быстро нельзя. Фильтр «Со скидкой N» считает все скидки, в том числе выключенные и будущие (Раф «Пт с 22:00»). Число «сейчас действуют на 5» есть только в тексте плашки, нажать на него нельзя. При первом открытии плашка говорила «3 напитка», а фильтр «Со скидкой 4», потому что выключенную скидку Айс латте один считает, а другой нет. Фраза «сейчас действуют на 0/5» звучит недоговорённой.",
+     "repro": "Демо-время пн 21:00, фильтр «Со скидкой 6»: в списке 5 строк «Действует сейчас» и Раф «Пт с 22:00». На свежем демо: плашка «Скидки на киоске: 3 напитка», фильтр «Со скидкой 4».",
+     "fix": "В renderFilters() добавить фильтр ['now','Действует сейчас'] со счётчиком PRODUCTS.filter(p => D.isActive(ruleOf(p.id), now())), в matches() добавить ветку для него. Текст плашки: «Скидки настроены на 6 напитков, сейчас идут на 5». Счётчики плашки и фильтра считать одинаково."
+    },
+    {
+     "severity": "should",
+     "problem": "Тексты про Quick Resto противоречат выбору. При «Кассир вручную» плашка и панель скидки всё равно говорят «Проверьте, что в Quick Resto действует такая же скидка». Кроме того, вопрос «Как скидка попадает в чек?» решает владелец, а он стоит на ежедневном экране менеджера и на телефоне занимает почти полэкрана над списком. Менеджер может переключить его сам, а подсказка «Пока не выбрано, ничего не меняется» не объясняет, что меняет выбор.",
+     "repro": "Нажать «Кассир вручную». Плашка: «…Проверьте, что в Quick Resto действует такая же скидка» и тут же «Значит, кассир пробивает скидку руками». В панели Рафа то же противоречие в #pdQr.",
+     "fix": "Брать banner-main и текст #pdQr из state.till: при 'manual' писать «Кассир пробивает скидку вручную: −15%, пт, сб 22:00–02:00», при 'auto' оставить про Quick Resto. После выбора сворачивать вопрос в одну строку «Касса: Quick Resto сам · изменить», пока решения нет — тоже одна строка."
+    },
+    {
+     "severity": "should",
+     "problem": "Массовая скидка и «Скидка на категорию» при разных скидках у напитков открываются с настройками по умолчанию (20%, каждый день 20:00–22:00). Строка «Заменит текущую скидку» стоит в самом низу панели, ниже экрана и на телефоне, и на ноутбуке. Кнопка «Применить к N» видна всегда, а Enter в поле % сразу применяет. Так можно незаметно затереть особое расписание.",
+     "repro": "Ноутбук, «Скидка на категорию» у «Кофе», ввести 10 и нажать Enter. Раф «−15% · пт, сб 22:00–02:00» молча становится «−10% · каждый день 20:00–22:00». Откатить можно только через «Отменить» в течение 7 секунд.",
+     "fix": "В savePanel(): если draft.pids.length > 1 и есть заменяемые скидки (replaced.length > 0), сначала ask({title:'Заменить скидку у 1 напитка?', text: список из summaryHtml}). В массовом режиме Enter в #pdPct не сохраняет. Или вывести строку «Заменит: Раф» в .p-foot рядом с кнопкой."
+    },
+    {
+     "severity": "nit",
+     "problem": "Панель, открытая через «Скидка на категорию», озаглавлена «Скидка для выбранных · 3 напитка», хотя ничего не выбиралось. Категорийная кнопка к тому же берёт только напитки, видимые под текущим фильтром или поиском, а подпись этого не говорит.",
+     "repro": "«Скидка на категорию» у «Холодных напитков»: в шапке «СКИДКА ДЛЯ ВЫБРАННЫХ / 3 напитка».",
+     "fix": "Передать в openPanel() название категории и писать в шапке «Холодные напитки · 3 напитка». При активном фильтре или поиске подписать «Скидка на показанные»."
+    },
+    {
+     "severity": "nit",
+     "problem": "В сводке «Заменит текущую скидку: Айс латте (−10% · всегда)» не сказано, что та скидка была выключена. Выглядит так, будто она действовала.",
+     "repro": "Свежее демо → «Скидка на категорию» у «Холодных напитков» → сводка внизу панели.",
+     "fix": "В summaryHtml() добавлять « (выключена)», если у ruleOf(id).on значение false."
+    },
+    {
+     "severity": "nit",
+     "problem": "На телефоне главная подсказка у позиции в «Сегодня нет» обрезается: «Гости видят «Сегодня нет». Вернётся завтра в…». Текст «вернётся завтра в 05:00» неверен, если поставить стоп между 00:00 и 05:00: напиток вернётся тем же утром.",
+     "repro": "390×844, Раф → «Сегодня нет»: подзаголовок обрезан. В коде isOff() использует bizDay(): если поставить в 01:00, напиток вернётся в 05:00 того же дня.",
+     "fix": "Сократить до «Сегодня нет · вернётся в 05:00» в rowHtml(), в toggleAvail() и setAvailMany() — без «завтра»."
+    },
+    {
+     "severity": "nit",
+     "problem": "Найдено только по коду, в браузере не проверялось. Если в поле цены набрана новая цена и менеджер жмёт «Отменить» в сообщении о прошлом действии, уход фокуса с поля сначала сохраняет цену и подменяет сообщение. Нажатие уходит в пустоту, и прошлое действие не отменяется.",
+     "repro": "Поставить Раф в «Сегодня нет», затем ввести цену у Мокко и, не нажимая Enter, сразу нажать «Отменить» в сообщении.",
+     "fix": "В showToast() не перерисовывать сообщение, пока на кнопке «Отменить» зажат палец или мышь (проверять флаг pointerdown). Либо в commitPrice() показывать отдельное сообщение только при сохранении через Enter."
+    }
+   ]
+  },
+  {
+   "verdict_ru": "Расчёт денег и времени в прототипе в основном верный. Я гонял его в браузере, подменяя Date и Intl, будто компьютер стоит в Нью-Йорке, Токио, Лос-Анджелесе и на Киритимати. Часы показывали то же время Алматы, а статусы и цены совпадали во всех случаях. Границы окна считаются правильно: 20:00 входит, 22:00 уже нет, окно «пт 22:00–02:00» продолжается в субботу до 01:59, ночь с воскресенья на понедельник и смена рабочего дня в 05:00 тоже верны. Округление одинаковое в строке, в карточке гостя и в превью для нескольких напитков: после скидки −15% на всю категорию «Кофе» расхождений по 17 напиткам нет, и 1 290 → 1 030 ₸ сходится. Поле процента ведёт себя правильно: пусто, 0, 91, 12.5 и abc дают ошибку, «20%» и «−20» принимаются как 20. Встроенная самопроверка проходит 84 из 84.\n\nСлабые места три.\n1) Модуль доверяет сохранённым данным так же мягко, как вводу в поле. Сохранённая скидка −20 или «20» считается правильной, а потом расчёт падает, и список напитков не отрисовывается совсем. Испорченная цена или ключ демо-часов в localStorage тоже оставляют пустую страницу.\n2) Скидку 90%, в том числе сразу на всю категорию, можно сохранить без подтверждения. Для цен такая защита есть: при изменении больше чем на 50% админка переспрашивает.\n3) Главный риск — в связке с настоящим приложением. place_order считает цену в момент, когда заказ дошёл до сервера, а не когда гость его подтвердил. Если заказ отправился после конца окна или после работы без сети, сервер вернёт «цена изменилась», киоск молча пересчитает и сохранит полную цену, хотя гость заплатил со скидкой, и отчёт завысит выручку. Кроме того, касса Quick Resto почти наверняка округляет по-другому: у нас 1 030, у неё скорее 1 032; за 2 чашки 2 060 против 2 064; с овсяным молоком 1 720 против 1 580, если касса даёт скидку и на добавки.\n\nВопрос владельцу о кассе остаётся открытым, но правила округления и учёт добавок надо сверить с Quick Resto до того, как включать скидки.",
+   "findings": [
+    {
+     "severity": "blocker",
+     "problem": "End-to-end: place_order works out unit_price at the server's now(), not when the guest confirmed. The order is recorded only after the barista taps «Принято» (after payment), through an outbox that can run minutes or days late. When the discount window has closed by the time it arrives, the server answers price_changed, outbox.ts settle() re-sends with the server total (repriced: true), and the order is stored at FULL price although the guest paid the discounted one. The report then overstates revenue. biz_day uses the same arrival time, so offline orders flushed after 05:00 already land on the wrong day (a pre-existing bug that discounts make worse).",
+     "repro": "Read-only reading of supabase/migrations/20261201131044_review_fixes.sql (v_unit := v_size.price + v_mods_price; biz_day(now())) and src/outbox.ts settle() case 'price_changed'. Scenario: guest confirms at 21:59 with −20% (1 030 ₸), barista taps «Принято» at 22:00:30 or Wi-Fi is down until 22:05. place_order sees no active discount → price_changed {total:1290} → job re-sent with p_expected_total 1290 → order_items.unit_price=1290, orders.total=1290.",
+     "fix": "Fix the price when the guest taps «Подтвердить заказ» and send it as p_priced_at (server-corrected kiosk time). place_order works out the discount at p_priced_at, clamped to [now() minus the outbox's age limit, now()+1 min], and uses it for biz_day as well. For a discount-only mismatch, store what the guest paid and flag it instead of silently repricing. Details are in the plan below."
+    },
+    {
+     "severity": "blocker",
+     "problem": "The kiosk and Quick Resto will very likely disagree on the discounted amount. The prototype rounds each unit DOWN to 10 ₸ and discounts only the size price, then multiplies by qty. A POS usually applies % to the line or check total (qty × price, possibly modifiers included) with its own rounding. The card the guest shows and the till receipt then differ, and the report differs from Quick Resto.",
+     "repro": "node probe on discount.js: discounted(1290,20)=1030 vs exact 1032; qty 2: 2×1030=2060 vs 2064; Latte 350 + oat milk 690: base-only 1030+690=1720 vs whole-line 1980−20%=1584 (→1580). For menu prices × 1…90%, floor-to-10 differs from exact in 960 of 990 combinations, by up to 9.9 ₸ per unit.",
+     "fix": "Before enabling anything, ring three test orders in Quick Resto (1 290 −20%; 2× the same; latte + oat milk) and make the kiosk rule match what QR actually does, whichever way the owner answers the till question. Write the agreed rule as shared test vectors. If the cashier applies it by hand, the barista card needs a «Скидка −20%: −260 ₸» line per item and the sum before discount."
+    },
+    {
+     "severity": "should",
+     "problem": "validateRule() checks the STORED pct with parsePct(), the lenient parser meant for typing, which strips a minus sign, a % and spaces. Stored pct -20, \"-20\", \"20\", \"20 %\" or [20] pass as valid and isActive() is true. admin.js then passes the raw r.pct to discounted(), which throws (priceAt() uses Number(rule.pct), so the two paths disagree). The throw happens inside renderList at module start, so no rows render and the 15 s tick is never registered.",
+     "repro": "Served the prototype on 127.0.0.1:5353 with a fake clock at Mon 21:00 Almaty. Set localStorage 'ak.adminproto.state' disc.latte.pct to -20 (also tried '20' and '20 %') → reload → 0 rows, error «discounted: pct must be an integer 0…90». Node: validateRule({on:true,pct:-20,mode:'always',…}).ok === true, then priceAt(1290, rule, now) throws.",
+     "fix": "Make validateRule strict about stored values: Number.isInteger(rule.pct) && 1 ≤ pct ≤ 90; days must be integers 0–6; from and to must parse. Use parsePct only in the panel's input handler. Price everything through priceAt / one function that takes a validated rule, so the row, guest card and panel cannot diverge. In the real app, put the same limits in DB CHECK constraints."
+    },
+    {
+     "severity": "should",
+     "problem": "load() checks only the top-level shape. A bad price ('1290' or 1290.5) on a discounted drink throws in discounted() → empty list. A bad 'ak.adminproto.clock' value (1e20, Infinity, -1e16) passes `Number(x) || 0` → new Date() gives Invalid Date → almaty() throws → blank page, empty clock. A history entry without t breaks the Журнал panel. In the other direction, one bad top-level field (off: null) fails the shape check and silently re-seeds, wiping every price and discount edit.",
+     "repro": "Under the fake clock: prices.latte=['1290',1390] → 0 rows, «price must be an integer»; prices.latte=[1290.5,1390] → same; clock key '1e20' → 0 rows, «almaty: not a date»; history=[{id:'a',text:'x'}] and opening Журнал → empty panel, uncaught «almaty: not a date»; state.off=null → page loads with seed data and all edits are gone.",
+     "fix": "Clean each field separately instead of all-or-nothing: a price that is not an integer 0–100 000 → the seed price; a rule that fails strict validateRule → dropped (or kept and shown as «Ошибка в настройке» without computing a price); off that is not an object → {}; clockOffset must be finite with |x| < ~1e12, else 0; history keeps only entries with a finite t. The real kiosk's rowsToMenu needs the same per-rule guard: one bad discount row must not hide the menu."
+    },
+    {
+     "severity": "should",
+     "problem": "There is no safeguard on the size of a discount. Typing 90 (or 9 then 0) saves at once. Скидка на категорию / bulk applies to every selected drink in one click, e.g. 1 290 → 120 ₸ on 7 or 17 drinks. Prices have a >50% confirm; discounts, which move the same money, have none.",
+     "repro": "Opened the latte panel and typed '90' → preview 1 290 → 120 ₸, Save enabled, no prompt. Скидка на категорию «Кофе» → 7 drinks / 13 prices change with one «Применить».",
+     "fix": "Ask once (reuse ask()) when pct > 50, or when a bulk change touches more than ~5 drinks. Show the largest resulting drop, e.g. «Латте 1 290 → 120 ₸»."
+    },
+    {
+     "severity": "should",
+     "problem": "The owner asked for this per drink AND per size, but the rule model is one % per drink applied to every size. «Скидка только на 450 мл» cannot be expressed. The real schema should decide this now rather than migrate later.",
+     "repro": "discount.js rule shape {on,pct,mode,days,from,to} keyed by product id in state.disc; previewHtml/guestCard apply r.pct to every size.",
+     "fix": "Ask the owner. If needed, key the rule as (product_id, size_id null = all sizes) and give the panel a per-size switch. Otherwise write down that it applies to all sizes."
+    },
+    {
+     "severity": "should",
+     "problem": "The «Сегодня нет» text is wrong between 00:00 and 05:00. The row says «Вернётся завтра в 05:00» and the toast «вернётся завтра в 05:00», but a drink stopped at 01:30 belongs to the previous business day and comes back at 05:00 the same morning. This matters because the discount windows themselves run to 02:00, so the place is open then.",
+     "repro": "Fake clock Sun 01:30 Almaty (PC in Los Angeles): red-arrow row sub = «Гости видят «Сегодня нет». Вернётся завтра в 05:00»; bizDay = Saturday, so isOff turns false at Sun 05:00.",
+     "fix": "Pick the word from almaty(now()).min < 300 ? 'сегодня' : 'завтра' (and the same in toggleAvail/setAvailMany). In the real app, products.available is a plain boolean with no 05:00 return at all; see the plan."
+    },
+    {
+     "severity": "nit",
+     "problem": "days containing non-integers (e.g. \"1\") are filtered by validateRule but not by cleanRule/describeWhen. The label says «пн, вт» while only Monday is active.",
+     "repro": "Stored disc.latte.days=[0,'1'] → row desc «−20% · пн, вт 20:00–22:00», isActive on Tuesday = false. Node: cleanRule({days:['1',1,1.5]}).days → ['1',1,1.5].",
+     "fix": "Filter Number.isInteger(d) && 0 ≤ d ≤ 6 in cleanRule and describeWhen, the same filter validateRule uses."
+    },
+    {
+     "severity": "nit",
+     "problem": "The demo clock writes real data. «Сегодня нет» set under demo time stores the demo bizDay (a future date makes the drink go off on that real day), and history timestamps use demo time.",
+     "repro": "Code: toggleAvail/setAvailMany use D.bizDay(now()) where now() includes clockOffset; commit() stores t: now().getTime(); seed() uses bizDay(now()).",
+     "fix": "Use real Date.now() for stored dates and history; use the offset only for display and status. Or show a 'demo time: changes are not saved' banner."
+    },
+    {
+     "severity": "nit",
+     "problem": "The status chip is ambiguous after the window on the rule's only day. On Monday at 23:00 a Monday-only rule shows «Пн с 20:00», which means NEXT Monday. The 'до 02:00' sub-text for over-midnight windows doesn't say it is tomorrow.",
+     "repro": "ruleStatus({days:[0],from:'20:00',to:'22:00',…}, Mon 23:00) → {kind:'later', text:'Пн с 20:00'}.",
+     "fix": "When k === 7, say «В следующий пн с 20:00». For over-midnight windows say «до 02:00 ночи»."
+    },
+    {
+     "severity": "nit",
+     "problem": "Statuses and the «сейчас» prices flip up to 15 s after a window boundary (setInterval 15000), and rows with focus are skipped. That is fine for the admin, but the kiosk must not copy this: there a late flip means a wrong price on screen.",
+     "repro": "admin.js tick() every 15000 ms; sig() compared per row.",
+     "fix": "Admin: leave it. Kiosk: set a timeout for the next rule boundary, computed from the rules, and re-price the menu at that moment."
+    },
+    {
+     "severity": "nit",
+     "problem": "«Скидка на категорию» uses the current search and filter. With «лат» typed in the search, the Кофе button opens the panel for «Латте» only, though the label says the whole category.",
+     "repro": "Typed «лат» in search → clicked «Скидка на категорию» for Кофе → panel title «Латте».",
+     "fix": "Ignore the search for this button, or label it «Скидка для показанных (N)»."
+    },
+    {
+     "severity": "nit",
+     "problem": "Small things in the rounding text. The worked example prints the exact value without grouping: «1 290 ₸ − 20% = 1032 → 1 030 ₸». A −1% discount actually takes off 1.55% (1 290 → 1 270). A 10 ₸ item at −1% becomes 0 ₸. A 0 ₸ price shows a struck «0 ₸» with a −20% badge.",
+     "repro": "Panel preview text; node: discounted(1290,1)=1270, discounted(10,1)=0.",
+     "fix": "Format exact values with the same grouping («1 032»). Optionally hide the badge when the price is 0. Keep floor-to-10 only if QR does the same (see blocker 2)."
+    },
+    {
+     "severity": "nit",
+     "problem": "The over-midnight check allows near-24-hour windows («03:00–02:00», «06:00–05:00» are valid). Empty % with a disabled Save shows no reason unless Enter was pressed.",
+     "repro": "validateRule(rule({from:'03:00',to:'02:00'})).ok === true; clear the % field → Save disabled, #pdPctErr empty.",
+     "fix": "Warn (not block) when the window is longer than 12 h. Show «Введите процент» under the empty field when Save is disabled."
+    },
+    {
+     "severity": "nit",
+     "problem": "The self-test's tip `TZ=America/Los_Angeles node discount.test.js` does nothing here: this Windows machine runs in Asia/Qyzylorda (+5, the same as Almaty) and the run prints 'TZ=system, offset 5 h'. So the developer machine can never show a local-time bug by itself. The in-test monkey-patch covers getHours and similar, but not Intl.",
+     "repro": "`TZ=America/Los_Angeles node discount.test.js` → «84/84 passed (TZ=system, offset 5 h)».",
+     "fix": "Keep the monkey-patch. Add an Intl.DateTimeFormat override like the one I used, and fix the comment (it works on macOS/Linux only)."
+    }
+   ],
+   "real_impl_plan": "The goal is that the kiosk price, order_items.unit_price, orders.total and the report all come from ONE rule, worked out at ONE moment.\n\n1. Schema (new migration). Table product_discounts (product_id text references products, size_id bigint null meaning all sizes [owner to decide], enabled boolean, pct smallint check 1..90, mode text check in ('always','schedule'), days smallint[] check (days <@ '{0,1,2,3,4,5,6}' and (mode='always' or cardinality(days)>0)), from_min/to_min smallint check 0..1439, check (mode='always' or (from_min<>to_min and (from_min<to_min or to_min<=300))), updated_at). RLS select for kiosk/barista/admin like the other menu tables. Add it to the supabase_realtime publication. Extend the admin_events kind check with 'discount'.\n\n2. One SQL source of truth.\n- discounted(price int, pct int) = (price*(100-pct))/1000*10. Integer division, and price ≥ 0, so this equals JS Math.floor.\n- discount_pct(p_product text, p_size bigint, p_at timestamptz) returns int, stable. Almaty local time = (p_at at time zone 'UTC') + interval '5 hours'. Do NOT write 'UTC+5' or '+05': Postgres reads those with POSIX signs, i.e. UTC−5. If you prefer 'Asia/Almaty', first check that select utc_offset from pg_timezone_names where name='Asia/Almaty' returns 05:00; tzdata older than 2024a gives +06.\n- Day of week: dow = extract(isodow) - 1, Monday = 0. NOT extract(dow), where Sunday = 0.\n- Windows: normal [from, to); over midnight = today ≥ from, or yesterday's day selected and now < to.\n- Switch biz_day() to the same fixed offset, and make adminMath.bizDay (which uses Intl 'Asia/Almaty' today) match.\n\n3. RPC set_discount(p_product_ids text[], p_rule jsonb or null). Admin only, SECURITY DEFINER, search_path ''. Strict validation with no lenient parsing (that stays in the UI). A bulk change runs in one transaction. One admin_events row per product with before/after. Revoke from anon like the others.\n\n4. Kiosk.\n- fetchMenuRows selects the discounts. rowsToMenu validates each rule strictly and drops a bad one, never throwing for the whole menu.\n- unitPrice = discounted(size.price, pctAt(t)) + mods. Mods are not discounted unless the Quick Resto check says otherwise.\n- t comes from a server-corrected clock: the server_now() offset, which already exists. Never the iPad's raw clock or Intl.\n- Re-price the menu and cart with a timeout set for the next rule boundary.\n- FREEZE the prices when the guest taps «Подтвердить заказ»: the show screen and the order send the snapshot plus pricedAt. Today rpcArgs calls cartTotal() again at «Принято», up to 120 s later.\n\n5. place_order.\n- DROP the old 6-argument function and create one with p_priced_at timestamptz default null. Keeping both overloads makes PostgREST calls ambiguous (PGRST203).\n- v_at = p_priced_at clamped to [now() - outbox age limit, now() + 1 min], else now().\n- v_unit = discounted(size.price, discount_pct(...,v_at)) + mods. biz_day comes from v_at.\n- Store per line: base_price (list size price), discount_pct, mods_price, unit_price (final). Store orders.discount_total.\n- Because the order is recorded AFTER payment, a mismatch caused only by a rule change should store the kiosk's (paid) total with price_mismatch=true and log a kiosk_event. Do not silently reprice to the server total, as settle() does today.\n\n6. Outbox upgrade safety. outbox.ts wellFormed() requires exactly 6 arg keys. The new build must accept both the 6-key and 7-key shapes, or jobs queued before the update are dropped (lost orders).\n\n7. Report. Keep Сумма = sum(total). Add «Скидки: −X ₸» = sum((base_price+mods_price-unit_price)*qty), the number of discounted cups, and the number of price mismatches. Keep the note that Quick Resto is the exact figure.\n\n8. «Сегодня нет». Real products.available is a plain boolean with no 05:00 return. Either store off_biz_day date (off when = biz_day(now()); place_order and the kiosk check it), or add a pg_cron job at '0 0 * * *' UTC, which is 05:00 Almaty. Do the same for modifiers. The barista's set_available should use the same mechanism.\n\n9. Quick Resto, before go-live. Ring 1 290 −20%, the same ×2, and latte+oat milk. Write down QR's numbers and either configure QR (rounding, modifiers excluded, the same days and hours) or change discounted() to match. If the owner answers 'cashier by hand', the barista card shows the discount line per item and the subtotal.\n\n10. Tests. One JSON file of shared vectors run by vitest (TS) and by a SQL check, so JS and SQL are proven identical:\n- (price,pct)→result, including 1290/20→1030, 1190/15→1010, 650/33→430, 1290/90→120;\n- (rule, UTC instant)→active, including 19:59/20:00/21:59/22:00, Fri 22:00–02:00 at Sat 01:59/02:00, Sun→Mon 00:00, 04:59/05:00 biz-day."
+  }
+ ],
+ "qa": {
+  "applied": [
+   "Review 1, should 1 (journal «Вернуть» overwrote later edits). undo() in prototype/admin/admin.js now compares every field with the entry's «after». If the value changed since, it asks first: «После этого меняли ещё раз · Сейчас: … 1 300 ₸. Вернуть как было …: 1 190 ₸?», with «Отмена» as the default. The toast and the journal now say «Вернули как было: …» instead of the old «a → b». Repro: Americano 1 190 → 1 250 → 1 300, then «Вернуть» on the older entry. It now asks, Esc keeps 1 300, and «Вернуть» on the newer entry also asks.",
+   "Found while testing: Esc in a confirm opened over the side panel (the journal, a discount) also closed the panel. Added an `asking` flag so that Esc only closes the confirm.",
+   "Review 1, should 2 (two identical switches). The discount switch is smaller (32×20) and carries a visible «Скидка» label under it, so it no longer looks like «В наличии». Checked at 820, 1440 and 390.",
+   "Review 1, should 3 (what is on right now). New filter «Скидка сейчас N» alongside «Все скидки N». The banner now says «Скидки настроены на 4 напитка (выключено: 1), сейчас идут на 2 напитка», or «сейчас ни одна не идёт». The banner and the filters use the same counts. Checked at Mon 21:00: the filter shows Cappuccino and Latte, 2 = 2.",
+   "Review 1, should 4 (Quick Resto copy contradicted the choice; the question took half a phone screen). The till question is now one line, «Касса: … · Выбрать/Изменить», which opens the choice with an explanation and closes again after a pick. The banner and #pdQr follow state.till: manual gives «Кассир пробивает скидку вручную: …», auto gives «Заведите в Quick Resto такую же скидку: …», undecided gives «Касса пока не решена (Quick Resto сам или кассир вручную)».",
+   "Review 1, should 5 (bulk discount silently replaced a special schedule). For several drinks, Enter in the % field only leaves the field and no longer saves. Saving asks «Заменить скидку у N напитков?» and lists each current rule and the new one. Repro: «Скидка на категорию» on Coffee, type 10, press Enter. Raf keeps −15% пт, сб 22:00–02:00, and Esc in the confirm changes nothing.",
+   "Review 2, should (stored data was trusted like typing). validateRule() in discount.js now requires an integer pct from 1 to 90 and an array of days, and cleanRule stores the number. The panel parses what was typed before validating. load() now cleans the state: a bad price goes back to the menu price, bad rule or stop-list entries are dropped, and paused and till are coerced. A stored demo-clock offset that is not a number or is more than a year falls back to real time. Repro: pct −20 and '20', days 5, price 'abc', clock 1e20. All 17 rows render, the rules show «Ошибка в настройке», there are no console errors and the real clock is shown.",
+   "Review 2, should (90% with no confirm). Any discount of 50% or more asks «Скидка 90% — это очень много · Американо, 350 мл: 1 190 ₸ → 110 ₸. Сохранить?», with «Отмена» as the default. Enter on the confirm cancels.",
+   "Review 2, blocker 2 (kiosk and Quick Resto may round differently), the part the admin can show. The QR note in the panel now says «До запуска сверьте с кассой: 1 290 ₸ −20% у нас 1 030 ₸ (вниз до 10 ₸), скидка только на напиток, не на добавки», so the check is visible before launch. The rule itself is not changed.",
+   "Nit: the category panel's heading is now the category name, for example «Холодные напитки / 3 напитка». With a filter or search active it says «· только показанные». Selected drinks keep «Скидка для выбранных».",
+   "Nit: the replace summary and the confirm now add «, выключена» to a rule that is switched off.",
+   "Nit: «Сегодня нет · вернётся в 05:00» (no «завтра») in the row, the single toast and the bulk toast. It is no longer cut off at 390.",
+   "Nit (found in the code): a press on «Отменить» lost to a price field saving on blur. While the toast is pressed, showToast now waits and draws its toast after the click. Repro: Raf to «Сегодня нет», type a Mocha price, press «Отменить». Raf is back in stock and the Mocha price is saved.",
+   "Self-test: 6 new checks for broken stored rules. 90/90 in Node and in selftest.html.",
+   "Final pass at 1440×900, 820×1180 and 390×844 with no console errors and no horizontal overflow (scrollWidth equals the viewport width). The only requests went to the local server. The only URL-like string in admin/ is a code comment, so the folder is self-contained. Neither the kiosk repo nor the reviewed apps were changed: git status shows only the 3 png files that were already there. The browser daemon and the local server are stopped."
+  ],
+  "skipped": [
+   "Review 2, blocker 1 (place_order prices the order at the server's now(), so an order arriving after the window or late from the outbox is stored at full price). The fix belongs in the real app: send p_priced_at, clamp it on the server, and flag a discount mismatch instead of silently repricing. That is supabase/migrations and src/outbox.ts, and the kiosk repo is read-only in this run. It must be done before discounts are switched on.",
+   "Review 2, blocker 2, the decision itself (which rounding, and whether the discount covers add-ons). The owner has to settle it with three test receipts in Quick Resto. The prototype only shows the check and does not decide it.",
+   "Review 2 was cut off after its third finding («Stored pct -20,»). I could not see any findings after that, so they are not applied.",
+   "Port 5354 was not available: the system Bonjour service mDNSResponder.exe (PID 8236) holds it and the bind fails with WinError 10013. I served on 127.0.0.1:5364 instead, local only, and stopped it at the end.",
+   "Not done (cosmetic, only with broken stored data): describeRule of a rule saved with pct −20 shows «−-20%» next to «Ошибка в настройке». The data could only get there by being corrupted, and the list renders.",
+   "Not checked: real iOS Safari (a numeric keypad with no Enter, the time wheel) and the 12-hour time format in an English-language browser."
+  ],
+  "verdict_ru": "Я внёс все замечания уровня «должно» из обоих ревью и дешёвые мелочи. Два блокера второго ревью в прототипе админки не закрыть: они касаются настоящего приложения и кассы.\n\nЧто исправлено, по нарастанию риска.\n- «Вернуть» в журнале больше не затирает поздние правки молча. Если поле потом меняли, админка спрашивает: «После этого меняли ещё раз: сейчас 1 300 ₸. Вернуть 1 190 ₸?», по умолчанию выбрано «Отмена».\n- Массовая скидка и «Скидка на категорию» больше не сохраняются по Enter. Перед заменой чужих скидок админка показывает их список и спрашивает подтверждение. Раф с −15% по пт и сб больше не потерять.\n- Скидка от 50% переспрашивает, как уже переспрашивает большое изменение цены.\n- Испорченные данные в браузере больше не ломают страницу. Это сломанная скидка, цена или ключ демо-часов. Список рисуется, у сломанной скидки статус «Ошибка в настройке».\n- Esc в окне подтверждения поверх панели раньше закрывал и саму панель. Это я нашёл сам при проверке и исправил.\n- У переключателя скидки теперь есть подпись «Скидка», и он меньше переключателя «В наличии», так что их не перепутать.\n- Новый фильтр «Скидка сейчас». Плашка считает так же, как фильтры: «Скидки настроены на 4 напитка (выключено: 1), сейчас идут на 2 напитка».\n- Вопрос про кассу теперь занимает одну строку: «Касса: … · Выбрать». Тексты в плашке и в панели скидки следуют выбранному ответу, так что противоречий с «Кассир вручную» больше нет.\n- В панели скидки появилась строка «До запуска сверьте с кассой: 1 290 ₸ −20% у нас 1 030 ₸ (вниз до 10 ₸), скидка только на напиток, не на добавки».\n- Мелочи. В шапке панели теперь название категории. У заменяемой скидки помечено «выключена». На телефоне текст стал «Сегодня нет · вернётся в 05:00», без «завтра», и не обрезается. Нажатие «Отменить» больше не теряется, когда в поле цены набрана новая цена.\n\nПроверка:\n- Самотест проходит 90 из 90 (добавлено 6 проверок), в Node и в браузере.\n- Каждый воспроизводимый случай из ревью я повторил в браузере. Ошибок в консоли нет на 1440×900, 820×1180 и 390×844.\n- Папка admin самодостаточна: внешних путей и запросов нет.\n- Скриншоты лежат в prototype/admin-research/final-*.png.\n- Репозиторий киоска не тронут.\n\nЧто осталось открытым:\n1. Блокер 1 второго ревью. place_order считает цену в момент прихода заказа на сервер. Заказ, пришедший после окна скидки, сохранится по полной цене. Исправлять это нужно в настоящем приложении (миграция и outbox.ts) до включения скидок. В этом запуске я его не трогал, репозиторий был только для чтения.\n2. Правило округления и скидку на добавки решает владелец, пробив три тестовых чека в Quick Resto.\n3. Текст второго ревью оборвался после третьего замечания. Остальные его замечания я не видел.\n4. Порт 5354 занят системной службой Bonjour, поэтому сервер работал на 127.0.0.1:5364. Он и браузер остановлены.\n5. Настоящий iOS Safari я не проверял.",
+  "screenshots": [
+   "prototype/admin-research/final-drinks-1440.png",
+   "prototype/admin-research/final-discount-typing-1440.png",
+   "prototype/admin-research/final-schedule-1440.png",
+   "prototype/admin-research/final-bulk-summary-1440.png",
+   "prototype/admin-research/final-bulk-confirm-1440.png",
+   "prototype/admin-research/final-filters-1440.png",
+   "prototype/admin-research/final-guest-1440.png",
+   "prototype/admin-research/final-tablet-820.png",
+   "prototype/admin-research/final-tablet-820-category.png",
+   "prototype/admin-research/final-phone-390.png",
+   "prototype/admin-research/final-phone-390-rows.png",
+   "prototype/admin-research/final-phone-390-till.png",
+   "prototype/admin-research/final-phone-390-panel.png",
+   "prototype/admin-research/final-phone-390-guest.png"
+  ]
+ }
+}

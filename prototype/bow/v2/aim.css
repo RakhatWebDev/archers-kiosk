@@ -1,0 +1,35 @@
+/* bow v2 «Прицел» (aim.js). Stage px on the 820×1180 kiosk; tokens are the prototype's (motion/styles.css). */
+.aim-surface { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.aim-world { position: absolute; inset: 0; z-index: var(--aim-z, 4); pointer-events: none; transform-origin: 490px 300px; }
+.aim-world > *, .aim-hit > *, .aim-target > *, .aim-q { position: absolute; }
+.aim-hit { inset: 0; transform-origin: 490px 300px; }
+.aim-target, .aim-ripple { left: 340px; top: 150px; width: 300px; height: 300px; border-radius: 50%; }
+.aim-target { box-shadow: 0 22px 44px -22px rgb(0 0 0 / .6); opacity: 0; }
+.aim-target > * { border-radius: 50%; }
+.aim-band { inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; }
+.aim-disc { inset: 22%; background: #fff; }
+.aim-mid { inset: 30.8%; background: radial-gradient(closest-side, transparent 88%, var(--color-primary) 89.5% 98.5%, transparent 100%); }
+.aim-eye { inset: 42.3%; background: var(--color-primary); }
+.aim-flash { inset: 34%; background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0)); opacity: 0; }
+.aim-hole { inset: 47.9%; background: var(--color-night); opacity: 0; }
+.aim-ripple { border: 2px solid var(--color-on-dark); opacity: 0; }
+.aim-chip { left: 330px; width: 320px; top: 474px; margin: 0; display: grid; justify-items: center; gap: 2px; text-align: center; color: var(--color-on-dark); opacity: 0; }
+.aim-chip b { font: 400 22px/1.2 var(--font-display); font-synthesis: none; }
+.aim-chip span { font-size: 16px; color: var(--color-on-dark-2); }
+.aim-cv { left: 0; top: 0; width: 820px; height: 1180px; }
+.aim-arrow { left: 0; top: 0; width: 230px; height: 25.76px; margin: -12.88px 0 0 -230px; transform-origin: 100% 50%; }
+.aim-q { inset: 0; transform-origin: 100% 50%; }
+.aim-arrow svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.aim-edge, .aim-shaft { fill: none; stroke-linecap: round; }
+.aim-edge { stroke: var(--color-night); stroke-width: 5.6; }
+.aim-shaft { stroke: var(--color-accent); stroke-width: 3.2; }
+.aim-vane, .aim-head { fill: var(--color-on-dark); stroke: var(--color-night); stroke-width: 1.3; stroke-linejoin: round; paint-order: stroke; }
+/* layers only while the string moves under a finger: written every frame, so Safari must not repaint them */
+.aim-world.is-live :is(.aim-arrow, .aim-target, .aim-chip) { will-change: transform, opacity; }
+
+/* the coach: a ghost finger that pulls the string and lets go */
+.aim-ghost {
+  position: absolute; left: 0; top: 0; z-index: calc(var(--aim-z, 4) + 1); width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(closest-side, rgb(255 255 255 / .55), rgb(255 255 255 / .28) 60%, rgb(255 255 255 / 0));
+  box-shadow: 0 0 0 2px rgb(255 255 255 / .7), 0 6px 24px rgb(0 0 0 / .35);
+}
