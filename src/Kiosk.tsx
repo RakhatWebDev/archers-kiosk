@@ -415,7 +415,8 @@ export default function Kiosk() {
     return () => clearTimeout(tm)
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- the calm restarts on arrival and on a touch, not on every render
   }, [screen, hintClock])
-  useEffect(() => void (screen !== 'cart' && setHint(false)), [screen])
+  // leaving the cart takes a shown hint with it
+  useEffect(() => () => setHint(false), [screen])
 
   // ---- m6: the bar holds its numbers while a drink is in the air; the last one to land lets them roll ----
   function holdBar() {
