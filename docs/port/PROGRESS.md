@@ -1,6 +1,6 @@
 # Port progress
 
-Lock: 2026-12-07T21:50:30Z
+Lock: 2026-12-07T21:51:10Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
@@ -8,7 +8,7 @@ Lock: 2026-12-07T21:50:30Z
 | S2 admin | done | 541fa60 | tsc -b ok; oxlint 0 errors / 9 warnings (baseline 10, none new); vitest 10 files / 242 tests (adminMath 15); vite build ok, dist grep for fake-db-dev-only / dev-admin / dev-kiosk / DevAdmin / ak.dev.v1 = 0 hits; headless #/dev-admin at 820×1180, 390×844 and 1440×900: all S2 acceptance steps pass, 0 console errors, 0 non-127.0.0.1 requests; #/dev-kiosk: shared fake (admin price shows on the kiosk), dev stop-list and clock, lemonade 1 110 ₸ at 21:00 and 1 390 ₸ at 22:30 |
 | S3 kiosk logic | done | ff497cb | tsc -b ok; oxlint 0 errors / 9 warnings (same 9 as before S3, none new); vitest 11 files / 253 tests (orders.test 8, data.test +3); vite build ok, dist grep for fake-db-dev-only / dev-kiosk / ak.dev.v1 = 0; headless #/dev-kiosk 820×1180: 2 scripts, ~70 checks, all PASS (+ a 390×844 smoke pass, no horizontal scroll) — disc-a chips/«до 22:00»/«−15% сегодня»/«Вы экономите»/barista lines + 3 total rows; stop-a ticket, no discount, card not openable, «Убрать», «Далее» blocked, bar = sum; pale oat «сегодня нет»; 15 s lock (taps at 3 s/12 s record nothing and nudge, then exactly 1 place_order + 'accepted'); Show idle at 120 s, «Продолжить» restarts the bar, then timeout → 1 not_accepted 'timeout'; «Новый заказ» → 1 not_accepted 'new_order'; hold 1.5 s → list, «Принять» (double tap) → 1 job with the same p_id; kk/en render; 0 console errors; 0 non-127.0.0.1 requests |
 | S4m moments m1–m7 | done | b57963c | tsc -b ok; oxlint 0 errors / 9 warnings (same 9 as before S4m, none new); vitest 14 files / 267 tests (motion.test 5: springOf, runSpring rest/retarget/reduced, odometer plan; size.test 4: cupPoint, gauge marks; moments.test 4: swipe shape/threshold, pill box/clip/stretch, toss arc, m3 geometry; gesture.test +1 band/snap); vite build ok, dist grep dev-kiosk / fake-db-dev-only / ak.dev.v1 = 0; headless #/dev-kiosk at 820×1180 and 390×844: m1 chapter Латте→Айс латте at 7.2 s, tap on the arch → Russian menu through the m2 circle; m2 pill, rapid tabs (cold→tea→lemonade) end on «Лимонады» with the grid matching; m3 open/close leave 0 .m3-fly / .m3-field, 0 canvas after close; m4 photo drag → 450 мл, cup 1.11, price rolls 1 290→1 390 ₸, tap back to 350; m5 drop + ripple, price rolls, carry onto the cup picks caramel; m6 token lands, bar 1 напиток / 1 290 ₸, quick add → 2 напитка / 2 280 ₸ (= cart), fx layer empty after; m7 lines dealt (3 cl-deal), +1 rolls qty and total, hint at 5 s with a 56 px peek, once per order, swipe removes a line; at rest on menu and cart: 0 running animations, rAF 0 over 2 s (splash: ticker + ring CSS and the arch steam only); reduced-motion emulation: no cup scale, ticker → still list, same end states; StrictMode dev, 0 console errors |
-| S4a bow + printer + accept | todo | | |
+| S4a bow + printer + accept | in progress | | |
 | S4b tray, keyboard, dust, morph | todo | | |
 | review (4 lenses) | todo | | |
 | fix | todo | | |
