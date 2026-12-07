@@ -10,6 +10,8 @@ import { rpcArgs, uuid } from './outbox'
 import { list, mark, record, settle, snapshot, type Entry } from './orders'
 import { Orders, Receipt } from './Orders'
 import { Keyboard, typeChar } from './Keyboard'
+import { Morph } from './Morph'
+import { finish } from './fx/textmorph'
 import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
@@ -344,6 +346,8 @@ export default function Kiosk() {
   function chooseCat(c: CatId, tab: HTMLElement) {
     if (c === curCat.id) return
     setCat(c)
+    // a language morph jumps to its end: the pill measures the final tabs
+    tabRow.current?.querySelectorAll<HTMLElement>('.tab > span, .m2-ghost').forEach(finish)
     tab.scrollIntoView({ inline: 'nearest', block: 'nearest' })
     if (pill.current) movePill(pill.current, tab)
     tint(warm.current, cool.current, c)
@@ -595,7 +599,7 @@ export default function Kiosk() {
               <span className={`font-display text-xl md:text-2xl whitespace-nowrap ${lines.length > 0 ? 'max-sm:hidden' : ''}`}>Archer's Coffee</span>
             </div>
             <div className="flex items-center gap-1 md:gap-3">
-              {lines.length > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap">{t('restart')}</button>}
+              {lines.length > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap"><Morph text={t('restart')} /></button>}
               <LangSwitch lang={lang} onChange={setLang} />
             </div>
           </header>
@@ -610,12 +614,12 @@ export default function Kiosk() {
                   aria-pressed={curCat.id === c.id}
                   className="tab"
                 >
-                  {c.name[lang]}
+                  <Morph text={c.name[lang]} />
                 </button>
               ))}
               {/* one wine pill with cream copies of the labels, cut to the pressed tab by clip-path */}
               <div ref={pill} className="m2-pill" aria-hidden="true">
-                {CATS.map((c) => <span key={c.id} className="tab m2-ghost">{c.name[lang]}</span>)}
+                {CATS.map((c) => <Morph key={c.id} className="tab m2-ghost" text={c.name[lang]} />)}
               </div>
             </div>
           </nav>
@@ -635,14 +639,16 @@ export default function Kiosk() {
               <span className="cb-l flex items-baseline gap-3" style={barHold?.first ? { opacity: 0 } : undefined}>
                 <span className="cb-count">
                   <Odo value={barHold?.count ?? count} text={drinks(barHold?.count ?? count, lang)} />
-                  <span aria-hidden="true">{' '}{drinks(barHold?.count ?? count, lang).replace(/^\d+ /, '')}</span>
+                  {' '}
+                  {/* «1 напиток» → «2 напитка»: the word morphs, the numbers roll beside it */}
+                  <span aria-hidden="true"><Morph text={drinks(barHold?.count ?? count, lang).replace(/^\d+ /, '')} /></span>
                 </span>
                 <span className="font-normal opacity-85 tabular-nums">
                   <Odo value={barHold?.total ?? total} suffix={PRICE_SUFFIX} text={tenge(barHold?.total ?? total)} />
                   {anyOff && <span className="opacity-75"> · {t('soldOut')}</span>}
                 </span>
               </span>
-              <span>{t('checkout')}</span>
+              <Morph text={t('checkout')} />
             </button>
           )}
           {/* stays mounted, so a screen reader hears each quick add */}

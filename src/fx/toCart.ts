@@ -6,6 +6,7 @@
 //   caught(): the bar squats (scaleY .96, back on «посадка»), 8 wine rays and 3 rings flash (380 ms), the label bumps 1.03.
 //   rise(): the first bar rises from the edge (420 ms drawer).
 import { clamp, ease, play, runSpring, SPRING, type SpringRun } from './motion'
+import { morph } from './textmorph'
 
 const FALL = 'cubic-bezier(.55,.055,.675,.19)'
 const NS = 'http://www.w3.org/2000/svg'
@@ -56,7 +57,7 @@ export async function holder(fx: HTMLElement, o: { photo: HTMLElement; cup: HTML
 
   const L = (br.width - hw) / 2
   const [word, price] = [...copy.children] as HTMLElement[]
-  if (word) word.textContent = o.added // a plain swap now; S4b morphs it letter by letter
+  if (word) void morph(word, o.added) // «Добавить» → «Добавлено» letter by letter (fx/textmorph)
   if (price) play(price, { opacity: [1, 0] }, { duration: 120, fill: 'forwards' })
   if (word) play(word, { opacity: [1, 0] }, { duration: 120, delay: SAID, fill: 'forwards' })
   play(copy, { clipPath: ['inset(0px 0px 0px 0px round 16px)', `inset(6px ${L}px 0px ${L}px round 14px 14px 32px 32px)`] }, { duration: 200, delay: SAID, fill: 'both' })
