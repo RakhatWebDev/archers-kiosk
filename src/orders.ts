@@ -1,0 +1,126 @@
+// «Последние заказы»: every order that reaches the barista card is kept on this iPad (today's business day only, the
+// newest 30) with its status, so staff can find and accept one the barista missed. A port of the storage half of
+// prototype/motion/core/orders.js. Pure apart from localStorage; the outbox (ak.outbox.v1) only holds orders until the
+// server answers, so it cannot be this history.
+import { bizDay } from './discount'
+import {
+  cartSaving, cartTotal, modById, pctAt, productById, serverNow, sizePrice, tenge, ticketMod, ticketName, type CartLine,
+} from './data'
+
+export const ORDERS_KEY = 'ak.orders.v1'
+export const ORDERS_MAX = 30
+
+export type Status = 'shown' | 'accepted' | 'missed' | 'changed'
+export const STATUS_RU: Record<Status, string> = { shown: 'на экране', accepted: 'принят', missed: 'не принят', changed: 'изменён' }
+// accepted is final; missed and changed can still be accepted by staff
+const NEXT: Record<Status, Status[]> = { shown: ['accepted', 'missed', 'changed'], missed: ['accepted'], changed: ['accepted'], accepted: [] }
+
+/** One line of the barista card as it was shown. disc: «1 390 → 1 110 ₸ · скидка 20%» (per cup, size price only). */
+export type OrderLine = { qty: number; name: string; ml: number | null; mods: string[]; disc: string | null }
+/**
+ * id: the place_order p_id. day: the business day it was shown. lines: the card's text (a later menu edit does not
+ * change history). cart: the raw lines with their moments, so «Принять» sends the same order at the same prices.
+ * saving: the card's «Скидка» (0 = none).
+ */
+export type Entry = {
+  id: string; at: number; day: string; name: string; here: boolean; note: string; total: number; saving: number
+  status: Status; lines: OrderLine[]; cart: CartLine[]
+}
+
+// ---- validation: localStorage is a trust boundary (cart goes to the order path) ----
+const str = (v: unknown): v is string => typeof v === 'string'
+const int = (v: unknown, lo = 0) => Number.isInteger(v) && (v as number) >= lo
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const isLine = (l: unknown) => isObj(l) && int(l.qty, 1) && str(l.name) && (l.ml === null || Number.isFinite(l.ml))
+  && Array.isArray(l.mods) && l.mods.every(str) && (l.disc === null || str(l.disc))
+export const isCartLine = (c: unknown): c is CartLine => isObj(c) && str(c.key) && str(c.pid) && int(c.size) && int(c.qty, 1)
+  && Array.isArray(c.mods) && c.mods.every(str) && Number.isFinite(c.at)
+export const isEntry = (o: unknown): o is Entry => isObj(o) && str(o.id) && Number.isFinite(o.at) && str(o.day) && str(o.name)
+  && typeof o.here === 'boolean' && str(o.note) && int(o.total) && int(o.saving) && Object.hasOwn(NEXT, o.status as string)
+  && Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every(isLine) && Array.isArray(o.cart) && o.cart.length > 0 && o.cart.every(isCartLine)
+
+let mem: Entry[] = []
+let broken = false // the last write failed: this session's truth is `mem`
+
+/** Today's entries (the business day of `now`), newest first, at most 30. Never throws. */
+export function list(now = serverNow()): Entry[] {
+  let raw: string | null = null
+  try {
+    if (!broken) raw = localStorage.getItem(ORDERS_KEY) ?? '[]'
+  } catch { /* storage blocked: memory */ }
+  if (raw !== null) {
+    let v: unknown = []
+    try { v = JSON.parse(raw) } catch { /* corrupted: empty; the next write replaces it */ }
+    mem = Array.isArray(v) ? v.filter(isEntry) : []
+  }
+  const today = bizDay(now)
+  mem = mem.filter((o) => o.day === today).sort((a, b) => b.at - a.at).slice(0, ORDERS_MAX)
+  return mem
+}
+
+// A full storage retries with the newest 10; nothing else in storage is touched.
+function write(next: Entry[]) {
+  mem = next
+  for (const l of [next, next.slice(0, 10)]) {
+    try {
+      localStorage.setItem(ORDERS_KEY, JSON.stringify(l))
+      broken = false
+      return
+    } catch { /* full or blocked: smaller */ }
+  }
+  broken = true
+}
+
+/** The barista card's content, status 'shown'. lines must all be orderable (the Show is only reachable so). */
+export function snapshot(o: { id: string; name: string; here: boolean; note: string; lines: CartLine[] }, now = serverNow()): Entry {
+  return {
+    id: o.id,
+    at: now,
+    day: bizDay(now),
+    name: o.name.trim(),
+    here: o.here,
+    note: o.note.trim(),
+    total: cartTotal(o.lines),
+    saving: cartSaving(o.lines),
+    status: 'shown',
+    lines: o.lines.map((l) => {
+      const p = productById[l.pid]
+      const pct = pctAt(p, l.at)
+      const list = p.sizes[l.size].price
+      return {
+        qty: l.qty,
+        name: ticketName(p),
+        ml: p.sizes[l.size].ml ?? null,
+        mods: l.mods.map((m) => ticketMod(modById[m])),
+        disc: pct ? `${tenge(list).slice(0, -2)} → ${tenge(sizePrice(p, l.size, l.at))} · скидка ${pct}%` : null,
+      }
+    }),
+    cart: o.lines.map((l) => ({ ...l, mods: [...l.mods] })),
+  }
+}
+
+/** Saves a new entry (the card is on screen); an older 'shown' becomes 'missed'. Returns its id, or null if malformed. */
+export function record(e: Entry): string | null {
+  if (!isEntry(e)) return null
+  const rest = list(e.at).filter((o) => o.id !== e.id).map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o))
+  write([{ ...e }, ...rest].slice(0, ORDERS_MAX))
+  return e.id
+}
+
+/** Moves entry `id` to `status` if NEXT allows it. True when it moved (so a repeat is false). */
+export function mark(id: string | null, status: Status, now = serverNow()): boolean {
+  const all = list(now)
+  const o = all.find((x) => x.id === id)
+  if (!o || !NEXT[o.status].includes(status)) return false
+  write(all.map((x) => (x === o ? { ...x, status } : x)))
+  return true
+}
+
+/** Page load: no order is on screen, so every 'shown' becomes 'missed'. */
+export function settle(now = serverNow()) {
+  const all = list(now)
+  if (all.some((o) => o.status === 'shown')) write(all.map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o)))
+}
+
+/** What the full price would have been: «Без скидки» on the card. */
+export const fullTotal = (e: Pick<Entry, 'total' | 'saving'>) => e.total + e.saving

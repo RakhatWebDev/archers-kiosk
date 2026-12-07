@@ -170,6 +170,18 @@ export const cartCount = (lines: CartLine[]) => lines.reduce((s, l) => s + l.qty
 export const cartSaving = (lines: CartLine[]) => lines.reduce((s, l) => s + (listPrice(l) - unitPrice(l)) * l.qty, 0)
 
 /**
+ * The cart bar, «Итого» and «Вы экономите»: count, total and saving over the lines the guest can still order. A
+ * stop-listed line shows no price, so it counts in none of them (the bar and the cart always agree).
+ */
+export function cartSums(lines: CartLine[]) {
+  const ok = lines.filter((l) => !lineOff(l))
+  return { count: cartCount(ok), total: cartTotal(ok), saving: cartSaving(ok), anyOff: ok.length !== lines.length }
+}
+
+/** Which drinks are discounted at this moment: a changed signature means a window opened or closed (one re-render). */
+export const pctSignature = (at = serverNow()) => PRODUCTS.map((p) => pctAt(p, at)).join()
+
+/**
  * The line a cup of this drink added at `at` joins: the same drink, size and options AND the same discount % now as
  * that line's own snapshot. A drink added after its window ended (or before it opened) gets a line of its own.
  */
@@ -270,7 +282,18 @@ export const UI = {
   total: l('Итого', 'Барлығы', 'Total'),
   next: l('Далее', 'Әрі қарай', 'Continue'),
   back: l('Назад', 'Артқа', 'Back'),
-  confirm: l('Подтвердить заказ', 'Тапсырысты растау', 'Confirm order'),
+  confirm: l('Показать бариста', 'Баристаға көрсету', 'Show the barista'),
+  pickWhere: l('Выберите: здесь или с собой', 'Таңдаңыз: осында ма, өзіңізбен бе', 'Choose: for here or to go'),
+  editOrder: l('Изменить заказ', 'Тапсырысты өзгерту', 'Change order'),
+  newOrder: l('Новый заказ', 'Жаңа тапсырыс', 'New order'),
+  restartAsk: l('Начать заново?', 'Қайта бастайсыз ба?', 'Start over?'),
+  baristaOnly: l('Эту кнопку нажимает бариста', 'Бұл түймені бариста басады', 'For the barista only'),
+  until: l('до {t}', '{t}-ге дейін', 'until {t}'),
+  pctUntil: l('−{p}% до {t}', '{t}-ге дейін −{p}%', '−{p}% until {t}'),
+  pctToday: l('−{p}% сегодня', 'Бүгін −{p}%', '−{p}% today'),
+  youSave: l('Вы экономите {n}', 'Үнемдеуіңіз: {n}', 'You save {n}'),
+  notToday: l('сегодня нет', 'бүгін жоқ', 'not today'),
+  justOut: l('Только что закончилось', 'Жаңа ғана таусылды', 'Just ran out'),
   payAtBar: l('Оплата на кассе', 'Төлем кассада', 'You pay at the counter'),
   showBarista: l('Покажите заказ бариста', 'Тапсырысты баристаға көрсетіңіз', 'Show this order to the barista'),
   atCounter: l('Сейчас заказ только на кассе', 'Қазір тапсырыс тек кассада қабылданады', 'Please order at the counter for now'),

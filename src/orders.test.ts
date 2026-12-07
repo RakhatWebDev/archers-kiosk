@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { ORDERS_KEY, ORDERS_MAX, isCartLine, list, mark, record, settle, snapshot, type Entry } from './orders'
+import { SEED, addLine, setMenu, type CartLine } from './data'
+import { bizDay } from './discount'
+import { ruleFromRow } from './discount'
+
+// A Map behind the Storage API: vitest runs in node, which has no localStorage.
+let store: Map<string, string>
+let full = false
+beforeEach(() => {
+  store = new Map()
+  full = false
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (full && JSON.parse(v).length > 10) throw new Error('QuotaExceededError')
+      store.set(k, v)
+    },
+    removeItem: (k: string) => store.delete(k),
+  })
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setMenu(SEED)
+})
+
+const NOW = Date.parse('2026-12-08T10:00:00Z') // 15:00 in Almaty
+const cart = (): CartLine[] => addLine([], 'latte', 0, ['m-oat'], 2, NOW)
+const entry = (over: Partial<Entry> = {}): Entry => ({ ...snapshot({ id: 'e1', name: ' Аня ', here: true, note: '', lines: cart() }, NOW), ...over })
+
+it('snapshot: the barista card as shown, with the raw cart and its moments', () => {
+  const e = entry()
+  expect(e).toMatchObject({ id: 'e1', at: NOW, day: bizDay(NOW), name: 'Аня', here: true, total: 2 * (1290 + 690), saving: 0, status: 'shown' })
+  expect(e.lines).toEqual([{ qty: 2, name: 'Латте', ml: 350, mods: ['Овсяное молоко'], disc: null }])
+  expect(e.cart[0]).toMatchObject({ pid: 'latte', size: 0, mods: ['m-oat'], qty: 2, at: NOW })
+})
+
+it('snapshot: a discounted line carries «1 390 → 1 180 ₸ · скидка 15%» and the saving', () => {
+  const menu = structuredClone(SEED)
+  menu.products.find((p) => p.id === 'raf')!.disc = ruleFromRow({ enabled: true, pct: 15, mode: 'always', days: [], from_min: 0, to_min: 60 })
+  setMenu(menu)
+  const e = snapshot({ id: 'r', name: '', here: false, note: '', lines: addLine([], 'raf', 0, [], 1, NOW) }, NOW)
+  expect(e.lines[0].disc!.replace(/[\u202f\u00a0]/g, ' ')).toBe('1 390 → 1 180 ₸ · скидка 15%')
+  expect(e.total).toBe(1180)
+  expect(e.saving).toBe(210)
+})
+
+it('transitions: shown → accepted | missed | changed; missed and changed → accepted; accepted is final', () => {
+  record(entry({ id: 'a' }))
+  expect(mark('a', 'accepted', NOW)).toBe(true)
+  expect(mark('a', 'accepted', NOW)).toBe(false) // a repeat
+  expect(mark('a', 'missed', NOW)).toBe(false)
+  record(entry({ id: 'b', at: NOW + 1 }))
+  expect(mark('b', 'shown', NOW)).toBe(false)
+  expect(mark('b', 'missed', NOW)).toBe(true)
+  expect(mark('b', 'changed', NOW)).toBe(false)
+  expect(mark('b', 'accepted', NOW)).toBe(true)
+  record(entry({ id: 'c', at: NOW + 2 }))
+  expect(mark('c', 'changed', NOW)).toBe(true)
+  expect(mark('c', 'accepted', NOW)).toBe(true)
+  expect(mark('nope', 'accepted', NOW)).toBe(false)
+  expect(mark(null, 'accepted', NOW)).toBe(false)
+  expect(list(NOW).map((o) => [o.id, o.status])).toEqual([['c', 'accepted'], ['b', 'accepted'], ['a', 'accepted']])
+})
+
+it('a new Show turns an older shown entry into missed; settle() does the same at page load', () => {
+  record(entry({ id: 'a' }))
+  record(entry({ id: 'b', at: NOW + 1 }))
+  expect(list(NOW).find((o) => o.id === 'a')!.status).toBe('missed')
+  settle(NOW)
+  expect(list(NOW).every((o) => o.status === 'missed')).toBe(true)
+})
+
+it('corrupt JSON, a foreign value and bad entries read as nothing', () => {
+  for (const raw of ['{nope', '{"a":1}', '"x"', 'null', '42', '[1,{"id":3},null]']) {
+    store.set(ORDERS_KEY, raw)
+    expect(list(NOW), raw).toEqual([])
+  }
+  store.set(ORDERS_KEY, JSON.stringify([entry({ id: 'good' }), { ...entry({ id: 'proto' }), status: 'toString' }, { ...entry({ id: 'neg' }), total: -1 }]))
+  expect(list(NOW).map((o) => o.id)).toEqual(['good'])
+  expect(record({ id: 'x' } as unknown as Entry)).toBeNull()
+})
+
+it('cart lines are validated: whatever «Принять» sends must be a real CartLine', () => {
+  const ok = cart()[0]
+  expect(isCartLine(ok)).toBe(true)
+  for (const bad of [{ ...ok, qty: 0 }, { ...ok, size: -1 }, { ...ok, size: 1.5 }, { ...ok, mods: [1] }, { ...ok, at: 'x' }, { ...ok, pid: 3 }, { ...ok, key: undefined }, null, []])
+    expect(isCartLine(bad), JSON.stringify(bad)).toBe(false)
+  store.set(ORDERS_KEY, JSON.stringify([{ ...entry(), cart: [{ ...ok, qty: -2 }] }]))
+  expect(list(NOW)).toEqual([])
+})
+
+it('keeps the newest 30; yesterday\'s business day is dropped', () => {
+  for (let i = 0; i < 31; i++) record(entry({ id: `n${i}`, at: NOW + i }))
+  const l = list(NOW)
+  expect(l).toHaveLength(ORDERS_MAX)
+  expect(l[0].id).toBe('n30')
+  expect(l.at(-1)!.id).toBe('n1')
+  // 04:59 Almaty next day is still today's business day; 05:00 is a new one
+  expect(list(Date.parse('2026-12-08T23:59:00Z'))).toHaveLength(30)
+  expect(list(Date.parse('2026-12-09T00:00:00Z'))).toEqual([])
+  store.set(ORDERS_KEY, JSON.stringify([entry({ id: 'old', at: NOW - 864e5, day: bizDay(NOW - 864e5) })]))
+  record(entry({ id: 'new' }))
+  expect(store.get(ORDERS_KEY)).not.toContain('"old"')
+})
+
+it('a full storage keeps the newest 10 and touches no other key', () => {
+  store.set('ak.outbox.v1', '[]')
+  for (let i = 0; i < 10; i++) record(entry({ id: `n${i}`, at: NOW + i }))
+  full = true
+  record(entry({ id: 'n10', at: NOW + 10 }))
+  const saved = JSON.parse(store.get(ORDERS_KEY)!) as Entry[]
+  expect(saved.map((o) => o.id)).toEqual(['n10', 'n9', 'n8', 'n7', 'n6', 'n5', 'n4', 'n3', 'n2', 'n1'])
+  expect(store.get('ak.outbox.v1')).toBe('[]')
+})

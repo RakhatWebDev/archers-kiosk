@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
@@ -191,4 +191,38 @@ it('room and «+» follow the same rule', () => {
   expect(split.map((l) => [l.qty, unitPrice(l)])).toEqual([[1, 1030], [1, 1290]])
   expect(stepLine(split, key, -1, AFTER)).toEqual([split[1]]) // «−» never splits; at 0 the line goes
   expect(stepLine(one, 'nope', 1)).toBe(one)
+})
+
+it('the cart bar\'s count and total agree: both leave out a stop-listed line', () => {
+  let c = addLine([], 'latte', 0, [], 2, 0)
+  c = addLine(c, 'raf', 1, [], 1, 0)
+  c = addLine(c, 'cappuccino', 0, ['m-oat'], 1, 0)
+  expect(cartSums(c)).toEqual({ count: 4, total: 2 * 1290 + 1590 + 1290 + 690, saving: 0, anyOff: false })
+  const menu = structuredClone(SEED)
+  menu.products.find((p) => p.id === 'raf')!.off = true
+  menu.mods.find((m) => m.id === 'm-oat')!.off = true
+  setMenu(menu)
+  expect(cartSums(c)).toEqual({ count: 2, total: 2 * 1290, saving: 0, anyOff: true })
+})
+
+it('the discount signature changes only when a window opens or closes', () => {
+  const menu = structuredClone(SEED)
+  menu.products.find((p) => p.id === 'iced-latte')!.disc = { on: true, pct: 20, mode: 'schedule', days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 1320 }
+  setMenu(menu)
+  const at = (hm: string) => Date.parse(`2026-12-08T${hm}:00Z`) // UTC; Almaty is +5
+  expect(pctSignature(at('15:00'))).toBe(pctSignature(at('16:59')))
+  expect(pctSignature(at('14:59'))).not.toBe(pctSignature(at('15:00')))
+  expect(pctSignature(at('16:59'))).not.toBe(pctSignature(at('17:00')))
+})
+
+it('new guest strings exist in all three languages and keep their placeholders', () => {
+  for (const k of ['confirm', 'pickWhere', 'editOrder', 'newOrder', 'restartAsk', 'baristaOnly', 'until', 'pctUntil', 'pctToday', 'youSave', 'notToday', 'justOut'] as const) {
+    const v = UI[k]
+    const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
+    for (const l of ['kk', 'en'] as const) {
+      expect(v[l], `${k}.${l}`).toBeTruthy()
+      expect(holes(v[l]), `${k}.${l}`).toBe(holes(v.ru))
+    }
+  }
+  expect(UI.justOut.ru).toBe('Только что закончилось')
 })
