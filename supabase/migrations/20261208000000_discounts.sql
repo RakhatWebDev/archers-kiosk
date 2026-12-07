@@ -5,7 +5,7 @@
 -- discounted() / isActive() in src/discount.ts. src/discount.vectors.json holds the cases both are checked against
 -- (vitest for TS, scripts/db-check.ts for SQL).
 --
--- Almaty is a fixed UTC+5 (no DST since 2024). Local time is always (ts at time zone 'UTC') + interval '5 hours':
+-- Almaty is a fixed 5 hours ahead of UTC (no DST since 2024). Local time is always (ts at time zone 'UTC') + interval '5 hours':
 -- a POSIX zone string with an offset reads its sign the other way round, and the tzdata name depends on the
 -- server's tzdata version. Days are Monday = 0 (isodow - 1).
 --

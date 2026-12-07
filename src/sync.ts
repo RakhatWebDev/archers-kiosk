@@ -44,9 +44,6 @@ try {
   status = { ...status, ready: true, paused }
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
-// The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts) and no
-// request leaves the page. Vite drops this branch and the dev module from the production build.
-const devKiosk = () => import.meta.env.DEV && location.hash === '#/dev-kiosk'
 
 /**
  * The six selects in parallel; throws Error(message) on any select error. product_discounts missing (an old DB) is
@@ -105,7 +102,9 @@ async function readClock() {
 }
 
 const refresh = singleFlight(async () => {
-  if (devKiosk()) {
+  // The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
+  // and no request leaves the page. import.meta.env.DEV is false in a build, so Vite drops the branch and the module.
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') {
     const dev = await import('./dev/seedRows')
     setClockOffset(dev.devOffset())
     const next = rowsToMenu(dev.devRows())
@@ -127,7 +126,7 @@ const refresh = singleFlight(async () => {
 })
 
 const flush = singleFlight(async () => {
-  if (devKiosk()) return console.info('dev-kiosk: outbox not sent', readOutbox())
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
   for (;;) {
     const job = readOutbox()[0]
     if (!job) return
