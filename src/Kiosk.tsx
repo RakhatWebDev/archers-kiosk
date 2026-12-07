@@ -12,6 +12,7 @@ import { Orders, Receipt } from './Orders'
 import { Keyboard, typeChar } from './Keyboard'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
+import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
@@ -49,7 +50,7 @@ const LANGS: [Lang, string, string][] = [
 ]
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
-const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-primary', show: 'bg-paper' }
+const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
@@ -136,6 +137,54 @@ export default function Kiosk() {
   const screenNow = useRef<Screen>('splash')
   useLayoutEffect(() => void (screenNow.current = screen), [screen])
   const showScreen = useRef<HTMLDivElement>(null)
+  // S4b: the tray. «Далее» grows into the details panel over the cart, which stays mounted behind it (scaled, under a
+  // scrim, inert); «Назад» collapses it back (closing keeps the panel mounted until it is in). React renders every layer.
+  const rootEl = useRef<HTMLDivElement>(null)
+  const cartEl = useRef<HTMLDivElement>(null)
+  const panelEl = useRef<HTMLDivElement>(null)
+  const nextBtn = useRef<HTMLButtonElement>(null)
+  const skinEl = useRef<HTMLDivElement>(null)
+  const scrimEl = useRef<HTMLDivElement>(null)
+  const labelHost = useRef<HTMLDivElement>(null)
+  const trayT = useRef<Tray | null>(null)
+  const [closing, setClosing] = useState(false)
+  const grow = useRef(false) // this arrival on the details came from «Далее»: it grows (any other way in arrives open)
+  const trayPrev = useRef<Screen>('splash')
+  useLayoutEffect(() => {
+    const tr = tray({
+      box: () => rootEl.current, panel: () => panelEl.current, behind: () => cartEl.current, button: () => nextBtn.current,
+      skin: skinEl.current!, scrim: scrimEl.current!, label: labelHost.current!, onClosed: () => setClosing(false),
+    })
+    trayT.current = tr
+    return () => {
+      tr.dispose()
+      trayT.current = null
+    }
+  }, [])
+  // the details arrive: grow or open; «Назад»: collapse; under the Show it stays until the paper is out (detailsHeld
+  // goes); any other exit (a reset, a re-read bounce to the cart, the Show left) drops it at once
+  useLayoutEffect(() => {
+    const prev = trayPrev.current
+    trayPrev.current = screen
+    const tr = trayT.current
+    if (!tr) return
+    if (screen === 'details') {
+      if (prev !== 'details') tr.open({ instant: !grow.current })
+    } else if (screen === 'cart' && closing) {
+      if (prev === 'details') tr.close()
+    } else if (!(screen === 'show' && detailsHeld)) tr.kill()
+    grow.current = false
+  }, [screen, detailsHeld, closing])
+  /** «Далее»: the button grows into the panel (mid-collapse too: it turns back). */
+  function toDetails() {
+    grow.current = true
+    setScreen('details')
+  }
+  /** «Назад»: the panel collapses back into «Далее»; the cart under it is not re-rendered. */
+  function backToCart() {
+    setClosing(!!trayT.current?.shown)
+    setScreen('cart')
+  }
   const showScroller = useRef<HTMLDivElement>(null)
   const emblemSlot = useRef<HTMLDivElement>(null)
   const printer = useRef<HTMLDivElement>(null)
@@ -577,9 +626,11 @@ export default function Kiosk() {
 
   return (
     <div
+      ref={rootEl}
       className={`kiosk relative h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}
       onClickCapture={(e) => {
-        if (tooFresh(quiet.current, performance.now())) {
+        // «Далее» mid-collapse is meant: it turns the tray back
+        if (tooFresh(quiet.current, performance.now()) && !(closing && (e.target as Element).closest('[data-tray-next]'))) {
           e.stopPropagation()
           e.preventDefault()
         }
@@ -684,8 +735,9 @@ export default function Kiosk() {
         </div>
       )}
 
-      {screen === 'cart' && (
-        <div className="h-full flex flex-col">
+      {(screen === 'cart' || screen === 'details' || closing || detailsHeld) && (
+        // under the details panel it stays mounted (the tray scales it), inert
+        <div ref={cartEl} className="tray-behind safe absolute inset-0 flex flex-col bg-bg" inert={screen !== 'cart' || undefined}>
           {/* the header sits in the list's column, the title on its own line under Back and «Очистить» */}
           <header className="w-full max-w-2xl mx-auto px-4 md:px-8 pt-4">
             <div className="flex items-center justify-between gap-3">
@@ -727,7 +779,7 @@ export default function Kiosk() {
                 <Odo className="text-[1.75rem] font-semibold tabular-nums" value={total} suffix={PRICE_SUFFIX} text={tenge(total)} />
               </div>
               {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
-              <button onClick={() => go('details')} disabled={anyOff} className="btn-primary w-full">
+              <button ref={nextBtn} data-tray-next onClick={toDetails} disabled={anyOff} className="btn-primary w-full">
                 {t('next')}
               </button>
               <p className="text-center text-base text-muted mt-2">{t('payAtBar')}</p>
@@ -736,9 +788,13 @@ export default function Kiosk() {
         </div>
       )}
 
-      {(screen === 'details' || detailsHeld) && (
-        // one wrapper either way, so the held details (and their bow) are the same mounted tree under the Show's paper
-        <div className={screen === 'details' ? 'h-full' : 'absolute inset-0'} inert={screen !== 'details' || undefined}>
+      {/* the tray's layers between the cart and the panel: React-empty, fx/tray.ts paints them */}
+      <div ref={scrimEl} className="tray-scrim" aria-hidden="true" />
+      <div ref={skinEl} className="tray-skin" aria-hidden="true" />
+      <div ref={labelHost} className="tray-label" aria-hidden="true" />
+      {(screen === 'details' || detailsHeld || closing) && (
+        // one panel throughout, so the held details (and their bow) are the same mounted tree under the Show's paper
+        <div ref={panelEl} className="tray-panel" inert={screen !== 'details' || undefined}>
           <Details
             lang={lang}
             total={total}
@@ -748,7 +804,7 @@ export default function Kiosk() {
             setName={setName}
             note={note}
             setNote={setNote}
-            onBack={() => go('cart')}
+            onBack={backToCart}
             blocked={() => tooFresh(quiet.current, performance.now())}
             onDone={shotDone}
           />
@@ -1022,6 +1078,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const [field, setField] = useState<'name' | 'note'>('name')
   const [noteOpen, setNoteOpen] = useState(note !== '')
   const [laid, setLaid] = useState(0) // «Придумать имя»: its letters are laid down one after another
+  const [said, setSaid] = useState(false) // 200 ms in, «Далее» morphs into «Показать бариста · N ₸»
+  useEffect(() => {
+    const tm = setTimeout(() => setSaid(true), 200)
+    return () => clearTimeout(tm)
+  }, [])
   const t = (k: keyof typeof UI) => UI[k][lang]
   const isName = field === 'name'
   // what the keys type into, ahead of the render: two keys in one frame (a two-thumb rollover) build on each other
@@ -1116,9 +1177,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         bow.current?.fire() // Enter on the focused «Показать бариста» clicks it (detail 0): the bow fires that itself
       } else if (e.key === 'Backspace') {
         e.preventDefault()
+        if (on?.closest('.btn-back')) rootRef.current?.focus({ preventScroll: true }) // a later Enter shoots, not «Назад»
         erase()
       } else if (e.key.length === 1 && /[\p{L}\d ,-]/u.test(e.key)) {
         e.preventDefault()
+        if (on?.closest('.btn-back')) rootRef.current?.focus({ preventScroll: true }) // a later Enter shoots, not «Назад»
         type(e.key)
       }
     }
@@ -1127,7 +1190,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   })
 
   return (
-    <div ref={rootRef} className="details relative h-full flex flex-col" inert={sent || undefined}>
+    <div ref={rootRef} tabIndex={-1} className="details relative h-full flex flex-col" inert={sent || undefined}>
       {/* the bow's layer: React leaves it empty, fx/aim.ts fits its design box into it */}
       <div ref={hostRef} className="aim-host" aria-hidden="true" />
       <div ref={formRef} className="flex-1 min-h-0 overflow-y-auto motion-safe:scroll-smooth flex flex-col px-5 md:px-10 pt-5 pb-4">
@@ -1198,7 +1261,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >
-          {t('confirm')} · {tenge(total)}
+          {/* the tray: «Далее» grew into this panel; its words become «Показать бариста · N ₸» letter by letter */}
+          <Morph text={said ? `${t('confirm')} · ${tenge(total)}` : t('next')} />
         </button>
       </footer>
     </div>
