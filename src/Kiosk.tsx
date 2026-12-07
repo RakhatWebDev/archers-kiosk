@@ -18,6 +18,7 @@ import { cupPoint, levels, sizeRig, wave } from './fx/size'
 import { carry, centre, local, pour, syncFills } from './fx/extras'
 import { Odo } from './Odo'
 import { caught, holder, rise, token, toss } from './fx/toCart'
+import { flip, swipeLine, tops, type Line } from './fx/cartFx'
 import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
@@ -34,6 +35,7 @@ const ARM_MS = 15_000 // «Бариста: принято» waits: the guest mus
 const HOLD_MS = 1500 // hold the logo this long for «Последние заказы»
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
+const HINT_MS = 5000 // m7: calm on the cart before «← Свайпните влево, чтобы убрать»
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
   ['ru', 'Русский', 'Рус'],
@@ -108,6 +110,12 @@ export default function Kiosk() {
   const [barHold, setBarHold] = useState<{ count: number; total: number; first: boolean } | null>(null)
   const flights = useRef(0)
   const resets = useRef(0) // a flight that outlives a reset adds nothing
+  // m7: the cart's rows (their swipe), the list (rows below a removed one rise), the swipe hint (once per order)
+  const listEl = useRef<HTMLUListElement>(null)
+  const rows = useRef(new Map<string, Line>())
+  const [hint, setHint] = useState(false)
+  const hintDone = useRef(false)
+  const [hintClock, setHintClock] = useState(0)
   // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
@@ -157,6 +165,8 @@ export default function Kiosk() {
     clearTimeout(swap.current)
     setHeld(false)
     resets.current++
+    hintDone.current = false
+    setHint(false)
     flights.current = 0
     setBarHold(null)
     fxLayer.current?.replaceChildren()
@@ -381,6 +391,32 @@ export default function Kiosk() {
     openMorph(parts, card, photo, { x: b.left, y: b.top, w: b.width, h: b.height }, tintOf(p))
   }
 
+  // ---- m7 ----
+  /** A row's exit is done: it leaves the cart and the rows below rise on «посадка». */
+  function removeLine(key: string) {
+    const before = tops(listEl.current)
+    flushSync(() => setCart((c) => c.filter((x) => x.key !== key)))
+    flip(listEl.current, before)
+  }
+  /** A line was touched: a shown hint goes; before it shows, a swipe means it never will, a +/− only restarts the calm. */
+  function hintOff(swiped: boolean) {
+    if (swiped) hintDone.current = true
+    if (hint) setHint(false)
+    else setHintClock((c) => c + 1)
+  }
+  useEffect(() => {
+    if (screen !== 'cart' || hintDone.current) return
+    const tm = setTimeout(() => {
+      if (hintDone.current) return
+      hintDone.current = true
+      setHint(true)
+      rows.current.get(lines[0]?.key)?.peek() // the first line peeks 56 px and springs back
+    }, HINT_MS)
+    return () => clearTimeout(tm)
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the calm restarts on arrival and on a touch, not on every render
+  }, [screen, hintClock])
+  useEffect(() => void (screen !== 'cart' && setHint(false)), [screen])
+
   // ---- m6: the bar holds its numbers while a drink is in the air; the last one to land lets them roll ----
   function holdBar() {
     flights.current++
@@ -602,39 +638,22 @@ export default function Kiosk() {
           </header>
           <main className="flex-1 overflow-y-auto">
             <div className="max-w-2xl mx-auto px-4 md:px-8 py-2">
-              <ul className="divide-y divide-line">
-                {lines.map((l) => {
-                  const p = productById[l.pid]
-                  const ml = p.sizes[l.size].ml
-                  const off = lineOff(l)
-                  const unit = unitPrice(l), was = listPrice(l)
-                  return (
-                    <li key={l.key} className="py-4 flex items-center gap-4">
-                      <Photo p={p} className={`w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm) ${off ? 'so-grey' : ''}`} />
-                      <div className="flex-1 min-w-0">
-                        <p className="t-card">
-                          {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
-                        </p>
-                        {l.mods.length > 0 && <p className="text-base text-ink/80 mt-1">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
-                        {off ? (
-                          <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
-                        ) : (
-                          <p className="tabular-nums font-semibold text-lg mt-1">
-                            {unit < was && <><Was n={was * l.qty} />{' '}</>}
-                            {tenge(unit * l.qty)}
-                          </p>
-                        )}
-                      </div>
-                      {off ? (
-                        <button onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="btn-outline shrink-0">
-                          {t('remove')}
-                        </button>
-                      ) : (
-                        <Stepper value={l.qty} onDec={() => inc(l.key, -1)} onInc={() => inc(l.key, 1)} />
-                      )}
-                    </li>
-                  )
-                })}
+              {/* m7: after 5 s without a touch on a line, once per order */}
+              {hint && <p className="m7-hint" aria-hidden="true">← {t('swipeHint')}</p>}
+              <ul ref={listEl} onPointerDownCapture={() => hintOff(false)}>
+                {lines.map((l, i) => (
+                  <CartRow
+                    key={l.key}
+                    l={l}
+                    i={i}
+                    lang={lang}
+                    reg={(k, a) => (a ? rows.current.set(k, a) : rows.current.delete(k))}
+                    onSwipe={() => hintOff(true)}
+                    onRemove={() => removeLine(l.key)}
+                    onInc={() => inc(l.key, 1)}
+                    onDec={() => inc(l.key, -1)}
+                  />
+                ))}
               </ul>
             </div>
           </main>
@@ -646,7 +665,7 @@ export default function Kiosk() {
               </p>
               <div className="flex justify-between items-baseline mb-3">
                 <span className="text-lg text-muted">{t('total')}</span>
-                <span className="text-[1.75rem] font-semibold tabular-nums">{tenge(total)}</span>
+                <Odo className="text-[1.75rem] font-semibold tabular-nums" value={total} suffix={PRICE_SUFFIX} text={tenge(total)} />
               </div>
               {anyOff && <p role="status" className="text-primary font-medium text-center mb-2">{t('offNote')}</p>}
               <button onClick={() => go('details')} disabled={anyOff} className="btn-primary w-full">
@@ -1186,6 +1205,76 @@ function PriceRows({ p, i, lang, at, big }: { p: Product; i: number; lang: Lang;
   )
 }
 
+type RowProps = {
+  l: CartLine
+  i: number
+  lang: Lang
+  reg: (key: string, a: Line | null) => void
+  onSwipe: () => void
+  onRemove: () => void
+  onInc: () => void
+  onDec: () => void
+}
+
+/** m7: a cart line is a front plate over a wine «Убрать» layer; swiped left past the threshold (or its trash, or
+ *  «Убрать» on a sold-out line) it leaves with a fade and the rows below rise. Dealt in on mount (CSS). */
+function CartRow({ l, i, lang, reg, onSwipe, onRemove, onInc, onDec }: RowProps) {
+  const li = useRef<HTMLLIElement>(null)
+  const api = useRef<Line | null>(null)
+  const cb = useRef({ onSwipe, onRemove, reg })
+  useEffect(() => void (cb.current = { onSwipe, onRemove, reg }))
+  useEffect(() => {
+    const a = swipeLine(li.current!, { onStart: () => cb.current.onSwipe(), onRemove: () => cb.current.onRemove() })
+    api.current = a
+    cb.current.reg(l.key, a)
+    return () => {
+      a.dispose()
+      cb.current.reg(l.key, null)
+      api.current = null
+    }
+  }, [l.key])
+  const out = () => (api.current ? api.current.out() : onRemove())
+  const p = productById[l.pid]
+  const ml = p.sizes[l.size].ml
+  const off = lineOff(l)
+  const unit = unitPrice(l), was = listPrice(l)
+  const t = (k: keyof typeof UI) => UI[k][lang]
+  return (
+    <li ref={li} data-key={l.key} className="cart-line cl-deal" style={{ '--i': i } as CSSProperties}>
+      <div className="cl-del" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+        </svg>
+        <span>{t('remove')}</span>
+      </div>
+      <div className="cl-front py-4 flex items-center gap-4">
+        <Photo p={p} className={`w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm) ${off ? 'so-grey' : ''}`} />
+        <div className="flex-1 min-w-0">
+          <p className="t-card">
+            {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
+          </p>
+          {l.mods.length > 0 && <p className="text-base text-ink/80 mt-1">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
+          {off ? (
+            <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
+          ) : (
+            <p className="tabular-nums font-semibold text-lg mt-1">
+              {unit < was && <><Was n={was * l.qty} />{' '}</>}
+              <Odo value={unit * l.qty} suffix={PRICE_SUFFIX} text={tenge(unit * l.qty)} />
+            </p>
+          )}
+        </div>
+        {off ? (
+          <button onClick={out} className="btn-outline shrink-0">
+            {t('remove')}
+          </button>
+        ) : (
+          <Stepper value={l.qty} onDec={() => (l.qty === 1 ? out() : onDec())} onInc={onInc} />
+        )}
+      </div>
+    </li>
+  )
+}
+
 type StepperProps = { value: number; onDec: () => void; onInc: () => void; min?: number; max?: number }
 
 function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) {
@@ -1201,7 +1290,7 @@ function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) 
           '−'
         )}
       </button>
-      <span className="tabular-nums" aria-live="polite">{value}</span>
+      <Odo className="tabular-nums" value={value} />
       <button onClick={onInc} disabled={value >= max} aria-label="+1">+</button>
     </div>
   )
