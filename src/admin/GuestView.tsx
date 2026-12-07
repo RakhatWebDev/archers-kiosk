@@ -25,7 +25,7 @@ export function GuestCard({ p, pct, until }: { p: Product; pct: number; until?: 
           <span key={i} className="chip flex-1 min-w-0 px-1">
             <span className="text-sm text-muted">
               {s.ml ? `${s.ml} мл` : null}
-              {d > 0 && <>{s.ml ? ' · ' : ''}<s className="a-was">{num(s.price)}</s></>}
+              {d > 0 && <>{s.ml ? <span className="a-was-dot"> · </span> : ''}<s className="a-was">{num(s.price)}</s></>}
             </span>
             <span className={`font-semibold tabular-nums ${d > 0 ? 'text-primary' : ''}`}>{tenge(d > 0 ? discounted(s.price, d) : s.price)}</span>
           </span>

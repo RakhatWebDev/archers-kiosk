@@ -459,6 +459,8 @@ h1, h2 { text-wrap: balance; }
 /* «Тихая цена» (variant disc-a): only the number changes. The small old price is struck in wine; the new one is wine. */
 .was { opacity: .45; font-weight: 400; white-space: nowrap; color: var(--color-ink); }
 .was-dot { margin: 0 .3em; }
+/* a phone's chip is too narrow for «350 мл · 1 390» on one row: the struck price takes its own row, no dot */
+@media (max-width: 767px) { .chip .was { display: block; } .chip .was-dot { display: none; } }
 .old { position: relative; display: inline-block; font-variant-numeric: tabular-nums; }
 .old i { position: absolute; left: -1px; right: -1px; top: 55%; height: 1.5px; margin-top: -.75px; background: var(--color-primary); transform: scaleX(1); transform-origin: left; }
 [data-theme="c"] .old i { background: currentColor; }

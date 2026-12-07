@@ -291,6 +291,8 @@
 
 /* ---- guest view: the kiosk's own card classes (.card-photo, .chip, .badge, .sold-out) plus the disc-a price ---- */
 .adm .a-was { color: var(--color-ink); opacity: .45; text-decoration-color: var(--color-primary); text-decoration-thickness: 1.5px; font-variant-numeric: tabular-nums; }
+/* as on the kiosk: on a phone the struck price takes its own row in the chip, no dot */
+@media (max-width: 767px) { .adm .a-was { display: block; } .adm .a-was-dot { display: none; } }
 .adm .a-until { margin-top: 4px; font-size: 14px; color: var(--color-muted); }
 .adm .a-modal { position: fixed; inset: 0; z-index: 60; background: var(--color-bg); display: flex; flex-direction: column; animation: a-fade .2s; }
 .adm .a-m-head { display: flex; align-items: center; gap: 8px 16px; padding: 12px var(--a-pad); background: var(--color-sheet); border-bottom: 1px solid var(--a-line); }
