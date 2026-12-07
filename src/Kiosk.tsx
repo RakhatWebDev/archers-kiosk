@@ -1278,7 +1278,9 @@ function Field(props: { ref: RefObject<HTMLDivElement | null>; value: string; pl
   useLayoutEffect(() => {
     const prev = was.current
     was.current = { value, laid }
-    const chs = text.current?.children
+    const box = text.current
+    if (box && box.scrollWidth > box.clientWidth) box.scrollLeft = box.scrollWidth // a long note keeps its end (the caret's side) in view
+    const chs = box?.children
     if (!chs || reduced()) return
     if (laid !== prev.laid) {
       ;[...chs].forEach((c, i) => c.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 120, delay: i * 22, easing: ease.out, fill: 'backwards' }))
