@@ -20,7 +20,8 @@ import { cupPoint, levels, sizeRig, wave } from './fx/size'
 import { carry, centre, local, pour, syncFills } from './fx/extras'
 import { Odo } from './Odo'
 import { caught, holder, rise, token, toss } from './fx/toCart'
-import { flip, swipeLine, tops, type Line } from './fx/cartFx'
+import { swipeLine, type Line } from './fx/cartFx'
+import { clearDust, crumble } from './fx/dust'
 import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
@@ -204,6 +205,7 @@ export default function Kiosk() {
     setHint(false)
     flights.current = 0
     setBarHold(null)
+    clearDust()
     fxLayer.current?.replaceChildren()
     sync() // every return to the splash re-reads the menu
   }
@@ -430,11 +432,13 @@ export default function Kiosk() {
 
   // ---- m7 ----
   /** A row's exit is done: it leaves the cart and the rows below rise on «посадка». */
-  function removeLine(key: string) {
-    const before = tops(listEl.current)
-    flushSync(() => setCart((c) => c.filter((x) => x.key !== key)))
-    flip(listEl.current, before)
+  function removeLine(key: string, now: boolean) {
+    const drop = () => setCart((c) => c.filter((x) => x.key !== key))
+    if (now) flushSync(drop) // the dust's sweep is done: the rows below rise into the gap from this layout
+    else drop()
   }
+  // a screen change (or a reset) finishes every crumble: its line goes, the dust canvas goes
+  useEffect(() => clearDust(), [screen])
   /** A line was touched: a shown hint goes; before it shows, a swipe means it never will, a +/− only restarts the calm. */
   function hintOff(swiped: boolean) {
     if (swiped) hintDone.current = true
@@ -702,7 +706,8 @@ export default function Kiosk() {
                     lang={lang}
                     reg={(k, a) => (a ? rows.current.set(k, a) : rows.current.delete(k))}
                     onSwipe={() => hintOff(true)}
-                    onRemove={() => removeLine(l.key)}
+                    layer={() => fxLayer.current}
+                    onRemove={(now) => removeLine(l.key, now)}
                     onInc={() => inc(l.key, 1)}
                     onDec={() => inc(l.key, -1)}
                   />
@@ -1290,21 +1295,28 @@ type RowProps = {
   i: number
   lang: Lang
   reg: (key: string, a: Line | null) => void
+  layer: () => HTMLElement | null
   onSwipe: () => void
-  onRemove: () => void
+  onRemove: (now: boolean) => void
   onInc: () => void
   onDec: () => void
 }
 
 /** m7: a cart line is a front plate over a wine «Убрать» layer; swiped left past the threshold (or its trash, or
- *  «Убрать» on a sold-out line) it leaves with a fade and the rows below rise. Dealt in on mount (CSS). */
-function CartRow({ l, i, lang, reg, onSwipe, onRemove, onInc, onDec }: RowProps) {
+ *  «Убрать» on a sold-out line) it crumbles into coffee dust (fx/dust) and the rows below rise. Dealt in on mount (CSS). */
+function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: RowProps) {
   const li = useRef<HTMLLIElement>(null)
   const api = useRef<Line | null>(null)
-  const cb = useRef({ onSwipe, onRemove, reg })
-  useEffect(() => void (cb.current = { onSwipe, onRemove, reg }))
+  const cb = useRef({ onSwipe, onRemove, reg, layer })
+  useEffect(() => void (cb.current = { onSwipe, onRemove, reg, layer }))
   useEffect(() => {
-    const a = swipeLine(li.current!, { onStart: () => cb.current.onSwipe(), onRemove: () => cb.current.onRemove() })
+    // the swipe past the threshold, the trash («−» at 1) and «Убрать» all crumble the row into coffee dust
+    const gone = () => {
+      const row = li.current, fx = cb.current.layer()
+      if (!row || !fx) return cb.current.onRemove(false)
+      crumble(row, { layer: fx, done: (rise) => cb.current.onRemove(rise) })
+    }
+    const a = swipeLine(li.current!, { onStart: () => cb.current.onSwipe(), onOut: gone })
     api.current = a
     cb.current.reg(l.key, a)
     return () => {
@@ -1313,7 +1325,7 @@ function CartRow({ l, i, lang, reg, onSwipe, onRemove, onInc, onDec }: RowProps)
       api.current = null
     }
   }, [l.key])
-  const out = () => (api.current ? api.current.out() : onRemove())
+  const out = () => (api.current ? api.current.out() : onRemove(false))
   const p = productById[l.pid]
   const ml = p.sizes[l.size].ml
   const off = lineOff(l)

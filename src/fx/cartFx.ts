@@ -1,13 +1,12 @@
 // m7 «Корзина» (from prototype/motion/moments/m7.js), client px. React renders each line as a front plate (.cl-front)
 // over a wine «Убрать» layer (.cl-del); this module moves them.
 //   swipe: 10 px hysteresis, 1:1, rubber band to the right and past the delete threshold (the trash pops there); the
-//     release projects momentum: past the threshold the row goes (a 200 ms fade, then onRemove — S4b swaps in the coffee
-//     dust), else it springs back on «бросок». peek(): the hint's 56 px peek. out(): the trash's own exit.
-//   flip(): after a row left, the rows below rise into place on «посадка».
+//     release projects momentum: past the threshold the plate stops where it is and onOut() crumbles the row (fx/dust),
+//     else it springs back on «бросок». peek(): the hint's 56 px peek. out(): the trash's own exit, the same crumble.
 // Reduced motion: a delete fades, no peek, the rows move at once.
 import { project, rubberband } from '../gesture'
 import { drag } from './drag'
-import { play, reduced, runSpring, SPRING, tween, type SpringRun } from './motion'
+import { reduced, runSpring, SPRING, tween, type SpringRun } from './motion'
 
 /** The delete threshold for a row W px wide. */
 export const threshold = (W: number) => Math.min(200, W * 0.34)
@@ -21,7 +20,7 @@ export const deletes = (x: number, v: number, W: number) => x + project(v) < -th
 
 export type Line = { peek(): void; out(): void; dispose(): void }
 
-export function swipeLine(li: HTMLElement, o: { onStart: () => void; onRemove: () => void }): Line {
+export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () => void }): Line {
   const front = li.querySelector<HTMLElement>('.cl-front')!
   const icon = li.querySelector<HTMLElement>('.cl-del svg')
   let x = 0, base = 0, armed = false, gone = false
@@ -42,8 +41,7 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onRemove: (
     gone = true
     s?.stop()
     s = null
-    li.style.pointerEvents = 'none'
-    play(li, { opacity: [1, 0] }, { duration: 200, fill: 'forwards' }).finished.then(o.onRemove, o.onRemove)
+    o.onOut()
   }
   const off = drag(li, {
     axis: 'x',
@@ -79,21 +77,5 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onRemove: (
       off()
       s?.stop()
     },
-  }
-}
-
-/** The rows' tops before a change, by key. */
-export const tops = (list: HTMLElement | null) =>
-  new Map([...(list?.querySelectorAll<HTMLElement>(':scope > [data-key]') ?? [])].map((li) => [li.dataset.key!, li.getBoundingClientRect().top]))
-
-/** After the change: every row that moved rises (or sinks) from where it was on «посадка». */
-export function flip(list: HTMLElement | null, before: Map<string, number>) {
-  if (!list || reduced()) return
-  for (const li of list.querySelectorAll<HTMLElement>(':scope > [data-key]')) {
-    const was = before.get(li.dataset.key!)
-    if (was === undefined) continue
-    const dy = was - li.getBoundingClientRect().top
-    if (Math.abs(dy) < 1) continue
-    runSpring({ from: dy, to: 0, spring: SPRING.settle, rest: 0.05, onUpdate: (y) => void (li.style.transform = y ? `translateY(${y.toFixed(2)}px)` : '') })
   }
 }
