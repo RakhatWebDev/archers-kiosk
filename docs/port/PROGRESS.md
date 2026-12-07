@@ -1,10 +1,10 @@
 # Port progress
 
-Lock: 2026-12-07T20:33:34Z
+Lock: 2026-12-07T20:34:43Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
-| S1 data + server | todo | | |
+| S1 data + server | in progress | | |
 | S2 admin | todo | | |
 | S3 kiosk logic | todo | | |
 | S4m moments m1–m7 | todo | | |
