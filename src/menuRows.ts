@@ -20,7 +20,7 @@ export type MenuRows = {
 export function discountRows(r: { data: unknown; error: { code?: string; message: string } | null }): DiscountRow[] | null {
   if (r.error) {
     if (r.error.code === 'PGRST205' || r.error.code === '42P01') return null
-    throw new Error(r.error.message)
+    throw Object.assign(new Error(r.error.message), { code: r.error.code })
   }
   return (r.data ?? []) as DiscountRow[]
 }

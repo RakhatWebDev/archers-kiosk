@@ -29,6 +29,8 @@ it('builds place_order arguments', () => {
     p_id: 'X', p_lines: [{ product_id: 'latte', size_id: 1001, modifier_ids: ['s-caramel', 'm-oat'], qty: 2, priced_at: '2026-12-07T07:30:00.000Z' }],
     p_name: 'Анна', p_here: false, p_comment: null, p_expected_total: 4460,
   })
+  // a recovered order sends the total its barista card showed, not the current menu's
+  expect(rpcArgs({ ...o, total: 4200 }).p_expected_total).toBe(4200)
   setMenu(SEED)
   expect(() => rpcArgs(o)).toThrow()
 })

@@ -112,4 +112,6 @@ it('maps the product_discounts select: a missing table is null, any other error 
   expect(discountRows({ data: null, error: { code: '42P01', message: 'relation does not exist' } })).toBeNull()
   expect(() => discountRows({ data: null, error: { code: '42501', message: 'permission denied' } })).toThrow('permission denied')
   expect(() => discountRows({ data: null, error: { message: 'TypeError: Failed to fetch' } })).toThrow()
+  // the code survives the throw: the admin tells «нет прав» from «нет связи»
+  expect(() => discountRows({ data: null, error: { code: '42501', message: 'permission denied' } })).toThrow(expect.objectContaining({ code: '42501' }))
 })

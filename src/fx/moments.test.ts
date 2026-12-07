@@ -44,3 +44,16 @@ it('m3: the flyer lies over the card photo and then over the sheet photo', () =>
   expect(c.transform).toBe('translate(40px, 400px) scale(0.25)')
   expect(atSheet(I, { x: 0, y: 0, w: 800, h: 800 }).clipPath).toBe('inset(100px 0px 100px 0px round 0px)')
 })
+
+it('m1: the splash signature follows the stop-list (a stopped drink leaves the chapters and the ticker)', async () => {
+  const { SEED, setMenu } = await import('../data')
+  const { vitrinaSig } = await import('./vitrina')
+  setMenu(SEED)
+  const a = vitrinaSig()
+  expect(a).toContain('iced-latte')
+  expect(vitrinaSig()).toBe(a) // an unchanged menu never rebuilds it
+  setMenu({ ...SEED, products: SEED.products.map((p) => (p.id === 'iced-latte' ? { ...p, off: true } : p)) })
+  expect(vitrinaSig()).not.toContain('iced-latte')
+  setMenu(SEED)
+  expect(vitrinaSig()).toBe(a)
+})

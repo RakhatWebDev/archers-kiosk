@@ -24,7 +24,8 @@ export function uuid(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
-export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: boolean; note: string }): PlaceArgs {
+/** total: the figure the guest was shown, when it is not the cart's current sum (a recovered order; see staffAccept). */
+export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number }): PlaceArgs {
   return {
     p_id: o.id,
     p_lines: o.lines.map((l) => {
@@ -35,7 +36,7 @@ export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: 
     p_name: o.name.trim() || null,
     p_here: o.here,
     p_comment: o.note.trim() || null,
-    p_expected_total: cartTotal(o.lines),
+    p_expected_total: o.total ?? cartTotal(o.lines),
   }
 }
 

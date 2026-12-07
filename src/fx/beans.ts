@@ -227,7 +227,13 @@ export function thanks({ screen, button, x, y, name, commit }: Thanks) {
 
   // 4 · back to the splash: a copy of the Show closes into the point it was touched at, over the splash
   later(CLOSE_AT, () => {
-    if (!layer.isConnected) return
+    // the Show went away without a reset (nothing should reach it, but if it did): still hand back to the splash, so an
+    // accepted order never stays in the cart
+    if (!layer.isConnected) {
+      handed = true
+      finish()
+      return commit()
+    }
     const r = screen.getBoundingClientRect()
     const clone = screen.cloneNode(true) as HTMLElement
     // the order has stepped back (a clone carries no animations): it stays hidden in the copy

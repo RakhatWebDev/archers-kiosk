@@ -26,11 +26,15 @@ type Card = HTMLDivElement & { fx?: Fx | null }
 /** The chapters the live menu can show now: in the menu and not stop-listed. */
 export const liveChapters = () => CHAPTERS.filter((c) => productById[c.pid] && !productById[c.pid].off)
 
+const tickerNames = () => PRODUCTS.filter((p) => !p.off).slice(0, 12).map((p) => p.name.ru)
+/** What the splash shows from the menu: the splash rebuilds vitrina when this changes (a stop-list, a re-read). */
+export const vitrinaSig = () => liveChapters().map((c) => c.pid).join() + '|' + tickerNames().join()
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export function vitrina(root: HTMLElement, o: { photo: (name: string) => string; onTap: (x: number, y: number) => void }) {
   const chapters = liveChapters()
-  const names = PRODUCTS.filter((p) => !p.off).slice(0, 12).map((p) => p.name.ru)
+  const names = tickerNames()
   const ticker = esc(names.join(' · ') + ' · ')
   root.innerHTML = `<div class="m1-grounds"></div><div class="m1-stage"></div>
     <div class="m1-ring" aria-hidden="true"><span class="m1-ring-pulse"></span><span class="m1-ring-disc">Коснитесь</span></div>

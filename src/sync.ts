@@ -59,7 +59,7 @@ export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase
     db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
   const failed = rs.slice(0, 5).find((r) => r.error)?.error
-  if (failed) throw new Error(failed.message)
+  if (failed) throw Object.assign(new Error(failed.message), { code: failed.code })   // errText needs the code
   const discounts = discountRows(rs[5])
   const [categories, products, groups, modifiers, settings] = rs.map((r) => r.data)
   return { categories, products, groups, modifiers, settings, discounts } as MenuRows
@@ -161,7 +161,7 @@ export function start(): () => void {
  * Queues the order and returns its id at once; the outbox records it in the background. A recovered order from
  * «Последние заказы» passes its own id, so place_order sees the same p_id and records it once.
  */
-export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string }): string {
+export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number }): string {
   const args = rpcArgs({ ...o, id: o.id ?? uuid() })
   writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
   flush()

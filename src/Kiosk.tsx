@@ -31,7 +31,7 @@ import { ease } from './fx/motion'
 import { bowLabel, createAim, type Aim, type Hit } from './fx/aim'
 import { reveal, still } from './fx/reveal'
 import { thanks } from './fx/beans'
-import { vitrina } from './fx/vitrina'
+import { vitrina, vitrinaSig } from './fx/vitrina'
 import { deal, enterMenu, leave, movePill, placePill, tint, TONE, visible } from './fx/tabs'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
@@ -170,9 +170,13 @@ export default function Kiosk() {
     if (!tr) return
     if (screen === 'details') {
       if (prev !== 'details') tr.open({ instant: !grow.current })
+      if (closing) setClosing(false) // a reopen mid-collapse: the collapse is over
     } else if (screen === 'cart' && closing) {
       if (prev === 'details') tr.close()
-    } else if (!(screen === 'show' && detailsHeld)) tr.kill()
+    } else if (!(screen === 'show' && detailsHeld)) {
+      tr.kill() // kill() never calls onClosed: an abandoned collapse must not keep the cart mounted over later screens
+      if (closing) setClosing(false)
+    }
     grow.current = false
   }, [screen, detailsHeld, closing])
   /** «Далее»: the button grows into the panel (mid-collapse too: it turns back). */
@@ -186,6 +190,7 @@ export default function Kiosk() {
     setScreen('cart')
   }
   const showScroller = useRef<HTMLDivElement>(null)
+  const showThanks = useRef<HTMLHeadingElement>(null)
   const emblemSlot = useRef<HTMLDivElement>(null)
   const printer = useRef<HTMLDivElement>(null)
   const revealStop = useRef<(() => void) | null>(null)
@@ -219,6 +224,8 @@ export default function Kiosk() {
     revealStop.current = reveal({ screen: scr, scroller, slot, prn: printer.current }, em, {
       center: h.center, k: h.k, calm: h.calm, onOut: () => setDetailsHeld(false),
     })
+    // the confirm button went inert with the details: focus (and VoiceOver) moves to the thanks line, not to <body>
+    showThanks.current?.focus({ preventScroll: true })
   }
 
   // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
@@ -235,6 +242,7 @@ export default function Kiosk() {
     stopEnding()
     setDetailsHeld(false)
     setThanking(false)
+    setClosing(false)
     setStaff(false)
     setAskNew(false)
     setScreen('splash')
@@ -526,10 +534,11 @@ export default function Kiosk() {
   }
   /** «Добавить»: the button becomes a cup holder, the drink drops in as a token and is tossed into the bar. */
   async function addFromSheet(pid: string, size: number, mods: string[], qty: number, parts: { photo: HTMLElement | null; cup: HTMLElement | null; button: HTMLElement; sheet: HTMLElement | null }) {
+    const at = serverNow() // priced at the tap, as the button showed it (not when the flight commits)
     const fx = fxLayer.current
     const { photo, cup, button, sheet } = parts
     if (reduced() || !fx || !photo || !cup || !sheet) {
-      setCart((c) => addLine(c, pid, size, mods, qty))
+      setCart((c) => addLine(c, pid, size, mods, qty, at))
       return closeSheet()
     }
     sheet.classList.add('leaving') // its buttons stop answering
@@ -540,7 +549,7 @@ export default function Kiosk() {
     const tk = await holder(fx, { photo, cup, button, sheet, center: { x: c.x, y: c.y, w: c.w }, added: t('added') })
     if (gen !== resets.current) return tk.wx.remove() // reset meanwhile: nothing is added
     flushSync(() => {
-      setCart((x) => addLine(x, pid, size, mods, qty))
+      setCart((x) => addLine(x, pid, size, mods, qty, at))
       setOpen((o) => (o?.pid === pid ? null : o))
     })
     const bar = document.querySelector<HTMLElement>('.cart-bar')
@@ -612,13 +621,16 @@ export default function Kiosk() {
 
   // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id).
   // A drink gone from the menu fails before anything is marked, so the entry can still be accepted later.
+  // It sends the total the barista card showed (e.total): if the menu's price changed since, the server keeps that
+  // figure and flags price_mismatch (an old server answers price_changed, which the outbox logs).
   function staffAccept(e: Entry): string | null {
-    const o = { id: e.id, lines: e.cart, name: e.name, here: e.here, note: e.note }
+    const o = { id: e.id, lines: e.cart, name: e.name, here: e.here, note: e.note, total: e.total }
     try {
       rpcArgs(o)
     } catch {
       return 'Не удалось: напитка нет в меню'
     }
+    if (e.cart.some(lineOff)) return 'Не удалось: часть заказа в стоп-листе'
     if (mark(e.id, 'accepted')) accept(o)
     return null
   }
@@ -814,7 +826,7 @@ export default function Kiosk() {
       {screen === 'show' && (
         // the outer layer carries the paper (m8 opens it as a circle) and m9's thank-you; the column scrolls inside it
         <div ref={showScreen} className="show-screen relative isolate h-full bg-paper">
-          <div ref={showScroller} className="show h-full overflow-y-auto overflow-x-hidden px-4 md:px-8 pt-4 pb-6 flex flex-col">
+          <div ref={showScroller} inert={thanking || undefined} className="show h-full overflow-y-auto overflow-x-hidden px-4 md:px-8 pt-4 pb-6 flex flex-col">
             <div className="show-top w-full max-w-[600px] mx-auto flex items-center justify-between gap-3">
               <Back label={t('editOrder')} onClick={() => go('cart')} />
               <button onClick={() => setAskNew(true)} className="btn-ghost text-muted">{t('newOrder')}</button>
@@ -822,7 +834,7 @@ export default function Kiosk() {
             <div className="show-main w-full max-w-[600px] mx-auto">
               {/* m8: the target the arrow hit lands here as the emblem */}
               <div ref={emblemSlot} className="m8-slot" aria-hidden="true" />
-              <h1 className="t-display show-thanks">{name.trim() ? fill(t('thanksName'), { n: name.trim() }) : t('thanks')}</h1>
+              <h1 ref={showThanks} tabIndex={-1} className="t-display show-thanks outline-none">{name.trim() ? fill(t('thanksName'), { n: name.trim() }) : t('thanks')}</h1>
               <p className="show-sub">{t('showBarista')}</p>
               <p className="show-pay">{t('payAtBar')}</p>
               {/* the printer: rendered here, fx/printer.ts only animates it */}
@@ -889,7 +901,15 @@ export default function Kiosk() {
           >
             {t('keep')}
           </button>
-          <button className="btn-outline" onClick={reset}>{t('restart')}</button>
+          <button
+            className="btn-outline"
+            onClick={() => {
+              if (screen === 'show') exitWhy.current = 'new_order' // the guest chose it; only the countdown is a timeout
+              reset()
+            }}
+          >
+            {t('restart')}
+          </button>
         </Dialog>
       )}
     </div>
@@ -1015,12 +1035,14 @@ function Splash({ closed, live, onLang, hold }: { closed: boolean; live: boolean
   const layer = useRef<HTMLDivElement>(null)
   const cb = useRef({ closed, onLang })
   useEffect(() => void (cb.current = { closed, onLang }))
+  // rebuilt when the menu it shows changes (Splash re-renders on every sync); an unchanged menu never restarts it
+  const sig = vitrinaSig()
   useEffect(() => {
     if (!live || !layer.current) return
     // a tap on the arch orders in Russian, from the finger; closed, it re-reads the menu instead
     const v = vitrina(layer.current, { photo: photoUrl, onTap: (x, y) => (cb.current.closed ? sync() : cb.current.onLang('ru', x, y)) })
     return v.dispose
-  }, [live])
+  }, [live, sig])
   const from = (e: ME<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     return e.detail === 0 ? [r.left + r.width / 2, r.top + r.height / 2] : [e.clientX, e.clientY]

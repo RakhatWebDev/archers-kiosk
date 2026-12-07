@@ -53,7 +53,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
       setData(next)
       setLoadError(null)
     } catch (e) {
-      if (n === loads.current) setLoadError(errText({ message: e instanceof Error ? e.message : String(e) }))
+      if (n === loads.current) setLoadError(errText({ code: (e as { code?: string }).code, message: e instanceof Error ? e.message : String(e) }))
     }
   }, [db])
   useEffect(() => void load(), [load])
@@ -63,6 +63,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     setMsg(null)
     setSaving((n) => n + 1)
     let error: { code?: string; message?: string } | null = null
+    let done = 0   // calls the server took before an error (they stay applied)
     for (const c of calls) {
       try {
         error = (await db.rpc(c.fn, c.args)).error
@@ -70,13 +71,14 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         error = { message: e instanceof Error ? e.message : String(e) }
       }
       if (error) break
+      done++
     }
     await load()
     setSaving((n) => n - 1)
     setNow(serverNow())
     setRev((r) => r + 1)
     if (error) {
-      setMsg(`Не сохранилось: ${errText(error)}`)
+      setMsg(done ? `Сохранено ${done} из ${calls.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
       return false
     }
     toast(text, undo && (() => void run(undo, `Отменено: ${text}`)))
@@ -153,7 +155,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
           }} />
       )}
       {journal && m && data && (
-        <Journal db={db} menu={m} paused={data.paused} rev={rev} ask={ask} onClose={() => setJournal(false)}
+        <Journal db={db} menu={m} paused={data.paused} rev={rev} busy={saving > 0} ask={ask} onClose={() => setJournal(false)}
           run={(calls, text) => run(calls, text)} />
       )}
       {guest && m && <GuestView menu={data!.canDiscount ? m : { ...m, products: m.products.map((p) => ({ ...p, disc: undefined })) }} now={now} onClose={() => setGuest(false)} />}
@@ -173,7 +175,7 @@ function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
-  const live = (p: Product) => isActive(p.disc, now)
+  const live = (p: Product) => !p.off && isActive(p.disc, now)   // a stop-listed drink shows the guest no discount
 
   const test: Record<Filter, (p: Product) => boolean> = { all: () => true, now: live, disc: (p) => !!p.disc, off: (p) => !!p.off }
   const counts = Object.fromEntries((Object.keys(test) as Filter[]).map((k) => [k, m.products.filter(test[k]).length])) as Record<Filter, number>

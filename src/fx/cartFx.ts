@@ -25,6 +25,7 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () =
   const icon = li.querySelector<HTMLElement>('.cl-del svg')
   let x = 0, base = 0, armed = false, gone = false
   let s: SpringRun | null = null
+  let back = 0 // the peek's way back
   const W = () => li.offsetWidth
   function set(v: number) {
     x = v
@@ -66,7 +67,8 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () =
       if (gone || x || s || reduced()) return
       const go = runSpring({ from: 0, to: -56, spring: SPRING.touch, onUpdate: set, rest: 0.05 })
       s = go
-      setTimeout(() => {
+      clearTimeout(back)
+      back = window.setTimeout(() => {
         if (s !== go) return
         go.stop()
         s = runSpring({ from: x, to: 0, spring: SPRING.throw, onUpdate: set, rest: 0.05, onRest: () => void (s = null) })
@@ -75,7 +77,9 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () =
     out,
     dispose() {
       off()
+      clearTimeout(back) // a row gone within 420 ms of the peek: no spring writes to it after
       s?.stop()
+      s = null
     },
   }
 }
