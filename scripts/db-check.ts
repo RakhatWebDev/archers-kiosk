@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { loadEnv } from './env.ts'
 
@@ -558,6 +559,103 @@ check('kiosk event', async () => {
   const kiosk = await as('testkiosk')
   await call(kiosk, 'log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} })
   await expectError(kiosk.rpc('log_kiosk_event', { p_kind: 'hacked', p_order: null, p_detail: {} }), '22023')
+})
+
+// --- Discounts (20261208000000_discounts.sql): run by the owner after applying the migration ---
+// The SQL half of the rule against the same vectors as src/discount.test.ts. Latte's discount is changed for the
+// run and put back as it was in a finally block.
+
+const V = JSON.parse(readFileSync(new URL('../src/discount.vectors.json', import.meta.url), 'utf8')) as {
+  discounted: [number, number, number][]
+  windows: { name: string; rule: Record<string, unknown>; at: string; pct: number }[]
+  bizDay: { at: string; day: string }[]
+}
+type DiscRule = { on: boolean; pct: number; mode: string; days: number[]; from: number; to: number }
+
+async function withLatteDiscount(fn: Fn): Promise<void> {
+  const { data, error } = await service().from('product_discounts')
+    .select('enabled, pct, mode, days, from_min, to_min').eq('product_id', 'latte').maybeSingle()
+  if (error) throw new Error(`read latte discount: ${error.message}`)
+  const before = data && { on: data.enabled, pct: data.pct, mode: data.mode, days: data.days, from: data.from_min, to: data.to_min }
+  try {
+    await fn()
+  } finally {
+    await call(await as('admin'), 'set_discount', { p_product_ids: ['latte'], p_rule: before })
+  }
+}
+const setLatte = async (rule: DiscRule | Record<string, unknown> | null) =>
+  call(await as('admin'), 'set_discount', { p_product_ids: ['latte'], p_rule: rule })
+const ALWAYS_20: DiscRule = { on: true, pct: 20, mode: 'always', days: [], from: 1200, to: 1320 }
+
+check('discount: discounted() and biz_day() match the vectors', async () => {
+  const sb = await as('testkiosk')
+  for (const [p_price, p_pct, want] of V.discounted) expectEq(await call(sb, 'discounted', { p_price, p_pct }), want, `discounted(${p_price}, ${p_pct})`)
+  for (const b of V.bizDay) expectEq(await call(sb, 'biz_day', { ts: b.at, cutoff_hour: 5 }), b.day, `biz_day(${b.at})`)
+})
+
+check('discount: discount_pct() windows match the vectors', () => withLatteDiscount(async () => {
+  const sb = await as('testkiosk')
+  for (const w of V.windows) {
+    await setLatte(w.rule)
+    expectEq(await call(sb, 'discount_pct', { p_product: 'latte', p_at: w.at }), w.pct, w.name)
+  }
+}))
+
+check('discount: set_discount validates, logs admin_events, and only for the admin', () => withLatteDiscount(async () => {
+  const admin = await as('admin')
+  const bad: [Record<string, unknown> | unknown[], string][] = [
+    [{ ...ALWAYS_20, pct: 0 }, 'pct'], [{ ...ALWAYS_20, pct: 91 }, 'pct'], [{ ...ALWAYS_20, pct: '20' }, 'pct'], [{ ...ALWAYS_20, pct: 20.5 }, 'pct'],
+    [{ ...ALWAYS_20, on: 'yes' }, 'on'], [{ ...ALWAYS_20, mode: 'often' }, 'mode'],
+    [{ ...ALWAYS_20, mode: 'schedule', days: [] }, 'days'], [{ ...ALWAYS_20, mode: 'schedule', days: [1, 1] }, 'days'],
+    [{ ...ALWAYS_20, mode: 'schedule', days: [7] }, 'days'], [{ ...ALWAYS_20, mode: 'schedule', days: [1], from: 1200, to: 1200 }, 'time'],
+    [{ ...ALWAYS_20, mode: 'schedule', days: [1], from: 1320, to: 301 }, 'time'], [{ ...ALWAYS_20, from: '20:00' }, 'time'], [[1], 'rule'],
+  ]
+  for (const [p_rule, what] of bad) await expectError(admin.rpc('set_discount', { p_product_ids: ['latte'], p_rule }), `invalid_input: ${what}`)
+  await expectError(admin.rpc('set_discount', { p_product_ids: ['latte', 'no-such-drink'], p_rule: null }), 'invalid_input: product_ids')
+  await expectError(admin.rpc('set_discount', { p_product_ids: [], p_rule: null }), 'invalid_input: product_ids')
+  await expectError((await as('testkiosk')).rpc('set_discount', { p_product_ids: ['latte'], p_rule: null }), '42501')
+  await expectError((await as('anon')).rpc('set_discount', { p_product_ids: ['latte'], p_rule: null }))
+  await expectError((await as('admin')).from('product_discounts').delete().eq('product_id', 'latte'))
+  const since = new Date().toISOString()
+  await setLatte(null)
+  // jsonb's own key order (shorter keys first), as the row comes back
+  const rule = { on: true, to: 120, pct: 15, days: [0, 4], from: 1320, mode: 'schedule' }
+  await setLatte({ ...rule, days: [4, 0] })   // stored sorted
+  const { data, error } = await service().from('admin_events').select('kind, ref, before, after')
+    .eq('ref', 'product:latte').gte('at', since).order('id')
+  if (error) throw new Error(`admin_events: ${error.message}`)
+  expectEq(data?.at(-1), { kind: 'discount', ref: 'product:latte', before: null, after: rule }, 'admin_events row')
+}))
+
+orderCheck('discount: old lines pay full price, priced_at lines the discount of their moment', () => withLatteDiscount(async () => {
+  await setLatte(ALWAYS_20)
+  const kiosk = await as('testkiosk')
+  const l = await latte()   // 450 ml 1390 → 1110, + oat 690 + caramel 150 at full price
+  const DISC_TOTAL = 1110 + 690 + 150
+  // an old cached kiosk: no priced_at, no discount; its discounted total would be refused as before
+  expectEq((await place(kiosk, [l], LATTE_TOTAL)).status, 'ok', 'old shape, full price')
+  expectEq((await place(kiosk, [l], DISC_TOTAL)).status, 'price_changed', 'old shape, discounted total')
+  // a new kiosk
+  const r = await place(kiosk, [{ ...l, priced_at: new Date().toISOString() } as Line], DISC_TOTAL)
+  expectEq([r.status, r.total], ['ok', DISC_TOTAL], 'new shape')
+  const { data: item } = await service().from('order_items').select('unit_price, base_price, discount_pct').eq('order_id', r.id).single()
+  expectEq(item, { unit_price: DISC_TOTAL, base_price: 1390, discount_pct: 20 }, 'stored item')
+}))
+
+orderCheck('discount: a mismatch from a new kiosk is stored with its total and price_mismatch', () => withLatteDiscount(async () => {
+  await setLatte(null)
+  const l = { ...(await latte()), priced_at: new Date().toISOString() } as Line
+  const r = await place(await as('testkiosk'), [l], LATTE_TOTAL - 100) as Placed & { mismatch?: boolean }
+  expectEq([r.status, r.total, r.mismatch], ['ok', LATTE_TOTAL - 100, true], 'answer')
+  const svc = service()
+  const { data: order } = await svc.from('orders').select('total, price_mismatch').eq('id', r.id).single()
+  expectEq(order, { total: LATTE_TOTAL - 100, price_mismatch: true }, 'stored order')
+  const { data: ev } = await svc.from('kiosk_events').select('kind, detail').eq('order_id', r.id).single()
+  expectEq(ev, { kind: 'price_changed', detail: { kept: true, kiosk: LATTE_TOTAL - 100, server: LATTE_TOTAL } }, 'kiosk event')
+}))
+
+check('discount: the kiosk logs not_accepted', async () => {
+  await call(await as('testkiosk'), 'log_kiosk_event', { p_kind: 'not_accepted', p_order: randomUUID(), p_detail: { reason: 'db-check' } })
 })
 
 // Registered last, so it runs after 'rate limit'.
