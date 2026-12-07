@@ -1,13 +1,13 @@
 # Port progress
 
-Lock: 2026-12-07T21:28:25Z
+Lock: 2026-12-07T21:29:16Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
 | S1 data + server | done | 0513fbf | tsc -b ok; oxlint 0 errors / 10 warnings (all pre-existing, same as baseline); vitest 10 files / 233 tests (baseline 7/46; discount.test 167); vite build ok, dist has no dev code; SQL applied and checked on a local scratch PG16 (68 checks) |
 | S2 admin | done | 541fa60 | tsc -b ok; oxlint 0 errors / 9 warnings (baseline 10, none new); vitest 10 files / 242 tests (adminMath 15); vite build ok, dist grep for fake-db-dev-only / dev-admin / dev-kiosk / DevAdmin / ak.dev.v1 = 0 hits; headless #/dev-admin at 820×1180, 390×844 and 1440×900: all S2 acceptance steps pass, 0 console errors, 0 non-127.0.0.1 requests; #/dev-kiosk: shared fake (admin price shows on the kiosk), dev stop-list and clock, lemonade 1 110 ₸ at 21:00 and 1 390 ₸ at 22:30 |
 | S3 kiosk logic | done | ff497cb | tsc -b ok; oxlint 0 errors / 9 warnings (same 9 as before S3, none new); vitest 11 files / 253 tests (orders.test 8, data.test +3); vite build ok, dist grep for fake-db-dev-only / dev-kiosk / ak.dev.v1 = 0; headless #/dev-kiosk 820×1180: 2 scripts, ~70 checks, all PASS (+ a 390×844 smoke pass, no horizontal scroll) — disc-a chips/«до 22:00»/«−15% сегодня»/«Вы экономите»/barista lines + 3 total rows; stop-a ticket, no discount, card not openable, «Убрать», «Далее» blocked, bar = sum; pale oat «сегодня нет»; 15 s lock (taps at 3 s/12 s record nothing and nudge, then exactly 1 place_order + 'accepted'); Show idle at 120 s, «Продолжить» restarts the bar, then timeout → 1 not_accepted 'timeout'; «Новый заказ» → 1 not_accepted 'new_order'; hold 1.5 s → list, «Принять» (double tap) → 1 job with the same p_id; kk/en render; 0 console errors; 0 non-127.0.0.1 requests |
-| S4m moments m1–m7 | todo | | |
+| S4m moments m1–m7 | in progress | | |
 | S4a bow + printer + accept | todo | | |
 | S4b tray, keyboard, dust, morph | todo | | |
 | review (4 lenses) | todo | | |
