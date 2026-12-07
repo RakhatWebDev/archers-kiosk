@@ -56,7 +56,7 @@
   --m-out: 220ms;
   --press-scale: .97; /* small controls and tiles */
   --press-wide: .985; /* wide bars: about 6px a side on the iPad */
-  --lean: 1.03; /* a card photo leans into its frame */
+  --lean: 1; /* m3: the photo frame lifts instead (fx/sheet.ts); reduced motion darkens it */
   /* the primary's colours; dark grounds swap them */
   --btn-bg: var(--color-primary);
   --btn-fg: var(--color-on-primary);
@@ -379,13 +379,14 @@ h1, h2 { text-wrap: balance; }
 /* a fading sheet takes no more taps: it swallows the 2nd tap of a double tap on «Добавить» */
 .leaving > * { pointer-events: none; }
 
-/* card photo morphs into the big photo (View Transitions API, Safari 18+ / Chrome 111+) */
-::view-transition-group(drink) { animation-duration: .46s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
-::view-transition-old(drink), ::view-transition-new(drink) { width: 100%; height: 100%; object-fit: cover; overflow: clip; }
+/* go(): the screen crossfade (View Transitions API, Safari 18+) */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
-/* closing locks taps for less time than opening */
-.vt-close::view-transition-group(drink) { animation-duration: .34s; }
-.vt-close::view-transition-old(root), .vt-close::view-transition-new(root) { animation-duration: .24s; }
+
+/* S4m · m3: the one layer that carries the photo between the card and the sheet, and the drink's colour field */
+.m3-fly { position: absolute; transform-origin: 0 0; pointer-events: none; will-change: transform, clip-path; }
+.m3-fly img { width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; }
+.m3-field { position: fixed; inset: 0; z-index: 30; background: var(--color-night); pointer-events: none; will-change: clip-path; }
+.m3-tint { position: absolute; inset: 0; background: radial-gradient(circle at var(--fx) var(--fy), color-mix(in oklab, var(--tint) 40%, #650103) 0%, color-mix(in oklab, var(--tint) 24%, #1A0F12) 38%, #1A0F12 78%); }
 
 /* «Подтвердить заказ»: the arrow into the target (src/fx/arrow.ts), one overlay above everything; it moves by transform
    and opacity, the bow is a small canvas. The target is the roundel with its mark covered by rings. */

@@ -13,7 +13,8 @@ import { Keyboard, typeChar } from './Keyboard'
 import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
-import { ANCHORS } from './fx/anchors'
+import { ANCHORS, tintOf } from './fx/anchors'
+import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx/sheet'
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
 import { reduced } from './fx/loop'
@@ -42,7 +43,6 @@ const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
 const clock = () => Date.now()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-const canMorph = () => 'startViewTransition' in document && !calm()
 
 /** A copy of the drink photo flies into the cart bar: the guest sees where the drink went. */
 function flyToCart(from: Element | null) {
@@ -131,6 +131,7 @@ export default function Kiosk() {
   const warm = useRef<HTMLDivElement>(null)
   const cool = useRef<HTMLDivElement>(null)
   const swap = useRef(0)
+  const fieldHost = useRef<HTMLDivElement>(null) // m3: the drink's colour field pours here, under the sheet
   // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
@@ -375,17 +376,24 @@ export default function Kiosk() {
       return
     }
     cardPhoto.current = photo
-    if (!photo || !canMorph()) {
-      flushSync(() => setOpen({ pid: p.id, size }))
-      fadeSheet(false)
-      return
-    }
-    // The card photo morphs into the big photo of the drink screen.
-    photo.style.viewTransitionName = 'drink'
-    document.startViewTransition(() => {
-      photo.style.viewTransitionName = ''
-      flushSync(() => setOpen({ pid: p.id, size }))
-    })
+    // where the guest sees the photo now (lifted)
+    const b = photo?.getBoundingClientRect()
+    flushSync(() => setOpen({ pid: p.id, size }))
+    const parts = sheetParts()
+    const card = photo?.closest<HTMLElement>('.card')
+    if (!photo || !b || !parts || !card) return void fadeSheet(false)
+    // m3: the card photo flies into the sheet and the drink's colour pours out of the card
+    openMorph(parts, card, photo, { x: b.left, y: b.top, w: b.width, h: b.height }, tintOf(p))
+  }
+
+  /** The open sheet's parts the m3 morph animates (React rendered them; the hosts are empty). */
+  function sheetParts() {
+    const sheet = document.querySelector<HTMLElement>('[role=dialog].sheet')
+    const photo = sheet?.querySelector<HTMLElement>('.drink-photo')
+    const cup = sheet?.querySelector<HTMLElement>('.sheet-cup')
+    const flyHost = sheet?.querySelector<HTMLElement>('.m3-fly-host')
+    if (!sheet || !photo || !cup || !flyHost || !fieldHost.current) return null
+    return { sheet, photo, cup, flyHost, fieldHost: fieldHost.current }
   }
 
   function closeSheet() {
@@ -396,20 +404,20 @@ export default function Kiosk() {
     a.finished.finally(() => setOpen((o) => (o === cur ? null : o)))
   }
 
+  // «Меню»: m3 plays the open backwards into the card. A sheet the finger pulled down fades from where it was let go.
   function closeView() {
-    const photo = cardPhoto.current
-    if (!photo || !canMorph()) return closeSheet()
-    // closing locks taps for less time than opening (whose lock swallows a double tap's 2nd tap)
-    document.documentElement.classList.add('vt-close')
-    const vt = document.startViewTransition(() => {
-      flushSync(() => setOpen(null))
-      photo.style.viewTransitionName = 'drink'
-    })
-    vt.finished.finally(() => {
-      photo.style.viewTransitionName = ''
-      document.documentElement.classList.remove('vt-close')
+    const parts = sheetParts()
+    if (!parts || parts.sheet.style.transform || !openP) return closeSheet()
+    parts.sheet.classList.add('leaving') // its buttons stop answering
+    const cur = open
+    const target = cardPhoto.current
+    void closeMorph(parts, target?.closest<HTMLElement>('.card') ?? null, target, tintOf(openP)).then(() => {
+      flushSync(() => setOpen((o) => (o === cur ? null : o)))
+      if (target?.isConnected) landed(target)
     })
   }
+  // whatever closed the sheet (an add, a reset, a re-read): no field or hidden photo is left behind
+  useEffect(() => void (!open && settleMorph()), [open])
 
   // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead.
   function accepted() {
@@ -523,6 +531,7 @@ export default function Kiosk() {
               </button>
             )}
           </div>
+          <div ref={fieldHost} aria-hidden="true" />
           {open && openP && (
             <DrinkView
               key={open.pid}
@@ -1068,8 +1077,17 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   return (
     <li
       className={`card flex flex-col ${off ? 'so-card' : ''} ${live ? 'so-live' : ''}`}
-      // a stop-listed card opens nothing: its ticket answers the finger instead
-      onPointerDown={() => off && ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })}
+      // a stop-listed card opens nothing: its ticket answers the finger instead; any other card's photo lifts (m3)
+      onPointerDown={(e) => {
+        if (off) return void ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })
+        if (e.button > 0 || !photo.current || (e.target as Element).closest('.count-pill')) return
+        if (!isQuick(p)) new Image().src = photoUrl(`${p.id}-big`) // decoded while the finger is down
+        lift(photo.current, 1)
+      }}
+      // the lift's click (if any) runs first: an opening photo is hidden by then and stays where it is
+      onPointerUp={() => requestAnimationFrame(() => photo.current && photo.current.style.opacity !== '0' && lift(photo.current, 0))}
+      onPointerCancel={() => photo.current && lift(photo.current, 0)}
+      onPointerLeave={() => photo.current && photo.current.style.opacity !== '0' && lift(photo.current, 0)}
     >
       {/* the count sits on the photo, beside its button (a button cannot hold another): the chips below never shift */}
       <div className="relative">
@@ -1307,19 +1325,23 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   }
 
   return (
-    <div ref={sheet} role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="safe fixed inset-0 z-30 bg-bg text-ink flex flex-col shadow-[0_50vh_0_var(--color-bg)]">
+    <div ref={sheet} role="dialog" aria-modal="true" aria-label={p.name[lang]} data-theme="c" className="sheet safe fixed inset-0 z-30 bg-bg text-ink flex flex-col shadow-[0_50vh_0_var(--color-bg)]">
       <div className="relative flex-1 min-h-0" onPointerDown={pullStart} onPointerMove={pullMove} onPointerUp={pullEnd} onPointerCancel={pullEnd}>
-        <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none" style={{ viewTransitionName: 'drink' }}>
-          <Photo p={p} big className="h-full w-full" />
-          {/* inside the morphing frame, under the shade and the name; the frame keeps the view-transition name */}
-          {anchor && <canvas ref={fxCanvas} aria-hidden="true" className={`drink-fx absolute pointer-events-none ${'rim' in anchor ? 'inset-0 h-full w-full' : ''}`} />}
+        <div ref={photo} className="drink-photo absolute inset-0 overflow-hidden touch-none">
+          {/* m4 scales this about the cup's foot; the photo and its steam move as one */}
+          <div className="sheet-cup absolute inset-0">
+            <Photo p={p} big className="h-full w-full" />
+            {anchor && <canvas ref={fxCanvas} aria-hidden="true" className={`drink-fx absolute pointer-events-none ${'rim' in anchor ? 'inset-0 h-full w-full' : ''}`} />}
+          </div>
         </div>
+        {/* m3: the photo's flyer between the card and the sheet (filled by fx/sheet.ts) */}
+        <div className="m3-fly-host absolute inset-0 pointer-events-none" aria-hidden="true" />
         <div className="absolute inset-0 drink-shade touch-none" />
         {/* a tap outside the open panel closes it; «Меню» comes later, so it stays on top */}
         {panel && <div aria-hidden="true" className="absolute inset-0" onClick={() => setPanel(null)} />}
         <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
         {/* the open panel covers the name: hidden, so its letters do not peek past the panel's rounded corners */}
-        <div className={`absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
+        <div className={`sheet-head absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
           {/* the drink went into the stop-list while its sheet was open; neutral words, no «{name} закончился» */}
           {p.off && <p role="status" className="so-note">{UI.justOut[lang]}</p>}
           {p.badge && !p.off && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
@@ -1348,7 +1370,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         )}
       </div>
 
-      <div className="px-4 md:px-10 pt-3 pb-5 space-y-3">
+      <div className="sheet-ctl px-4 md:px-10 pt-3 pb-5 space-y-3">
         {p.sizes.length > 1 && (
           <div className="grid grid-cols-2 gap-2">
             {p.sizes.map((_, i) => (

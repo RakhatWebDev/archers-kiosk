@@ -35,3 +35,19 @@ export function cover(W: number, H: number, aspect = ASPECT) {
   const h = w / aspect
   return { w, h, ox: (W - w) / 2, oy: (H - h) / 2 }
 }
+
+/** The drink's own colour, for colour fields (m3) — from the prototype; others fall back to their art. */
+export const TINT: Record<string, string> = {
+  espresso: '#3B2416', americano: '#4A2A18', cappuccino: '#E3CCAE', latte: '#D2AE85', raf: '#EEDDC3', mocha: '#7A4A2E',
+  flatwhite: '#B9875A', hotchoc: '#5A2E1C', matchalatte: '#A9C77D', 'tea-orange': '#D9642B', 'tea-tashkent': '#C9B44E',
+  'tea-kazakh': '#B07A4E', 'red-arrow': '#C8283C', 'lem-kiwi': '#9CC94C', 'iced-latte': '#8A5A3B', 'iced-americano': '#3B2416',
+  'iced-matcha': '#8DB360',
+}
+export const tintOf = (p: { id: string; art?: { foam?: string; c?: string[] } }) => TINT[p.id] ?? p.art?.foam ?? p.art?.c?.[p.art.c.length - 1] ?? '#650103'
+
+/** The milk or syrup in the cup, for m5's drop. */
+export const MOD_COLOR: Record<string, string> = {
+  regular: '#F1E4CF', 'm-oat': '#E2CBA0', 'm-coco': '#FBF7EE', 'm-almond': '#EAD2B4', 'm-lf': '#F4EAD8',
+  's-vanilla': '#EBCF7E', 's-caramel': '#CB832C', 's-salted': '#A9622A', 's-hazel': '#8B5630', 's-coco': '#F4EEDC',
+  'e-milk': '#F1E4CF', 'e-lemon': '#F2D64B',
+}
