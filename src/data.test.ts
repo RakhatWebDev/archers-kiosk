@@ -63,7 +63,22 @@ it('keyboard capitalises after a hyphen and skips leading punctuation', () => {
   expect(typeAll('АННА-МАРИЯ', 'words', NAME_MAX)).toBe('Анна-Мария')
   expect(typeAll('-,Ё', 'words', NAME_MAX)).toBe('Ё')
   expect(typeAll('ЁЛКА, ЁЖ', 'sentence', NOTE_MAX)).toBe('Ёлка, ёж')
-  expect(typeAll('А'.repeat(30), 'words', NAME_MAX)).toHaveLength(24)
+  expect(typeAll('А'.repeat(30), 'words', NAME_MAX)).toHaveLength(16)
+})
+
+it('keyboard: caps at the start and after a space or «-», no doubled separators, 16 and 80 limits', () => {
+  const typeAll = (s: string, caps: 'words' | 'sentence', max: number) => [...s].reduce((v, ch) => typeChar(v, ch, max, caps), '')
+  expect(NAME_MAX).toBe(16)
+  expect(NOTE_MAX).toBe(80)
+  expect(typeAll('айгерим', 'words', NAME_MAX)).toBe('Айгерим')
+  expect(typeAll('ANNA  MARIA--LOU', 'words', NAME_MAX)).toBe('Anna Maria-Lou')
+  expect(typeAll(' -АН', 'words', NAME_MAX)).toBe('Ан')
+  expect(typeAll('А -Б', 'words', NAME_MAX)).toBe('А Б')
+  expect(typeAll('Александра-Мария', 'words', NAME_MAX)).toBe('Александра-Мария') // exactly 16
+  expect(typeAll('АлександраМарияАнна', 'words', NAME_MAX)).toBe('Александрамарияа') // a 19-letter name stops at 16
+  // sentence mode: only the first letter is a capital; the comma stays, but not twice or first
+  expect(typeAll(',БЕЗ САХАРА,, ПОЖАЛУЙСТА', 'sentence', NOTE_MAX)).toBe('Без сахара, пожалуйста')
+  expect(typeAll('Я'.repeat(100), 'sentence', NOTE_MAX)).toHaveLength(80)
 })
 
 it('barista sees the drink type and the milk', () => {

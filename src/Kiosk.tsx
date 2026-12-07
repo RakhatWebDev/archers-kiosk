@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, mergeTarget, stepLine, cartSums,
@@ -26,6 +26,7 @@ import { closeMorph, landed, lift, openMorph, settle as settleMorph } from './fx
 import { steam } from './fx/steam'
 import { cold } from './fx/cold'
 import { reduced } from './fx/loop'
+import { ease } from './fx/motion'
 import { bowLabel, createAim, type Aim, type Hit } from './fx/aim'
 import { reveal, still } from './fx/reveal'
 import { thanks } from './fx/beans'
@@ -1020,10 +1021,14 @@ type DetailsProps = {
 function Details({ lang, total, here, setHere, name, setName, note, setNote, onBack, blocked, onDone }: DetailsProps) {
   const [field, setField] = useState<'name' | 'note'>('name')
   const [noteOpen, setNoteOpen] = useState(note !== '')
-  const [layout, setLayout] = useState<Lang>(lang)
+  const [laid, setLaid] = useState(0) // «Придумать имя»: its letters are laid down one after another
   const t = (k: keyof typeof UI) => UI[k][lang]
   const isName = field === 'name'
-  const set = isName ? setName : setNote
+  // what the keys type into, ahead of the render: two keys in one frame (a two-thumb rollover) build on each other
+  const vals = useRef({ name, note })
+  useLayoutEffect(() => void (vals.current = { name, note }), [name, note])
+  const nameEl = useRef<HTMLDivElement>(null)
+  const noteEl = useRef<HTMLDivElement>(null)
   const kbRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -1059,13 +1064,30 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   useEffect(() => bow.current?.bind({ texts: aimTexts }), [lang])
   // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
   const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
-  const type = (ch: string) => {
-    set((v) => typeChar(v, ch, isName ? NAME_MAX : NOTE_MAX, isName ? 'words' : 'sentence'))
+  const put = (v: string) => {
+    if (isName) setName((vals.current.name = v))
+    else setNote((vals.current.note = v))
     showKb()
   }
+  /** A key: the letter that went in (cased), or null. At the limit the field shakes. */
+  const type = (ch: string): string | null => {
+    const cur = isName ? vals.current.name : vals.current.note
+    const max = isName ? NAME_MAX : NOTE_MAX
+    if (isName && ch === ',') return null // the comma key is the note's
+    const next = typeChar(cur, ch, max, isName ? 'words' : 'sentence')
+    if (next === cur) {
+      const f = (isName ? nameEl : noteEl).current
+      if (cur.length >= max && f && !reduced()) f.animate({ transform: ['none', 'translateX(-6px)', 'translateX(5px)', 'translateX(-2px)', 'none'] }, { duration: 260, easing: ease.out })
+      return null
+    }
+    put(next)
+    return next.slice(-1)
+  }
   const erase = () => {
-    set((v) => v.slice(0, -1))
-    showKb()
+    const cur = isName ? vals.current.name : vals.current.note
+    if (!cur) return false
+    put(cur.slice(0, -1))
+    return true
   }
   const pick = (f: 'name' | 'note') => {
     setField(f)
@@ -1077,11 +1099,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   }, [noteOpen])
   const invent = () => {
     setField('name')
-    setName((cur) => {
-      let n = inventName(lang)
-      for (let i = 0; i < 5 && n === cur; i++) n = inventName(lang)
-      return n
-    })
+    const cur = vals.current.name
+    let n = inventName(lang).slice(0, NAME_MAX)
+    for (let i = 0; i < 5 && n === cur; i++) n = inventName(lang).slice(0, NAME_MAX)
+    setName((vals.current.name = n))
+    setLaid((x) => x + 1)
   }
 
   // A laptop demo can type on the physical keyboard too. No deps: always bound to the current field.
@@ -1132,7 +1154,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           {t('nameQ')} <span className="font-ui font-normal text-base md:text-lg opacity-75">{t('optional')}</span>
         </h2>
         <div className="flex gap-3 mt-3">
-          <TypedField value={name} placeholder={t('namePh')} active={isName} full={name.length >= NAME_MAX} onSelect={() => pick('name')} label={t('nameQ')} />
+          <Field ref={nameEl} value={name} laid={laid} placeholder={t('namePh')} active={isName} onSelect={() => pick('name')} onClear={() => { pick('name'); setName((vals.current.name = '')) }} label={t('nameQ')} clearLabel={t('clearName')} />
           <button onClick={invent} className="btn-outline shrink-0 px-4" aria-label={t('invent')}>
             <svg viewBox="0 0 24 24" className="w-6" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="4" y="4" width="16" height="16" rx="3.5" />
@@ -1146,7 +1168,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
         {noteOpen ? (
           <div className="mt-3 flex">
-            <TypedField small value={note} placeholder={t('notePh')} active={!isName} full={note.length >= NOTE_MAX} onSelect={() => pick('note')} label={t('addNote')} />
+            <Field ref={noteEl} note value={note} placeholder={t('notePh')} active={!isName} onSelect={() => pick('note')} onClear={() => { pick('note'); setNote((vals.current.note = '')) }} label={t('addNote')} clearLabel={t('clearNote')} />
           </div>
         ) : (
           <button onClick={() => { setNoteOpen(true); setField('note') }} className="btn-ghost self-start -ml-3 mt-3">
@@ -1155,7 +1177,14 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         )}
         {/* docked above the confirm button like the iPad's own keyboard: spare space sits above it, not below */}
         <div ref={kbRef} className="mt-auto pt-5 short:pt-3 max-sm:-mx-3">
-          <Keyboard layout={layout} onLayout={setLayout} onChar={type} onBackspace={erase} />
+          <Keyboard
+            lang={lang}
+            upper={isName ? name === '' || /[ -]$/.test(name) : note === ''}
+            full={(isName ? name : note).length >= (isName ? NAME_MAX : NOTE_MAX)}
+            comma={!isName}
+            onChar={type}
+            onErase={erase}
+          />
         </div>
       </div>
       <footer ref={footRef} className="border-t border-on-dark/15 px-5 md:px-10 py-4">
@@ -1176,17 +1205,58 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   )
 }
 
-/** Looks like a text field but never opens the system keyboard: keys come from <Keyboard>. */
-function TypedField(props: { value: string; placeholder: string; active: boolean; full: boolean; onSelect: () => void; label: string; small?: boolean }) {
-  const { value, placeholder, active, full, onSelect, label, small } = props
+/** Looks like a text field but never opens the system keyboard: keys come from <Keyboard>. The name is set big in
+ *  Prata (smaller past 11 letters); each new letter rises 4 px in 120 ms, «Придумать имя» lays its letters 22 ms apart. */
+function Field(props: { ref: RefObject<HTMLDivElement | null>; value: string; placeholder: string; active: boolean; onSelect: () => void; onClear: () => void; label: string; clearLabel: string; note?: boolean; laid?: number }) {
+  const { ref, value, placeholder, active, onSelect, onClear, label, clearLabel, note, laid = 0 } = props
+  const text = useRef<HTMLSpanElement>(null)
+  const was = useRef({ value, laid })
+  useLayoutEffect(() => {
+    const prev = was.current
+    was.current = { value, laid }
+    const chs = text.current?.children
+    if (!chs || reduced()) return
+    if (laid !== prev.laid) {
+      ;[...chs].forEach((c, i) => c.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 120, delay: i * 22, easing: ease.out, fill: 'backwards' }))
+    } else if (value.length === prev.value.length + 1 && value.startsWith(prev.value)) {
+      chs[chs.length - 1]?.animate({ opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 120, easing: ease.out })
+    }
+  }, [value, laid])
   // keyed by length: the blink restarts on every keystroke, so a new letter never lands in the caret's dark half
-  const caret = active && <span key={value.length} className="caret" aria-hidden="true" />
+  const caret = active && <span key={value.length} className="nk-caret" aria-hidden="true" />
   return (
-    <button type="button" onClick={onSelect} aria-label={label} aria-pressed={active} className={`typed ${small ? 'typed-sm' : ''} ${full ? 'typed-full' : ''}`}>
-      {!value && caret}
-      <span className={value ? 'truncate' : 'text-muted truncate'}>{value || placeholder}</span>
-      {value && caret}
-    </button>
+    <div
+      ref={ref}
+      role="textbox"
+      aria-readonly="true"
+      aria-label={label}
+      tabIndex={0}
+      onPointerDown={(e) => e.button === 0 && onSelect()}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && !active && (e.preventDefault(), onSelect())}
+      className={`nk-field${note ? ' nk-note' : ''}${active ? ' is-on' : ''}${!note && value.length > 11 ? ' is-long' : ''}`}
+    >
+      <span ref={text} className="nk-text">
+        {[...value].map((c, i) => <span key={i} className="ch">{c}</span>)}
+      </span>
+      {caret}
+      {!value && <span className="nk-ph">{placeholder}</span>}
+      {value && (
+        <button
+          type="button"
+          className="nk-clear"
+          aria-label={clearLabel}
+          onPointerDown={(e) => {
+            if (e.button > 0) return
+            e.preventDefault()
+            e.stopPropagation()
+            onClear()
+          }}
+          onClick={(e) => e.detail === 0 && onClear()}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+        </button>
+      )}
+    </div>
   )
 }
 
