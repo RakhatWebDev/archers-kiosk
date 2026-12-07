@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, mergeTarget, stepLine, cartSums,
@@ -18,6 +18,8 @@ import { steam } from './fx/steam'
 import { cold } from './fx/cold'
 import { reduced } from './fx/loop'
 import { arrowShot, type Shot } from './fx/arrow'
+import { vitrina } from './fx/vitrina'
+import { deal, enterMenu, leave, movePill, placePill, tint, TONE, visible } from './fx/tabs'
 
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
@@ -27,7 +29,6 @@ const ARM_MS = 15_000 // «Бариста: принято» waits: the guest mus
 const HOLD_MS = 1500 // hold the logo this long for «Последние заказы»
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
-const HEROES = ['hero-1', 'hero-3', 'hero-4'] // no hero-2: no crop put its pour below the roundel
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
   ['ru', 'Русский', 'Рус'],
@@ -97,7 +98,9 @@ export default function Kiosk() {
   const status = useSyncExternalStore(subscribe, getStatus) // a new object after every menu re-read and outbox write
   const [lang, setLang] = useState<Lang>('ru')
   const [screen, setScreen] = useState<Screen>('splash')
-  const [cat, setCat] = useState<CatId>('coffee')
+  const [cat, setCat] = useState<CatId>('coffee') // the pressed tab: changes on the touch
+  const [shownCat, setShownCat] = useState<CatId>('coffee') // the grid: follows once the old cards have sunk (m2)
+  const [held, setHeld] = useState(false) // m2: the splash stays under the menu's opening circle
   const [cart, setCart] = useState<CartLine[]>([])
   const [open, setOpen] = useState<{ pid: string; size: number } | null>(null)
   const [here, setHere] = useState<boolean | null>(null) // the guest answers; no default (audit 13)
@@ -121,6 +124,13 @@ export default function Kiosk() {
   const onlyBarista = useRef<HTMLParagraphElement>(null)
   const lastTouch = useRef(Date.now())
   const cardPhoto = useRef<HTMLElement | null>(null)
+  const menuEl = useRef<HTMLDivElement>(null)
+  const gridEl = useRef<HTMLElement>(null)
+  const tabRow = useRef<HTMLDivElement>(null)
+  const pill = useRef<HTMLDivElement>(null)
+  const warm = useRef<HTMLDivElement>(null)
+  const cool = useRef<HTMLDivElement>(null)
+  const swap = useRef(0)
   // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
@@ -166,6 +176,9 @@ export default function Kiosk() {
     setAskClear(false)
     setAdded(null)
     setCat('coffee')
+    setShownCat('coffee')
+    clearTimeout(swap.current)
+    setHeld(false)
     sync() // every return to the splash re-reads the menu
   }
 
@@ -286,6 +299,52 @@ export default function Kiosk() {
   }, [screen])
   // A re-read menu may have dropped the open category: show the first one instead of crashing.
   const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
+  const gridCat = CATS.find((c) => c.id === shownCat) ?? CATS[0]
+
+  // m2: the pill sits on the pressed tab (mount, a language's longer labels, a resize); a tap moves it itself
+  useLayoutEffect(() => {
+    const row = tabRow.current, p = pill.current
+    if (screen !== 'menu' || !row || !p) return
+    const put = () => {
+      const on = row.querySelector<HTMLElement>('.tab[aria-pressed="true"]')
+      if (on && !p.getAnimations().length) placePill(p, on)
+    }
+    put()
+    const ro = new ResizeObserver(put)
+    ro.observe(row)
+    return () => ro.disconnect()
+  }, [screen, lang])
+  useEffect(() => () => clearTimeout(swap.current), [])
+
+  /** m2: a tab, on the touch: the pill and the tint move at once, the old cards sink, then the new grid is dealt. */
+  function chooseCat(c: CatId, tab: HTMLElement) {
+    if (c === curCat.id) return
+    setCat(c)
+    tab.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    if (pill.current) movePill(pill.current, tab)
+    tint(warm.current, cool.current, c)
+    clearTimeout(swap.current)
+    const wait = leave(visible(gridEl.current))
+    swap.current = window.setTimeout(() => {
+      flushSync(() => setShownCat(c))
+      // back to the grid that was leaving (a quick tap and return): its cards come back
+      gridEl.current?.querySelectorAll<HTMLElement>('.card').forEach((x) => x.getAnimations().forEach((a) => a.cancel()))
+      deal(visible(gridEl.current), { dy: 16, duration: 300, stagger: 30 })
+    }, wait)
+  }
+
+  /** m2: a language (or the arch: Russian) opens the menu as a circle from the finger over the held splash. */
+  function chooseLang(l: Lang, x: number, y: number) {
+    flushSync(() => {
+      setLang(l)
+      setHeld(true)
+      setScreen('menu')
+    })
+    const m = menuEl.current
+    if (!m) return setHeld(false)
+    void enterMenu(m, x, y, document.querySelector('.m1-layer')).then(() => setHeld(false))
+    deal(visible(gridEl.current), { dy: 24, duration: 360, stagger: 40, delay: 260 }) // dealt as the edge sweeps past them
+  }
 
   useEffect(() => {
     if (screen === 'cart' && lines.length === 0) setScreen('menu')
@@ -378,7 +437,7 @@ export default function Kiosk() {
 
   return (
     <div
-      className={`kiosk h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}
+      className={`kiosk relative h-dvh overflow-hidden text-ink font-ui ${EDGE[screen]}`}
       onClickCapture={(e) => {
         if (tooFresh(quiet.current, performance.now())) {
           e.stopPropagation()
@@ -386,10 +445,17 @@ export default function Kiosk() {
         }
       }}
     >
-      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => go('menu', () => setLang(l))} hold={hold} />}
+      {(screen === 'splash' || held) && (
+        <div className={held ? 'absolute inset-0' : 'h-full'} inert={held || undefined}>
+          <Splash closed={!status.ready || status.paused} live={!staff} onLang={chooseLang} hold={hold} />
+        </div>
+      )}
 
       {screen === 'menu' && (
-        <div className="h-full flex flex-col">
+        <div ref={menuEl} className="relative isolate h-full flex flex-col bg-bg">
+          {/* m2: the ground warms or cools with the category */}
+          <div ref={warm} aria-hidden="true" className="m2-tint m2-warm" style={{ opacity: TONE[curCat.id]?.[0] ?? 0 }} />
+          <div ref={cool} aria-hidden="true" className="m2-tint m2-cool" style={{ opacity: TONE[curCat.id]?.[1] ?? 0 }} />
           <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
             {/* held 1.5 s: «Последние заказы» for the barista */}
             <div {...hold} className={`${hold.className} flex items-center gap-2 text-primary`}>
@@ -402,24 +468,32 @@ export default function Kiosk() {
               <LangSwitch lang={lang} onChange={setLang} />
             </div>
           </header>
-          <nav className="no-scrollbar flex md:flex-wrap gap-2 overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
-            {CATS.map((c) => (
-              <button
-                key={c.id}
-                onClick={(e) => { setCat(c.id); e.currentTarget.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }}
-                aria-pressed={curCat.id === c.id}
-                className="tab"
-              >
-                {c.name[lang]}
-              </button>
-            ))}
+          <nav className="no-scrollbar overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
+            <div ref={tabRow} className="tabs-row">
+              {CATS.map((c) => (
+                <button
+                  key={c.id}
+                  // on the touch, like the prototype; a keyboard's click (detail 0) too
+                  onPointerDown={(e) => e.button === 0 && chooseCat(c.id, e.currentTarget)}
+                  onClick={(e) => e.detail === 0 && chooseCat(c.id, e.currentTarget)}
+                  aria-pressed={curCat.id === c.id}
+                  className="tab"
+                >
+                  {c.name[lang]}
+                </button>
+              ))}
+              {/* one wine pill with cream copies of the labels, cut to the pressed tab by clip-path */}
+              <div ref={pill} className="m2-pill" aria-hidden="true">
+                {CATS.map((c) => <span key={c.id} className="tab m2-ghost">{c.name[lang]}</span>)}
+              </div>
+            </div>
           </nav>
-          {/* key={cat}: a new category starts at the top instead of keeping the old scroll */}
-          <main key={curCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36">
+          {/* key: a new category starts at the top instead of keeping the old scroll */}
+          <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36">
             {/* the tab above already shows the category: the heading is for screen readers, the photos start higher */}
-            <h1 className="sr-only">{curCat.name[lang]}</h1>
+            <h1 className="sr-only">{gridCat.name[lang]}</h1>
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
-              {PRODUCTS.filter((p) => p.cat === curCat.id).map((p) => (
+              {PRODUCTS.filter((p) => p.cat === gridCat.id).map((p) => (
                 <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onDec={decLast} />
               ))}
             </ul>
@@ -735,47 +809,35 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
   )
 }
 
-/** `closed`: no menu read yet, or paused in the admin — the guest is sent to the counter instead of choosing a language. */
-function Splash({ closed, onLang, hold }: { closed: boolean; onLang: (l: Lang) => void; hold: Hold }) {
-  const [i, setI] = useState(0)
-  const [heroes, setHeroes] = useState(HEROES)
+/** `closed`: no menu read yet, or paused in the admin — the guest is sent to the counter instead of choosing a language.
+ *  m1 «Витрина» fills the React-empty layer while `live` (not under «Последние заказы»). */
+function Splash({ closed, live, onLang, hold }: { closed: boolean; live: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
+  const layer = useRef<HTMLDivElement>(null)
+  const cb = useRef({ closed, onLang })
+  useEffect(() => void (cb.current = { closed, onLang }))
   useEffect(() => {
-    // Reduce Motion: the first photo holds still
-    const iv = setInterval(() => !calm() && setI((x) => x + 1), 6000)
-    return () => clearInterval(iv)
-  }, [])
-  const cur = heroes.length ? i % heroes.length : 0
+    if (!live || !layer.current) return
+    // a tap on the arch orders in Russian, from the finger; closed, it re-reads the menu instead
+    const v = vitrina(layer.current, { photo: photoUrl, onTap: (x, y) => (cb.current.closed ? sync() : cb.current.onLang('ru', x, y)) })
+    return v.dispose
+  }, [live])
+  const from = (e: ME<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.detail === 0 ? [r.left + r.width / 2, r.top + r.height / 2] : [e.clientX, e.clientY]
+  }
   return (
-    <div data-theme="c" className="relative h-full overflow-hidden bg-bg text-ink">
-      {/* isolate: the shown photo's z-index stays under the shade, the roundel and the buttons */}
-      <div className="absolute inset-0 isolate">
-        {heroes.map((h, k) => (
-          <img
-            key={h}
-            src={photoUrl(h)}
-            alt=""
-            draggable={false}
-            onError={() => setHeroes((hs) => hs.filter((x) => x !== h))}
-            className={`hero absolute inset-0 h-full w-full object-cover ${k === cur ? 'on' : ''}`}
-          />
-        ))}
-      </div>
-      {!heroes.length && (
-        <div className="absolute inset-0 grid place-items-center">
-          <Drink art={productById['red-arrow'].art} className="h-[42vh]" />
-        </div>
-      )}
-      <div className="absolute inset-0 splash-shade" />
-      <div className="relative h-full flex flex-col items-center px-6 pt-12 pb-8 md:pt-20 md:pb-14 text-center">
+    <div data-theme="c" className="relative h-full overflow-hidden bg-night text-ink">
+      <div ref={layer} className="m1-layer" />
+      <div className="relative h-full flex flex-col items-center px-6 pt-5 pb-8 md:pt-10 md:pb-14 text-center pointer-events-none">
         {/* the roundel carries the name and the Kazakh tagline, so no separate heading text */}
         {/* held 1.5 s: «Последние заказы» for the barista */}
-        <h1 {...hold}>
-          <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="w-[min(60vw,32vh,420px)] drop-shadow-[0_10px_28px_rgb(0_0_0/.45)]" />
+        <h1 {...hold} className={`${hold.className} pointer-events-auto`}>
+          <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="m1-logo" />
         </h1>
         <div className="flex-1" />
         {closed ? (
           // A tap re-reads at once: after unpausing, the barista taps here instead of waiting up to 5 minutes.
-          <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default">
+          <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default pointer-events-auto">
             {LANGS.map(([code]) => (
               <span key={code} lang={code} className="t-section text-on-dark">
                 {UI.atCounter[code]}
@@ -783,11 +845,11 @@ function Splash({ closed, onLang, hold }: { closed: boolean; onLang: (l: Lang) =
             ))}
           </button>
         ) : (
-          <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3">
+          <nav className="w-full max-w-xl grid grid-cols-3 gap-2 md:gap-3 pointer-events-auto">
             {LANGS.map(([code, label]) => (
               <div key={code} lang={code} className="flex flex-col justify-end gap-2">
                 <span className="text-on-dark-2 text-sm md:text-base leading-tight">{CHOOSE[code]}</span>
-                <button onClick={() => onLang(code)} className="btn-primary w-full">{label}</button>
+                <button onClick={(e) => onLang(code, ...(from(e) as [number, number]))} className="btn-primary w-full">{label}</button>
               </div>
             ))}
           </nav>
@@ -1005,7 +1067,7 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   const rule = p.disc
   return (
     <li
-      className={`flex flex-col ${off ? 'so-card' : ''} ${live ? 'so-live' : ''}`}
+      className={`card flex flex-col ${off ? 'so-card' : ''} ${live ? 'so-live' : ''}`}
       // a stop-listed card opens nothing: its ticket answers the finger instead
       onPointerDown={() => off && ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })}
     >
