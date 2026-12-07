@@ -92,8 +92,9 @@ it('reads discounts: null is an old DB, a missing key an old cache, a bad rule i
   const old = rowsToMenu(seedRows({ discounts: null }))
   expect(old.canDiscount).toBe(false)
   expect(old.menu.products.some((p) => p.disc)).toBe(false)
-  const { discounts: _, ...cache } = seedRows()
-  const before = rowsToMenu(cache as MenuRows)
+  const cache: MenuRows = seedRows()
+  delete cache.discounts
+  const before = rowsToMenu(cache)
   expect(before.canDiscount).toBe(false)
   expect(before.menu.products.some((p) => p.disc)).toBe(false)
   const bad = rowsToMenu(seedRows({ discounts: [

@@ -57,6 +57,27 @@ it('reads only well-formed jobs', () => {
   expect(parseOutbox(JSON.stringify(list))).toEqual([job, ev])
 })
 
+it('carries priced_at per line; a job queued by an older build (no priced_at) still parses', () => {
+  expect(job.args.p_lines[0].priced_at).toBe(new Date(AT).toISOString())
+  expect(Object.keys(job.args)).toHaveLength(6)
+  const old: Job = { ...job, id: uuid(), args: { ...job.args, p_lines: job.args.p_lines.map(({ product_id, size_id, modifier_ids, qty }) => ({ product_id, size_id, modifier_ids, qty })) } }
+  old.args.p_id = old.id
+  expect('priced_at' in old.args.p_lines[0]).toBe(false)
+  expect(parseOutbox(JSON.stringify([old, job]))).toEqual([old, job])
+})
+
+it('a not_accepted event is well-formed and settles like any event', () => {
+  const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'not_accepted', p_order: A, p_detail: { reason: 'show_timeout' } } }
+  expect(parseOutbox(JSON.stringify([ev]))).toEqual([ev])
+  // an old DB refuses the unknown kind with 22023: the event is dropped, not retried forever
+  expect(settle(ev, answer(null, { code: '22023', message: 'invalid_input: kind' }))).toEqual({ keep: null, log: null, stop: false })
+})
+
+it('a stored mismatch (the server kept the kiosk\'s total) leaves the outbox', () => {
+  expect(settle(job, answer({ status: 'ok', id: A, number: 2, total: 2230, mismatch: true, biz_day: '2026-12-02' })))
+    .toEqual({ keep: null, log: null, stop: false })
+})
+
 it('keeps the newest 200 jobs', () => {
   const jobs = Array.from({ length: 201 }, (): Job => ({ ...job, id: uuid() }))
   const list = jobs.reduce<Job[]>((l, j) => pushJob(l, j), [])

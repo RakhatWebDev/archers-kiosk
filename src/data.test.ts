@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartTotal, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
 
-afterEach(() => setMenu(SEED))
+afterEach(() => { setMenu(SEED); setClockOffset(0) })
 
 it('prices a 450 ml latte with oat milk and two syrups', () => {
   expect(unitPrice({ pid: 'latte', size: 1, mods: ['m-oat', 's-vanilla', 's-caramel'] })).toBe(1390 + 690 + 150 + 150)
@@ -117,4 +117,78 @@ it('room says how many cups addLine still takes for a drink', () => {
   const full = all.slice(0, 30).reduce((x, [pid, i]) => addLine(x, pid, i, []), [] as CartLine[])
   expect(room(full, all[30][0], all[30][1], [])).toBe(0)
   expect(room(full, all[0][0], all[0][1], [])).toBe(19)
+})
+
+// ---------- discounts and the grace rule ----------
+// Latte −20% every day 20:00–22:00 Almaty; Раф −15% always. Mon 2026-12-07, Almaty = UTC+5.
+const almaty = (hh: number, mm: number) => Date.UTC(2026, 11, 7, hh - 5, mm)
+const IN = almaty(21, 0), AFTER = almaty(22, 0), BEFORE = almaty(19, 59)
+function discountMenu(off = false) {
+  setMenu({ ...SEED, products: SEED.products.map((p) =>
+    p.id === 'latte' ? { ...p, off, disc: { on: true, pct: 20, mode: 'schedule' as const, days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 1320 } }
+    : p.id === 'raf' ? { ...p, disc: { on: true, pct: 15, mode: 'always' as const, days: [], from: 1200, to: 1320 } } : p) })
+}
+
+it('a discounted line is priced at its own moment, not at now', () => {
+  discountMenu()
+  const c = addLine([], 'latte', 0, ['m-oat'], 2, IN)
+  expect(c[0].at).toBe(IN)
+  expect(unitPrice(c[0])).toBe(1030 + 690) // only the size price is discounted, the oat milk stays full
+  expect(listPrice(c[0])).toBe(1290 + 690)
+  setClockOffset(AFTER - Date.now()) // the window has closed: the line keeps its price
+  expect(serverNow()).toBeGreaterThanOrEqual(AFTER)
+  expect(unitPrice(c[0])).toBe(1030 + 690)
+  expect(unitPrice({ pid: 'latte', size: 0, mods: [] })).toBe(1290) // no moment: now
+  expect(cartTotal(c)).toBe(2 * (1030 + 690))
+  expect(cartSaving(c)).toBe(2 * 260)
+  expect(sizePrice(productById.latte, 1, IN)).toBe(1110)
+  expect(sizePrice(productById.raf, 0, BEFORE)).toBe(1180)
+})
+
+it('a stop-listed drink shows no discount: full price and no saving', () => {
+  discountMenu(true)
+  expect(pctAt(productById.latte, IN)).toBe(0)
+  const c = addLine([], 'latte', 0, [], 1, IN)
+  expect(unitPrice(c[0])).toBe(1290)
+  expect(cartSaving(c)).toBe(0)
+})
+
+it('merges only lines with the same discount; a merge keeps the first line\'s moment', () => {
+  discountMenu()
+  let c = addLine([], 'latte', 0, [], 1, IN)
+  c = addLine(c, 'latte', 0, [], 2, IN + 60_000)
+  expect(c).toHaveLength(1)
+  expect(c[0]).toMatchObject({ qty: 3, at: IN })
+  // after the window: a separate full-price line, with its own key and moment
+  c = addLine(c, 'latte', 0, [], 1, AFTER)
+  expect(c).toHaveLength(2)
+  expect(c[1]).toMatchObject({ qty: 1, at: AFTER, key: `latte|0@${AFTER}` })
+  expect(new Set(c.map((l) => l.key)).size).toBe(2)
+  expect(c.map(unitPrice)).toEqual([1030, 1290])
+  expect(cartTotal(c)).toBe(3 * 1030 + 1290)
+  expect(cartSaving(c)).toBe(3 * 260)
+  // more after the window joins the full-price line; before 20:00 is full price too
+  c = addLine(c, 'latte', 0, [], 1, AFTER + 60_000)
+  c = addLine(c, 'latte', 0, [], 1, BEFORE)
+  expect(c.map((l) => l.qty)).toEqual([3, 3])
+  // the next evening's window is the same 20%: it joins the discounted line
+  c = addLine(c, 'latte', 0, [], 1, IN + 86_400_000)
+  expect(c.map((l) => l.qty)).toEqual([4, 3])
+  // «Раф» is −15% always: one line
+  expect(addLine(addLine([], 'raf', 0, [], 1, BEFORE), 'raf', 0, [], 1, AFTER)).toHaveLength(1)
+})
+
+it('room and «+» follow the same rule', () => {
+  discountMenu()
+  const c = addLine([], 'latte', 0, [], 20, IN)
+  expect(room(c, 'latte', 0, [], IN)).toBe(0)
+  expect(room(c, 'latte', 0, [], AFTER)).toBe(20) // it would be a new line
+  const key = c[0].key
+  expect(stepLine(c, key, 1, IN)).toEqual(c) // already at MAX_QTY
+  const one = addLine([], 'latte', 0, [], 1, IN)
+  expect(stepLine(one, key, 1, IN + 1000)).toEqual([{ ...one[0], qty: 2 }])
+  const split = stepLine(one, key, 1, AFTER)
+  expect(split.map((l) => [l.qty, unitPrice(l)])).toEqual([[1, 1030], [1, 1290]])
+  expect(stepLine(split, key, -1, AFTER)).toEqual([split[1]]) // «−» never splits; at 0 the line goes
+  expect(stepLine(one, 'nope', 1)).toBe(one)
 })
