@@ -1,11 +1,11 @@
 # Port progress
 
-Lock: 2026-12-07T20:46:50Z
+Lock: 2026-12-07T20:47:35Z
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
 | S1 data + server | done | 0513fbf | tsc -b ok; oxlint 0 errors / 10 warnings (all pre-existing, same as baseline); vitest 10 files / 233 tests (baseline 7/46; discount.test 167); vite build ok, dist has no dev code; SQL applied and checked on a local scratch PG16 (68 checks) |
-| S2 admin | todo | | |
+| S2 admin | in progress | | |
 | S3 kiosk logic | todo | | |
 | S4m moments m1–m7 | todo | | |
 | S4a bow + printer + accept | todo | | |
