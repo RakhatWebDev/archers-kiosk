@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, lineKey, cartTotal, cartCount, unitPrice,
-  lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill, ticketName, ticketMod,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, mergeTarget, stepLine, cartSums,
+  unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
+import { fmtTime } from './discount'
+import { rpcArgs, uuid } from './outbox'
+import { list, mark, record, settle, snapshot, type Entry } from './orders'
+import { Orders, Receipt } from './Orders'
 import { Keyboard, typeChar } from './Keyboard'
-import { accept, getStatus, start, subscribe, sync } from './sync'
+import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS } from './fx/anchors'
@@ -18,8 +22,10 @@ import { arrowShot, type Shot } from './fx/arrow'
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
-const SHOW_MS = 120_000 // barista screen without «Принято» returns to the splash, nothing recorded
-const ARM_MS = 1500 // «Принято» waits: the second tap of a double tap on «Подтвердить» must not record the order
+const SHOW_MS = 120_000 // barista screen without «Принято» asks «Вы ещё здесь?», then returns to the splash
+const ARM_MS = 15_000 // «Бариста: принято» waits: the guest must not accept their own order by tapping on
+const HOLD_MS = 1500 // hold the logo this long for «Последние заказы»
+const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
 const HEROES = ['hero-1', 'hero-3', 'hero-4'] // no hero-2: no crop put its pour below the roundel
 const LANGS: [Lang, string, string][] = [
@@ -33,6 +39,7 @@ const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
+const clock = () => Date.now()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const canMorph = () => 'startViewTransition' in document && !calm()
 
@@ -100,6 +107,18 @@ export default function Kiosk() {
   const [idle, setIdle] = useState<number | null>(null)
   const [askClear, setAskClear] = useState(false)
   const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
+  const [showRound, setShowRound] = useState(0) // «Продолжить» on the Show: its timer and countdown start again
+  const [askNew, setAskNew] = useState(false) // «Новый заказ» on the Show: «Начать заново?»
+  const [staff, setStaff] = useState(false) // «Последние заказы» is open
+  const [, setPriceSig] = useState(pctSignature) // re-renders the prices when a discount window opens or closes
+  // the Show's entry in «Последние заказы» (= the place_order p_id), when it appeared, and why it is being left
+  const entryId = useRef<string | null>(null)
+  const shownAt = useRef(0)
+  const exitWhy = useRef<'timeout' | 'new_order'>('timeout')
+  // S4a: true while «Бариста: принято» plays out on the Show; the pruning effect never bounces that Show to the cart
+  const accepting = useRef(false)
+  const prevScreen = useRef<Screen>('splash')
+  const onlyBarista = useRef<HTMLParagraphElement>(null)
   const lastTouch = useRef(Date.now())
   const cardPhoto = useRef<HTMLElement | null>(null)
   // when something last appeared or vanished under the guest's finger: a screen, the drink sheet, the undo toast, a card's «−», a dialog.
@@ -135,6 +154,8 @@ export default function Kiosk() {
   }
 
   function reset() {
+    setStaff(false)
+    setAskNew(false)
     setScreen('splash')
     setCart([])
     setOpen(null)
@@ -149,6 +170,9 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
+  // a reload in the middle of a Show leaves no order «на экране»
+  useEffect(() => settle(), [])
+
 
   // the page speaks the guest's language (the barista card keeps lang="ru"); Admin and Login are Russian
   useEffect(() => {
@@ -180,12 +204,21 @@ export default function Kiosk() {
     }
   }, [])
 
+  // «Вы ещё здесь?»: 60 s without a touch on the menu, cart, details or the open staff screen; on the Show the SHOW_MS
+  // timer opens it instead. Either way it then counts down here.
   useEffect(() => {
-    if (screen === 'splash' || screen === 'show') return
+    if (screen === 'splash' && !staff) return
     lastTouch.current = Date.now()
     const iv = setInterval(() => {
-      setIdle((s) => (s === null ? (Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
+      setIdle((s) => (s === null ? (screen !== 'show' && Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
     }, 1000)
+    return () => clearInterval(iv)
+  }, [screen, staff])
+
+  // A discount window opens or closes: one re-render with the new prices. Cart lines keep their own moment (grace).
+  useEffect(() => {
+    if (screen === 'splash') return
+    const iv = setInterval(() => setPriceSig(pctSignature()), PRICE_TICK_MS) // the same string bails out of the render
     return () => clearInterval(iv)
   }, [screen])
 
@@ -195,17 +228,22 @@ export default function Kiosk() {
 
   useEffect(() => void hush(), [screen, open])
 
+  // keyed on the screen only: «Продолжить» after the Show's idle dialog does not lock the button again
   useEffect(() => {
     if (screen !== 'show') return
     const arm = setTimeout(() => { armedNow.current = true; setArmed(true) }, ARM_MS)
-    const tm = setTimeout(reset, SHOW_MS)
     return () => {
       clearTimeout(arm)
-      clearTimeout(tm)
       armedNow.current = false
       setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
     }
   }, [screen])
+  // no «Бариста: принято» in SHOW_MS: «Вы ещё здесь?»; «Продолжить» bumps showRound and the wait starts over
+  useEffect(() => {
+    if (screen !== 'show') return
+    const tm = setTimeout(() => setIdle(IDLE_COUNT), SHOW_MS)
+    return () => clearTimeout(tm)
+  }, [screen, showRound])
 
   // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
   const openP = open && productById[open.pid]
@@ -215,22 +253,50 @@ export default function Kiosk() {
   useEffect(() => {
     if (lines !== cart) setCart(lines)
   })
-  const count = cartCount(lines)
+  // count, total and saving over the lines that can still be ordered: the bar, the cart and the barista always agree
+  const { count, total, saving, anyOff } = cartSums(lines)
+
+  // The Show appears: it goes into «Последние заказы». Leaving it: to the cart is «изменён», anything else «не принят»
+  // (refused after «Бариста: принято»: accepted is final), and an unaccepted order is logged for the admin report.
+  useEffect(() => {
+    const prev = prevScreen.current
+    prevScreen.current = screen
+    if (screen === 'show' && prev !== 'show') {
+      const id = uuid()
+      entryId.current = record(snapshot({ id, name, here: !!here, note, lines }))
+      shownAt.current = clock()
+      exitWhy.current = 'timeout'
+    } else if (prev === 'show' && screen !== 'show') {
+      const id = entryId.current
+      entryId.current = null
+      accepting.current = false
+      if (screen === 'cart') mark(id, 'changed')
+      else if (id && mark(id, 'missed')) {
+        // the numbers come from the entry: reset() has already emptied the cart. No name and no note.
+        const e = list().find((x) => x.id === id)
+        logEvent('not_accepted', id, {
+          reason: exitWhy.current,
+          total: e?.total ?? 0,
+          cups: e?.cart.reduce((n, l) => n + l.qty, 0) ?? 0,
+          shown_s: Math.round((clock() - shownAt.current) / 1000),
+        })
+      }
+    }
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a screen change records or marks; the cart is read as it is then
+  }, [screen])
   // A re-read menu may have dropped the open category: show the first one instead of crashing.
   const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
-  // A stop-listed line shows no price, so «Итого» leaves it out too; the barista card is only reachable without one.
-  const total = cartTotal(lines.filter((l) => !lineOff(l)))
-  const anyOff = lines.some(lineOff)
 
   useEffect(() => {
     if (screen === 'cart' && lines.length === 0) setScreen('menu')
     // something ran out (or left the menu) after the cart: the guest sees it marked there before the barista does
+    if (screen === 'show' && accepting.current) return
     if ((screen === 'details' || screen === 'show') && (anyOff || lines.length === 0)) setScreen('cart')
   }, [screen, lines.length, anyOff])
 
   const inCart = (pid: string) => lines.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0)
-  const inc = (key: string, d: number) =>
-    setCart((c) => c.flatMap((x) => (x.key !== key ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : [])))
+  // «+» at a price that no longer holds starts a line of its own (stepLine)
+  const inc = (key: string, d: number) => setCart((c) => stepLine(c, key, d))
   const decLast = (pid: string) => {
     const last = [...lines].reverse().find((l) => l.pid === pid)
     if (last) inc(last.key, -1)
@@ -240,10 +306,13 @@ export default function Kiosk() {
   function tap(p: Product, size: number, photo: HTMLElement | null) {
     if (isQuick(p)) {
       // at MAX_QTY or MAX_LINES nothing is added: nothing flies and there is nothing to undo
-      if (room(lines, p.id, size, []) === 0) return
+      const at = serverNow()
+      if (room(lines, p.id, size, [], at) === 0) return
       flyToCart(photo)
-      setCart((c) => addLine(c, p.id, size, []))
-      setAdded({ key: lineKey(p.id, size, []), name: p.name, ml: p.sizes[size].ml })
+      // the undo takes back this cup: the line it merged into, or the new one (after a window, a line of its own)
+      const next = addLine(lines, p.id, size, [], 1, at)
+      setCart(next)
+      setAdded({ key: mergeTarget(lines, p.id, size, [], at)?.key ?? next[next.length - 1].key, name: p.name, ml: p.sizes[size].ml })
       return
     }
     cardPhoto.current = photo
@@ -283,12 +352,29 @@ export default function Kiosk() {
     })
   }
 
+  // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead.
   function accepted() {
-    if (!armedNow.current) return
+    if (!armedNow.current) return nudge(onlyBarista.current, calm())
     armedNow.current = false
-    accept({ lines, name, here: here!, note }) // here is set: «Подтвердить заказ» needs it
+    const id = entryId.current ?? uuid()
+    mark(id, 'accepted')
+    accept({ id, lines, name, here: here!, note }) // here is set: «Показать бариста» needs it
     reset()
   }
+
+  // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id).
+  // A drink gone from the menu fails before anything is marked, so the entry can still be accepted later.
+  function staffAccept(e: Entry): string | null {
+    const o = { id: e.id, lines: e.cart, name: e.name, here: e.here, note: e.note }
+    try {
+      rpcArgs(o)
+    } catch {
+      return 'Не удалось: напитка нет в меню'
+    }
+    if (mark(e.id, 'accepted')) accept(o)
+    return null
+  }
+  const hold = useHold(() => { setStaff(true); hush() })
 
   return (
     <div
@@ -300,18 +386,19 @@ export default function Kiosk() {
         }
       }}
     >
-      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => go('menu', () => setLang(l))} />}
+      {screen === 'splash' && <Splash closed={!status.ready || status.paused} onLang={(l) => go('menu', () => setLang(l))} hold={hold} />}
 
       {screen === 'menu' && (
         <div className="h-full flex flex-col">
           <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
-            <div className="flex items-center gap-2 text-primary">
+            {/* held 1.5 s: «Последние заказы» for the barista */}
+            <div {...hold} className={`${hold.className} flex items-center gap-2 text-primary`}>
               <Mark className="w-10 md:w-12" />
               {/* on a phone the name gives way to «Начать заново», so the header stays one line */}
-              <span className={`font-display text-xl md:text-2xl ${count > 0 ? 'max-sm:hidden' : ''}`}>Archer's</span>
+              <span className={`font-display text-xl md:text-2xl whitespace-nowrap ${lines.length > 0 ? 'max-sm:hidden' : ''}`}>Archer's Coffee</span>
             </div>
             <div className="flex items-center gap-1 md:gap-3">
-              {count > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap">{t('restart')}</button>}
+              {lines.length > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap">{t('restart')}</button>}
               <LangSwitch lang={lang} onChange={setLang} />
             </div>
           </header>
@@ -337,11 +424,14 @@ export default function Kiosk() {
               ))}
             </ul>
           </main>
-          {count > 0 && (
+          {lines.length > 0 && (
             <button onClick={() => go('cart')} className="cart-bar">
               <span className="flex items-baseline gap-3">
                 <span>{drinks(count, lang)}</span>
-                <span className="font-normal opacity-85 tabular-nums">{tenge(total)}</span>
+                <span className="font-normal opacity-85 tabular-nums">
+                  {tenge(total)}
+                  {anyOff && <span className="opacity-75"> · {t('soldOut')}</span>}
+                </span>
               </span>
               <span>{t('checkout')}</span>
             </button>
@@ -393,21 +483,26 @@ export default function Kiosk() {
                 {lines.map((l) => {
                   const p = productById[l.pid]
                   const ml = p.sizes[l.size].ml
+                  const off = lineOff(l)
+                  const unit = unitPrice(l), was = listPrice(l)
                   return (
                     <li key={l.key} className="py-4 flex items-center gap-4">
-                      <Photo p={p} className="w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm)" />
+                      <Photo p={p} className={`w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm) ${off ? 'so-grey' : ''}`} />
                       <div className="flex-1 min-w-0">
                         <p className="t-card">
                           {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
                         </p>
                         {l.mods.length > 0 && <p className="text-base text-ink/80 mt-1">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
-                        {lineOff(l) ? (
+                        {off ? (
                           <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
                         ) : (
-                          <p className="tabular-nums font-semibold text-lg mt-1">{tenge(unitPrice(l) * l.qty)}</p>
+                          <p className="tabular-nums font-semibold text-lg mt-1">
+                            {unit < was && <><Was n={was * l.qty} />{' '}</>}
+                            {tenge(unit * l.qty)}
+                          </p>
                         )}
                       </div>
-                      {lineOff(l) ? (
+                      {off ? (
                         <button onClick={() => setCart((c) => c.filter((x) => x.key !== l.key))} className="btn-outline shrink-0">
                           {t('remove')}
                         </button>
@@ -422,6 +517,10 @@ export default function Kiosk() {
           </main>
           <footer className="border-t border-line">
             <div className="max-w-2xl mx-auto px-4 md:px-8 pt-3 pb-5">
+              {/* reserved: the saving appearing or going never moves the total */}
+              <p className={`cart-save ${saving > 0 ? '' : 'invisible'}`} aria-hidden={saving > 0 ? undefined : true}>
+                {fill(t('youSave'), { n: tenge(saving) })}
+              </p>
               <div className="flex justify-between items-baseline mb-3">
                 <span className="text-lg text-muted">{t('total')}</span>
                 <span className="text-[1.75rem] font-semibold tabular-nums">{tenge(total)}</span>
@@ -453,51 +552,44 @@ export default function Kiosk() {
 
       {screen === 'show' && (
         <div className="h-full overflow-y-auto bg-paper px-4 md:px-8 pt-4 pb-6 flex flex-col">
-          <div className="w-full max-w-[600px] mx-auto">
-            <Back label={t('back')} onClick={() => go('cart')} />
+          <div className="w-full max-w-[600px] mx-auto flex items-center justify-between gap-3">
+            <Back label={t('editOrder')} onClick={() => go('cart')} />
+            <button onClick={() => setAskNew(true)} className="btn-ghost text-muted">{t('newOrder')}</button>
           </div>
           {/* my-auto centres the card on the tall screen and, unlike justify-center, never clips a long order */}
           <div className="w-full max-w-[600px] mx-auto my-auto pt-4">
             <h1 className="t-title text-primary">{t('showBarista')}</h1>
             <p className="text-lg text-muted mt-2">{t('payAtBar')}</p>
-            {/* for the barista: Russian, big enough to read with the tablet turned at arm's length */}
-            <div lang="ru" className="receipt mt-5 text-xl md:text-2xl">
-              {name.trim() && <p className="font-display text-[clamp(26px,4.8vw,38px)] leading-tight mb-2">{name.trim()}</p>}
-              <span className={here ? 'pill' : 'pill pill-togo'}>{here ? 'Здесь' : 'С собой'}</span>
-              <ul className="mt-4 space-y-3">
-                {lines.map((l) => {
-                  const p = productById[l.pid]
-                  const ml = p.sizes[l.size].ml
-                  return (
-                    <li key={l.key}>
-                      <p className="font-semibold">{l.qty}× {ticketName(p)}{ml ? <>{' '}<span className="font-normal whitespace-nowrap">{ml} мл</span></> : null}</p>
-                      {l.mods.map((id) => <p key={id} className="pl-7">+ {ticketMod(modById[id])}</p>)}
-                    </li>
-                  )
-                })}
-              </ul>
-              {note.trim() && <p className="note mt-4">{note.trim()}</p>}
-              <p className="flex justify-between gap-3 mt-5 pt-4 border-t border-receipt-line font-bold">
-                <span>Итого</span>
-                <span className="tabular-nums">{tenge(total)}</span>
-              </p>
-              {/* the fill shows the ARM_MS wait; the timer, not the animation, enables the button */}
+            <Receipt className="mt-5" e={{ ...snapshot({ id: '', name, here: !!here, note, lines }), saving, total }}>
+              {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
+              <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
+              {/* never disabled: a locked tap must reach accepted() to nudge the line above. The fill shows ARM_MS. */}
               <button
+                lang="ru"
                 onClick={accepted}
-                disabled={!armed}
-                className="btn-primary w-full min-h-18 text-2xl mt-5"
+                aria-disabled={!armed}
+                className="btn-primary w-full min-h-18 text-2xl mt-2"
                 style={{ '--arm': `${ARM_MS}ms` } as CSSProperties}
               >
-                Принято
+                Бариста: принято
               </button>
-            </div>
-            {/* fills while the screen waits, then the kiosk returns to the splash on its own */}
+            </Receipt>
+            {/* fills while the screen waits, then «Вы ещё здесь?» */}
             <div className="countdown mt-5" aria-hidden="true">
-              <span style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
+              <span key={showRound} style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
             </div>
             {status.pending > 0 && <p className="text-sm text-muted text-center mt-3">Не отправлено в отчёт: {status.pending}</p>}
           </div>
         </div>
+      )}
+
+      {staff && <Orders onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
+
+      {askNew && (
+        <Dialog title={t('restartAsk')}>
+          <button className="btn-primary" onClick={() => { exitWhy.current = 'new_order'; reset() }}>{t('restart')}</button>
+          <button autoFocus className="btn-outline" onClick={() => { setAskNew(false); hush() }}>{t('no')}</button>
+        </Dialog>
       )}
 
       {askClear && (
@@ -511,11 +603,110 @@ export default function Kiosk() {
       {idle !== null && (
         <Dialog title={t('idleTitle')}>
           <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
-          <button autoFocus className="btn-primary" onClick={() => { lastTouch.current = Date.now(); setIdle(null); hush() }}>{t('keep')}</button>
+          <button
+            autoFocus
+            className="btn-primary"
+            onClick={() => {
+              lastTouch.current = Date.now()
+              setIdle(null)
+              if (screen === 'show') setShowRound((r) => r + 1)
+              hush()
+            }}
+          >
+            {t('keep')}
+          </button>
           <button className="btn-outline" onClick={reset}>{t('restart')}</button>
         </Dialog>
       )}
     </div>
+  )
+}
+
+/**
+ * Press and hold for HOLD_MS → onOpen(). A ring fills under the finger (CSS only; it shows after 120 ms, so a plain tap
+ * draws nothing). Moving more than 10 px, an early lift, a cancel or a second finger cancel it; after a completed hold
+ * the lift's click is swallowed. Spread the returned props on the element (capture phase).
+ */
+function useHold(onOpen: () => void, ms = HOLD_MS) {
+  const cb = useRef(onOpen)
+  useEffect(() => void (cb.current = onOpen))
+  const s = useRef({ id: null as number | null, x: 0, y: 0, timer: 0, ring: null as HTMLElement | null, done: false, eatUntil: 0 })
+  const drop = (how: string) => {
+    const r = s.current.ring
+    if (!r) return
+    s.current.ring = null
+    r.classList.add(how)
+    setTimeout(() => r.remove(), 220)
+  }
+  const end = () => {
+    clearTimeout(s.current.timer)
+    s.current.id = null
+    s.current.done = false
+    drop('is-off')
+  }
+  useEffect(() => () => end(), [])
+  return {
+    className: 'hold-target',
+    onPointerDownCapture(e: PE<HTMLElement>) {
+      const st = s.current
+      if (st.id !== null) return end() // a second finger
+      if (e.button > 0) return
+      st.id = e.pointerId
+      st.x = e.clientX
+      st.y = e.clientY
+      st.done = false
+      try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* a scripted pointer has nothing to capture */ }
+      const ring = document.createElement('div')
+      ring.className = 'hold-ring'
+      ring.setAttribute('aria-hidden', 'true')
+      ring.style.cssText = `--ms:${ms}ms;transform:translate3d(${st.x}px,${st.y}px,0)`
+      ring.innerHTML = '<i class="hold-a"><b></b></i><i class="hold-b"><b></b></i>'
+      document.body.append(ring)
+      st.ring = ring
+      st.timer = window.setTimeout(() => {
+        st.done = true
+        drop('is-done')
+        cb.current()
+      }, ms)
+    },
+    onPointerMoveCapture(e: PE<HTMLElement>) {
+      const st = s.current
+      if (e.pointerId !== st.id || st.done) return
+      if (Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) end()
+    },
+    onPointerUpCapture(e: PE<HTMLElement>) {
+      const st = s.current
+      if (e.pointerId !== st.id) return
+      if (st.done) st.eatUntil = performance.now() + 600 // the lift after opening is no tap
+      end()
+    },
+    onPointerCancelCapture(e: PE<HTMLElement>) {
+      if (e.pointerId === s.current.id) end()
+    },
+    onClickCapture(e: ME<HTMLElement>) {
+      if (performance.now() < s.current.eatUntil) {
+        s.current.eatUntil = 0
+        e.stopPropagation()
+        e.preventDefault()
+      }
+    },
+    style: { touchAction: 'none' } as CSSProperties,
+  }
+}
+type Hold = ReturnType<typeof useHold>
+
+/** A locked control answers a tap: the line that explains it rises a little and turns wine, then settles (900 ms). */
+function nudge(el: Element | null, still: boolean, color = ['#6E5A5C', '#650103', '#6E5A5C']) {
+  el?.animate(still ? { color } : { color, transform: ['none', 'scale(1.08)', 'none'] }, { duration: 900, easing: 'ease-in-out' })
+}
+
+/** The small struck price of «Тихая цена»: .45 opacity, a 1.5 px wine strike. */
+function Was({ n, dot }: { n: number; dot?: boolean }) {
+  return (
+    <span className="was">
+      {dot && <span className="was-dot">·</span>}
+      <span className="old">{tenge(n).slice(0, -2)}<i aria-hidden="true" /></span>
+    </span>
   )
 }
 
@@ -545,7 +736,7 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
 }
 
 /** `closed`: no menu read yet, or paused in the admin — the guest is sent to the counter instead of choosing a language. */
-function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void }) {
+function Splash({ closed, onLang, hold }: { closed: boolean; onLang: (l: Lang) => void; hold: Hold }) {
   const [i, setI] = useState(0)
   const [heroes, setHeroes] = useState(HEROES)
   useEffect(() => {
@@ -577,7 +768,8 @@ function Splash({ closed, onLang }: { closed: boolean; onLang: (l: Lang) => void
       <div className="absolute inset-0 splash-shade" />
       <div className="relative h-full flex flex-col items-center px-6 pt-12 pb-8 md:pt-20 md:pb-14 text-center">
         {/* the roundel carries the name and the Kazakh tagline, so no separate heading text */}
-        <h1>
+        {/* held 1.5 s: «Последние заказы» for the barista */}
+        <h1 {...hold}>
           <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="w-[min(60vw,32vh,420px)] drop-shadow-[0_10px_28px_rgb(0_0_0/.45)]" />
         </h1>
         <div className="flex-1" />
@@ -629,6 +821,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const kbRef = useRef<HTMLDivElement>(null)
   const formRef = useRef<HTMLDivElement>(null)
   const lifted = useRef(-Infinity) // when a finger last let the bow go: that press's own click is spent
+  const pickLine = useRef<HTMLParagraphElement>(null)
   // Safari's toolbars can leave a phone too short for the whole kk keyboard: once the guest types or picks a field, show all of it
   const showKb = () => kbRef.current?.scrollIntoView({ block: 'nearest' })
   const type = (ch: string) => {
@@ -725,6 +918,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         </div>
       </div>
       <footer className="border-t border-on-dark/15 px-5 md:px-10 py-4">
+        {/* until «Здесь / С собой» is picked; a tap on the locked confirm nudges it */}
+        {here === null && <p ref={pickLine} className="pick-where">{t('pickWhere')}</p>}
         {/* a press draws the bow, the lift looses the arrow; sliding off lets the string down and nothing is ordered */}
         <button
           onPointerDown={(e) => {
@@ -750,8 +945,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           }}
           // the press already drew the bow, so its own click is spent (also after a slide-off, which may send no click at all,
           // hence a time and not a flag that could swallow a later VoiceOver tap); keyboard and switch control shoot here
-          onClick={() => performance.now() - lifted.current > 600 && aim(formRef.current)?.fire()}
-          disabled={here === null}
+          onClick={() => {
+            if (here === null) return nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']) // on the wine ground
+            if (performance.now() - lifted.current > 600) aim(formRef.current)?.fire()
+          }}
+          aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >
           {t('confirm')} · {tenge(total)}
@@ -795,18 +993,32 @@ type CardProps = {
 
 function Card({ p, lang, n, onTap, onDec }: CardProps) {
   const photo = useRef<HTMLDivElement>(null)
+  const ticket = useRef<HTMLSpanElement>(null)
   const off = !!p.off
+  // «Сегодня нет» that arrives while the card is on screen moves in; a card that mounts stop-listed simply shows it
+  const [seenOn, setSeenOn] = useState(!off)
+  if (!off && !seenOn) setSeenOn(true)
+  const live = off && seenOn
   const go = (size: number) => !off && onTap(p, size, photo.current)
+  const now = serverNow()
+  const pct = pctAt(p, now)
+  const rule = p.disc
   return (
-    <li className={`flex flex-col ${off ? 'sold-out' : ''}`}>
+    <li
+      className={`flex flex-col ${off ? 'so-card' : ''} ${live ? 'so-live' : ''}`}
+      // a stop-listed card opens nothing: its ticket answers the finger instead
+      onPointerDown={() => off && ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })}
+    >
       {/* the count sits on the photo, beside its button (a button cannot hold another): the chips below never shift */}
       <div className="relative">
-        <button onClick={() => go(0)} disabled={off} className="card-photo" aria-label={p.name[lang]}>
+        <button onClick={() => go(0)} aria-disabled={off || undefined} className="card-photo" aria-label={off ? `${p.name[lang]}, ${UI.soldOut[lang]}` : p.name[lang]}>
           <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
             <Photo p={p} className="h-full w-full" />
+            {/* a static grey copy over the colour photo: only its opacity ever moves */}
+            {off && <Photo p={p} className="so-grey-layer absolute inset-0 h-full w-full" />}
           </div>
           {off ? (
-            <span className="sold-out-label">{UI.soldOut[lang]}</span>
+            <span ref={ticket} className="so-ticket">{UI.soldOut[lang]}</span>
           ) : (
             p.badge && <span className="badge absolute top-2.5 left-2.5">{UI[p.badge][lang]}</span>
           )}
@@ -818,19 +1030,37 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
           </div>
         )}
       </div>
-      <button onClick={() => go(0)} disabled={off} className="card-name text-left mt-2.5">
+      <button onClick={() => go(0)} aria-disabled={off || undefined} className="card-name text-left mt-2.5">
         <h3 className="t-card">{p.name[lang]}</h3>
         <p className="text-base text-ink/80 line-clamp-3 mt-1">{p.desc[lang]}</p>
+        {pct > 0 && rule?.mode === 'schedule' && <span className="until">{fill(UI.until[lang], { t: fmtTime(rule.to) })}</span>}
       </button>
-      <div className="mt-auto pt-2.5 flex items-center gap-2">
-        {p.sizes.map((s, i) => (
-          <button key={i} onClick={() => go(i)} disabled={off} className="chip flex-1 min-w-0 px-1">
-            {s.ml ? <span className="text-sm text-muted">{s.ml} {UI.ml[lang]}</span> : null}
-            <span className="font-semibold tabular-nums">{tenge(s.price)}</span>
+      <div className="card-sizes mt-auto pt-2.5 flex items-center gap-2">
+        {p.sizes.map((_, i) => (
+          <button key={i} onClick={() => go(i)} aria-disabled={off || undefined} className="chip flex-1 min-w-0 px-1">
+            <PriceRows p={p} i={i} lang={lang} at={now} />
           </button>
         ))}
       </div>
     </li>
+  )
+}
+
+/** A chip's or a size tile's two rows: «350 мл · 1 390» (the old price struck) over «1 110 ₸» in wine when discounted. */
+function PriceRows({ p, i, lang, at, big }: { p: Product; i: number; lang: Lang; at: number; big?: boolean }) {
+  const s = p.sizes[i]
+  const now = sizePrice(p, i, at)
+  const disc = now < s.price
+  return (
+    <>
+      {(s.ml || disc) && (
+        <span className={big ? 'text-lg font-semibold' : 'text-sm text-muted'}>
+          {s.ml ? `${s.ml} ${UI.ml[lang]}` : null}
+          {disc && <Was n={s.price} dot={!!s.ml} />}
+        </span>
+      )}
+      <span className={`tabular-nums ${big ? '' : 'font-semibold'} ${disc ? 'is-disc' : ''}`}>{tenge(now)}</span>
+    </>
   )
 }
 
@@ -869,7 +1099,7 @@ function Back({ label, onClick, className = '', autoFocus }: { label: string; on
 
 function Dialog({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="safe fixed inset-0 z-50 bg-night/50 fade-in">
+    <div className="safe fixed inset-0 z-60 bg-night/50 fade-in">
       <div className="h-full grid place-items-center p-6">
         <div role="alertdialog" aria-modal="true" aria-label={title} className="dialog-in bg-sheet text-ink rounded-(--r-lg) p-7 w-full max-w-sm grid gap-2 text-center">
           <h2 className="t-section mb-3">{title}</h2>
@@ -916,6 +1146,8 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const groups = p.mods ?? []
   const ml = UI.ml[lang]
   const pickedIn = (g: GroupId) => picked.filter((m) => modById[m].group === g).map((m) => modById[m].name[lang])
+  const now = serverNow()
+  const pct = pctAt(p, now)
 
   // the panel enters as one surface: the tiles neither wave in nor pop, so a pick never replays an entrance
   const opts = (g: GroupId) => [
@@ -931,10 +1163,17 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           </button>,
         ]
       : []),
-    ...MODS.filter((m) => m.group === g && !m.off).map((m) => (
-      <button key={m.id} aria-pressed={picked.includes(m.id)} onClick={() => setMods(toggleMod(picked, m.id))} className="opt">
+    // a stop-listed option stays in its slot, pale, and takes no taps
+    ...MODS.filter((m) => m.group === g).map((m) => (
+      <button
+        key={m.id}
+        aria-pressed={m.off ? undefined : picked.includes(m.id)}
+        aria-disabled={m.off || undefined}
+        onClick={() => !m.off && setMods(toggleMod(picked, m.id))}
+        className={`opt ${m.off ? 'opt-off' : ''}`}
+      >
         <span>{m.name[lang]}</span>
-        <span className="opt-price">+{tenge(m.price)}</span>
+        <span className="opt-price">{m.off ? UI.notToday[lang] : `+${tenge(m.price)}`}</span>
       </button>
     )),
   ]
@@ -1019,12 +1258,20 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
         {/* the open panel covers the name: hidden, so its letters do not peek past the panel's rounded corners */}
         <div className={`absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
-          {p.badge && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
+          {/* the drink went into the stop-list while its sheet was open; neutral words, no «{name} закончился» */}
+          {p.off && <p role="status" className="so-note">{UI.justOut[lang]}</p>}
+          {p.badge && !p.off && <span className="badge mb-2 inline-block">{UI[p.badge][lang]}</span>}
           <h2 className="t-display text-on-dark">{p.name[lang]}</h2>
           <p className="text-on-dark-2 text-base md:text-lg mt-1.5 max-w-[44ch]">
             {p.desc[lang]}
             {p.sizes.length === 1 && p.sizes[0].ml ? `, ${p.sizes[0].ml} ${ml}` : ''}
           </p>
+          {/* the only % on the guest's screens */}
+          {pct > 0 && p.disc && (
+            <p className="sheet-pct">
+              {p.disc.mode === 'schedule' ? fill(UI.pctUntil[lang], { p: pct, t: fmtTime(p.disc.to) }) : fill(UI.pctToday[lang], { p: pct })}
+            </p>
+          )}
         </div>
         {/* a solid card anchored just above the controls, near the finger that opened it */}
         {panel && (
@@ -1042,17 +1289,16 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
       <div className="px-4 md:px-10 pt-3 pb-5 space-y-3">
         {p.sizes.length > 1 && (
           <div className="grid grid-cols-2 gap-2">
-            {p.sizes.map((s, i) => (
+            {p.sizes.map((_, i) => (
               <button key={i} aria-pressed={i === size} onClick={() => setSize(i)} className="tile">
-                <span className="text-lg font-semibold">{s.ml} {ml}</span>
-                <span className="tabular-nums">{tenge(s.price)}</span>
+                <PriceRows p={p} i={i} lang={lang} at={now} big />
               </button>
             ))}
           </div>
         )}
         {next && (
           <button onClick={() => setSize(up + 1)} className={bigger ? 'upsell' : 'upsell invisible'}>
-            {fill(UI.sizeUp[lang], { ml: next.ml ?? '', d: tenge(next.price - p.sizes[up].price) })}
+            {fill(UI.sizeUp[lang], { ml: next.ml ?? '', d: tenge(sizePrice(p, up + 1, now) - sizePrice(p, up, now)) })}
           </button>
         )}
         {groups.length > 0 && (

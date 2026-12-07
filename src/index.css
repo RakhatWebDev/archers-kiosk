@@ -117,6 +117,9 @@ body {
 }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .35; }
+/* locked but still listening (a tap nudges the line that explains why): it looks disabled */
+.kiosk button[aria-disabled="true"] { cursor: default; }
+.kiosk :is(.btn-primary, .btn-outline)[aria-disabled="true"] { opacity: .35; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* a guest never moves focus by keyboard: no ring after a tap or an autoFocus (VoiceOver draws its own); laptops keep it */
 @media (hover: none) and (pointer: coarse) { .kiosk :focus-visible { outline: none; } }
@@ -315,14 +318,14 @@ h1, h2 { text-wrap: balance; }
     padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left;
     background: var(--color-receipt); border: 1px solid var(--color-receipt-line); box-shadow: var(--shadow-float);
   }
-  /* «Принято» shows its ARM_MS wait (--arm from the TS constant) as the real wine filling a pale button, so the end of the
+  /* «Бариста: принято» shows its ARM_MS wait (--arm from the TS constant) as the real wine filling a pale button, so the end of the
      fill is the armed button itself: no fade, no colour swap when it enables */
   .receipt .btn-primary { position: relative; overflow: hidden; isolation: isolate; transition: transform var(--m-out) var(--ease-out); }
-  .receipt .btn-primary:disabled {
-    opacity: 1 !important; /* !important: the unlayered button:disabled fade would otherwise win over this layer */
+  .receipt .btn-primary[aria-disabled="true"] {
+    opacity: 1 !important; /* !important: the unlayered locked-button fade would otherwise win over this layer */
     background: color-mix(in oklab, var(--btn-bg) 35%, var(--color-receipt));
   }
-  .receipt .btn-primary:disabled::before {
+  .receipt .btn-primary[aria-disabled="true"]::before {
     content: ""; position: absolute; inset: 0; z-index: -1; background: var(--btn-bg);
     transform-origin: left; animation: arm var(--arm) linear forwards;
   }
@@ -352,7 +355,7 @@ h1, h2 { text-wrap: balance; }
       border-color var(--m-out) var(--ease-out), color var(--m-out) var(--ease-out);
   }
   :is(.btn-primary, .btn-outline, .btn-ghost, .tab, .seg > button, .chip, .tile, .upsell, .opt,
-  .stepper > button, .choice, .typed, .count-dec, .toast, .cart-bar):active:not(:disabled) {
+  .stepper > button, .choice, .typed, .count-dec, .toast, .cart-bar):active:not(:disabled, [aria-disabled="true"]) {
     transform: scale(var(--press-scale));
     background-image: linear-gradient(var(--press), var(--press)); /* a flat tone, not decoration */
     transition-duration: var(--m-in);
@@ -362,7 +365,7 @@ h1, h2 { text-wrap: balance; }
   .chip, .tab, .count-dec { --m-in: 90ms; }
   /* a card's frame stays still and its photo leans in, from the photo or from the name under it */
   .card-photo img { transition: transform var(--m-out) var(--ease-out); }
-  .card-photo:active:not(:disabled) img, li:has(> .card-name:active:not(:disabled)) .card-photo img {
+  .card-photo:active:not(:disabled, [aria-disabled="true"]) img, li:has(> .card-name:active:not(:disabled, [aria-disabled="true"])) .card-photo img {
     transform: scale(var(--lean)); transition-duration: 90ms;
   }
 }
@@ -425,12 +428,97 @@ h1, h2 { text-wrap: balance; }
   padding: .45rem .9rem; border-radius: var(--r-pill); background: var(--color-ink); color: var(--color-bg); font-weight: 600;
 }
 
-/* admin switch */
-.switch { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
-.switch-track { position: relative; width: 3.25rem; height: 1.9rem; border-radius: 999px; background: #CDBFAE; transition: background .2s; }
-.switch-thumb { position: absolute; top: .2rem; left: .2rem; width: 1.5rem; height: 1.5rem; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .25); transition: transform .2s; }
-.switch[aria-checked="true"] .switch-track { background: #3F7D4E; }
-.switch[aria-checked="true"] .switch-thumb { transform: translateX(1.35rem); }
+/* stop-list «На своём месте» (variant stop-a): the card keeps its slot; a static grey copy lies over the colour photo,
+   a cream ticket sits at the photo's foot, the chips and words go quiet, nothing opens. On mount it simply shows; a
+   drink that runs out while its card is on screen (.so-live) fades grey (600 ms) and raises the ticket from +200 ms. */
+.so-grey-layer, .so-grey { filter: grayscale(1) opacity(.55); }
+.so-ticket {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; height: 48px; padding: 0 12px;
+  display: flex; align-items: center; border-radius: var(--r-sm); background: #FBF6EC; border: 1px solid var(--color-line);
+  font-weight: 600; font-size: 17px; line-height: 1.15; color: var(--color-ink); white-space: nowrap;
+}
+.so-live .so-grey-layer { animation: fade-in 600ms var(--ease-out) both; }
+.so-live .so-ticket { animation: so-rise 360ms cubic-bezier(.32, .72, 0, 1) 200ms both; }
+.so-card .card-name :is(h3, p) { color: var(--color-muted); }
+.so-card .card-sizes { opacity: .35; }
+.so-card :is(.card-photo, .card-name, .chip) { cursor: default; }
+/* an option in the stop-list: in its slot, pale, not pressable */
+.opt-off { opacity: .4; }
+/* the drink sheet: the drink ran out while it was open */
+.so-note { margin-bottom: 10px; font-weight: 600; font-size: 17px; color: var(--color-on-dark); }
+
+/* «Тихая цена» (variant disc-a): only the number changes. The small old price is struck in wine; the new one is wine. */
+.was { opacity: .45; font-weight: 400; white-space: nowrap; color: var(--color-ink); }
+.was-dot { margin: 0 .3em; }
+.old { position: relative; display: inline-block; font-variant-numeric: tabular-nums; }
+.old i { position: absolute; left: -1px; right: -1px; top: 55%; height: 1.5px; margin-top: -.75px; background: var(--color-primary); transform: scaleX(1); transform-origin: left; }
+[data-theme="c"] .old i { background: currentColor; }
+.is-disc { color: var(--color-primary); font-weight: 600; }
+[data-theme="c"] .is-disc { color: var(--color-ink); }
+.tile[aria-pressed="true"] .is-disc { color: var(--tile-on-fg); }
+.until { display: block; margin-top: 4px; font-size: 15px; color: var(--color-muted); }
+.sheet-pct { margin-top: 6px; font-size: 16px; line-height: 1.4; color: rgb(251 246 236 / .8); }
+.cart-save { min-height: 24px; margin-bottom: 4px; text-align: right; font-weight: 500; color: var(--color-primary); font-variant-numeric: tabular-nums; }
+/* the barista card: «1 390 → 1 110 ₸ · скидка 20%» under a line; «Без скидки» and «Скидка» over «Итого» */
+.rc-disc { padding-left: 1.75rem; font-size: 18px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.rc-sum { display: grid; gap: 2px; margin-bottom: 6px; font-size: 20px; color: var(--color-muted); }
+.rc-sum p { display: flex; justify-content: space-between; gap: 12px; }
+
+/* the Show: the guest reads who taps «Бариста: принято»; a locked tap nudges this line */
+.barista-only { margin-top: 20px; text-align: center; font-size: 1.25rem; color: var(--color-muted); }
+/* details: until «Здесь / С собой» is picked */
+.pick-where { margin-bottom: 10px; text-align: center; color: var(--color-on-dark-2); font-weight: 500; }
+
+/* «Последние заказы» (src/Orders.tsx): the staff screen, under the idle dialog (z 60) */
+.ord { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; overflow: hidden; background: var(--color-paper); color: var(--color-ink); }
+.ord-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 28px 32px 18px; border-bottom: 1px solid var(--color-receipt-line); }
+.ord-sub { margin-top: 6px; font-size: 1.125rem; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.ord-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 32px 32px; display: grid; align-content: start; gap: 10px; }
+.ord-row {
+  width: 100%; display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) auto 8.25rem; align-items: center; gap: 16px;
+  min-height: 80px; padding: 12px 20px; border-radius: var(--r-md); text-align: left;
+  background: var(--color-receipt); border: 1px solid var(--color-receipt-line);
+}
+.ord-time { font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.ord-who { display: grid; min-width: 0; }
+.ord-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ord-who b { font: 400 24px/1.25 var(--font-display); font-synthesis: none; }
+.ord-who span { color: var(--color-muted); font-size: 1rem; }
+.ord-sum { font-weight: 700; font-size: 1.25rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ord-chip { justify-self: end; padding: .3rem .8rem; border-radius: var(--r-pill); font-size: .9375rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.ord-chip.is-shown { box-shadow: inset 0 0 0 1.5px var(--color-accent); color: #7A5A2E; }
+.ord-chip.is-accepted { background: color-mix(in oklab, var(--color-ink) 8%, transparent); color: var(--color-muted); }
+.ord-chip.is-missed { background: var(--color-primary); color: var(--color-on-primary); }
+.ord-chip.is-changed { box-shadow: inset 0 0 0 1.5px var(--line-ctl); color: var(--color-primary); }
+.ord-empty { padding: 64px 0; text-align: center; color: var(--color-muted); font-size: 1.25rem; }
+.ord-detail { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 32px 32px; background: var(--color-paper); }
+.ord-top, .ord-card { width: 100%; max-width: 600px; margin: 0 auto; }
+.ord-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ord-when { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.ord-card { padding-top: 20px; }
+@media (max-width: 639.98px) {
+  .ord-head, .ord-list, .ord-detail { padding-left: 16px; padding-right: 16px; }
+  .ord-row { grid-template-columns: 3.5rem minmax(0, 1fr) auto; gap: 10px; }
+  .ord-row .ord-chip { grid-column: 2 / -1; justify-self: start; }
+  .ord-top { flex-wrap: wrap; }
+}
+
+/* hold to open: the logo never scrolls, selects or shows a callout; the ring under the finger is a cream track with a
+   wine fill from 12 o'clock (two half-rings in two half windows, CSS only). It shows after 120 ms: a tap draws nothing. */
+.hold-target { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.hold-ring {
+  position: fixed; left: 0; top: 0; z-index: 1000; width: 168px; height: 168px; margin: -84px 0 0 -84px; pointer-events: none;
+  animation: hold-in 160ms var(--ease-out) 120ms backwards;
+}
+.hold-ring::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 8px solid rgb(251 246 236 / .92); box-shadow: 0 8px 24px -6px rgb(26 15 18 / .45); }
+.hold-ring > i { position: absolute; inset: 0; }
+.hold-a { clip-path: inset(0 0 0 50%); }
+.hold-b { clip-path: inset(0 50% 0 0); }
+.hold-ring b { position: absolute; inset: 0; border-radius: 50%; border: 8px solid #650103; animation: hold-turn calc(var(--ms) / 2) linear both; }
+.hold-a b { clip-path: inset(0 50% 0 0); }
+.hold-b b { clip-path: inset(0 0 0 50%); animation-delay: calc(var(--ms) / 2); }
+.hold-ring.is-off { opacity: 0; transition: opacity 120ms ease-out; }
+.hold-ring.is-done { opacity: 0; scale: 1.2; transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out); }
 
 /* motion: answers the guest's taps */
 .fade-in { animation: fade-in .2s ease-out both; }
@@ -451,6 +539,9 @@ h1, h2 { text-wrap: balance; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
+@keyframes so-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes hold-turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
+@keyframes hold-in { from { opacity: 0; scale: .8; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
@@ -460,5 +551,10 @@ h1, h2 { text-wrap: balance; }
   .receipt .btn-primary::before { animation-duration: var(--arm) !important; }
   /* a press is only the deeper tone: nothing scales, a card photo darkens instead of leaning in */
   :root { --press-scale: 1; --press-wide: 1; --lean: 1; }
-  .card-photo:active:not(:disabled) img, li:has(> .card-name:active:not(:disabled)) .card-photo img { filter: brightness(.9); }
+  .card-photo:active:not(:disabled, [aria-disabled="true"]) img, li:has(> .card-name:active:not(:disabled, [aria-disabled="true"])) .card-photo img { filter: brightness(.9); }
+  /* stop-list and «Сегодня нет» news: 200 ms crossfades, no clip, no spring */
+  .so-live :is(.so-grey-layer, .so-ticket) { animation: fade-in 200ms ease-out both !important; }
+  /* the hold ring is time, not motion: it fills for the real HOLD_MS */
+  .hold-ring b { animation-duration: calc(var(--ms) / 2) !important; }
+  .hold-ring .hold-b b { animation-delay: calc(var(--ms) / 2) !important; }
 }
