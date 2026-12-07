@@ -4,6 +4,8 @@
 //   const t = tray({ box, panel, behind, button, skin, scrim, label, onClosed })   (getters for what React mounts)
 //   t.open({ instant })   grow (or arrive open)          t.close()   collapse back into «Далее»; onClosed() at rest
 //   t.kill()              gone at once (a reset, the Show's paper is out, a re-read bounce)      t.dispose()
+// onClosed() means «no collapse is running any more»: at rest, and also when a collapse is reversed (open) or killed,
+// so the owner's «closing» state never outlives it.
 // Both open and close interrupt each other at any point: a reversal keeps the drawn value and its velocity.
 //
 // React renders every layer: the panel (positioned where it rests, its real background and top radius in CSS, hidden
@@ -202,6 +204,7 @@ export function tray(o: { box: Get; panel: Get; behind: Get; button: Get; skin: 
     get shown() { return shown },
     open({ instant = false } = {}) {
       if (want === 1) return
+      const reversed = shown // shown with want 0: «Далее» mid-collapse, so the collapse is over
       if (!shown && !setup()) return
       want = 1
       if (panel) panel.style.pointerEvents = ''
@@ -217,6 +220,7 @@ export function tray(o: { box: Get; panel: Get; behind: Get; button: Get; skin: 
         rest(1)
       } else go(1)
       panel?.querySelector<HTMLElement>('.btn-back')?.focus({ preventScroll: true })
+      if (reversed) o.onClosed?.()
     },
     close() {
       if (want === 0 || !shown) return
@@ -230,11 +234,13 @@ export function tray(o: { box: Get; panel: Get; behind: Get; button: Get; skin: 
     },
     kill() {
       if (!shown) return
+      const collapsing = want === 0
       want = 0
       p?.stop()
       p = null
       pv = 0
       teardown(false)
+      if (collapsing) o.onClosed?.() // a collapse cut short ends too
     },
     dispose() {
       this.kill()

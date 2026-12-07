@@ -170,13 +170,9 @@ export default function Kiosk() {
     if (!tr) return
     if (screen === 'details') {
       if (prev !== 'details') tr.open({ instant: !grow.current })
-      if (closing) setClosing(false) // a reopen mid-collapse: the collapse is over
     } else if (screen === 'cart' && closing) {
       if (prev === 'details') tr.close()
-    } else if (!(screen === 'show' && detailsHeld)) {
-      tr.kill() // kill() never calls onClosed: an abandoned collapse must not keep the cart mounted over later screens
-      if (closing) setClosing(false)
-    }
+    } else if (!(screen === 'show' && detailsHeld)) tr.kill()
     grow.current = false
   }, [screen, detailsHeld, closing])
   /** «Далее»: the button grows into the panel (mid-collapse too: it turns back). */
