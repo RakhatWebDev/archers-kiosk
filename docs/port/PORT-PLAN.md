@@ -3,6 +3,19 @@
 Written for the cloud session that continues this work. Everything you need is in this repo:
 `prototype/` (the approved prototype), `docs/port/reports/*.json` (exact specs from earlier rounds), and this file.
 
+## Cloud environment (read first)
+- **No Supabase credentials exist here, and none may be added.** Tests and `vite build` do not need them. For the dev server pass placeholders:
+  `VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=dev-placeholder npx vite --host 127.0.0.1 --port <port> --strictPort`
+  (vite.config has `host: true`, so always pass `--host 127.0.0.1`).
+- **Make the dev routes work offline.** Without a menu read the splash shows the closed state, so the guest path cannot be checked. As part of S1/S2 (the plan already adds `src/dev/seedRows.ts` and `src/dev/fakeDb.ts`), wire the DEV-only `#/dev-kiosk` and `#/dev-admin` to that in-memory fake. The kiosk must be ready with the seed menu, sample discounts (cold drinks and lemonades −20% every day 20:00–22:00; Раф −15% always) and a DEV-only way to stop-list a drink and to set the clock, so discount boundaries can be checked. All of it is gated on `import.meta.env.DEV` and absent from `dist/` (grep it). Dev pages must make no network requests other than 127.0.0.1.
+- **Visual references** (the approved look, as frame strips): `docs/port/refs/`
+  - `motion/strip-m1..m7.png`: moments 1–7 as approved. `motion/strip-m8.png` and `strip-m9.png` show the OLD arrow; they are superseded by the round-4 strips.
+  - `round4/strip-bow.png`, `strip-accept.png`, `strip-dust.png`, `strip-morph.png`, `strip-tray-keyboard.png` plus the round-4 QA shots: bow, printer, accept, tray, keyboard, dust, morph.
+  - `variants/disc-a-strip.png`, `stop-a-strip.png`: the chosen discount and «Сегодня нет» displays. Drop stop-a's «будет завтра».
+  - `admin/final-*.png`: the admin prototype at 1440, 820 and 390.
+- **Live prototype:** `cd prototype && python3 -m http.server <port> --bind 127.0.0.1`, then open `/motion/` (the main prototype; «▶ Показать» runs the tour), `/admin/`, `/variants/disc-a/`, `/variants/stop-a/`, `/bow/v2/`. It is static and needs no keys.
+- Tools named in old reports (gstack browse, PowerShell, Windows paths) were the owner's laptop. Use what this environment has.
+
 ## Owner decisions made after the plan (2026-12-08) — they override the plan text below
 - «Сегодня нет» stays MANUAL (no auto-return at 05:00). Guest text is only «Сегодня нет» / «Бүгін жоқ» / «Sold out today»; nothing promises a return.
 - Grace: see rule 3 below — drinks added after the window ends (and «+» on a discounted line) go to a separate full-price line.
