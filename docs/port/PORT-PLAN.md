@@ -3,6 +3,19 @@
 Written for the cloud session that continues this work. Everything you need is in this repo:
 `prototype/` (the approved prototype), `docs/port/reports/*.json` (exact specs from earlier rounds), and this file.
 
+## Resumable runs (read before anything else)
+This work runs as a recurring cloud scheduled task: a fresh session starts every 3 hours and may stop at any moment (usage limits). Nobody answers questions mid-run: decide within this plan's rules, and record each decision in PROGRESS.md under «Decisions taken».
+1. `git fetch origin && git checkout port && git pull --ff-only origin port`.
+2. If `docs/port/RESULT.md` exists and contains the line `Status: DONE`, stop at once. Change nothing.
+3. Read `docs/port/PROGRESS.md` (create it from the stage list below if missing). Its `Lock:` line holds a UTC ISO time. If that time is less than 90 minutes old, another session is working: stop at once and change nothing.
+4. Take the lock: set `Lock:` to the current UTC time, commit «chore(port): lock», push. If the push is rejected, pull, go back to step 2.
+5. Continue from the first stage not marked `done`. Uncommitted work from an interrupted session is lost; committed WIP is kept. Inspect it with `git log` and `git diff` and build on it.
+6. **Commit and push at least every 30–40 minutes, even unfinished.** Use a message starting «wip(port): <stage>» and refresh `Lock:` in the same commit. That way a usage limit costs at most ~40 minutes of work. A stage is `done` only when tsc, oxlint, vitest and build are green and it is committed.
+7. After each stage, update PROGRESS.md: status, commit hash, checks, open issues.
+8. At the very end: write `docs/port/RESULT.md` with `Status: DONE` and the summary required below, clear `Lock:` to `none`, commit, push.
+
+PROGRESS.md stages: S1, S2, S3, S4m, S4a, S4b, review, fix, qa. Each one is `todo`, `in progress` or `done`.
+
 ## Cloud environment (read first)
 - **No Supabase credentials exist here, and none may be added.** Tests and `vite build` do not need them. For the dev server pass placeholders:
   `VITE_SUPABASE_URL=http://127.0.0.1:9 VITE_SUPABASE_ANON_KEY=dev-placeholder npx vite --host 127.0.0.1 --port <port> --strictPort`
