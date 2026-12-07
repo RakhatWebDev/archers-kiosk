@@ -1,6 +1,6 @@
 # Port progress
 
-Lock: 2026-12-07T23:20:11Z
+Lock: none
 
 | Stage | Status | Commit | Checks / notes |
 |---|---|---|---|
