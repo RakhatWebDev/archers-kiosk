@@ -5,9 +5,11 @@ export const OUTBOX_KEY = 'ak.outbox.v1'
 export const OUTBOX_MAX = 200   // shortcut: days offline evict the oldest jobs; raise if the pilot ever gets near it
 export const REQUEST_MS = 10_000   // one Supabase call, auth step included (sync.ts and the session gate)
 
-export type PlaceArgs = { p_id: string; p_lines: { product_id: string; size_id: number; modifier_ids: string[]; qty: number }[]
+// priced_at (ISO): the moment the line's price was fixed (CartLine.at); place_order applies the discount of that moment.
+// It sits inside p_lines because an old place_order ignores unknown line keys, and a job queued by an older build has none.
+export type PlaceArgs = { p_id: string; p_lines: { product_id: string; size_id: number; modifier_ids: string[]; qty: number; priced_at?: string }[]
   p_name: string | null; p_here: boolean; p_comment: string | null; p_expected_total: number }
-export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable'; p_order: string | null; p_detail: Record<string, unknown> }
+export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable' | 'not_accepted'; p_order: string | null; p_detail: Record<string, unknown> }
 export type Job = { id: string; fn: 'place_order'; args: PlaceArgs; repriced?: true }
                 | { id: string; fn: 'log_kiosk_event'; args: EventArgs }
 export type Answer = 'no_session' | 'timeout' | { data: unknown; error: { code?: string; message: string } | null }
@@ -28,7 +30,7 @@ export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: 
     p_lines: o.lines.map((l) => {
       const size_id = productById[l.pid].sizes[l.size].id
       if (size_id === undefined) throw new Error(`no size id: ${l.pid}`)
-      return { product_id: l.pid, size_id, modifier_ids: l.mods, qty: l.qty }
+      return { product_id: l.pid, size_id, modifier_ids: l.mods, qty: l.qty, priced_at: new Date(l.at).toISOString() }
     }),
     p_name: o.name.trim() || null,
     p_here: o.here,
@@ -44,7 +46,7 @@ export function within<T>(ms: number, p: PromiseLike<T>): Promise<T | 'timeout'>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const KINDS: unknown[] = ['send_failed', 'price_changed', 'unavailable']
+const KINDS: unknown[] = ['send_failed', 'price_changed', 'unavailable', 'not_accepted']
 const ARG_KEYS = { place_order: ['p_id', 'p_lines', 'p_name', 'p_here', 'p_comment', 'p_expected_total'], log_kiosk_event: ['p_kind', 'p_order', 'p_detail'] }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isUuid = (v: unknown) => typeof v === 'string' && UUID.test(v)

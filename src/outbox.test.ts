@@ -6,7 +6,8 @@ afterEach(() => setMenu(SEED))
 
 /** The prototype menu with server size ids: 1000 + the size's index. */
 const IDS: Menu = { ...SEED, products: SEED.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 1000 + i })) })) }
-const latte = (mods: string[], qty: number): CartLine => ({ key: lineKey('latte', 1, mods), pid: 'latte', size: 1, mods, qty })
+const AT = Date.UTC(2026, 11, 7, 7, 30) // Mon 12:30 Almaty
+const latte = (mods: string[], qty: number): CartLine => ({ key: lineKey('latte', 1, mods), pid: 'latte', size: 1, mods, qty, at: AT })
 setMenu(IDS)
 const ARGS = rpcArgs({ id: 'X', lines: [latte(['m-oat', 's-caramel'], 1)], name: '', here: true, note: '' })
 setMenu(SEED)
@@ -25,7 +26,7 @@ it('builds place_order arguments', () => {
   const o = { id: 'X', lines: [latte(['s-caramel', 'm-oat'], 2)], name: ' Анна ', here: false, note: '' }
   setMenu(IDS)
   expect(rpcArgs(o)).toEqual({
-    p_id: 'X', p_lines: [{ product_id: 'latte', size_id: 1001, modifier_ids: ['s-caramel', 'm-oat'], qty: 2 }],
+    p_id: 'X', p_lines: [{ product_id: 'latte', size_id: 1001, modifier_ids: ['s-caramel', 'm-oat'], qty: 2, priced_at: '2026-12-07T07:30:00.000Z' }],
     p_name: 'Анна', p_here: false, p_comment: null, p_expected_total: 4460,
   })
   setMenu(SEED)

@@ -1,9 +1,9 @@
 // The kiosk's only Supabase glue: re-reads the menu into a localStorage cache and flushes the outbox one job at a time.
 // Every decision lives in the tested pure modules (menuRows.ts, outbox.ts).
 import { supabase } from './lib/supabase'
-import { setMenu, type CartLine } from './data'
-import { MENU_KEY, rowsToMenu, type MenuRows } from './menuRows'
-import { OUTBOX_KEY, REQUEST_MS, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Job } from './outbox'
+import { setClockOffset, setMenu, type CartLine } from './data'
+import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
+import { OUTBOX_KEY, REQUEST_MS, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type EventArgs, type Job } from './outbox'
 
 export type KioskStatus = { ready: boolean; paused: boolean; pending: number }   // pending = place_order jobs in the outbox
 export const SYNC_MS = 300_000
@@ -44,19 +44,28 @@ try {
   status = { ...status, ready: true, paused }
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
-/** The five selects in parallel; throws Error(message) on any select error. */
-export async function fetchMenuRows(): Promise<MenuRows> {
+// The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts) and no
+// request leaves the page. Vite drops this branch and the dev module from the production build.
+const devKiosk = () => import.meta.env.DEV && location.hash === '#/dev-kiosk'
+
+/**
+ * The six selects in parallel; throws Error(message) on any select error. product_discounts missing (an old DB) is
+ * discounts: null. db: S2's offline admin passes its in-memory fake.
+ */
+export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase): Promise<MenuRows> {
   const rs = await Promise.all([
-    supabase.from('categories').select('id, sort, name'),
-    supabase.from('products').select('id, category_id, name, description, badge, art, sort, available, product_sizes(id, ml, price, sort), product_modifier_groups(group_id)'),
-    supabase.from('modifier_groups').select('id, name, max_select, sort'),
-    supabase.from('modifiers').select('id, group_id, name, price, available, sort'),
-    supabase.from('settings').select('key, value').eq('key', 'kiosk_paused'),
+    db.from('categories').select('id, sort, name'),
+    db.from('products').select('id, category_id, name, description, badge, art, sort, available, product_sizes(id, ml, price, sort), product_modifier_groups(group_id)'),
+    db.from('modifier_groups').select('id, name, max_select, sort'),
+    db.from('modifiers').select('id, group_id, name, price, available, sort'),
+    db.from('settings').select('key, value').eq('key', 'kiosk_paused'),
+    db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
-  const failed = rs.find((r) => r.error)?.error
+  const failed = rs.slice(0, 5).find((r) => r.error)?.error
   if (failed) throw new Error(failed.message)
+  const discounts = discountRows(rs[5])
   const [categories, products, groups, modifiers, settings] = rs.map((r) => r.data)
-  return { categories, products, groups, modifiers, settings } as MenuRows
+  return { categories, products, groups, modifiers, settings, discounts } as MenuRows
 }
 
 // With no session supabase-js sends the anon key (selects answer [], RPCs 42501), and the auth step has no time limit.
@@ -85,8 +94,26 @@ function singleFlight(run: () => Promise<void>): () => void {
   return go
 }
 
+// The server clock: the offset from the middle of the round trip; a slow answer (3 s or more) is too vague to use.
+async function readClock() {
+  const t0 = Date.now()
+  const r = await guarded(() => supabase.rpc('server_now'))
+  const t1 = Date.now()
+  if (typeof r !== 'object' || r.error || typeof r.data !== 'string' || t1 - t0 >= 3000) return
+  const srv = Date.parse(r.data)
+  if (Number.isFinite(srv)) setClockOffset(srv - (t0 + t1) / 2)
+}
+
 const refresh = singleFlight(async () => {
-  const rows = await guarded(fetchMenuRows)   // a select error counts as 'timeout'
+  if (devKiosk()) {
+    const dev = await import('./dev/seedRows')
+    setClockOffset(dev.devOffset())
+    const next = rowsToMenu(dev.devRows())
+    setMenu(next.menu)
+    return setStatus({ ...status, ready: true, paused: next.paused })
+  }
+  readClock().catch(() => { /* the device clock stays */ })
+  const rows = await guarded(() => fetchMenuRows())   // a select error counts as 'timeout'
   if (rows === 'no_session' || rows === 'timeout') return
   let next: ReturnType<typeof rowsToMenu>
   try {
@@ -100,6 +127,7 @@ const refresh = singleFlight(async () => {
 })
 
 const flush = singleFlight(async () => {
+  if (devKiosk()) return console.info('dev-kiosk: outbox not sent', readOutbox())
   for (;;) {
     const job = readOutbox()[0]
     if (!job) return
@@ -130,9 +158,19 @@ export function start(): () => void {
   }
 }
 
-/** Queues the order and returns at once; the outbox records it in the background. */
-export function accept(o: { lines: CartLine[]; name: string; here: boolean; note: string }): void {
-  const args = rpcArgs({ id: uuid(), ...o })
+/**
+ * Queues the order and returns its id at once; the outbox records it in the background. A recovered order from
+ * «Последние заказы» passes its own id, so place_order sees the same p_id and records it once.
+ */
+export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string }): string {
+  const args = rpcArgs({ ...o, id: o.id ?? uuid() })
   writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
+  flush()
+  return args.p_id
+}
+
+/** Queues a kiosk event (e.g. 'not_accepted': a Show that timed out or was reset unaccepted) and flushes. */
+export function logEvent(p_kind: EventArgs['p_kind'], p_order: string | null, p_detail: Record<string, unknown>): void {
+  writeOutbox(pushJob(readOutbox(), { id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order, p_detail } }))
   flush()
 }

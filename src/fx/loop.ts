@@ -14,6 +14,7 @@ export function loop(el: Element, tick: (dt: number) => void, fps = 0): Loop {
   let dead = false
   let fastUntil = 0
   function frame(now: number) {
+    raf = 0 // this id has fired: a stop() inside tick() finds nothing to cancel, and the check below sees it
     if (gap && now >= fastUntil && now - last < gap) {
       raf = requestAnimationFrame(frame)
       return
@@ -21,7 +22,7 @@ export function loop(el: Element, tick: (dt: number) => void, fps = 0): Loop {
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
     last = now
     tick(dt)
-    raf = requestAnimationFrame(frame)
+    if (!dead && onScreen && !document.hidden) raf = requestAnimationFrame(frame)
   }
   function sync() {
     const run = !dead && onScreen && !document.hidden

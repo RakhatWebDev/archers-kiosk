@@ -1,24 +1,10 @@
 import { expect, it } from 'vitest'
 import { SEED, type L } from './data'
-import { rowsToMenu, type MenuRows } from './menuRows'
+import { discountRows, rowsToMenu, type MenuRows } from './menuRows'
+import { sampleDiscounts, seedRows } from './dev/seedRows'
+import type { DiscountRow } from './discount'
 
 const l = (s: string): L => ({ ru: s, kk: s, en: s })
-
-/** Rows the way gen-menu-seed.ts writes SEED into the database; size ids from a counter. */
-function seedRows(): MenuRows {
-  let id = 0
-  return {
-    categories: SEED.cats.map((c, i) => ({ id: c.id, sort: i, name: c.name })),
-    products: SEED.products.map((p, i) => ({
-      id: p.id, category_id: p.cat, name: p.name, description: p.desc, badge: p.badge ?? null, art: p.art, sort: i, available: true,
-      product_sizes: p.sizes.map((s, j) => ({ id: ++id, ml: s.ml ?? null, price: s.price, sort: j })),
-      product_modifier_groups: (p.mods ?? []).map((g) => ({ group_id: g })),
-    })),
-    groups: Object.entries(SEED.groups).map(([g, v], i) => ({ id: g, name: v.name, max_select: v.max, sort: i })),
-    modifiers: SEED.mods.map((m, i) => ({ id: m.id, group_id: m.group, name: m.name, price: m.price, available: true, sort: i })),
-    settings: [{ key: 'kiosk_paused', value: false }],
-  }
-}
 
 it('turns menu rows into the kiosk menu', () => {
   const art = { v: 'cup' as const }
@@ -74,7 +60,18 @@ it('round-trips the prototype menu', () => {
       products: SEED.products.map((p) => ({ ...p, off: false, sizes: p.sizes.map((s) => ({ ...s, id: ++id })) })),
     },
     paused: false,
+    canDiscount: true,
   })
+})
+
+it('round-trips the sample discounts', () => {
+  const { menu } = rowsToMenu(seedRows({ discounts: sampleDiscounts() }))
+  const p = (id: string) => menu.products.find((x) => x.id === id)!
+  expect(p('raf').disc).toEqual({ on: true, pct: 15, mode: 'always', days: [], from: 1200, to: 1320 })
+  expect(p('red-arrow').disc).toEqual({ on: true, pct: 20, mode: 'schedule', days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 1320 })
+  expect(p('iced-latte').disc?.pct).toBe(20)
+  expect(p('latte').disc).toBeUndefined()
+  expect(menu.products.filter((x) => x.disc)).toHaveLength(sampleDiscounts().length)
 })
 
 it('refuses an empty menu', () => {
@@ -86,4 +83,32 @@ it('refuses an empty menu', () => {
     { categories: [], products: [], groups: [], modifiers: [], settings: [] },
   ]) expect(() => rowsToMenu(r)).toThrow('menu: empty')
   expect(() => rowsToMenu({ ...rows, products: 'x' } as unknown as MenuRows)).toThrow('menu: bad rows')
+})
+
+const row = (o: Partial<DiscountRow> = {}): DiscountRow =>
+  ({ product_id: 'latte', enabled: true, pct: 20, mode: 'schedule', days: [4], from_min: 1200, to_min: 1320, ...o })
+
+it('reads discounts: null is an old DB, a missing key an old cache, a bad rule is dropped', () => {
+  const old = rowsToMenu(seedRows({ discounts: null }))
+  expect(old.canDiscount).toBe(false)
+  expect(old.menu.products.some((p) => p.disc)).toBe(false)
+  const { discounts: _, ...cache } = seedRows()
+  const before = rowsToMenu(cache as MenuRows)
+  expect(before.canDiscount).toBe(false)
+  expect(before.menu.products.some((p) => p.disc)).toBe(false)
+  const bad = rowsToMenu(seedRows({ discounts: [
+    row(), row({ product_id: 'raf', pct: 0 }), row({ product_id: 'mocha', days: [] }), row({ product_id: 'cocoa', from_min: 1320, to_min: 360 }),
+    row({ product_id: 'ghost' }), null as unknown as DiscountRow,
+  ] }))
+  expect(bad.canDiscount).toBe(true)
+  expect(bad.menu.products.filter((p) => p.disc).map((p) => p.id)).toEqual(['latte'])
+})
+
+it('maps the product_discounts select: a missing table is null, any other error throws', () => {
+  expect(discountRows({ data: [row()], error: null })).toEqual([row()])
+  expect(discountRows({ data: null, error: null })).toEqual([])
+  expect(discountRows({ data: null, error: { code: 'PGRST205', message: 'no table' } })).toBeNull()
+  expect(discountRows({ data: null, error: { code: '42P01', message: 'relation does not exist' } })).toBeNull()
+  expect(() => discountRows({ data: null, error: { code: '42501', message: 'permission denied' } })).toThrow('permission denied')
+  expect(() => discountRows({ data: null, error: { message: 'TypeError: Failed to fetch' } })).toThrow()
 })

@@ -1,5 +1,6 @@
 // Menu, modifiers, UI texts and pure pricing. Prices are from the paper menu (2026-11-30).
 // Kazakh texts and drink descriptions are drafts: a native speaker and the owner must proofread them.
+import { discounted, isActive, type Rule } from './discount.ts'
 
 export type Lang = 'kk' | 'ru' | 'en'
 export type L = Record<Lang, string>
@@ -26,6 +27,7 @@ export type Product = {
   badge?: 'hit' | 'season'
   art: Art
   off?: boolean // stop-list
+  disc?: Rule // its discount (product_discounts), for all sizes; absent = none
 }
 export type Mod = { id: string; group: GroupId; name: L; price: number; off?: boolean }
 export type Menu = { cats: { id: CatId; name: L }[]; groups: Record<GroupId, { name: L; max: number }>; mods: Mod[]; products: Product[] }
@@ -131,8 +133,18 @@ setMenu(SEED)
 /** Drinks without options go to the cart in one tap. */
 export const isQuick = (p: Product) => !p.mods?.length
 
+// ---------- server clock ----------
+// sync.ts sets the offset from rpc('server_now'), so a discount window opens and closes on the server's clock, not the iPad's.
+export let clockOffset = 0
+export const serverNow = () => Date.now() + clockOffset
+export function setClockOffset(ms: number) {
+  clockOffset = ms
+}
+
 // ---------- pricing (whole tenge) ----------
-export type CartLine = { key: string; pid: string; size: number; mods: string[]; qty: number }
+// at: server ms when the line was added. A line keeps that moment's price (the grace rule): a discount in the cart
+// stays after its window ends, and place_order prices the line at the same moment (p_lines[].priced_at).
+export type CartLine = { key: string; pid: string; size: number; mods: string[]; qty: number; at: number }
 // The same limits as place_order: past them the server refuses the whole order.
 export const MAX_QTY = 20
 export const MAX_LINES = 30
@@ -140,23 +152,61 @@ export const NAME_MAX = 24
 export const NOTE_MAX = 80
 
 export const lineKey = (pid: string, size: number, mods: string[]) => [pid, size, ...[...mods].sort()].join('|')
-export const unitPrice = (l: Pick<CartLine, 'pid' | 'size' | 'mods'>) =>
-  productById[l.pid].sizes[l.size].price + l.mods.reduce((s, id) => s + modById[id].price, 0)
+
+/** The drink's discount % at a moment; a stop-listed drink never shows one. */
+export const pctAt = (p: Product, at: number) => (p.off || !p.disc ? 0 : isActive(p.disc, at) ? p.disc.pct : 0)
+/** One cup of a size at a moment, without modifiers: only the size price is discounted. */
+export const sizePrice = (p: Product, i: number, at = serverNow()) => discounted(p.sizes[i].price, pctAt(p, at))
+
+type Priced = Pick<CartLine, 'pid' | 'size' | 'mods'> & { at?: number }
+const modsPrice = (mods: string[]) => mods.reduce((s, id) => s + modById[id].price, 0)
+/** One cup at the line's moment (now when it has none): the size price discounted, the modifiers at full price. */
+export const unitPrice = (l: Priced) => sizePrice(productById[l.pid], l.size, l.at ?? serverNow()) + modsPrice(l.mods)
+/** One cup without any discount: the struck-through price. */
+export const listPrice = (l: Priced) => productById[l.pid].sizes[l.size].price + modsPrice(l.mods)
 export const cartTotal = (lines: CartLine[]) => lines.reduce((s, l) => s + unitPrice(l) * l.qty, 0)
 export const cartCount = (lines: CartLine[]) => lines.reduce((s, l) => s + l.qty, 0)
+/** «Вы экономите N ₸»: list minus discounted, over every line. */
+export const cartSaving = (lines: CartLine[]) => lines.reduce((s, l) => s + (listPrice(l) - unitPrice(l)) * l.qty, 0)
 
-/** Merge into an existing identical line or append; a line stops at MAX_QTY, the cart at MAX_LINES lines. */
-export function addLine(lines: CartLine[], pid: string, size: number, mods: string[], qty = 1): CartLine[] {
-  const key = lineKey(pid, size, mods)
-  const hit = lines.find((x) => x.key === key)
+/**
+ * The line a cup of this drink added at `at` joins: the same drink, size and options AND the same discount % now as
+ * that line's own snapshot. A drink added after its window ended (or before it opened) gets a line of its own.
+ */
+export function mergeTarget(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()): CartLine | undefined {
+  const key = lineKey(pid, size, mods), p = productById[pid]
+  const pct = p ? pctAt(p, at) : 0
+  return lines.find((x) => x.key.split('@')[0] === key && (!p || pctAt(p, x.at) === pct))
+}
+
+/**
+ * Merge into the matching line (it keeps its own `at`) or append; a line stops at MAX_QTY, the cart at MAX_LINES lines.
+ * A second line of the same drink at another price gets the key `<lineKey>@<at>`, so keys stay unique.
+ */
+export function addLine(lines: CartLine[], pid: string, size: number, mods: string[], qty = 1, at = serverNow()): CartLine[] {
+  const hit = mergeTarget(lines, pid, size, mods, at)
   if (hit) return lines.map((x) => (x === hit ? { ...x, qty: Math.min(MAX_QTY, x.qty + qty) } : x))
   if (lines.length >= MAX_LINES) return lines
-  return [...lines, { key, pid, size, mods: [...mods], qty: Math.min(MAX_QTY, qty) }]
+  const base = lineKey(pid, size, mods)
+  let key = base
+  for (let n = at; lines.some((x) => x.key === key); n++) key = `${base}@${n}`
+  return [...lines, { key, pid, size, mods: [...mods], qty: Math.min(MAX_QTY, qty), at }]
+}
+
+/**
+ * «+» / «−» on a cart line. «−» takes a cup off (the line goes at 0). «+» adds a cup at the line's own price only
+ * while that price still holds; otherwise the cup goes to a separate line at today's price (via addLine).
+ */
+export function stepLine(lines: CartLine[], key: string, d: number, at = serverNow()): CartLine[] {
+  const l = lines.find((x) => x.key === key)
+  if (!l) return lines
+  if (d > 0 && productById[l.pid] && pctAt(productById[l.pid], l.at) !== pctAt(productById[l.pid], at)) return addLine(lines, l.pid, l.size, l.mods, d, at)
+  return lines.flatMap((x) => (x !== l ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : []))
 }
 
 /** How many more cups addLine takes for this drink: 0 means nothing would be added. */
-export function room(lines: CartLine[], pid: string, size: number, mods: string[]) {
-  const hit = lines.find((x) => x.key === lineKey(pid, size, mods))
+export function room(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()) {
+  const hit = mergeTarget(lines, pid, size, mods, at)
   return hit ? MAX_QTY - hit.qty : lines.length >= MAX_LINES ? 0 : MAX_QTY
 }
 
