@@ -431,7 +431,8 @@ h1, h2 { text-wrap: balance; }
 /* stop-list «На своём месте» (variant stop-a): the card keeps its slot; a static grey copy lies over the colour photo,
    a cream ticket sits at the photo's foot, the chips and words go quiet, nothing opens. On mount it simply shows; a
    drink that runs out while its card is on screen (.so-live) fades grey (600 ms) and raises the ticket from +200 ms. */
-.so-grey-layer, .so-grey { filter: grayscale(1) opacity(.55); }
+.so-grey { filter: grayscale(1) opacity(.55); }
+.so-grey-layer { background: #E6D8C4; } /* the card photo's own ground under the faded grey copy: covers the colour photo */
 .so-ticket {
   position: absolute; left: 8px; right: 8px; bottom: 8px; height: 48px; padding: 0 12px;
   display: flex; align-items: center; border-radius: var(--r-sm); background: #FBF6EC; border: 1px solid var(--color-line);

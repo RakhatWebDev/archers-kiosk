@@ -1015,7 +1015,7 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
           <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
             <Photo p={p} className="h-full w-full" />
             {/* a static grey copy over the colour photo: only its opacity ever moves */}
-            {off && <Photo p={p} className="so-grey-layer absolute inset-0 h-full w-full" />}
+            {off && <div className="so-grey-layer absolute inset-0"><Photo p={p} className="so-grey h-full w-full" /></div>}
           </div>
           {off ? (
             <span ref={ticket} className="so-ticket">{UI.soldOut[lang]}</span>
