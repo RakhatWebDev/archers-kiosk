@@ -346,6 +346,9 @@ it('a line follows its size when the editor archives or reorders sizes', () => {
 // ---------- Kazakh: no case suffix glued to a time or a number ----------
 // «{t}-ге» is wrong for 10:00 (онға): the ending depends on how the number is read. A time or number stands alone.
 const glued = /[}%\d]-?\p{L}/u
+// a postposition that governs a case right after a time or number: «{t} дейін» lacks the «-ге» the hour would need
+// («{s} секундтан кейін» is fine: the noun carries the ablative)
+const bare = /[}%\d]\s+(дейін|бастап|кейін|соң)(?!\p{L})/u
 const kkTexts = (): [string, string][] => [
   ...Object.entries(UI).map(([k, v]): [string, string] => [`UI.${k}`, v.kk]),
   ...CATS.map((c): [string, string] => [`cat.${c.id}`, c.name.kk]),
@@ -358,6 +361,7 @@ it('no Kazakh text glues a case suffix after a placeholder, a percent or a digit
   const texts = kkTexts()
   expect(texts.length).toBeGreaterThan(80)
   for (const [k, s] of texts) expect(s, k).not.toMatch(glued)
+  for (const [k, s] of texts) expect(s, k).not.toMatch(bare)
   // filled with real times and numbers, still nothing glued
   const v = { t: '10:00', p: 20, n: 3, d: '200 ₸', ml: 450, s: 9 }
   for (const [k, s] of texts) expect(fill(s, v), k).not.toMatch(/\d-?\p{L}/u)
@@ -367,10 +371,12 @@ it('no Kazakh text glues a case suffix after a placeholder, a percent or a digit
 it('the suffix check catches the old wording', () => {
   for (const bad of ['{t}-ге дейін', '{t}ге дейін', '10:00-да', '{p}%-ке']) expect(bad).toMatch(glued)
   expect('аяқталуы: {t}').not.toMatch(glued)
+  for (const bad of ['{t} дейін', '10:00 бастап', '{n} кейін', '{t} соң']) expect(bad).toMatch(bare)
+  for (const ok of ['{s} секундтан кейін', 'екеуге дейін', 'жеңілдік аяқталуы: {t}']) expect(ok).not.toMatch(bare)
 })
 
 it('the discount end, the splash ring and the syrup tile read in three languages, the time alone in Kazakh', () => {
-  expect(fill(UI.until.kk, { t: '17:00' })).toBe('аяқталуы: 17:00')
+  expect(fill(UI.until.kk, { t: '17:00' })).toBe('жеңілдік аяқталуы: 17:00')
   expect(fill(UI.pctUntil.kk, { p: 20, t: '17:00' })).toBe('−20%, аяқталуы: 17:00')
   expect(UI.tap).toEqual({ ru: 'Коснитесь', kk: 'Түртіңіз', en: 'Tap' })
   expect(UI.noSyrup).toEqual({ ru: 'Без сиропа', kk: 'Сиропсыз', en: 'No syrup' })

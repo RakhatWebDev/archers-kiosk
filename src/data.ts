@@ -369,7 +369,7 @@ export const UI = {
   // «Принять» in «Последние заказы» could not queue it (the staff screen reads .ru)
   notSavedFull: l('Не сохранено: память iPad заполнена', 'Сақталмады: iPad жады толы', "Not saved: the iPad's storage is full"),
   // kk: a time or number never takes a case ending («{t}-ге» depends on how the hour is read): it stands alone
-  until: l('до {t}', 'аяқталуы: {t}', 'until {t}'),
+  until: l('до {t}', 'жеңілдік аяқталуы: {t}', 'until {t}'),
   pctUntil: l('−{p}% до {t}', '−{p}%, аяқталуы: {t}', '−{p}% until {t}'),
   pctToday: l('−{p}% сегодня', 'Бүгін −{p}%', '−{p}% today'),
   youSave: l('Вы экономите {n}', 'Үнемдеуіңіз: {n}', 'You save {n}'),
