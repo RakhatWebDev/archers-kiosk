@@ -35,7 +35,9 @@ console.log(`Бот: @${me.username}`)
 
 type Chat = { id: number; type: string; title?: string }
 type Update = { message?: { chat: Chat; migrate_to_chat_id?: number }; my_chat_member?: { chat: Chat } }
-let chat: Chat | undefined
+// npm run tg:setup -- <chat id> skips the search (a rerun: the updates were already confirmed)
+const argChat = process.argv[2]
+let chat: Chat | undefined = argChat && /^-?\d{5,20}$/.test(argChat) ? { id: Number(argChat), type: 'group' } : undefined
 let offset = 0
 for (let i = 0; i < 8 && !chat; i++) {
   if (i === 1) console.log(`Группа пока не видна. Отправьте в группе /start@${me.username} — жду до 3 минут…`)
