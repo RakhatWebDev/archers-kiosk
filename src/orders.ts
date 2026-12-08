@@ -4,7 +4,7 @@
 // server answers, so it cannot be this history.
 import { PCT_MAX, PRICE_MAX, bizDay, discounted } from './discount'
 import {
-  cartSaving, cartTotal, lineBase, linePct, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
+  cartSaving, cartTotal, lineBase, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
 } from './data'
 
 export const ORDERS_KEY = 'ak.orders.v1'
@@ -94,7 +94,7 @@ export function snapshot(o: { id: string; name: string; here: boolean; note: str
       return {
         qty: l.qty,
         name: ticketName(p),
-        ml: p.sizes[l.size].ml ?? null,
+        ml: lineSize(l)?.ml ?? null,
         mods: l.mods.map((m) => ticketMod(modById[m])),
         disc: pct ? `${tenge(list).slice(0, -2)} → ${tenge(discounted(list, pct))} · скидка ${pct}%` : null,
       }

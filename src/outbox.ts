@@ -32,8 +32,7 @@ export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: 
     p_id: o.id,
     p_lines: o.lines.map((l) => {
       // sid: the size the guest picked, wherever the editor has moved it since (a recovered order is not pruned)
-      const sizes = productById[l.pid].sizes
-      const size_id = l.sid ?? sizes[l.size]?.id
+      const size_id = l.sid ?? productById[l.pid]?.sizes?.[l.size]?.id
       if (size_id === undefined) throw new Error(`no size id: ${l.pid}`)
       return { product_id: l.pid, size_id, modifier_ids: l.mods, qty: l.qty, priced_at: new Date(l.at).toISOString() }
     }),

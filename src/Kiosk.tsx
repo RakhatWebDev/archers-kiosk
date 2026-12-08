@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { flushSync } from 'react-dom'
 import {
   CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, mergeTarget, stepLine, cartSums,
-  unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, pruneCart, toggleMod, tenge, drinks, inventName, fill,
+  unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, lineSize, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
 import { fmtTime } from './discount'
@@ -360,7 +360,8 @@ export default function Kiosk() {
   }, [screen, showRound, thanking])
 
   // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
-  const openP = open && productById[open.pid]
+  // An archived drink stays in productById for the cart (setMenu), not for the sheet: only PRODUCTS is on sale.
+  const openP = open && PRODUCTS.find((p) => p.id === open.pid)
   if (open && !openP) setOpen(null)
   // A re-read menu may have dropped a drink, size or option: the cart, the totals and the barista read only what is left.
   const lines = pruneCart(cart)
@@ -1500,7 +1501,7 @@ function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: Ro
   }, [l.key])
   const out = () => (api.current ? api.current.out() : onRemove(false))
   const p = productById[l.pid]
-  const ml = p.sizes[l.size].ml
+  const ml = lineSize(l)?.ml
   const off = lineOff(l)
   const unit = unitPrice(l), was = listPrice(l)
   const t = (k: keyof typeof UI) => UI[k][lang]

@@ -121,14 +121,27 @@ export const SEED: Menu = {
 
 // The live menu. setMenu() reassigns these bindings, so every importer and price function reads the new menu.
 export let CATS: Menu['cats'], GROUPS: Menu['groups'], MODS: Mod[], PRODUCTS: Product[]
-export let productById: Record<string, Product>, modById: Record<string, Mod>
+export let productById: Record<string, Product> = {}, modById: Record<string, Mod> = {}
+// Sizes (by product_sizes.id) that left the menu while this kiosk ran: an open cart line still names and prices its cup.
+let goneSizes: Record<number, Size> = {}
+/**
+ * A drink, size or option archived while the kiosk runs stays in productById / modById (not in PRODUCTS / MODS),
+ * marked off: a guest's open cart line turns «Сегодня нет» like a stop-listed one instead of vanishing mid-order.
+ */
 export function setMenu(m: Menu) {
+  const live = new Set(m.products.flatMap((p) => p.sizes.map((s) => s.id)))
+  for (const p of Object.values(productById)) for (const s of p.sizes) if (s.id !== undefined && !live.has(s.id)) goneSizes[s.id] = s
+  for (const id of live) if (id !== undefined) delete goneSizes[id]
+  const ghosts = <T extends { id: string }>(was: Record<string, T>, now: T[]) => {
+    const ids = new Set(now.map((x) => x.id))
+    return Object.values(was).filter((x) => !ids.has(x.id)).map((x): [string, T] => [x.id, { ...x, off: true }])
+  }
   CATS = m.cats
   GROUPS = m.groups
   MODS = m.mods
   PRODUCTS = m.products
-  productById = Object.fromEntries(PRODUCTS.map((p) => [p.id, p]))
-  modById = Object.fromEntries(MODS.map((x) => [x.id, x]))
+  productById = Object.fromEntries([...ghosts(productById, PRODUCTS), ...PRODUCTS.map((p): [string, Product] => [p.id, p])])
+  modById = Object.fromEntries([...ghosts(modById, MODS), ...MODS.map((x): [string, Mod] => [x.id, x])])
 }
 setMenu(SEED)
 
@@ -244,25 +257,35 @@ export function room(lines: CartLine[], pid: string, size: number, mods: string[
   return hit ? MAX_QTY - hit.qty : lines.length >= MAX_LINES ? 0 : MAX_QTY
 }
 
-/** The drink or one of its options is in the stop-list. */
-export const lineOff = (l: CartLine) => !!productById[l.pid].off || l.mods.some((id) => modById[id].off)
-
 // ?. on sizes: ids may come from storage, and productById['constructor'] is a function, not undefined.
-const fits = (l: CartLine) => {
-  const p = productById[l.pid]
-  return !!p?.sizes?.[l.size] && l.mods.every((id) => modById[id] && p.mods?.includes(modById[id].group))
+const liveSize = (l: Pick<CartLine, 'pid' | 'size' | 'sid'>) => {
+  const s = productById[l.pid]?.sizes?.[l.size]
+  return s && (l.sid === undefined || s.id === l.sid) ? s : undefined
 }
+/** The cup a line holds: its size in the menu, or the one archived while it sat in the cart. */
+export const lineSize = (l: Pick<CartLine, 'pid' | 'size' | 'sid'>): Size | undefined =>
+  liveSize(l) ?? (l.sid === undefined ? undefined : goneSizes[l.sid])
+
 /**
- * Drops lines the live menu no longer has: an archived drink, size or option cannot be shown, named or sent (a
- * stop-listed line stays, marked). A line whose size the editor moved follows it by id. The same array when nothing
+ * The guest cannot order this line now: the drink or an option is in the stop-list or archived, its size was
+ * archived, or the option no longer belongs to the drink.
+ */
+export const lineOff = (l: CartLine) => {
+  const p = productById[l.pid]
+  return !!p.off || !liveSize(l) || l.mods.some((id) => modById[id].off || !p.mods?.includes(modById[id].group))
+}
+
+const fits = (l: CartLine) => !!productById[l.pid]?.sizes && !!lineSize(l) && l.mods.every((id) => modById[id])
+/**
+ * Drops lines nothing is known about (a stale or foreign stored cart). A line whose size the editor moved follows it
+ * by id; a line whose drink, size or option left the menu stays, marked off (lineOff). The same array when nothing
  * changes.
  */
 export function pruneCart(lines: CartLine[]): CartLine[] {
   const out: CartLine[] = []
   for (const l of lines) {
-    const sizes = productById[l.pid]?.sizes
-    const size = l.sid === undefined || sizes?.[l.size]?.id === l.sid ? l.size : (sizes?.findIndex((s) => s.id === l.sid) ?? -1)
-    const m = size === l.size ? l : { ...l, size, key: freeKey([...out, ...lines], lineKey(l.pid, size, l.mods), l.at) }
+    const size = l.sid === undefined || liveSize(l) ? -1 : (productById[l.pid]?.sizes?.findIndex((s) => s.id === l.sid) ?? -1)
+    const m = size < 0 ? l : { ...l, size, key: freeKey([...out, ...lines], lineKey(l.pid, size, l.mods), l.at) }
     if (fits(m)) out.push(m)
   }
   return out.length === lines.length && out.every((l, i) => l === lines[i]) ? lines : out

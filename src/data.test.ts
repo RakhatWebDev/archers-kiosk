@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, modById, NAME_MAX, NOTE_MAX,
+  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './Keyboard'
@@ -108,12 +108,41 @@ it('a cart line is off when its drink or an option is in the stop-list', () => {
   modById['m-oat'].off = false; productById.latte.off = true; expect(lineOff(line)).toBe(true)
 })
 
-it('pruneCart drops what the menu no longer has', () => {
+it('pruneCart drops lines nothing is known about', () => {
   const ok = addLine([], 'latte', 1, ['m-oat'])
   expect(pruneCart(ok)).toBe(ok)
-  const bad = [...ok, { ...ok[0], key: 'a', pid: 'gone' }, { ...ok[0], key: 'b', size: 5 },
-    { ...ok[0], key: 'c', mods: ['x-gone'] }, { ...ok[0], key: 'd', pid: 'tea-kazakh', size: 0, mods: ['m-oat'] }]
+  const bad = [...ok, { ...ok[0], key: 'a', pid: 'gone' }, { ...ok[0], key: 'b', size: 5 }, { ...ok[0], key: 'c', mods: ['x-gone'] },
+    { ...ok[0], key: 'e', pid: 'constructor' }]
   expect(pruneCart(bad)).toEqual(ok)
+  // an option the drink no longer takes (the editor changed its groups): the line stays, off
+  const tea = { ...ok[0], key: 'd', pid: 'tea-kazakh', size: 0, mods: ['m-oat'] }
+  expect(pruneCart([tea])).toEqual([tea])
+  expect(lineOff(tea)).toBe(true)
+})
+
+it('a drink or option archived while in the cart stays there, off, until the guest removes it', () => {
+  let id = 0
+  const m = structuredClone(SEED)
+  for (const p of m.products) for (const s of p.sizes) s.id = ++id
+  setMenu(m)
+  const c = addLine(addLine(addLine([], 'raf', 0, []), 'latte', 1, ['m-oat']), 'cappuccino', 0, [])
+  const before = { total: cartSums(c).total, raf: unitPrice(c[0]) }
+  const next = structuredClone(m)
+  next.products = next.products.filter((p) => p.id !== 'raf')
+  next.mods = next.mods.filter((x) => x.id !== 'm-oat')
+  setMenu(next)
+  expect(PRODUCTS.some((p) => p.id === 'raf')).toBe(false)
+  expect(MODS.some((x) => x.id === 'm-oat')).toBe(false)
+  expect(pruneCart(c)).toBe(c)
+  expect(c.map(lineOff)).toEqual([true, true, false])
+  expect(unitPrice(c[0])).toBe(before.raf) // still named and priced from what the guest saw
+  expect(cartSums(c)).toMatchObject({ count: 1, total: before.total - unitPrice(c[0]) - unitPrice(c[1]), anyOff: true })
+  // it survives further refreshes and comes back on sale when restored
+  setMenu(structuredClone(next))
+  expect(pruneCart(c)).toBe(c)
+  expect(lineOff(c[0])).toBe(true)
+  setMenu(m)
+  expect(c.map(lineOff)).toEqual([false, false, false])
 })
 
 it('addLine stops at 20 cups and 30 lines', () => {
@@ -302,10 +331,12 @@ it('a line follows its size when the editor archives or reorders sizes', () => {
   // the sizes swap places: each line follows its own
   const swapped = structuredClone(m); swapped.products.find((p) => p.id === 'latte')!.sizes.reverse(); setMenu(swapped)
   expect(pruneCart(c).map((l) => [l.size, l.sid])).toEqual([[0, big], [1, small], [0, c[2].sid]])
-  // the 350 ml size is archived: the 450 ml line moves to index 0, the 350 ml line goes
+  // the 350 ml size is archived: the 450 ml line moves to index 0, the 350 ml line stays, off, with its own cup
   const next = structuredClone(m); next.products.find((p) => p.id === 'latte')!.sizes.shift(); setMenu(next)
   const p = pruneCart(c)
-  expect(p.map((l) => [l.pid, l.size, l.sid])).toEqual([['latte', 0, big], ['raf', 0, c[2].sid]])
+  expect(p.map((l) => [l.pid, l.size, l.sid])).toEqual([['latte', 0, big], ['latte', 0, small], ['raf', 0, c[2].sid]])
+  expect(p.map(lineOff)).toEqual([false, true, false])
+  expect(lineSize(p[1])).toEqual(m.products.find((x) => x.id === 'latte')!.sizes[0])
   expect(unitPrice(p[0])).toBe(1390 + 690)
   expect(pruneCart(p)).toBe(p)
   // a new 450 ml with oat milk joins the moved line
