@@ -807,7 +807,7 @@ check('menu editor: non-admin refused', async () => {
 // After «Бариста: принято» the order is stored whatever the menu says now; a stop-listed or archived drink is
 // noted as an 'unavailable' event with kept = true.
 orderCheck('accepted order is stored while paused, stop-listed or archived', async () => {
-  const [admin, kiosk] = await Promise.all([as('admin'), as('testkiosk')])
+  const kiosk = await as('testkiosk')
   const expectKept = async (r: Placed, product_ids: string[]) => {
     expectEq(r.status, 'ok', 'status')
     expectEq(await stored(r.id ?? ''), [1, 1], 'stored rows')
@@ -819,13 +819,11 @@ orderCheck('accepted order is stored while paused, stop-listed or archived', asy
     await expectKept(await place(kiosk, [await latte()], LATTE_TOTAL), [])
   })
 
-  const redArrow = (p_available: boolean) =>
-    call(admin, 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
   await redArrow(false)
   try {
     await expectKept(await place(kiosk, [await line('red-arrow', 450)], 1390), ['red-arrow'])
   } finally {
-    await redArrow(true)
+    await redArrowBack()
   }
 
   const id = await newTestDrink()
@@ -873,7 +871,7 @@ orderCheck('place_order stores kiosk_no', async () => {
 })
 
 // --- Hours and operations (20261209000100_hours_ops.sql): run by the owner after applying the migration ---
-// The owner's hours, override, PIN and the red-arrow stop-list are changed for seconds and put back as found.
+// The owner's override, PIN and the red-arrow stop-list are changed for seconds and put back as found.
 
 const HV = JSON.parse(readFileSync(new URL('../src/hours.vectors.json', import.meta.url), 'utf8')) as {
   open: { name: string; hours: unknown; override: unknown; at: string; open: boolean }[]
@@ -900,8 +898,17 @@ async function withOwnerSetting(key: string, value: unknown, fn: Fn): Promise<vo
 const keep = Symbol('keep')
 
 const ms = (iso: string | null) => (iso === null ? null : Date.parse(iso))
-const redArrow = async (p_available: boolean) =>
-  call(await as('admin'), 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
+// red-arrow's availability as the owner had it before the first check that changed it; redArrowBack() restores it
+let redArrowFound: boolean | undefined
+const redArrow = async (p_available: boolean) => {
+  if (redArrowFound === undefined) {
+    const { data, error } = await service().from('products').select('available').eq('id', 'red-arrow').single()
+    if (error) throw new Error(`read red-arrow: ${error.message}`)
+    redArrowFound = data.available
+  }
+  return call(await as('admin'), 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
+}
+const redArrowBack = () => redArrow(redArrowFound ?? true)
 
 check('hours: hours_open() and next_opening() match the vectors', async () => {
   const sb = await as('testkiosk')
@@ -930,7 +937,9 @@ check('hours: set_hours validates and is admin-only', () => withOwnerSetting('ho
 
   const bads: [unknown, string][] = [[{ kind: 'paused', until: null }, 'override'], [[1], 'override'],
     [{ kind: 'open_until', until: null }, 'until'], [{ kind: 'closed', until: 'tomorrow' }, 'until'],
-    [{ kind: 'closed', until: new Date(Date.now() + 9 * 86400_000).toISOString() }, 'until']]
+    [{ kind: 'closed', until: new Date(Date.now() + 9 * 86400_000).toISOString() }, 'until'],
+    [{ kind: 'open_until', until: new Date(Date.now() + 25 * 3600_000).toISOString() }, 'until'],
+    [{ kind: 'closed', until: '2030-01-07T10:00:00+05' }, 'until']]
   for (const [p_override, what] of bads) await expectError(admin.rpc('set_override', { p_override }), `invalid_input: ${what}`)
   // an until already passed: stored and journaled, the kiosk goes by the schedule
   const until = new Date(Date.now() - 60_000).toISOString()
@@ -982,10 +991,12 @@ check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
   const available = async () => (await svc.from('products').select('available').eq('id', 'red-arrow').single()).data?.available
   let restore: { message: string } | null = null
   try {
+    await redArrow(true)
     for (const p_pin of ['12', '1234567', 'abcd']) await expectError(admin.rpc('set_staff_pin', { p_pin, p_local: LOCAL }), 'invalid_input: pin')
     await expectError(admin.rpc('set_staff_pin', { p_pin: '4321', p_local: { ...LOCAL, iterations: 1000 } }), 'invalid_input: local')
     await call(admin, 'set_staff_pin', { p_pin: '4321', p_local: LOCAL })
-    expectEq(await call(kiosk, 'staff_pin_local'), LOCAL, 'staff_pin_local')
+    // jsonb comes back with its keys in its own order
+    expectEq(Object.entries(await call<object>(kiosk, 'staff_pin_local')).sort(), Object.entries(LOCAL).sort(), 'staff_pin_local')
     expectEq((await journalSince(since, 'pin')).map((r) => [r.ref, r.before, r.after]), [['pin', null, null]], 'pin journal')
 
     await clearAttempts()
@@ -1021,7 +1032,7 @@ check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
     }
   } finally {
     await clearAttempts()
-    await redArrow(true)
+    await redArrowBack()
     const { error: e } = saved
       ? await svc.from('staff_pin').upsert(saved)
       : await svc.from('staff_pin').delete().eq('id', true)
@@ -1032,42 +1043,42 @@ check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
 })
 
 // Dry runs on a Monday in 2030: no ops_state row is about that day yet, no order is on it, and the run's own
-// device is watched instead of the real kiosk's. The owner's hours become Mon–Sun 08:00–22:00 for the check.
-check('ops_tick dry run: offline, pending, opening, summary', () =>
-  withOwnerSetting('hours', { days: Array(7).fill({ mode: 'open', from: 480, to: 1320 }) }, () =>
-    withOwnerSetting('hours_override', null, async () => {
-      const svc = service()
-      const tick = async (p_now: string) => {
-        const { data, error } = await svc.rpc('ops_tick', { p_now, p_dry: true, p_device: 'db-check-kiosk' })
-        if (error) throw new Error(`ops_tick: ${error.code} ${error.message}`)
-        return (data as { messages: { key: string; text: string }[] }).messages
-      }
-      const { error } = await svc.from('devices').upsert({ id: 'db-check-kiosk', kind: 'kiosk', app_version: 'db-check',
-        last_seen: '2030-01-07T11:40:00+05:00', pending: 2, pending_since: '2030-01-07T11:49:00+05:00' })
-      if (error) throw new Error(`device: ${error.message}`)
-      await redArrow(false)
-      try {
-        const { data: arrow } = await svc.from('products').select('name').eq('id', 'red-arrow').single()
-        const noon = await tick('2030-01-07T12:00:00+05:00')
-        // Sunday's summary too: the first tick of a day sends the day before when nothing sent it yet
-        expectEq(noon.map((m) => m.key), ['offline', 'pending', 'opening', 'summary'], 'keys at 12:00')
-        expectEq(noon[0].text, '⚠️ Киоск не на связи с 11:40', 'offline text')
-        expectEq(noon[1].text, '⚠️ Неотправленные заказы: 2', 'pending text')
-        if (!noon[2].text.startsWith('☕ Открылись. Сегодня нет: ') || !noon[2].text.includes(arrow?.name.ru))
-          throw new Error(`opening text: ${noon[2].text}`)
-        expectEq(noon[3].text.split('\n')[0], '📊 Итоги дня 06.01', 'summary title')
+// device is watched instead of the real kiosk's. The run goes by Mon–Sun 08:00–22:00 given as p_hours: the owner's
+// hours stay as they are under the real cron tick.
+check('ops_tick dry run: offline, pending, opening, summary', async () => {
+  const svc = service()
+  const tick = async (p_now: string) => {
+    const { data, error } = await svc.rpc('ops_tick', { p_now, p_dry: true, p_device: 'db-check-kiosk',
+      p_hours: { days: Array(7).fill({ mode: 'open', from: 480, to: 1320 }) } })
+    if (error) throw new Error(`ops_tick: ${error.code} ${error.message}`)
+    return (data as { messages: { key: string; text: string }[] }).messages
+  }
+  const { error } = await svc.from('devices').upsert({ id: 'db-check-kiosk', kind: 'kiosk', app_version: 'db-check',
+    last_seen: '2030-01-07T11:40:00+05:00', pending: 2, pending_since: '2030-01-07T11:49:00+05:00' })
+  if (error) throw new Error(`device: ${error.message}`)
+  await redArrow(false)
+  try {
+    const { data: arrow } = await svc.from('products').select('name').eq('id', 'red-arrow').single()
+    const noon = await tick('2030-01-07T12:00:00+05:00')
+    // Sunday's summary too: the first tick of a day sends the day before when nothing sent it yet
+    expectEq(noon.map((m) => m.key), ['offline', 'pending', 'opening', 'summary'], 'keys at 12:00')
+    expectEq(noon[0].text, '⚠️ Киоск не на связи с 11:40', 'offline text')
+    expectEq(noon[1].text, '⚠️ Неотправленные заказы: 2', 'pending text')
+    if (!noon[2].text.startsWith('☕ Открылись. Сегодня нет: ') || !noon[2].text.includes(arrow?.name.ru))
+      throw new Error(`opening text: ${noon[2].text}`)
+    expectEq(noon[3].text.split('\n')[0], '📊 Итоги дня 06.01', 'summary title')
 
-        // closed after 22:00: no offline alert, Monday's summary; a dry run recorded nothing, so Sunday's comes again
-        const night = await tick('2030-01-07T23:00:00+05:00')
-        expectEq(night.map((m) => m.key), ['pending', 'summary', 'summary'], 'keys at 23:00')
-        expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text')
-        const { count } = await svc.from('ops_state').select('key', { count: 'exact', head: true }).like('key', '%db-check-kiosk')
-        expectEq(count, 0, 'dry run state rows')
-      } finally {
-        await redArrow(true)
-        await svc.from('devices').delete().eq('id', 'db-check-kiosk')
-      }
-    })))
+    // closed after 22:00: no offline alert, Monday's summary; a dry run recorded nothing, so Sunday's comes again
+    const night = await tick('2030-01-07T23:00:00+05:00')
+    expectEq(night.map((m) => m.key), ['pending', 'summary', 'summary'], 'keys at 23:00')
+    expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text')
+    const { count } = await svc.from('ops_state').select('key', { count: 'exact', head: true }).like('key', '%db-check-kiosk')
+    expectEq(count, 0, 'dry run state rows')
+  } finally {
+    await redArrowBack()
+    await svc.from('devices').delete().eq('id', 'db-check-kiosk')
+  }
+})
 
 // Registered last, so it runs after 'rate limit'.
 finalCheck('settings back at launch values', expectLaunchSettings)

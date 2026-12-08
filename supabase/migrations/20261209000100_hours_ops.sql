@@ -78,14 +78,14 @@ as $$
 $$;
 
 -- An ISO moment with its offset («2026-12-08T04:00:00+05:00», «…Z»), or null: anything else is unreadable rather than
--- left to the server's DateStyle and time zone.
+-- left to the server's DateStyle and time zone. A bare «+05» is unreadable too, as for Date.parse on the kiosk.
 create function public.iso_time(p text) returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 begin
-  if p !~ '^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d(:?\d\d)?)$' then
+  if p !~ '^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d{1,6})?)?(Z|[+-]\d\d:?\d\d)$' then
     return null;
   end if;
   return p::timestamptz;
@@ -230,7 +230,9 @@ begin
     end if;
     if coalesce(jsonb_typeof(p_override -> 'until'), 'null') <> 'null' then
       v_until := case when jsonb_typeof(p_override -> 'until') = 'string' then public.iso_time(p_override ->> 'until') end;
-      if v_until is null or v_until > now() + interval '8 days' then
+      -- «Работать дольше» is the next occurrence of a time, so a day at most even from a tampered client
+      if v_until is null or v_until > now() + interval '8 days'
+         or v_kind = 'open_until' and v_until > now() + interval '24 hours' then
         raise exception 'invalid_input: until' using errcode = '22023';
       end if;
     elsif v_kind = 'open_until' then
@@ -595,6 +597,8 @@ $$;
 
 -- Run by pg_cron every 5 minutes. Returns {messages: [{key, text}]}; unless p_dry it sends them and records what it
 -- sent. p_device: the kiosk to watch (Task 4's heartbeat sends 'kiosk-1'; db-check watches its own device).
+-- p_hours (dry runs only): the schedule to go by, with no override, so db-check never swaps the owner's settings under
+-- the real cron tick.
 --   offline  the kiosk unseen for 15 minutes while open (once until it is back); online when it is back.
 --   pending  its outbox non-empty for 10 minutes (once per episode, any time of day).
 --   opening  the first open tick of a business day, if something is on the stop-list.
@@ -603,15 +607,18 @@ $$;
 create function public.ops_tick(
   p_now timestamptz default now(),
   p_dry boolean default false,
-  p_device text default 'kiosk-1'
+  p_device text default 'kiosk-1',
+  p_hours jsonb default null
 ) returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_hours    jsonb := (select value from public.settings where key = 'hours');
-  v_open     boolean := public.hours_open(v_hours, (select value from public.settings where key = 'hours_override'), p_now);
+  v_test     boolean := p_dry and p_hours is not null;
+  v_hours    jsonb := case when v_test then p_hours else (select value from public.settings where key = 'hours') end;
+  v_open     boolean := public.hours_open(v_hours, case when not v_test
+                          then (select value from public.settings where key = 'hours_override') end, p_now);
   v_local    timestamp := (p_now at time zone 'UTC') + interval '5 hours';
   v_day      date := (v_local - interval '5 hours')::date;
   v_l        int := floor(extract(epoch from v_local - v_day::timestamp) / 60);
@@ -759,5 +766,5 @@ revoke execute on function
   from public, anon, authenticated;
 
 -- ops_tick: pg_cron runs it as the owner; only the service role may call it otherwise (db-check's dry run).
-revoke execute on function public.ops_tick(timestamptz, boolean, text) from public, anon, authenticated;
-grant execute on function public.ops_tick(timestamptz, boolean, text) to service_role;
+revoke execute on function public.ops_tick(timestamptz, boolean, text, jsonb) from public, anon, authenticated;
+grant execute on function public.ops_tick(timestamptz, boolean, text, jsonb) to service_role;
