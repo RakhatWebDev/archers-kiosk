@@ -1,6 +1,6 @@
 # Прогресс: улучшения по независимой оценке (11 пунктов)
 
-Lock: 2026-12-08T23:22:02Z
+Lock: 2026-12-08T23:23:17Z
 
 План: `docs/superpowers/plans/2026-12-09-quality-pass.md`. Порядок работы в облаке: `docs/ops/RUN.md`.
 Решения прошлой работы (меню, часы, Telegram): `git show 3617dd0:docs/ops/PROGRESS.md`.
