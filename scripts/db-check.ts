@@ -155,9 +155,10 @@ check('menu is seeded', async () => {
     sb.from('modifier_groups').select('name').eq('id', 'extra'),
   ])
   for (const r of [products, categories, modifiers, sizes, groups, extra]) if (r.error) throw new Error(r.error.message)
-  expectEq(products.data?.length, 35, 'products')
+  // the owner adds drinks and add-ons in the admin and archives instead of deleting: the seed only grows
+  if (!(products.data && products.data.length >= 35)) throw new Error(`products: ${products.data?.length}`)
   expectEq(categories.data?.length, 7, 'categories')
-  expectEq(modifiers.data?.length, 11, 'modifiers')
+  if (!(modifiers.data && modifiers.data.length >= 11)) throw new Error(`modifiers: ${modifiers.data?.length}`)
   // A check that stop-lists a drink and dies before switching it back must not reach the pilot.
   expectEq(products.data?.filter((p) => !p.available).map((p) => p.id), [], 'stop-listed products')
   expectEq(modifiers.data?.filter((m) => !m.available).map((m) => m.id), [], 'stop-listed modifiers')
@@ -171,14 +172,12 @@ check('menu is seeded', async () => {
 
 type Line = { product_id: string; size_id: number; modifier_ids: string[]; qty: number }
 type Placed = {
-  status: 'ok' | 'price_changed' | 'unavailable' | 'paused' | 'rate_limited'
+  status: 'ok' | 'price_changed' | 'rate_limited'
   id?: string
   number?: number
   total?: number
   biz_day?: string
   lines?: { index: number; unit_price: number }[]
-  product_ids?: string[]
-  modifier_ids?: string[]
 }
 
 // Sets a settings row for the duration of fn, then puts the launch value back (not the value found at the
@@ -486,29 +485,10 @@ orderCheck('stop-list, price, pause round-trip', async () => {
   }
 
   await pause(true)
-  try {
-    expectEq((await place(kiosk, [await latte()], LATTE_TOTAL)).status, 'paused', 'place_order while paused')
-  } finally {
-    await pause(false)
-  }
+  await pause(false)
 
   // price ×2, availability ×2, pause ×2
   expectEq(await rows('admin_events') - events, 6, 'admin_events rows')
-})
-
-orderCheck('stop-listed drink is unavailable', async () => {
-  const admin = await as('admin')
-  const redArrow = (p_available: boolean) =>
-    call(admin, 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
-  const id = randomUUID()
-  await redArrow(false)
-  try {
-    const r = await place(await as('testkiosk'), [await line('red-arrow', 450)], 1390, id)
-    expectEq([r.status, r.product_ids], ['unavailable', ['red-arrow']], 'result')
-    expectEq(await stored(id), [0, 0], 'stored rows')
-  } finally {
-    await redArrow(true)
-  }
 })
 
 check('heartbeat and server time', async () => {
@@ -658,6 +638,191 @@ orderCheck('discount: a mismatch from a new kiosk is stored with its total and p
 
 check('discount: the kiosk logs not_accepted', async () => {
   await call(await as('testkiosk'), 'log_kiosk_event', { p_kind: 'not_accepted', p_order: randomUUID(), p_detail: { reason: 'db-check' } })
+})
+
+// --- Menu editor (20261209000000_menu_editor.sql): run by the owner after applying the migration ---
+// Drinks and add-ons made here are archived at once, so the kiosk hides them; cleanTestData(STARTED)
+// deletes them with their journal rows. Real drinks are never archived: cleanup finds test rows by their journal.
+
+type Sized = { id?: number; ml: number | null; price: number }
+type Drink = {
+  id?: string; category_id: string; name: Record<string, string>; description: Record<string, string>
+  badge: string | null; ticket_name?: string; photo?: string | null; sizes: Sized[]; groups: string[]
+}
+const L = (ru: string) => ({ ru, kk: '', en: '' })
+const TEST_DRINK: Drink = {
+  category_id: 'tea', name: L('db-check'), description: L('Проверка редактора'), badge: 'hit',
+  sizes: [{ ml: 350, price: 900 }, { ml: 450, price: 1100 }], groups: ['syrup'],
+}
+
+const saveDrink = async (p: Drink): Promise<string> => call<string>(await as('admin'), 'save_product', { p })
+const archive = async (p_kind: 'product' | 'modifier', p_id: string, p_archived: boolean) =>
+  call(await as('admin'), 'set_archived', { p_kind, p_id, p_archived })
+
+async function newTestDrink(): Promise<string> {
+  const id = await saveDrink(TEST_DRINK)
+  await archive('product', id, true)
+  return id
+}
+
+async function sizesOf(id: string): Promise<{ id: number; ml: number | null; price: number; archived: boolean }[]> {
+  const { data, error } = await service().from('product_sizes').select('id, ml, price, archived')
+    .eq('product_id', id).order('sort')
+  if (error) throw new Error(`read sizes: ${error.message}`)
+  return data
+}
+
+async function journalSince(since: string, kind: string): Promise<{ ref: string; before: unknown; after: unknown }[]> {
+  const { data, error } = await service().from('admin_events').select('ref, before, after')
+    .eq('kind', kind).gte('at', since).order('id')
+  if (error) throw new Error(`admin_events: ${error.message}`)
+  return data
+}
+
+check('menu editor: save, archive, move, modifiers, group max', async () => {
+  const admin = await as('admin')
+  const svc = service()
+  const since = new Date(Date.parse(await call<string>(admin, 'server_now')) - 1000).toISOString()
+
+  const bad: [Drink, string][] = [
+    [{ ...TEST_DRINK, name: L('') }, 'name'], [{ ...TEST_DRINK, name: L(' ') }, 'name'],
+    [{ ...TEST_DRINK, sizes: [] }, 'sizes'], [{ ...TEST_DRINK, sizes: Array(4).fill({ ml: 350, price: 900 }) }, 'sizes'],
+    [{ ...TEST_DRINK, sizes: [{ ml: 350, price: 0 }] }, 'price'], [{ ...TEST_DRINK, sizes: [{ ml: 350, price: 100001 }] }, 'price'],
+  ]
+  for (const [p, what] of bad) await expectError(admin.rpc('save_product', { p }), `invalid_input: ${what}`)
+
+  const id = await newTestDrink()
+  if (!/^p-[0-9a-f]{8}$/.test(id)) throw new Error(`new id: ${id}`)
+  const tea = () => svc.from('products').select('art, sort').eq('category_id', 'tea').neq('id', id)
+  const [{ data: drink, error }, { data: first }, { data: last }, { data: prev }] = await Promise.all([
+    svc.from('products').select('category_id, ticket_name, art, sort, photo, badge, archived, available').eq('id', id).single(),
+    tea().order('sort').limit(1).single(),
+    tea().order('sort', { ascending: false }).limit(1).single(),
+    tea().eq('archived', false).order('sort', { ascending: false }).limit(1).single(),
+  ])
+  if (error) throw new Error(`read drink: ${error.message}`)
+  expectEq(drink, { category_id: 'tea', ticket_name: 'Чай db-check', art: first?.art, sort: (last?.sort ?? 0) + 1,
+    photo: null, badge: 'hit', archived: true, available: true }, 'new drink')
+
+  // re-save: the first size keeps its id with a new price, the second is left out → archived, a third is added
+  const [s1, s2] = await sizesOf(id)
+  expectEq(await saveDrink({ ...TEST_DRINK, id, badge: null, ticket_name: 'Чай проверка',
+    sizes: [{ id: s1.id, ml: 350, price: 950 }, { ml: 500, price: 1200 }] }), id, 'saved id')
+  const after = await sizesOf(id)
+  expectEq(after.map((s) => [s.ml, s.price, s.archived]), [[350, 950, false], [450, 1100, true], [500, 1200, false]], 'sizes')
+  expectEq([after[0].id, after[1].id], [s1.id, s2.id], 'size ids kept')
+  const { data: saved } = await svc.from('products').select('ticket_name, badge').eq('id', id).single()
+  expectEq(saved, { ticket_name: 'Чай проверка', badge: null }, 'resaved drink')
+  // a size of another drink cannot be taken over
+  const { size_id } = await line('latte', 350)
+  await expectError(admin.rpc('save_product', { p: { ...TEST_DRINK, id, sizes: [{ id: size_id, ml: 350, price: 900 }] } }), 'invalid_input: sizes')
+
+  // move: the test drink is last, so +1 is a no-op without a journal row; -1 and +1 swap back
+  const sortOf = async () => (await svc.from('products').select('sort').eq('id', id).single()).data?.sort
+  const s0 = await sortOf()
+  await call(admin, 'move_product', { p_id: id, p_dir: 1 })
+  expectEq(await sortOf(), s0, 'move past the end')
+  await call(admin, 'move_product', { p_id: id, p_dir: -1 })
+  expectEq(await sortOf(), prev?.sort, 'moved up')
+  await call(admin, 'move_product', { p_id: id, p_dir: 1 })
+  expectEq(await sortOf(), s0, 'moved back')
+  await expectError(admin.rpc('move_product', { p_id: id, p_dir: 2 }), 'invalid_input: dir')
+
+  // add-ons
+  await expectError(admin.rpc('save_modifier', { m: { group_id: 'syrup', name: L(''), price: 150 } }), 'invalid_input: name')
+  await expectError(admin.rpc('save_modifier', { m: { group_id: 'syrup', name: L('db-check'), price: 0 } }), 'invalid_input: price')
+  await expectError(admin.rpc('save_modifier', { m: { group_id: 'no-such', name: L('db-check'), price: 150 } }), 'invalid_input: group')
+  const mod = await call<string>(admin, 'save_modifier', { m: { group_id: 'syrup', name: L('db-check'), price: 150 } })
+  await archive('modifier', mod, true)
+  if (!/^m-[0-9a-f]{8}$/.test(mod)) throw new Error(`new modifier id: ${mod}`)
+  expectEq(await call(admin, 'save_modifier', { m: { id: mod, group_id: 'syrup', name: L('db-check 2'), price: 170 } }), mod, 'resaved modifier')
+  const { data: m } = await svc.from('modifiers').select('name, price, archived').eq('id', mod).single()
+  expectEq(m, { name: L('db-check 2'), price: 170, archived: true }, 'modifier')
+
+  // group max, put back as found
+  const { data: extra } = await svc.from('modifier_groups').select('max_select').eq('id', 'extra').single()
+  for (const p_max of [0, 6]) await expectError(admin.rpc('set_group_max', { p_group: 'extra', p_max }), 'invalid_input: max')
+  await call(admin, 'set_group_max', { p_group: 'extra', p_max: 3 })
+  try {
+    const { data: g } = await (await as('kiosk')).from('modifier_groups').select('max_select').eq('id', 'extra').single()
+    expectEq(g?.max_select, 3, 'max_select')
+  } finally {
+    await call(admin, 'set_group_max', { p_group: 'extra', p_max: extra?.max_select })
+  }
+
+  // one journal row per write: create, archive, re-save, two moves (the no-op logs none)
+  const products = await journalSince(since, 'product')
+  expectEq(products.map((r) => r.ref), Array(5).fill(`product:${id}`), 'product journal')
+  expectEq(products[0].before, null, 'create has no before')
+  expectEq([products[1].before, products[1].after], [false, true], 'archive journal')
+  expectEq((products[2].before as { badge: string }).badge, 'hit', 're-save before')
+  expectEq((await journalSince(since, 'modifier')).map((r) => r.ref), Array(3).fill(`modifier:${mod}`), 'modifier journal')
+  expectEq((await journalSince(since, 'group')).map((r) => [r.ref, r.after]), [['group:extra', 3], ['group:extra', extra?.max_select]], 'group journal')
+})
+
+check('menu editor: non-admin refused', async () => {
+  const calls: [string, object][] = [
+    ['save_product', { p: TEST_DRINK }],
+    ['set_archived', { p_kind: 'product', p_id: 'latte', p_archived: false }],
+    ['move_product', { p_id: 'latte', p_dir: 1 }],
+    ['save_modifier', { m: { group_id: 'syrup', name: L('db-check'), price: 150 } }],
+    ['set_group_max', { p_group: 'extra', p_max: 2 }],
+  ]
+  for (const role of ['barista', 'testkiosk'] as const) {
+    const sb = await as(role)
+    for (const [fn, args] of calls) {
+      const { error } = await sb.rpc(fn, args)
+      expectEq([error?.code, error?.message], ['42501', 'forbidden'], `${role} ${fn}`)
+    }
+  }
+  const anon = await as('anon')
+  for (const [fn, args] of calls) {
+    const { error } = await anon.rpc(fn, args)
+    expectEq([error?.code, error?.message], ['42501', `permission denied for function ${fn}`], `anon ${fn}`)
+  }
+  // Storage: a public bucket with the size and type limits, and only the admin uploads menu photos
+  const { data: bucket, error: bucketError } = await service().storage.getBucket('menu-photos')
+  if (bucketError) throw new Error(`menu-photos bucket: ${bucketError.message}`)
+  expectEq([bucket.public, bucket.file_size_limit, bucket.allowed_mime_types], [true, 2097152, ['image/webp', 'image/jpeg']], 'bucket')
+  const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
+  const { error } = await (await as('barista')).storage.from('menu-photos').upload(`db-check-${randomUUID()}.jpg`, jpeg)
+  if (!error) throw new Error('barista uploaded a menu photo')
+})
+
+// After «Бариста: принято» the order is stored whatever the menu says now; a stop-listed or archived drink is
+// noted as an 'unavailable' event with kept = true.
+orderCheck('accepted order is stored while paused, stop-listed or archived', async () => {
+  const [admin, kiosk] = await Promise.all([as('admin'), as('testkiosk')])
+  const expectKept = async (r: Placed, product_ids: string[]) => {
+    expectEq(r.status, 'ok', 'status')
+    expectEq(await stored(r.id ?? ''), [1, 1], 'stored rows')
+    const { data } = await service().from('kiosk_events').select('kind, detail').eq('order_id', r.id ?? '')
+    expectEq(data, product_ids.length ? [{ kind: 'unavailable', detail: { kept: true, product_ids, modifier_ids: [] } }] : [], 'kiosk events')
+  }
+
+  await withSetting('kiosk_paused', true, async () => {
+    await expectKept(await place(kiosk, [await latte()], LATTE_TOTAL), [])
+  })
+
+  const redArrow = (p_available: boolean) =>
+    call(admin, 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
+  await redArrow(false)
+  try {
+    await expectKept(await place(kiosk, [await line('red-arrow', 450)], 1390), ['red-arrow'])
+  } finally {
+    await redArrow(true)
+  }
+
+  const id = await newTestDrink()
+  await expectKept(await place(kiosk, [await line(id, 350)], 900), [id])
+})
+
+orderCheck('place_order stores kiosk_no', async () => {
+  const { data, error } = await (await as('testkiosk'))
+    .rpc('place_order', { ...orderArgs([await latte()], LATTE_TOTAL), p_kiosk_no: 7 })
+  if (error) throw new Error(`place_order: ${error.code} ${error.message}`)
+  const { data: order } = await service().from('orders').select('kiosk_no').eq('id', (data as Placed).id ?? '').single()
+  expectEq(order?.kiosk_no, 7, 'kiosk_no')
 })
 
 // Registered last, so it runs after 'rate limit'.
