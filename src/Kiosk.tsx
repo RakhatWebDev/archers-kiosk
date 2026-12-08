@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, mergeTarget, stepLine, cartSums,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, stepLine, cartSums,
   unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, lineSize, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
@@ -20,6 +20,7 @@ import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
 import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
+import { chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
@@ -503,33 +504,38 @@ export default function Kiosk() {
     hush() // at 1 the pill unmounts: the 2nd tap must not quick-add on the photo
   }
 
-  function tap(p: Product, size: number, photo: HTMLElement | null) {
-    if (isQuick(p)) {
-      // at MAX_QTY or MAX_LINES nothing is added: nothing flies and there is nothing to undo
-      const at = serverNow()
-      if (room(lines, p.id, size, [], at) === 0) return
-      // the undo takes back this cup: the line it merged into, or the new one (after a window, a line of its own)
-      const next = addLine(lines, p.id, size, [], 1, at)
-      const fx = fxLayer.current
-      if (reduced() || !photo || !fx) setCart(next)
-      else {
-        // m6 quickAdd: the card photo, cut to a round token, takes the arc into the bar's count
-        const tk = token(fx, photo)
-        holdBar()
-        flushSync(() => setCart(next))
-        const bar = document.querySelector<HTMLElement>('.cart-bar')
-        if (!bar) {
-          tk.wx.remove()
-          landBar()
-        } else {
-          const land = landingPoint(bar)
-          if (lines.length === 0) rise(bar)
-          void toss(tk, land).then(landBar)
-        }
+  /**
+   * One cup straight into the cart (a size chip; the photo of a drink without options): the default options, priced
+   * at the tap. false when nothing is added (stop-listed, archived, MAX_QTY or MAX_LINES): nothing flies, nothing to undo.
+   */
+  function quick(p: Product, size: number, photo: HTMLElement | null): boolean {
+    const r = quickAdd(lines, p.id, size, serverNow())
+    if (!r) return false
+    const fx = fxLayer.current
+    if (reduced() || !photo || !fx) setCart(r.lines)
+    else {
+      // m6 quickAdd: the card photo, cut to a round token, takes the arc into the bar's count
+      const tk = token(fx, photo)
+      holdBar()
+      flushSync(() => setCart(r.lines))
+      const bar = document.querySelector<HTMLElement>('.cart-bar')
+      if (!bar) {
+        tk.wx.remove()
+        landBar()
+      } else {
+        const land = landingPoint(bar)
+        if (lines.length === 0) rise(bar)
+        void toss(tk, land).then(landBar)
       }
-      setAdded({ key: mergeTarget(lines, p.id, size, [], at)?.key ?? next[next.length - 1].key, name: p.name, ml: p.sizes[size].ml })
-      return
     }
+    // the undo takes back this cup: the line it merged into, or the new one (after a window, a line of its own)
+    setAdded({ key: r.key, name: p.name, ml: p.sizes[size].ml })
+    return true
+  }
+
+  /** The photo or the name: a drink with options opens its screen, one without goes straight into the cart. */
+  function tap(p: Product, size: number, photo: HTMLElement | null) {
+    if (isQuick(p)) return void quick(p, size, photo)
     cardPhoto.current = photo
     // where the guest sees the photo now (lifted)
     const b = photo?.getBoundingClientRect()
@@ -757,7 +763,7 @@ export default function Kiosk() {
             <h1 className="sr-only">{gridCat.name[lang]}</h1>
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
               {PRODUCTS.filter((p) => p.cat === gridCat.id).map((p) => (
-                <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onDec={decLast} />
+                <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onAdd={quick} onDec={decLast} />
               ))}
             </ul>
           </main>
@@ -1434,10 +1440,13 @@ type CardProps = {
   lang: Lang
   n: number
   onTap: (p: Product, size: number, photo: HTMLElement | null) => void
+  onAdd: (p: Product, size: number, photo: HTMLElement | null) => boolean
   onDec: (pid: string) => void
 }
 
-function Card({ p, lang, n, onTap, onDec }: CardProps) {
+const ADDED_MS = 900 // a chip's «Добавлено» after its cup went into the cart
+
+function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
   const photo = useRef<HTMLDivElement>(null)
   const ticket = useRef<HTMLSpanElement>(null)
   const off = !!p.off
@@ -1446,6 +1455,14 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
   if (!off && !seenOn) setSeenOn(true)
   const live = off && seenOn
   const go = (size: number) => !off && onTap(p, size, photo.current)
+  // a chip adds its size and says «Добавлено» on itself (n: a new tap restarts it); the photo and the name open the drink
+  const [flash, setFlash] = useState<{ i: number; n: number } | null>(null)
+  const add = (i: number) => !off && onAdd(p, i, photo.current) && setFlash((f) => ({ i, n: (f?.n ?? 0) + 1 }))
+  useEffect(() => {
+    if (!flash) return
+    const tm = setTimeout(() => setFlash(null), ADDED_MS)
+    return () => clearTimeout(tm)
+  }, [flash])
   const now = serverNow()
   const pct = pctAt(p, now)
   const rule = p.disc
@@ -1455,7 +1472,8 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
       // a stop-listed card opens nothing: its ticket answers the finger instead; any other card's photo lifts (m3)
       onPointerDown={(e) => {
         if (off) return void ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })
-        if (e.button > 0 || !photo.current || (e.target as Element).closest('.count-pill')) return
+        // a chip adds, it does not open: the photo stays where it is
+        if (e.button > 0 || !photo.current || (e.target as Element).closest('.count-pill, .card-sizes')) return
         if (!isQuick(p)) new Image().src = photoFiles(p, true)[0] // decoded while the finger is down
         lift(photo.current, 1)
       }}
@@ -1492,8 +1510,9 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
       </button>
       <div className="card-sizes mt-auto pt-2.5 flex items-center gap-2">
         {p.sizes.map((_, i) => (
-          <button key={i} onClick={() => go(i)} aria-disabled={off || undefined} className="chip flex-1 min-w-0 px-1">
+          <button key={i} onClick={() => add(i)} aria-disabled={off || undefined} aria-label={chipLabel(p, i, lang, now)} className="chip relative flex-1 min-w-0 px-1">
             <PriceRows p={p} i={i} lang={lang} at={now} />
+            {flash?.i === i && <span key={flash.n} className="chip-added" aria-hidden="true">{UI.added[lang]}</span>}
           </button>
         ))}
       </div>
@@ -1654,7 +1673,7 @@ type ViewProps = {
 /** The "wow" screen: dark, a big photo, options as tiles laid over the photo. */
 function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const [size, setSize] = useState(initSize)
-  const [mods, setMods] = useState<string[]>([])
+  const [mods, setMods] = useState<string[]>(defaultMods)
   const [qty, setQty] = useState(1)
   const [panel, setPanel] = useState<GroupId | null>(null)
   const photo = useRef<HTMLDivElement>(null)

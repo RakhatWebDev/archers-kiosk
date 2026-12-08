@@ -177,6 +177,11 @@ h1, h2 { text-wrap: balance; }
   }
   @media (min-width: 768px) { .chip { min-width: 5.5rem; padding: .25rem .9rem; } }
   .card-c .chip { min-width: 0; flex: 1 1 0; padding: .25rem .35rem; }
+  /* a chip's cup went into the cart: «Добавлено» over the chip until the card unmounts it (ADDED_MS) */
+  .chip-added {
+    position: absolute; inset: -1.5px; display: grid; place-items: center; border-radius: inherit; font-weight: 600;
+    background: var(--color-primary); color: var(--color-on-primary); animation: chip-added 160ms ease-out both;
+  }
   .card-photo {
     position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg);
     background: #E6D8C4;
@@ -753,6 +758,7 @@ h1, h2 { text-wrap: balance; }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
 @keyframes panel-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
+@keyframes chip-added { from { opacity: 0; transform: scale(.96); } }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes so-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }

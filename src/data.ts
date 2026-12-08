@@ -316,6 +316,8 @@ export const tenge = (n: number) => n.toLocaleString('ru-RU').replace(/\s/g, '�
 // ---------- texts ----------
 export const UI = {
   add: l('Добавить', 'Қосу', 'Add'),
+  // a menu chip's name for a screen reader: «Добавить Латте 350 мл, 1 290 ₸» (d: the drink, size and price)
+  addChip: l('Добавить {d}', 'Қосу: {d}', 'Add {d}'),
   regular: l('Обычное', 'Кәдімгі', 'Regular'),
   upToTwo: l('можно два', 'екеуге дейін', 'up to two'),
   // the owner can set «сколько можно выбрать» to 3–5 (digits: a kk number word would need its own case ending)
