@@ -56,7 +56,7 @@ function span(d: Day): [number, number] | null {
 }
 
 /** The business day of a moment: its weekday (0 = Monday), L (minutes, 300…1739) and the ms of its 05:00 start. */
-function bizDay(v: number) {
+function businessDayOf(v: number) {
   const a = almaty(v)
   const prev = a.min < CUT
   const L = prev ? a.min + 1440 : a.min
@@ -72,7 +72,7 @@ export function overrideActive(o: Override, t: number | Date): boolean {
 /** h null = ALWAYS_OPEN (an old database without hours). */
 export function isOpen(h: Hours | null, o: Override, t: number | Date): boolean {
   if (overrideActive(o, t)) return o!.kind === 'open_until'
-  const { dow, L } = bizDay(ms(t))
+  const { dow, L } = businessDayOf(ms(t))
   const s = span(valid(h).days[dow])
   return !!s && s[0] <= L && L < s[1]
 }
@@ -81,7 +81,7 @@ export function isOpen(h: Hours | null, o: Override, t: number | Date): boolean 
 export function nextOpening(h: Hours | null, t: number | Date): number | null {
   const v = ms(t)
   const { days } = valid(h)
-  const { dow, start } = bizDay(v)
+  const { dow, start } = businessDayOf(v)
   // a weekly schedule repeats, so today's rule plus the next 7 days hold every opening there is
   for (let k = 0; k <= 7; k++) {
     const d = (dow + k) % 7
