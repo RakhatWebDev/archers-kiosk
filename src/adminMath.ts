@@ -260,7 +260,8 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
 
 /**
  * «Вернуть» for one entry: the RPC that puts back the value from before it.
- * - price, group → before; available and pause → the opposite of after (they log no before); discount → before, or none;
+ * - price, group → before; available → the opposite of after (it logs no before); the old pause → off, never on;
+ *   discount → before, or none;
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
  * - hours → before; an override → the one before if it is still in force, else none;
@@ -287,7 +288,8 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     isTarget = (v) => v === !a
     isAfter = (v) => v === a
   } else if (e.kind === 'pause') {
-    if (typeof e.after !== 'boolean') return null
+    // only ever lifts the old «Пауза»: it has no end, and «Закрыть сейчас» took its place
+    if (e.after !== true) return null
     call = { fn: 'set_paused', args: { p_paused: !e.after } }
     isTarget = (v) => v === !e.after
     isAfter = (v) => v === e.after

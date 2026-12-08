@@ -418,6 +418,8 @@
 @media (max-width: 699px) {
   .adm .a-set { padding: 14px 14px 16px; }
   .adm .a-hours-row { grid-template-columns: 2.4em 1fr; }
+  .adm .a-hours-row .a-seg { flex-wrap: nowrap; justify-self: start; }
+  .adm .a-hours-row .a-seg > button { padding: 0 8px; font-size: 13px; }
   .adm .a-hours-times { grid-column: 2; }
   .adm .a-hours-times input { width: 104px; }
   .adm .a-set-pin .a-field { flex: 1 1 120px; width: auto; }

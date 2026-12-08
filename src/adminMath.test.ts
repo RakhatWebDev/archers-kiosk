@@ -326,4 +326,6 @@ it('journal: stop-list through the PIN, PIN and Telegram (no «Вернуть» 
   // the old «Пауза» reads the old setting only
   expect(revertPlan(ev('pause', 'kiosk_paused', null, true), currentOf(ev('pause', 'kiosk_paused', null, true), menu, true, rows), AT(7, 10)))
     .toMatchObject({ fn: 'set_paused', args: { p_paused: false } })
+  // and never puts it back on: «Закрыть сейчас» took its place
+  expect(revertPlan(ev('pause', 'kiosk_paused', null, false), false, AT(7, 10))).toBeNull()
 })
