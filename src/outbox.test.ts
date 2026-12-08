@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { lineKey, SEED, setMenu, type CartLine, type Menu } from './data'
 import {
-  DETAIL_MAX, MAX_ATTEMPTS, drain, jsonbBytes, orderFailed, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type EventArgs,
-  type Job, type PlaceArgs,
+  DETAIL_MAX, LOST_KEY, MAX_ATTEMPTS, OUTBOX_KEY, drain, jsonbBytes, orderFailed, parseOutbox, pendingOrders, pushJob, readOutbox, rpcArgs,
+  settle, uuid, within, writeOutbox, type Answer, type EventArgs, type Job, type PlaceArgs,
 } from './outbox'
 
 afterEach(() => setMenu(SEED))
@@ -338,4 +338,101 @@ it('a line sends the size it was added with, even after the editor moved that si
   // rpcArgs needs only the sid; whether a drink archived since may be sent is acceptBlock's call (orders.ts)
   expect(rpcArgs({ id: 'X', lines: [{ ...moved, pid: 'gone' }], name: '', here: true, note: '', total: 1 }).p_lines[0].size_id).toBe(1000)
   expect(() => rpcArgs({ id: 'X', lines: [{ ...moved, pid: 'gone', sid: undefined }], name: '', here: true, note: '', total: 1 })).toThrow()
+})
+
+/** A localStorage stand-in; `full` makes every setItem throw, `blocked` every getItem. */
+function storage(init: Record<string, string> = {}) {
+  const m = new Map(Object.entries(init))
+  const s = {
+    full: false, blocked: false, m,
+    getItem: (k: string) => { if (s.blocked) throw new Error('SecurityError'); return m.get(k) ?? null },
+    setItem: (k: string, v: string) => { if (s.full) throw new Error('QuotaExceededError'); m.set(k, v) },
+  }
+  return s
+}
+
+it('a write keeps, unchanged, the stored jobs this build cannot read (a newer build queued them before a rollback)', () => {
+  const newer = { ...job, id: uuid(), args: { ...job.args, p_loyalty: 'x' } }
+  newer.args.p_id = newer.id
+  const kind = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'future_kind', p_order: null, p_detail: {} } }
+  const s = storage({ [OUTBOX_KEY]: JSON.stringify([newer, job, kind]) })
+  expect(readOutbox(s)).toEqual([job])
+  // this build sends job, then removes it: the two it cannot read stay as they were
+  const stored = writeOutbox(s, [])
+  expect(stored).toEqual([newer, kind])
+  expect(JSON.parse(s.m.get(OUTBOX_KEY)!)).toEqual([newer, kind])
+  expect(pendingOrders(stored)).toBe(1)
+  // a new order goes before them; nothing of theirs changes
+  writeOutbox(s, [jobB])
+  expect(JSON.parse(s.m.get(OUTBOX_KEY)!)).toEqual([jobB, newer, kind])
+  expect(readOutbox(s)).toEqual([jobB])
+})
+
+it('a drain never sends what it cannot read and never drops it', async () => {
+  const newer = { ...jobB, args: { ...jobB.args, p_loyalty: 'x' } }
+  const s = storage({ [OUTBOX_KEY]: JSON.stringify([newer, job]) })
+  const sent: string[] = []
+  await drain({ read: () => readOutbox(s), write: (l) => void writeOutbox(s, l), call: async (j) => (sent.push(j.id), ok) })
+  expect(sent).toEqual([A])
+  expect(JSON.parse(s.m.get(OUTBOX_KEY)!)).toEqual([newer])
+})
+
+it('a blocked storage is never read as an empty outbox', async () => {
+  const s = storage({ [OUTBOX_KEY]: JSON.stringify([job]) })
+  s.blocked = true
+  expect(() => readOutbox(s)).toThrow()
+  expect(() => writeOutbox(s, [jobB])).toThrow()
+  const write = vi.fn()
+  await expect(drain({ read: () => readOutbox(s), write, call: async () => ok })).rejects.toThrow()
+  expect(write).not.toHaveBeenCalled()
+  s.blocked = false
+  expect(readOutbox(s)).toEqual([job])
+})
+
+it('stored text that is no JSON array is copied aside once and reported before the first write replaces it', () => {
+  const s = storage({ [OUTBOX_KEY]: '[{"id": broken' })
+  expect(readOutbox(s)).toEqual([])
+  const stored = writeOutbox(s, [job])
+  expect(s.m.get(LOST_KEY)).toBe('[{"id": broken')
+  expect(stored).toEqual([job, expect.objectContaining({ fn: 'log_kiosk_event', args: {
+    p_kind: 'client_error', p_order: null, p_detail: { where: 'outbox', msg: 'stored outbox is not a JSON array (14 chars)', reason: 'outbox_unreadable', saved: true },
+  } })])
+  expect(readOutbox(s)).toEqual(stored)
+  // an earlier copy is never overwritten
+  s.m.set(OUTBOX_KEY, '{}')
+  writeOutbox(s, [])
+  expect(s.m.get(LOST_KEY)).toBe('[{"id": broken')
+  expect((readOutbox(s)[0].args as EventArgs).p_detail).toMatchObject({ reason: 'outbox_unreadable', saved: false })
+  // a full storage: nothing is replaced, the caller sees the throw
+  const full = storage({ [OUTBOX_KEY]: 'x' })
+  full.full = true
+  expect(() => writeOutbox(full, [job])).toThrow()
+  expect(full.m.get(OUTBOX_KEY)).toBe('x')
+})
+
+it('a full storage: a write with new events is retried without them, so the flush goes on', async () => {
+  const refused = answer(null, { code: '22023', message: 'invalid_input' })
+  const run = async (jobs: Job[], reply: (j: Job) => Answer) => {
+    let list = jobs
+    const writes: Job[][] = [], sent: string[] = []
+    await drain({
+      read: () => list,
+      // no room for any event
+      write: (l) => { writes.push(l); if (l.some((j) => j.fn === 'log_kiosk_event')) throw new Error('QuotaExceededError'); list = l },
+      call: async (j) => (sent.push(j.id), reply(j)),
+    })
+    return { list, writes, sent }
+  }
+  // an old order repriced: its price_changed event is dropped, the order goes out repriced
+  const repriced = await run([job, jobB], (j) => (j.fn === 'place_order' && j.id === A && j.args.p_expected_total === 2230 ? answer({ status: 'price_changed', total: 2300 }) : ok))
+  expect(repriced.sent).toEqual([A, A, B])
+  expect(repriced.writes[1]).toEqual([{ ...job, repriced: true, args: { ...job.args, p_expected_total: 2300 } }, jobB])
+  expect(repriced.list).toEqual([])
+  // a refused order: its send_failed (the only copy) does not fit, so the order stays as it was; the rest go out
+  const r = await run([job, jobB], (j) => (j.id === A ? refused : ok))
+  expect(r.sent).toEqual([A, B])
+  expect(r.writes[0]).toEqual([jobB, expect.objectContaining({ fn: 'log_kiosk_event' })])
+  expect(r.list).toEqual([job])
+  // a write without new events that fails still stops the flush
+  await expect(drain({ read: () => [job], write: () => { throw new Error('QuotaExceededError') }, call: async () => ok })).rejects.toThrow()
 })

@@ -74,14 +74,63 @@ function wellFormed(j: unknown): j is Job {
     : KINDS.includes(a.p_kind) && (a.p_order === null || isUuid(a.p_order)) && isObj(a.p_detail)
 }
 
-/** Never throws: a malformed list is empty, a malformed job is dropped. */
-export function parseOutbox(json: string | null): Job[] {
+/**
+ * The stored text split: the jobs this build sends, and the raw elements it cannot read (`foreign`: e.g. a job queued
+ * by a newer build before a rollback), which it never sends and never drops. unreadable: stored text that is not a
+ * JSON array at all. Never throws.
+ */
+export function splitOutbox(json: string | null): { jobs: Job[]; foreign: unknown[]; unreadable: boolean } {
+  if (json === null) return { jobs: [], foreign: [], unreadable: false }
+  let list: unknown
   try {
-    const list: unknown = JSON.parse(json ?? '')
-    return Array.isArray(list) ? list.filter(wellFormed) : []
+    list = JSON.parse(json)
   } catch {
-    return []
+    return { jobs: [], foreign: [], unreadable: true }
   }
+  if (!Array.isArray(list)) return { jobs: [], foreign: [], unreadable: true }
+  return { jobs: list.filter(wellFormed), foreign: list.filter((j) => !wellFormed(j)), unreadable: false }
+}
+
+/** Never throws: a malformed list is empty, a malformed job is left out (but kept in storage: writeOutbox). */
+export function parseOutbox(json: string | null): Job[] {
+  return splitOutbox(json).jobs
+}
+
+// where a stored outbox this build cannot parse at all is copied once, before the first write replaces it
+export const LOST_KEY = 'ak.outbox.lost.v1'
+export type KeyStore = { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void }
+
+/** place_order elements in a stored array, the ones this build cannot read included: orders still to reach the server. */
+export const pendingOrders = (stored: unknown[]) => stored.filter((j) => isObj(j) && j.fn === 'place_order').length
+
+/** The jobs this build sends. Throws when the storage does: a blocked read must never pass for an empty outbox. */
+export function readOutbox(s: KeyStore): Job[] {
+  return parseOutbox(s.getItem(OUTBOX_KEY))
+}
+
+/**
+ * Stores `list` followed, unchanged, by the stored elements this build cannot read, and returns the stored array.
+ * Stored text that is no JSON array is first copied to LOST_KEY (when that is empty) and an `outbox_unreadable`
+ * client_error is queued with the list. Throws when the storage does (full or blocked): nothing is replaced then.
+ */
+export function writeOutbox(s: KeyStore, list: Job[]): unknown[] {
+  const raw = s.getItem(OUTBOX_KEY)
+  const { foreign, unreadable } = splitOutbox(raw)
+  let jobs = list
+  if (unreadable) {
+    let saved = false
+    try {
+      if (!s.getItem(LOST_KEY)) {
+        s.setItem(LOST_KEY, raw ?? '')
+        saved = true
+      }
+    } catch { /* full: the outbox is replaced all the same, or the kiosk could never queue an order again */ }
+    const p_detail = { where: 'outbox', msg: `stored outbox is not a JSON array (${(raw ?? '').length} chars)`, reason: 'outbox_unreadable', saved }
+    jobs = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'client_error', p_order: null, p_detail } })
+  }
+  const stored = [...jobs, ...foreign]
+  s.setItem(OUTBOX_KEY, JSON.stringify(stored))
+  return stored
 }
 
 // a send_failed holding a refused order: nothing else has it, so only the server taking it removes it
@@ -198,10 +247,18 @@ export async function drain(io: { read: () => Job[]; write: (list: Job[]) => voi
     const job = io.read().find((j) => !done.has(j.id))
     if (!job) return
     const { keep, log, stop } = settle(job, await io.call(job))
-    let list = io.read()
-    list = keep ? list.map((j) => (j.id === job.id ? keep : j)) : list.filter((j) => j.id !== job.id)
+    const read = io.read()
+    const place = (k: Job | null) => (k ? read.map((j) => (j.id === job.id ? k : j)) : read.filter((j) => j.id !== job.id))
+    let list = place(keep)
     for (const args of log) list = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args })
-    io.write(list)
+    try {
+      io.write(list)
+    } catch (e) {
+      // A full storage: written again without the new events, so sending goes on. A refused order whose only copy
+      // was in them stays as it was instead (refused again, and logged, once there is room).
+      if (!log.length) throw e
+      io.write(place(keep ?? (log.some(holdsOrder) ? job : null)))
+    }
     if (stop) return
     const repriced = keep?.fn === 'place_order' && keep.repriced && job.fn === 'place_order' && !job.repriced
     if (!repriced) done.add(job.id)

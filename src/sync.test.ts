@@ -93,6 +93,38 @@ it('a full storage: accept answers null and queues nothing, logEvent and reportE
   expect(store.has('ak.outbox.v1')).toBe(false)
 })
 
+it('a blocked storage: accept answers null and nothing is written over the outbox', async () => {
+  const { setMenu, SEED, lineKey } = await import('./data')
+  setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 1000 + i })) })) })
+  const sync = await import('./sync')
+  const line = { key: lineKey('latte', 0, []), pid: 'latte', size: 0, mods: [], qty: 1, at: Date.now() }
+  const queued = sync.accept({ lines: [line], name: '', here: true, note: '' })
+  const before = store.get('ak.outbox.v1')
+  rpc.mockImplementation(async () => { throw new Error('offline') })
+  await vi.advanceTimersByTimeAsync(0)
+  const set = vi.fn()
+  vi.stubGlobal('localStorage', { getItem: () => { throw new DOMException('denied', 'SecurityError') }, setItem: set, removeItem: () => {} })
+  expect(sync.accept({ lines: [line], name: '', here: true, note: '' })).toBeNull()
+  expect(sync.logEvent('not_accepted', null, {})).toBe(false)
+  sync.sync()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(set).not.toHaveBeenCalled()
+  expect(JSON.parse(before!)[0].id).toBe(queued)
+})
+
+it('orders this build cannot read are kept, not sent, and counted as pending', async () => {
+  const newer = { id: '00000000-0000-4000-8000-00000000000c', fn: 'place_order', args: { p_id: '00000000-0000-4000-8000-00000000000c', p_future: 1 } }
+  store.set('ak.outbox.v1', JSON.stringify([newer]))
+  const sync = await import('./sync')
+  expect(sync.getStatus().pending).toBe(1)
+  expect(sync.logEvent('not_accepted', null, { reason: 'x' })).toBe(true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls('place_order')).toEqual([])
+  expect(calls('log_kiosk_event')).toHaveLength(1)
+  expect(JSON.parse(store.get('ak.outbox.v1')!)).toEqual([newer])
+  expect(sync.getStatus().pending).toBe(1)
+})
+
 it('reportError carries a known reason', async () => {
   const sync = await import('./sync')
   sync.reportError(new Error('outbox write failed'), 'accept', { reason: 'storage_full' })

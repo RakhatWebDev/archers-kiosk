@@ -4,7 +4,10 @@ import { supabase } from './lib/supabase'
 import { serverNow, setClockOffset, setMenu, type CartLine } from './data'
 import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
-import { OUTBOX_KEY, REQUEST_MS, drain, parseOutbox, pushJob, rpcArgs, uuid, within, type EventArgs, type Job } from './outbox'
+import {
+  OUTBOX_KEY, REQUEST_MS, drain, pendingOrders, pushJob, readOutbox as readStored, rpcArgs, uuid, within, writeOutbox as writeStored,
+  type EventArgs, type Job,
+} from './outbox'
 import { isPinLocal, type PinLocal } from './pin'
 
 // pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
@@ -15,17 +18,19 @@ export const SYNC_MS = 300_000
 export const DEVICE_ID = 'kiosk-1'
 export const PIN_KEY = 'ak.pin.v1'
 
-function readOutbox(): Job[] {
+// Throws when storage is blocked: accept and logEvent take their failure path, a flush stops without writing.
+const readOutbox = (): Job[] => readStored(localStorage)
+function storedPending(): number {
   try {
-    return parseOutbox(localStorage.getItem(OUTBOX_KEY))
+    const raw: unknown = JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]')
+    return Array.isArray(raw) ? pendingOrders(raw) : 0
   } catch {
-    return []
+    return 0
   }
 }
-const placeJobs = (list: Job[]) => list.filter((j) => j.fn === 'place_order').length
 
 const subs = new Set<() => void>()
-let status: KioskStatus = { ready: false, oldPause: false, pending: placeJobs(readOutbox()), hours: null, override: null }
+let status: KioskStatus = { ready: false, oldPause: false, pending: storedPending(), hours: null, override: null }
 function setStatus(next: KioskStatus) {
   status = next
   subs.forEach((f) => f())
@@ -38,9 +43,9 @@ export function subscribe(cb: () => void): () => void {
 export const getStatus = (): KioskStatus => status
 
 // Throws: a write that fails must not look like a queued order (accept and logEvent catch it themselves).
+// pending counts the orders this build cannot read too: they still wait for a newer build to send them.
 function writeOutbox(list: Job[]) {
-  localStorage.setItem(OUTBOX_KEY, JSON.stringify(list))
-  const pending = placeJobs(list)
+  const pending = pendingOrders(writeStored(localStorage, list))
   if (pending !== status.pending) setStatus({ ...status, pending })   // same count: same object, no re-render
 }
 
