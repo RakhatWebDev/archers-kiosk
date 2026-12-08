@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, DAYS, fmtTime, parseTime } from '../discount'
-import { validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
 import { draftHours, errText, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
@@ -29,7 +29,7 @@ export default function Settings({ db, rows, hours, override, oldPause, now, bus
   if (!raw) return <main className="a-settings"><p className="a-old-db" role="note">Режим работы, PIN и Telegram появятся после обновления базы.</p></main>
   return (
     <main className="a-settings">
-      <Today hours={hours} override={override} oldPause={oldPause} now={now} busy={busy} run={run} actions={actions} />
+      <Today hours={hours} override={override} oldPause={oldPause} now={now} busy={busy} ask={ask} run={run} actions={actions} />
       {/* key: a schedule changed elsewhere (the journal's «Вернуть») starts the form again from it */}
       <HoursForm key={JSON.stringify(raw.value)} hours={hours} broken={raw.value !== null && !hours} busy={busy} run={run} />
       <PinForm db={db} rev={rev} run={run} />
@@ -38,23 +38,31 @@ export default function Settings({ db, rows, hours, override, oldPause, now, bus
   )
 }
 
-function Today({ hours, override, oldPause, now, busy, run, actions }: {
-  hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; run: Run; actions: HoursActions
+function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
+  hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; ask: AskFn; run: Run; actions: HoursActions
 }) {
   const s = openStatus(hours, override, oldPause, now)
-  // «до» starts an hour from now, on the half hour: the usual «ещё немного поработаем»
-  const [until, setUntil] = useState(() => fmtTime((Math.ceil((almaty(serverNow()).min + 60) / 30) * 30) % 1440))
+  // «до» starts an hour past today's closing, on the half hour: the usual «ещё немного поработаем»
+  const [until, setUntil] = useState(() => fmtTime(longerGuess(hours, override, serverNow())))
   const [bad, setBad] = useState(false)
   const id = useId()
   const prev = s.manual === 'closed' || s.manual === 'open_until' ? override : null
+  const typed = parseTime(until)
+  // the next business day: the kiosk would stay open overnight, so the field says «завтра» and «Продлить» asks first
+  const overnight = typed !== null && longerOvernight(now, typed)
 
-  function longer(e: FormEvent) {
+  async function longer(e: FormEvent) {
     e.preventDefault()
     const min = parseTime(until)
     setBad(min === null)
     if (min === null) return
+    if (longerOvernight(serverNow(), min) && !(await ask({
+      title: 'Работать всю ночь?',
+      text: `Киоск будет принимать заказы всю ночь, до завтра ${until}. Если имели в виду сегодня, исправьте время.`,
+      yes: `Продлить до завтра ${until}`,
+    }))) return
     const o = workLonger(serverNow(), min)
-    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${until}`,
+    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${longerOvernight(serverNow(), min) ? 'завтра ' : ''}${until}`,
       [{ fn: 'set_override', args: { p_override: prev } }])
   }
   return (
@@ -78,11 +86,12 @@ function Today({ hours, override, oldPause, now, busy, run, actions }: {
               </button>
             )}
           </div>
-          <form className="a-time-row a-set-longer" onSubmit={longer} noValidate>
+          <form className="a-time-row a-set-longer" onSubmit={(e) => void longer(e)} noValidate>
             <label>Работать дольше: до
               <input type="time" step={300} value={until} aria-invalid={bad || undefined} aria-describedby={`${id}-l`}
                 onChange={(e) => { setUntil(e.target.value); setBad(false) }} />
             </label>
+            {overnight && <span className="a-hint a-tomorrow">завтра</span>}
             <button type="submit" className="a-btn a-btn-outline" disabled={busy}>Продлить</button>
           </form>
           <p className="a-err" id={`${id}-l`} role="alert">{bad ? 'Время в формате ЧЧ:ММ, например 23:00' : ''}</p>

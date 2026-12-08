@@ -12,7 +12,7 @@
 //   until null = until cancelled.
 // - No hours (an old database) or broken hours = always open: a bad setting must not shut the kiosk.
 
-import { DAY_CUTOFF_HOUR, almaty, fmtTime } from './discount'
+import { DAY_CUTOFF_HOUR, almaty, bizDay, fmtTime } from './discount'
 import type { Lang } from './data'
 
 export type DayMode = 'closed' | 'open' | '24h'
@@ -161,6 +161,25 @@ export function closeNow(h: Hours | null, t: number | Date): Override {
 }
 /** «Работать дольше: до ЧЧ:ММ»: open until the next time the clocks show it (always within a day, as the server asks). */
 export const workLonger = (t: number | Date, min: number): Override => ({ kind: 'open_until', until: iso(nextTime(t, min)) })
+/**
+ * «Работать дольше» to `min` would run into the next business day (past 05:00): the kiosk stays open overnight. The
+ * time is then «завтра» and the buttons ask first (spec anti-goal: open all night because of a manual button).
+ */
+export const longerOvernight = (t: number | Date, min: number): boolean => bizDay(nextTime(t, min)) !== bizDay(t)
+
+/**
+ * A first guess for «Работать дольше: до» (minutes since midnight): an hour past today's closing, on the half hour, so
+ * the suggestion extends something. From now when the kiosk is closed, never closes, or the guess would be overnight.
+ */
+export function longerGuess(h: Hours | null, o: Override, t: number | Date): number {
+  const after = (v: number) => (Math.ceil((almaty(v).min + 60) / 30) * 30) % 1440
+  const end = closesAt(h, o, t)
+  if (end !== null && bizDay(end) === bizDay(t)) {
+    const guess = after(end)
+    if (!longerOvernight(t, guess)) return guess
+  }
+  return after(ms(t))
+}
 
 /** «Мы закрыты. Откроемся сегодня в 12:00» / «завтра в 08:00» / «во вторник в 09:00». Today and tomorrow are
  *  calendar days (at 01:00, an 08:00 opening is «сегодня»). With o, a «Закрыть сейчас» in force decides (reopensAt).

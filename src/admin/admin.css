@@ -288,6 +288,7 @@
 .adm .a-time-row label { display: grid; gap: 4px; font-size: 12px; color: var(--color-muted); }
 .adm .a-time-row input { min-height: 44px; padding: 0 10px; border-radius: var(--a-r-sm); border: 1.5px solid var(--a-line-ctl); background: #fff; font-size: 16px; color: var(--color-ink); font-variant-numeric: tabular-nums; min-width: 112px; }
 .adm .a-time-row input[aria-invalid="true"] { border-color: var(--a-danger); }
+.adm .a-time-row .a-tomorrow { align-self: end; line-height: 44px; margin: 0; font-size: 15px; font-weight: 600; color: var(--color-ink); }
 .adm .a-dash { padding-bottom: 11px; color: var(--color-muted); }
 .adm .a-tz { font-size: 13px; color: var(--color-muted); padding-bottom: 12px; }
 .adm .a-prev-scroll { max-height: 260px; overflow: auto; }
@@ -410,7 +411,7 @@
 .adm .a-hours-day { font-weight: 600; }
 .adm .a-hours-times { margin-top: 0; flex-wrap: nowrap; }
 .adm .a-hours-times label { grid-template-columns: auto 1fr; align-items: center; gap: 6px; font-size: 13px; }
-.adm .a-hours-times input { min-width: 0; width: 112px; }
+.adm .a-hours-times input { min-width: 112px; width: auto; } /* auto: a 12-hour locale's «08:00 AM» is wider */
 .adm .a-hours-err { grid-column: 2 / -1; margin-top: 0; }
 .adm .a-set-pin, .adm .a-set-tg { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .adm .a-set-pin .a-field { width: 140px; }

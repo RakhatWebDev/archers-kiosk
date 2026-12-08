@@ -46,8 +46,8 @@ export const isEntry = (o: unknown): o is Entry => isObj(o) && str(o.id) && Numb
 let mem: Entry[] = []
 let broken = false // the last write failed: this session's truth is `mem`
 
-/** Today's entries (the business day of `now`), newest first, at most 30. Never throws. */
-export function list(now = serverNow()): Entry[] {
+/** Every stored entry, of any day. Never throws. */
+function readAll(): Entry[] {
   let raw: string | null = null
   try {
     if (!broken) raw = localStorage.getItem(ORDERS_KEY) ?? '[]'
@@ -57,8 +57,13 @@ export function list(now = serverNow()): Entry[] {
     try { v = JSON.parse(raw) } catch { /* corrupted: empty; the next write replaces it */ }
     mem = Array.isArray(v) ? v.filter(isEntry) : []
   }
+  return mem
+}
+
+/** Today's entries (the business day of `now`), newest first, at most 30. Never throws. */
+export function list(now = serverNow()): Entry[] {
   const today = bizDay(now)
-  mem = mem.filter((o) => o.day === today).sort((a, b) => b.at - a.at).slice(0, ORDERS_MAX)
+  mem = readAll().filter((o) => o.day === today).sort((a, b) => b.at - a.at).slice(0, ORDERS_MAX)
   return mem
 }
 
@@ -121,12 +126,15 @@ export function mark(id: string | null, status: Status, now = serverNow()): bool
   return true
 }
 
-/** Page load: no order is on screen, so every 'shown' becomes 'missed'. Returns their ids (a reload cut their Show). */
-export function settle(now = serverNow()): string[] {
-  const all = list(now)
-  const ids = all.filter((o) => o.status === 'shown').map((o) => o.id)
-  if (ids.length) write(all.map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o)))
-  return ids
+/**
+ * Page load: no order is on screen, so every 'shown' becomes 'missed', of any day (a Show at 04:58 cut by a reload at
+ * 05:01 too). Returns those entries (a reload cut their Show) for the not_accepted note.
+ */
+export function settle(): Entry[] {
+  const all = readAll()
+  const cut = all.filter((o) => o.status === 'shown')
+  if (cut.length) write(all.map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o)))
+  return cut
 }
 
 // The last number handed out, should storage fail: a number must never repeat within a day.

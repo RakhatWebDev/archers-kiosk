@@ -293,7 +293,9 @@ export default function Kiosk() {
   }, [screen])
   // a reload in the middle of a Show leaves no order «на экране», and counts as not accepted
   useEffect(() => {
-    for (const id of settle()) logEvent('not_accepted', id, { reason: 'reload' })
+    for (const e of settle()) {
+      logEvent('not_accepted', e.id, { reason: 'reload', total: e.total, cups: e.cart.reduce((n, l) => n + l.qty, 0) })
+    }
   }, [])
 
 
@@ -386,8 +388,9 @@ export default function Kiosk() {
   }, [screen, showRound, thanking])
 
   // Looked up by id on every render, so a swapped menu never leaves a stale drink on screen.
-  // An archived drink stays in productById for the cart (setMenu), not for the sheet: only PRODUCTS is on sale.
-  const openP = open && PRODUCTS.find((p) => p.id === open.pid)
+  // A drink archived while its sheet is open stays there as off (setMenu keeps it in productById with off: true), like
+  // a stop-listed one: the guest reads «Сегодня нет» instead of the sheet vanishing under the finger.
+  const openP = open && (PRODUCTS.find((p) => p.id === open.pid) ?? productById[open.pid])
   if (open && !openP) setOpen(null)
   // A re-read menu may have dropped a drink, size or option: the cart, the totals and the barista read only what is left.
   const lines = pruneCart(cart)
@@ -696,7 +699,7 @@ export default function Kiosk() {
       }}
     >
       {(screen === 'splash' || held) && (
-        <div className={held ? 'absolute inset-0' : 'h-full'} inert={held || undefined}>
+        <div className={held ? 'absolute inset-0' : 'h-full'} inert={held || staff || undefined}>
           <Splash closed={closedNow(status) ? closedLines(status) : null} live={!staff} onLang={chooseLang} hold={hold} />
         </div>
       )}
@@ -935,7 +938,10 @@ export default function Kiosk() {
 
       {idle !== null && (
         <Dialog title={t('idleTitle')}>
-          <p className="text-lg -mt-2 mb-2">{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
+          {/* over the staff screen (opened from the splash only) there is no guest order to reset: it is staff Russian */}
+          <p className="text-lg -mt-2 mb-2">{staff && screen === 'splash'
+            ? `Через ${Math.max(0, idle)} с экран персонала закроется`
+            : fill(t('idleText'), { s: Math.max(0, idle) })}</p>
           <button
             autoFocus
             className="btn-primary"

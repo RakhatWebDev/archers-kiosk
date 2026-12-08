@@ -76,6 +76,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   const [broken, setBroken] = useState<string | null>(null)   // the preview src that failed to load
   const box = useRef<HTMLElement>(null)
   const file = useRef<HTMLInputElement>(null)
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(closing.current), []) // closed by hand first: the late timer must not close again
   const id = useId()
 
   const draft = { name, desc, sizes: sizes.map(({ id: i, ml, price }) => [i, ml, price]), badge, mods: [...mods].sort(), ticket, photo: photo.kind }
@@ -162,7 +164,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     setBusy(false)
     if (!ok) return
     setSaved(true)
-    setTimeout(onClose, 700)   // long enough to read «Сохранено ✓»
+    closing.current = setTimeout(onClose, 700)   // long enough to read «Сохранено ✓»
   }
 
   const preview = photo.kind === 'new' ? photo.url : photoUrl({ id: raw?.id ?? '', photo: photo.kind === 'none' ? null : raw?.photo })

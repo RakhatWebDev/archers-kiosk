@@ -68,9 +68,18 @@ it('a new Show turns an older shown entry into missed; settle() does the same at
   record(entry({ id: 'a' }))
   record(entry({ id: 'b', at: NOW + 1 }))
   expect(list(NOW).find((o) => o.id === 'a')!.status).toBe('missed')
-  expect(settle(NOW)).toEqual(['b'])
+  expect(settle().map((o) => [o.id, o.total])).toEqual([['b', entry().total]])
   expect(list(NOW).every((o) => o.status === 'missed')).toBe(true)
-  expect(settle(NOW)).toEqual([])
+  expect(settle()).toEqual([])
+})
+
+it('settle() also catches a Show of the business day before (shown at 04:58, the page reloaded at 05:01)', () => {
+  const late = Date.parse('2026-12-07T23:58:00Z') // 04:58 in Almaty: still the 7th's business day
+  record(snapshot({ id: 'n', name: '', here: true, note: '', lines: cart() }, late))
+  const cut = settle()
+  expect(cut.map((o) => [o.id, o.day])).toEqual([['n', '2026-12-07']])
+  expect(cut[0].cart.length).toBe(1)
+  expect(settle()).toEqual([])
 })
 
 it('kiosk number: 1, 2, 3 within a business day, 1 again on the next; storage trouble never repeats a number', () => {

@@ -147,6 +147,28 @@ describe('«Закрыть сейчас» и «Работать дольше» (
     expect(H.workLonger(MON(23), 60)).toEqual({ kind: 'open_until', until: new Date(TUE(1)).toISOString() })
     expect(H.workLonger(MON(23), 23 * 60 + 30)).toEqual({ kind: 'open_until', until: new Date(MON(23, 30)).toISOString() })
   })
+  it('«Работать дольше» на следующий рабочий день (после 05:00) — «на всю ночь», спросить', () => {
+    expect(H.longerOvernight(MON(14), 13 * 60 + 30)).toBe(true) // a tap of − too many: tomorrow 13:30
+    expect(H.longerOvernight(MON(22), 9 * 60)).toBe(true) // 09:00 typed for 23:00
+    expect(H.longerOvernight(MON(15), 15 * 60)).toBe(true)
+    expect(H.longerOvernight(MON(23), 60)).toBe(false) // 01:00 is still today's business day
+    expect(H.longerOvernight(MON(23), 4 * 60 + 30)).toBe(false)
+    expect(H.longerOvernight(MON(23), 5 * 60 + 30)).toBe(true)
+    expect(H.longerOvernight(MON(14), 23 * 60)).toBe(false)
+  })
+  it('первое предложение «до» — через час после закрытия, на получасе; иначе через час от сейчас', () => {
+    const late = { days: Array.from({ length: 7 }, () => open(480, 1320)) }
+    expect(H.longerGuess(late, null, MON(14))).toBe(23 * 60)
+    expect(H.longerGuess(week, null, MON(14))).toBe(60) // closes at 24:00
+    expect(H.longerGuess(week, null, SAT(13))).toBe(4 * 60) // closes Sunday 03:00
+    expect(H.longerGuess(late, null, MON(22, 10))).toBe(23 * 60 + 30) // closed: from now
+    expect(H.longerGuess(H.ALWAYS_OPEN, null, MON(14, 10))).toBe(15 * 60 + 30)
+    expect(H.longerGuess(null, null, MON(14))).toBe(15 * 60)
+    // a day to 05:00: an hour past it would be tomorrow
+    expect(H.longerGuess({ days: Array.from({ length: 7 }, () => open(480, 300)) }, null, MON(14))).toBe(15 * 60)
+    // an extension in force: past its end
+    expect(H.longerGuess(week, H.workLonger(MON(23), 60), MON(23))).toBe(2 * 60)
+  })
 })
 
 describe('Текст «закрыто» с ручной кнопкой', () => {
