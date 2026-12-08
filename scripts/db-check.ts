@@ -1072,6 +1072,15 @@ check('ops_tick dry run: offline, pending, opening, summary', async () => {
     const night = await tick('2030-01-07T23:00:00+05:00')
     expectEq(night.map((m) => m.key), ['pending', 'summary', 'summary'], 'keys at 23:00')
     expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text')
+
+    // silence while closed does not count: unseen since Monday's closing, no alert at Tuesday's opening, one 15 open
+    // minutes later
+    const { error: seenError } = await svc.from('devices').update({ last_seen: '2030-01-07T22:00:00+05:00' }).eq('id', 'db-check-kiosk')
+    if (seenError) throw new Error(`device: ${seenError.message}`)
+    expectEq((await tick('2030-01-08T08:05:00+05:00')).map((m) => m.key), ['pending', 'opening', 'summary'], 'keys at Tue 08:05')
+    const late = await tick('2030-01-08T08:15:00+05:00')
+    expectEq(late.map((m) => m.key), ['offline', 'pending', 'opening', 'summary'], 'keys at Tue 08:15')
+    expectEq(late[0].text, '⚠️ Киоск не на связи с 22:00', 'offline text after the night')
     const { count } = await svc.from('ops_state').select('key', { count: 'exact', head: true }).like('key', '%db-check-kiosk')
     expectEq(count, 0, 'dry run state rows')
   } finally {

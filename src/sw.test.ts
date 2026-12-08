@@ -8,11 +8,13 @@ const HTML = '<link rel="icon" href="/favicon.svg" /><link rel="manifest" href="
   + '<link rel="preload" href="/fonts/prata.woff2" as="font" /><script type="module" src="/assets/index-A1.js"></script>'
   + '<link rel="stylesheet" href="/assets/index-B2.css"><a href="//evil.test/x.js"></a><a href="/src/main.tsx"></a>'
 
-type Res = { ok: boolean, status: number, type: string, body: string, clone: () => Res, text: () => Promise<string> }
-const res = (body: string, status = 200, type = 'basic'): Res => ({
+type Res = { ok: boolean, status: number, type: string, body: string, clone: () => Res, text: () => Promise<string>,
+  headers: { get: (name: string) => string | null } }
+const res = (body: string, status = 200, type = 'basic', ctype = 'text/html; charset=utf-8'): Res => ({
   ok: status >= 200 && status < 300, status, type, body,
-  clone() { return res(body, status, type) },
+  clone() { return res(body, status, type, ctype) },
   text: async () => body,
+  headers: { get: (name: string) => (name.toLowerCase() === 'content-type' ? ctype : null) },
 })
 const key = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).href
 
@@ -66,8 +68,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-const online = (url: string, body = `net ${url}`, status = 200, type = 'basic') =>
-  net.set(key(url), async () => res(body, status, type))
+const online = (url: string, body = `net ${url}`, status = 200, type = 'basic', ctype?: string) =>
+  net.set(key(url), async () => res(body, status, type, ctype))
 const cached = (url: string, body: string) => cacheOf('ak-v1').put(url, res(body))
 const stored = (url: string) => stores.get('ak-v1')?.get(key(url))?.body
 
@@ -106,6 +108,44 @@ it('a navigation takes the network page and keeps it as the offline copy', async
   expect((await f.answer)!.body).toBe('new page')
   await f.settled()
   expect(stored('/')).toBe('new page')
+})
+
+it('only the app page becomes the offline copy: a photo, the manifest or a non-HTML answer opened in a tab does not', async () => {
+  await cached('/', 'saved page')
+  online('/photos/latte.webp', 'IMAGE', 200, 'basic', 'image/webp')
+  online('/manifest.webmanifest', '{}', 200, 'basic', 'application/manifest+json')
+  online('/sw.js', 'js', 200, 'basic', 'text/javascript')
+  online('/somewhere', '<html>404-ish spa page</html>')
+  for (const u of ['/photos/latte.webp', '/manifest.webmanifest', '/sw.js', '/somewhere']) {
+    const f = fire(u, { mode: 'navigate' })
+    expect((await f.answer)!.body, u).not.toBe('saved page') // the tab shows what was asked for
+    await f.settled()
+    expect(stored('/'), u).toBe('saved page')
+  }
+  online('/', 'IMAGE', 200, 'basic', 'image/webp') // the root answering something that is not a page
+  const g = fire('/', { mode: 'navigate' })
+  await g.settled()
+  expect(stored('/')).toBe('saved page')
+  online('/index.html', 'index page')
+  const h = fire('/index.html', { mode: 'navigate' })
+  await h.settled()
+  expect(stored('/')).toBe('index page')
+})
+
+it('a new page becomes the offline copy only once its build files are cached', async () => {
+  await cached('/', 'old page')
+  const page = '<script type="module" src="/assets/index-NEW.js"></script><link rel="stylesheet" href="/assets/index-NEW.css">'
+  online('/', page)
+  online('/assets/index-NEW.css', 'css') // the bundle itself does not arrive: the connection dropped
+  const f = fire('/', { mode: 'navigate' })
+  expect((await f.answer)!.body).toBe(page)
+  await f.settled()
+  expect(stored('/')).toBe('old page')
+  online('/assets/index-NEW.js', 'js')
+  const g = fire('/', { mode: 'navigate' })
+  await g.settled()
+  expect(stored('/')).toBe(page)
+  expect(stored('/assets/index-NEW.js')).toBe('js')
 })
 
 it('a navigation offline gets the saved page; with nothing saved, the browser error', async () => {

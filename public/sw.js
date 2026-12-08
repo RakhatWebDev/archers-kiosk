@@ -27,8 +27,7 @@ addEventListener('install', (e) => {
     if (!res.ok) throw new Error(`install: page ${res.status}`)
     const html = await res.clone().text()
     await save(PAGE, res)
-    const urls = [...html.matchAll(/(?:src|href)="(\/[^/"][^"]*)"/g)].map((m) => m[1])
-    await Promise.all(urls.filter((u) => cacheable(new URL(u, location.href))).map((u) =>
+    await Promise.all(named(html).filter((u) => cacheable(new URL(u, location.href))).map((u) =>
       fetch(u).then((r) => r.ok && save(u, r)).catch(() => {})))
   }))
 })
@@ -65,9 +64,24 @@ async function keep(req, res) {
   return res
 }
 
+// Same-origin files a page names: the bundle, its CSS, fonts, icons.
+const named = (html) => [...html.matchAll(/(?:src|href)="(\/[^/"][^"]*)"/g)].map((m) => m[1])
+
+// Only the app's own page becomes the offline copy: a photo, the manifest or this file opened in a tab is a navigation
+// too. And only once its hashed build files are cached: a page naming a bundle that is not would start white offline.
+async function keepPage(req, res) {
+  const path = new URL(req.url).pathname
+  if (!res.ok || (path !== '/' && path !== '/index.html') || !/^text\/html\b/i.test(res.headers.get('content-type') ?? '')) return
+  const html = await res.clone().text()
+  const build = named(html).filter((u) => isBuild(new URL(u, location.href)))
+  const ready = await Promise.all(build.map(async (u) =>
+    Boolean(await saved(u)) || fetch(u).then(async (r) => r.ok && (await save(u, r), true)).catch(() => false)))
+  if (ready.every(Boolean)) await save(PAGE, res)
+}
+
 function page(e) {
   const net = fetch(e.request)
-  e.waitUntil(net.then((res) => res.ok && save(PAGE, res.clone())).catch(() => {}))
+  e.waitUntil(net.then((res) => keepPage(e.request, res.clone())).catch(() => {}))
   const late = new Promise((resolve) => setTimeout(resolve, NAV_TIMEOUT_MS))
   return Promise.race([net, late]).then(
     async (res) => (res?.ok ? res : (await saved(PAGE)) ?? res ?? net),
