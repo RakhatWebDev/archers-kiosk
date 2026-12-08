@@ -57,8 +57,8 @@ $$;
 
 -- Helpers -------------------------------------------------------------------------------------------
 
--- {ru, kk, en} trimmed, or null when it is not valid: ru 1..p_max chars, kk/en strings up to p_max (empty or missing
--- = the kiosk shows ru).
+-- {ru, kk, en} trimmed, or null when it is not valid: ru 1..p_max chars, kk/en strings up to p_max (empty, json null
+-- or missing = the kiosk shows ru).
 create function public.menu_text(p jsonb, p_max int) returns jsonb
 language plpgsql
 immutable
@@ -73,7 +73,7 @@ begin
     return null;
   end if;
   foreach v_key in array array['ru', 'kk', 'en'] loop
-    if p ? v_key and jsonb_typeof(p -> v_key) <> 'string' then
+    if p ? v_key and jsonb_typeof(p -> v_key) not in ('string', 'null') then
       return null;
     end if;
     v_val := btrim(coalesce(p ->> v_key, ''));
@@ -194,7 +194,11 @@ begin
                                  || (v_name ->> 'ru'));
 
   if p ? 'photo' then
-    if jsonb_typeof(p -> 'photo') not in ('string', 'null') or char_length(p ->> 'photo') not between 1 and 500 then
+    -- a bundled photo's name (public/photos/<name>.webp) or a public URL in the menu-photos bucket
+    if jsonb_typeof(p -> 'photo') not in ('string', 'null')
+       or char_length(p ->> 'photo') > 500
+       or not (p ->> 'photo' ~ '^[a-z0-9][a-z0-9-]*$'
+               or p ->> 'photo' ~ '^https?://[^\s/]+/storage/v1/object/public/menu-photos/[^\s/?#]+$') then
       raise exception 'invalid_input: photo' using errcode = '22023';
     end if;
     v_photo := p ->> 'photo';
@@ -471,6 +475,10 @@ on conflict (id) do update set public = excluded.public, file_size_limit = exclu
 
 create policy "admin uploads menu photos" on storage.objects for insert to authenticated
   with check (bucket_id = 'menu-photos' and (select public.app_role()) = 'admin');
+-- An UPDATE (and an upsert) also has to pass a SELECT policy; public URLs do not go through RLS, so this one only
+-- lets the admin replace a file.
+create policy "admin reads menu photos" on storage.objects for select to authenticated
+  using (bucket_id = 'menu-photos' and (select public.app_role()) = 'admin');
 create policy "admin replaces menu photos" on storage.objects for update to authenticated
   using (bucket_id = 'menu-photos' and (select public.app_role()) = 'admin')
   with check (bucket_id = 'menu-photos' and (select public.app_role()) = 'admin');
@@ -480,8 +488,9 @@ create policy "admin replaces menu photos" on storage.objects for update to auth
 -- The body of 20261208000000_discounts.sql (both advisory locks, the rate limit, guarded casts, priced_at
 -- discounts, price_mismatch, and price_changed for an old kiosk) with:
 --   * no 'paused' answer, and no 'unavailable' answer: a stop-listed or archived drink, size or add-on is stored
---     and noted in one kiosk_events 'unavailable' row with kept = true. A size counts as its drink;
---   * p_kiosk_no, the kiosk's own order number, stored as given.
+--     and noted in one kiosk_events 'unavailable' row with kept = true. A size counts as its drink; an add-on no
+--     longer in the drink's groups, or over its group's max_select, is noted as an add-on;
+--   * p_kiosk_no, the kiosk's own order number, stored when 1..9999 (else null: never a reason to refuse).
 -- Dropped first: a 7th parameter beside the old 6-argument function would be an overload that PostgREST cannot
 -- choose between (PGRST203). Old kiosks' 6 named arguments resolve to this one through the default.
 drop function public.place_order(uuid, jsonb, text, boolean, text, int);
@@ -593,23 +602,25 @@ begin
     end if;
     v_mod_ids := array(select jsonb_array_elements_text(v_line -> 'modifier_ids'));
 
-    select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name_ru', m.name ->> 'ru', 'price', m.price)
-                              order by m.sort), '[]'),
-           coalesce(sum(m.price), 0),
+    -- An add-on outside this drink's groups, or over its group's max, means the menu changed after the kiosk read it
+    -- (save_product, save_modifier, set_group_max): kept and noted like an off add-on, never refused.
+    select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name_ru', x.name ->> 'ru', 'price', x.price)
+                              order by x.sort), '[]'),
+           coalesce(sum(x.price), 0),
            count(*),
-           v_off_mods || coalesce(array_agg(m.id) filter (where not m.available or m.archived), '{}')
+           v_off_mods || coalesce(array_agg(x.id) filter (where x.off), '{}')
       into v_mods, v_mods_price, v_mods_found, v_off_mods
-      from public.modifiers m
-      join public.product_modifier_groups g on g.group_id = m.group_id and g.product_id = v_product.id
-     where m.id = any(v_mod_ids);
-    -- Equal only if every element is a distinct modifier of this drink's groups (no unknown, null or repeat).
+      from (select m.id, m.name, m.price, m.sort,
+                   not m.available or m.archived
+                   or not exists (select 1 from public.product_modifier_groups g
+                                  where g.group_id = m.group_id and g.product_id = v_product.id)
+                   or count(*) over (partition by m.group_id) > mg.max_select as off
+              from public.modifiers m
+              join public.modifier_groups mg on mg.id = m.group_id
+             where m.id = any(v_mod_ids)) x;
+    -- Equal only if every element is a distinct known modifier (no unknown, null or repeat).
     if v_mods_found <> cardinality(v_mod_ids) then
       raise exception 'invalid_input: modifier at lines[%]', v_i using errcode = '22023';
-    end if;
-    if exists (select 1 from public.modifiers m join public.modifier_groups mg on mg.id = m.group_id
-               where m.id = any(v_mod_ids)
-               group by mg.id, mg.max_select having count(*) > mg.max_select) then
-      raise exception 'invalid_input: too many modifiers in a group at lines[%]', v_i using errcode = '22023';
     end if;
 
     if not v_product.available or v_product.archived or v_size.archived then
@@ -659,7 +670,8 @@ begin
     returning c.last into v_number;
 
   insert into public.orders (id, biz_day, number, here, name, comment, total, kiosk_user, price_mismatch, kiosk_no)
-  values (p_id, v_day, v_number, p_here, p_name, p_comment, v_stored, auth.uid(), v_mismatch, p_kiosk_no);
+  values (p_id, v_day, v_number, p_here, p_name, p_comment, v_stored, auth.uid(), v_mismatch,
+          case when p_kiosk_no between 1 and 9999 then p_kiosk_no end);
 
   insert into public.order_items (order_id, product_id, size_id, qty, unit_price, title, size_ml, mods,
                                   base_price, discount_pct)

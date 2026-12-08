@@ -49,6 +49,7 @@ export async function cleanTestData(since?: string): Promise<string> {
   out.push(`admin_events ${n}`)
   // Menu-editor rows only with `since`: outside one run they are the owner's real edits. db-check makes its own
   // drinks and add-ons (a 'product'/'modifier' row with no `before`) and touches no real one but the extra group.
+  // A drink the owner adds with the same admin account during the run is deleted too: db-check warns at its start.
   if (since) out.push(await cleanMenuEdits(sb, admin, since, del))
   return out.join(', ')
 }
