@@ -12,7 +12,8 @@ import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { Receipt } from './StaffOrders'
 import { Staff } from './Staff'
-import { Keyboard, typeChar } from './Keyboard'
+import { Keyboard } from './Keyboard'
+import { typeChar } from './typeChar'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
@@ -115,7 +116,7 @@ export default function Kiosk() {
   const accepting = useRef(false)
   const prevScreen = useRef<Screen>('splash')
   const onlyBarista = useRef<HTMLParagraphElement>(null)
-  const lastTouch = useRef(Date.now())
+  const lastTouch = useRef(0) // set when the idle countdown starts watching, before it is ever read
   const cardPhoto = useRef<HTMLElement | null>(null)
   const menuEl = useRef<HTMLDivElement>(null)
   const gridEl = useRef<HTMLElement>(null)
@@ -361,6 +362,7 @@ export default function Kiosk() {
   }, [screen])
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the countdown ticks in an interval; at 0 reset() also clears refs, the DOM and re-reads
     if (idle !== null && idle <= 0) reset()
   }, [idle])
 
@@ -389,9 +391,7 @@ export default function Kiosk() {
   if (open && !openP) setOpen(null)
   // A re-read menu may have dropped a drink, size or option: the cart, the totals and the barista read only what is left.
   const lines = pruneCart(cart)
-  useEffect(() => {
-    if (lines !== cart) setCart(lines)
-  })
+  if (lines !== cart) setCart(lines) // pruneCart returns the same array once nothing is left to prune
   // count, total and saving over the lines that can still be ordered: the bar, the cart and the barista always agree
   const { count, total, saving, anyOff } = cartSums(lines)
 
@@ -477,6 +477,9 @@ export default function Kiosk() {
   }
 
   useEffect(() => {
+    // An effect, not a render-time update: the screen being left must commit first, so the Show's record and exit
+    // effects above see it.
+    // oxlint-disable-next-line react/set-state-in-effect
     if (screen === 'cart' && lines.length === 0) setScreen('menu')
     // something ran out (or left the menu) after the cart: the guest sees it marked there before the barista does
     if (screen === 'show' && accepting.current) return

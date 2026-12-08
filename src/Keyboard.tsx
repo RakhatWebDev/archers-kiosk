@@ -24,18 +24,6 @@ const POP_MIN = 90 // ms a callout stays up
 const SLIDE = 16 // px past ⌫ that stops its repeat
 const POOL = 4 // callouts: one per finger
 
-/**
- * Append a typed key. Names capitalise the start and each part after a space or «-» («Анна-Мария»), notes only the
- * first letter («Без сахара»). No leading space, «-» or «,», no doubled separator, never past `max`.
- */
-export function typeChar(value: string, ch: string, max: number, caps: 'words' | 'sentence'): string {
-  if (value.length >= max) return value
-  const sep = /[ -]$/.test(value)
-  if (/^[ ,-]$/.test(ch) && (value === '' || sep || (ch === ',' && value.endsWith(',')))) return value
-  const upper = value === '' || (caps === 'words' && sep)
-  return value + (upper ? ch.toUpperCase() : ch.toLowerCase())
-}
-
 type Props = {
   lang: Lang // the guest's language: names the Cyrillic layout (РУС / ҚАЗ) and the space bar
   upper: boolean // the keycaps show the case the next letter takes

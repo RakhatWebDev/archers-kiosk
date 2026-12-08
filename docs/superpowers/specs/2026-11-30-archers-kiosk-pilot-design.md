@@ -31,7 +31,7 @@
 ## Ограничения
 
 - Стек прототипа: Vite + React 19 + TS + Tailwind v4. Сервер — Supabase (Postgres, Auth, Realtime, RPC), проект на аккаунте заказчика (Supabase сам выбрал Tokyo). Изменения базы — миграции в `supabase/migrations`, применяет исполнитель через Supabase CLI (`supabase login` сделан на машине заказчика, пароль БД в `.env.local`).
-- Прототип не трогаем: ссылка archers-kiosk.vercel.app остаётся как есть (метка `prototype-v1`). Рабочая версия — отдельный проект Vercel `archers-app`.
+- Прототип не трогаем: ссылка archers-kiosk.vercel.app остаётся как есть (метка `prototype-v1`). Рабочая версия — отдельный проект Vercel `archers-app`. *(С 2026-12-08 рабочая версия живёт на Cloudflare Workers: https://archers-app.archers-coffee.workers.dev, деплой — `npm run deploy`.)*
 - Устройства: в рабочей версии киоск — планшет в портрете; бариста — любой планшет. Сейчас планшетов нет: проверяем на iPhone (киоск) + ноутбук (бариста).
 - Время: бизнес-день по Asia/Almaty с переходом в 05:00 (настройка).
 - Бюджет КП 600 000 ₸, 5–6 недель: всё, что вне целей, — отдельно.

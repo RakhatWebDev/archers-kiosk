@@ -3,7 +3,7 @@ import {
   PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
-import { typeChar } from './Keyboard'
+import { typeChar } from './typeChar'
 
 afterEach(() => { setMenu(SEED); setClockOffset(0) })
 

@@ -1,32 +1,42 @@
-# React + TypeScript + Vite
+# Archer's Coffee — self-order kiosk
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A self-order kiosk for one coffee shop: guests build an order on an iPad in Russian, Kazakh or English and show it
+to the barista, who takes payment at the till (Quick Resto). The owner runs the menu, prices, discounts and opening
+hours from the admin; failures reach a Telegram group.
 
-Currently, two official plugins are available:
+- **Live:** https://archers-app.archers-coffee.workers.dev (kiosk) · `#/admin` (admin) · `#/login` (staff sign-in)
+- **Stack:** Vite, React 19, TypeScript, Tailwind v4, Vitest, oxlint; Supabase (Postgres RPCs under RLS, Auth,
+  Storage, pg_cron, pg_net, Vault); Cloudflare Workers static assets (`wrangler.jsonc`).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Scripts
 
-## React Compiler
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server. `#/dev-kiosk` and `#/dev-admin` run on an in-memory fake DB, no Supabase needed. |
+| `npm test` | Vitest. |
+| `npm run lint` | oxlint. |
+| `npm run build` | `tsc -b` + `vite build` (needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`). |
+| `npm run sb -- <args>` | Supabase CLI with `.env.local` loaded, e.g. `npm run sb -- db push --remote --dry-run`. |
+| `npm run db:check` | Checks the live database end to end. Writes test rows and cleans them up. |
+| `npm run db:clean` | Removes what `db:check` leaves in the database (test-kiosk orders and events, test journal rows). |
+| `npm run db:users` | Creates or updates the kiosk / barista / admin users; `-- --sync` pushes edited passwords. |
+| `npm run deploy` | Builds and deploys to Cloudflare Workers. |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github/workflows/ci.yml`) runs
+`tsc -b`, oxlint and Vitest on every push and pull request to `app`.
 
-## Expanding the Oxlint configuration
+## Deploy
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+1. Apply new migrations first: `npm run sb -- db push --remote --dry-run`, then without `--dry-run`.
+2. `npm run db:check`.
+3. `npm run deploy`. The iPad picks the new build up by itself on the idle splash within 5 minutes.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
+A new client needs the new database columns, so migrations always go before the deploy.
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Guides (Russian)
+
+- [Owner: menu, hours, discounts, Telegram](docs/guides/owner.md)
+- [iPad setup](docs/guides/ipad-setup.md)
+- [Barista](docs/guides/barista.md)
+
+Design specs and plans: `docs/superpowers/`.

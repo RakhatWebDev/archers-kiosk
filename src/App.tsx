@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import Kiosk from './Kiosk'
 import Admin from './Admin'
-import Login, { useSession } from './Login'
+import Login from './Login'
+import { useSession } from './session'
 import { Mark } from './Drink'
 import { UI } from './data'
 

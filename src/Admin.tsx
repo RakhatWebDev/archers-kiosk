@@ -65,6 +65,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
       if (n === loads.current) setLoadError(errText({ code: (e as { code?: string }).code, message: e instanceof Error ? e.message : String(e) }))
     }
   }, [db])
+  // oxlint-disable-next-line react/set-state-in-effect -- the first read: load() sets state only after its await
   useEffect(() => void load(), [load])
 
   /**
