@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { cleanTestData } from './clean-test-data.ts'
 import { loadEnv } from './env.ts'
 
 loadEnv()
 const url = process.env.VITE_SUPABASE_URL ?? ''
 const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? ''
+const STARTED = new Date(Date.now() - 60_000).toISOString() // a minute of slack for clock skew with the server
 
 type Fn = () => Promise<void>
 const checks: [string, Fn][] = []
@@ -660,5 +662,7 @@ check('discount: the kiosk logs not_accepted', async () => {
 
 // Registered last, so it runs after 'rate limit'.
 finalCheck('settings back at launch values', expectLaunchSettings)
+// The working database is shared with the real kiosk: leave no test orders, events or journal rows behind.
+finalCheck('test data removed', async () => console.log(`  removed: ${await cleanTestData(STARTED)}`))
 
 setTimeout(run) // deferred so checks appended anywhere in this file still register
