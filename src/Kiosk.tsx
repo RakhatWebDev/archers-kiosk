@@ -266,8 +266,10 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
-  // a reload in the middle of a Show leaves no order «на экране»
-  useEffect(() => settle(), [])
+  // a reload in the middle of a Show leaves no order «на экране», and counts as not accepted
+  useEffect(() => {
+    for (const id of settle()) logEvent('not_accepted', id, { reason: 'reload' })
+  }, [])
 
 
   // the page speaks the guest's language (the barista card keeps lang="ru"); Admin and Login are Russian

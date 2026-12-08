@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react'
 import { UI } from './data'
 import { MENU_KEY } from './menuRows'
 import { Mark } from './Drink'
+import { reportError } from './sync'
 
 /** A render crash shows a branded screen, drops the menu cache (a bad cache may be the cause) and reloads. */
 export default class ErrorBoundary extends Component<{ children: ReactNode }, { crashed: boolean }> {
@@ -11,8 +12,9 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
     return { crashed: true }
   }
 
-  componentDidCatch() {
-    // The only storage call: the outbox (ak.outbox.v1) holds accepted orders and must survive.
+  componentDidCatch(error: unknown) {
+    reportError(error, 'render')
+    // The only removal: the outbox (ak.outbox.v1) holds accepted orders and must survive.
     try { localStorage.removeItem(MENU_KEY) } catch { /* storage blocked: the reload still helps */ }
     // Reload only once the page is reachable: offline, with no service worker, Safari shows its offline page,
     // which nobody can leave under Guided Access.

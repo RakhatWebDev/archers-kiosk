@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ORDERS_KEY, ORDERS_MAX, isCartLine, list, mark, record, settle, snapshot, type Entry } from './orders'
+import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { SEED, addLine, setMenu, type CartLine } from './data'
 import { bizDay } from './discount'
 import { ruleFromRow } from './discount'
@@ -67,8 +67,28 @@ it('a new Show turns an older shown entry into missed; settle() does the same at
   record(entry({ id: 'a' }))
   record(entry({ id: 'b', at: NOW + 1 }))
   expect(list(NOW).find((o) => o.id === 'a')!.status).toBe('missed')
-  settle(NOW)
+  expect(settle(NOW)).toEqual(['b'])
   expect(list(NOW).every((o) => o.status === 'missed')).toBe(true)
+  expect(settle(NOW)).toEqual([])
+})
+
+it('kiosk number: 1, 2, 3 within a business day, 1 again on the next; storage trouble never repeats a number', () => {
+  expect([nextKioskNo('2026-12-08'), nextKioskNo('2026-12-08'), nextKioskNo('2026-12-08')]).toEqual([1, 2, 3])
+  expect(JSON.parse(store.get(KIOSKNO_KEY)!)).toEqual({ day: '2026-12-08', last: 3 })
+  expect(nextKioskNo('2026-12-09')).toBe(1)
+  expect(nextKioskNo('2026-12-09')).toBe(2)
+  // a corrupt value starts the day over only if memory knows nothing better
+  store.set(KIOSKNO_KEY, '{nope')
+  expect(nextKioskNo('2026-12-09')).toBe(3)
+  // a failed write: memory carries on
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('blocked') }, removeItem: () => {} })
+  expect(nextKioskNo('2026-12-09')).toBe(4)
+})
+
+it('an entry may carry its kiosk number; an old entry without one stays valid', () => {
+  expect(isEntry(entry())).toBe(true)
+  expect(isEntry(entry({ no: 12 }))).toBe(true)
+  for (const no of [0, 1.5, '12', null]) expect(isEntry({ ...entry(), no }), String(no)).toBe(false)
 })
 
 it('corrupt JSON, a foreign value and bad entries read as nothing', () => {

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { lineKey, SEED, setMenu, type CartLine, type Menu } from './data'
-import { parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type EventArgs, type Job } from './outbox'
+import { MAX_ATTEMPTS, drain, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type Job } from './outbox'
 
 afterEach(() => setMenu(SEED))
 
@@ -92,20 +92,41 @@ it('a recorded order leaves the outbox', () => {
     .toEqual({ keep: null, log: null, stop: false })
 })
 
-it('keeps the order on network, session, timeout, rate-limit, auth and unknown answers', () => {
-  for (const a of [
-    'no_session', 'timeout', fetchFailed,
-    answer(null, { code: '42501', message: 'permission denied for function place_order' }),
-    answer(null, { code: 'PGRST301', message: 'JWT expired' }),
-    answer({ status: 'rate_limited' }), answer({ status: 'weird' }), answer(null),
-  ] as Answer[]) {
+it('stops the run, job untouched, on network, session, timeout and rate-limit answers', () => {
+  for (const a of ['no_session', 'timeout', fetchFailed, answer({ status: 'rate_limited' })] as Answer[]) {
     const s = settle(job, a)
     expect(s.keep, JSON.stringify(a)).toBe(job)
     expect(s).toEqual({ keep: job, log: null, stop: true })
   }
 })
 
-it('resends once with the server total', () => {
+it('keeps an accepted order on paused, unavailable, auth, unknown and empty answers, counting attempts', () => {
+  for (const a of [
+    answer({ status: 'paused' }), answer({ status: 'unavailable', product_ids: ['latte'], modifier_ids: ['m-oat'] }),
+    answer(null, { code: '42501', message: 'permission denied for function place_order' }),
+    answer(null, { code: 'PGRST301', message: 'JWT expired' }), answer({ status: 'weird' }), answer(null),
+  ] as Answer[]) {
+    expect(settle(job, a), JSON.stringify(a)).toEqual({ keep: { ...job, attempts: 1 }, log: null, stop: false })
+  }
+  expect(settle({ ...job, attempts: 2 }, answer({ status: 'paused' })).keep).toEqual({ ...job, attempts: 3 })
+})
+
+it('the fifth failed attempt logs send_failed once; the order stays', () => {
+  let j: Job = job
+  const logs: unknown[] = []
+  for (let i = 0; i < 8; i++) {
+    const s = settle(j, answer(null, { code: '42501', message: 'forbidden' }))
+    if (s.log) logs.push(s.log)
+    j = s.keep!
+  }
+  expect(MAX_ATTEMPTS).toBe(5)
+  expect(j).toEqual({ ...job, attempts: 8 })
+  expect(logs).toEqual([{ p_kind: 'send_failed', p_order: A, p_detail: { reason: '42501 forbidden' } }])
+  expect(settle({ ...job, attempts: 4 }, answer({ status: 'unavailable' })).log)
+    .toEqual({ p_kind: 'send_failed', p_order: A, p_detail: { reason: 'unavailable' } })
+})
+
+it('resends with the server total; a second disagreement keeps the order too', () => {
   const first = settle(job, answer({ status: 'price_changed', total: 2300, lines: [{ index: 0, unit_price: 2300 }] }))
   expect(first).toEqual({
     keep: { ...job, repriced: true, args: { ...job.args, p_expected_total: 2300 } },
@@ -113,20 +134,23 @@ it('resends once with the server total', () => {
     stop: false,
   })
   expect(settle(first.keep!, answer({ status: 'price_changed', total: 2400, lines: [{ index: 0, unit_price: 2400 }] }))).toEqual({
-    keep: null, log: { p_kind: 'price_changed', p_order: A, p_detail: { was: 2300, now: 2400, dropped: true } }, stop: false,
+    keep: { ...job, repriced: true, attempts: 1, args: { ...job.args, p_expected_total: 2400 } },
+    log: { p_kind: 'price_changed', p_order: A, p_detail: { was: 2300, now: 2400 } },
+    stop: false,
+  })
+  // a total that would make the job malformed (parseOutbox would drop it) is not taken
+  expect(settle(job, answer({ status: 'price_changed', total: 'x' }))).toEqual({ keep: { ...job, attempts: 1 }, log: null, stop: false })
+})
+
+it('only bad input (22023) drops an order, logging the whole order', () => {
+  expect(settle(job, answer(null, { code: '22023', message: 'invalid_input: name' }))).toEqual({
+    keep: null,
+    log: { p_kind: 'send_failed', p_order: A, p_detail: { reason: '22023 invalid_input: name', order: job.args } },
+    stop: false,
   })
 })
 
-it('drops sold-out, paused and invalid orders and logs why', () => {
-  const dropped = (p_kind: EventArgs['p_kind'], p_detail: object) => ({ keep: null, log: { p_kind, p_order: A, p_detail }, stop: false })
-  expect(settle(job, answer({ status: 'unavailable', product_ids: ['latte'], modifier_ids: ['m-oat'] })))
-    .toEqual(dropped('unavailable', { product_ids: ['latte'], modifier_ids: ['m-oat'] }))
-  expect(settle(job, answer({ status: 'paused' }))).toEqual(dropped('send_failed', { reason: 'paused' }))
-  expect(settle(job, answer(null, { code: '22023', message: 'invalid_input: name' })))
-    .toEqual(dropped('send_failed', { reason: '22023 invalid_input: name' }))
-})
-
-it('event jobs leave on success or bad input, stay otherwise', () => {
+it('event jobs leave on success or bad input, stop on the network, retry other errors up to 5 times', () => {
   const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'send_failed', p_order: A, p_detail: { reason: 'paused' } } }
   for (const a of [answer(null), answer(null, { code: '22023', message: 'invalid_input: detail' })]) {
     expect(settle(ev, a)).toEqual({ keep: null, log: null, stop: false })
@@ -136,4 +160,79 @@ it('event jobs leave on success or bad input, stay otherwise', () => {
     expect(s.keep).toBe(ev)
     expect(s).toEqual({ keep: ev, log: null, stop: true })
   }
+  const denied = answer(null, { code: '42501', message: 'forbidden' })
+  expect(settle(ev, denied)).toEqual({ keep: { ...ev, attempts: 1 }, log: null, stop: false })
+  // an event is not an order: after the fifth refusal it goes, without a send_failed about itself
+  expect(settle({ ...ev, attempts: 4 }, denied)).toEqual({ keep: null, log: null, stop: false })
+})
+
+it('client_error events and the kiosk number are well-formed; attempts must be a count', () => {
+  const ce: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'client_error', p_order: null, p_detail: { where: 'window', msg: 'x' } } }
+  const numbered: Job = { ...job, id: uuid(), attempts: 3, args: { ...job.args, p_kiosk_no: 12 } }
+  numbered.args.p_id = numbered.id
+  expect(parseOutbox(JSON.stringify([ce, numbered]))).toEqual([ce, numbered])
+  for (const bad of [{ ...numbered, attempts: -1 }, { ...numbered, attempts: 1.5 }, { ...numbered, args: { ...numbered.args, p_kiosk_no: 'x' } },
+    { ...numbered, args: { ...numbered.args, p_kiosk_no: 0 } }])
+    expect(parseOutbox(JSON.stringify([bad])), JSON.stringify(bad)).toEqual([])
+  setMenu(IDS)
+  expect(rpcArgs({ id: 'X', lines: [latte([], 1)], name: '', here: true, note: '', no: 7 }).p_kiosk_no).toBe(7)
+  expect('p_kiosk_no' in rpcArgs({ id: 'X', lines: [latte([], 1)], name: '', here: true, note: '' })).toBe(false)
+})
+
+/** An outbox in memory and a server that answers per job. */
+function harness(jobs: Job[], reply: (j: Job, n: number) => Answer) {
+  let list = jobs
+  const calls: string[] = []
+  const io = {
+    read: () => list,
+    write: (l: Job[]) => void (list = l),
+    call: async (j: Job) => {
+      calls.push(j.fn === 'place_order' ? j.id : `${j.fn}:${j.args.p_kind}`)
+      return reply(j, calls.length)
+    },
+  }
+  return { io, calls, list: () => list }
+}
+const B = '00000000-0000-4000-8000-00000000000b'
+const jobB: Job = { ...job, id: B, args: { ...job.args, p_id: B } }
+const ok = answer({ status: 'ok' })
+
+it('a stuck job at the head does not hold back the ones behind it', async () => {
+  const h = harness([job, jobB], (j) => (j.id === A ? answer(null, { code: '42501', message: 'forbidden' }) : ok))
+  await drain(h.io)
+  expect(h.calls).toEqual([A, B])
+  expect(h.list()).toEqual([{ ...job, attempts: 1 }])
+})
+
+it('an order for a drink the owner just stop-listed or archived: an old server\'s answer keeps it, the rest go out', async () => {
+  const h = harness([job, jobB], (j) => (j.id === A ? answer({ status: 'unavailable', product_ids: ['latte'] }) : ok))
+  await drain(h.io)
+  expect(h.calls).toEqual([A, B])
+  expect(h.list()).toEqual([{ ...job, attempts: 1 }])
+  // the next run tries it again; today's server stores it
+  const again = harness(h.list(), () => ok)
+  await drain(again.io)
+  expect(again.list()).toEqual([])
+})
+
+it('a run calls each job once, re-sends a just-repriced order at once, and stops on the network', async () => {
+  const h = harness([job, jobB], (_, n) => (n === 1 ? answer({ status: 'price_changed', total: 2300 }) : n === 4 ? 'timeout' : ok))
+  await drain(h.io)
+  // A repriced → A again (ok) → B (ok) → the price_changed event (timeout: stop)
+  expect(h.calls).toEqual([A, A, B, 'log_kiosk_event:price_changed'])
+  expect(h.list()).toEqual([expect.objectContaining({ fn: 'log_kiosk_event', args: expect.objectContaining({ p_kind: 'price_changed' }) })])
+  const stuck = harness([job, jobB], () => answer({ status: 'weird' }))
+  await drain(stuck.io)
+  expect(stuck.calls).toEqual([A, B])
+})
+
+it('a job queued while a call is out is kept and sent in the same run', async () => {
+  const late: Job = { ...jobB }
+  const h = harness([job], (j) => {
+    if (j.id === A) h.io.write([...h.io.read(), late])
+    return ok
+  })
+  await drain(h.io)
+  expect(h.calls).toEqual([A, B])
+  expect(h.list()).toEqual([])
 })

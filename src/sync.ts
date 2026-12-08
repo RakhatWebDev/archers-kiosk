@@ -1,10 +1,10 @@
 // The kiosk's only Supabase glue: re-reads the menu into a localStorage cache and flushes the outbox one job at a time.
 // Every decision lives in the tested pure modules (menuRows.ts, outbox.ts).
 import { supabase } from './lib/supabase'
-import { setClockOffset, setMenu, type CartLine } from './data'
+import { serverNow, setClockOffset, setMenu, type CartLine } from './data'
 import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
-import { OUTBOX_KEY, REQUEST_MS, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type EventArgs, type Job } from './outbox'
+import { OUTBOX_KEY, REQUEST_MS, drain, parseOutbox, pushJob, rpcArgs, uuid, within, type EventArgs, type Job } from './outbox'
 
 // pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
 export type KioskStatus = { ready: boolean; paused: boolean; pending: number; hours: Hours | null; override: Override }
@@ -148,26 +148,20 @@ const refresh = singleFlight(async () => {
 const build = () =>
   (document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '').split('/').pop()?.slice(0, 40) || 'dev'
 
-/** The devices row ops_tick watches: alive, its build, its outbox. p_error: Task 5's last client error (null until then). */
+// The last reportError() of this page load (ISO, server clock), for the devices row.
+let lastError: string | null = null
+let reported = 0
+
+/** The devices row ops_tick watches: alive, its build, its outbox, its last client error. */
 async function beat() {
-  const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: null }
+  const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: lastError }
   if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
   await guarded(() => supabase.rpc('heartbeat', args))   // a failed beat is only a missed one: ops_tick waits 15 minutes
 }
 
 const flush = singleFlight(async () => {
   if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
-  for (;;) {
-    const job = readOutbox()[0]
-    if (!job) return
-    const { keep, log, stop } = settle(job, await guarded(() => supabase.rpc(job.fn, job.args)))
-    // A fresh read: accept() may have pushed a job while the call was out.
-    let list = readOutbox()
-    list = keep ? list.map((j) => (j.id === job.id ? keep : j)) : list.filter((j) => j.id !== job.id)
-    if (log) list = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args: log })
-    writeOutbox(list)
-    if (stop) return   // stops only on an unchanged job; a repriced one is the head again and goes out at once
-  }
+  await drain({ read: readOutbox, write: writeOutbox, call: (job) => guarded(() => supabase.rpc(job.fn, job.args)) })
 })
 
 /** Re-read the menu and flush the outbox. */
@@ -195,7 +189,7 @@ export function start(): () => void {
  * Queues the order and returns its id at once; the outbox records it in the background. A recovered order from
  * «Последние заказы» passes its own id, so place_order sees the same p_id and records it once.
  */
-export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number }): string {
+export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): string {
   const args = rpcArgs({ ...o, id: o.id ?? uuid() })
   writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
   flush()
@@ -206,4 +200,19 @@ export function accept(o: { id?: string; lines: CartLine[]; name: string; here: 
 export function logEvent(p_kind: EventArgs['p_kind'], p_order: string | null, p_detail: Record<string, unknown>): void {
   writeOutbox(pushJob(readOutbox(), { id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order, p_detail } }))
   flush()
+}
+
+/**
+ * An unhandled error on the kiosk: one client_error event (where it happened and the message, never the order), at
+ * most 5 per page load so a failing loop cannot flood the outbox, and its time for the next heartbeat. Never throws:
+ * it runs inside error handlers. Staff pages report nothing: their roles cannot write kiosk events.
+ */
+export function reportError(e: unknown, where: string): void {
+  try {
+    if (/^#\/(admin|login|dev-admin)/.test(location.hash)) return
+    lastError = new Date(serverNow()).toISOString()
+    if (reported >= 5) return
+    reported++
+    logEvent('client_error', null, { where, msg: String(e).slice(0, 200) })
+  } catch { /* storage full or blocked: the heartbeat still carries the time */ }
 }

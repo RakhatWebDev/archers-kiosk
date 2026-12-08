@@ -9,6 +9,7 @@ import {
 
 export const ORDERS_KEY = 'ak.orders.v1'
 export const ORDERS_MAX = 30
+export const KIOSKNO_KEY = 'ak.kioskno.v1'
 
 export type Status = 'shown' | 'accepted' | 'missed' | 'changed'
 export const STATUS_RU: Record<Status, string> = { shown: 'на экране', accepted: 'принят', missed: 'не принят', changed: 'изменён' }
@@ -20,11 +21,11 @@ export type OrderLine = { qty: number; name: string; ml: number | null; mods: st
 /**
  * id: the place_order p_id. day: the business day it was shown. lines: the card's text (a later menu edit does not
  * change history). cart: the raw lines with their moments, so «Принять» sends the same order at the same prices.
- * saving: the card's «Скидка» (0 = none).
+ * saving: the card's «Скидка» (0 = none). no: the number the guest was shown (entries saved before it have none).
  */
 export type Entry = {
   id: string; at: number; day: string; name: string; here: boolean; note: string; total: number; saving: number
-  status: Status; lines: OrderLine[]; cart: CartLine[]
+  status: Status; lines: OrderLine[]; cart: CartLine[]; no?: number
 }
 
 // ---- validation: localStorage is a trust boundary (cart goes to the order path) ----
@@ -38,6 +39,7 @@ export const isCartLine = (c: unknown): c is CartLine => isObj(c) && str(c.key) 
 export const isEntry = (o: unknown): o is Entry => isObj(o) && str(o.id) && Number.isFinite(o.at) && str(o.day) && str(o.name)
   && typeof o.here === 'boolean' && str(o.note) && int(o.total) && int(o.saving) && Object.hasOwn(NEXT, o.status as string)
   && Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every(isLine) && Array.isArray(o.cart) && o.cart.length > 0 && o.cart.every(isCartLine)
+  && (o.no === undefined || int(o.no, 1))
 
 let mem: Entry[] = []
 let broken = false // the last write failed: this session's truth is `mem`
@@ -116,10 +118,28 @@ export function mark(id: string | null, status: Status, now = serverNow()): bool
   return true
 }
 
-/** Page load: no order is on screen, so every 'shown' becomes 'missed'. */
-export function settle(now = serverNow()) {
+/** Page load: no order is on screen, so every 'shown' becomes 'missed'. Returns their ids (a reload cut their Show). */
+export function settle(now = serverNow()): string[] {
   const all = list(now)
-  if (all.some((o) => o.status === 'shown')) write(all.map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o)))
+  const ids = all.filter((o) => o.status === 'shown').map((o) => o.id)
+  if (ids.length) write(all.map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o)))
+  return ids
+}
+
+// The last number handed out, should storage fail: a number must never repeat within a day.
+let lastNo = { day: '', last: 0 }
+
+/**
+ * The guest's order number: 1, 2, 3… within business day `day`, from 1 again on the next. The server's own number
+ * exists only after «принято», and the kiosk may be offline; with one kiosk, numbers never collide. Never throws.
+ */
+export function nextKioskNo(day: string): number {
+  let stored: unknown = null
+  try { stored = JSON.parse(localStorage.getItem(KIOSKNO_KEY) ?? 'null') } catch { /* corrupt or blocked: memory */ }
+  const fromStore = isObj(stored) && stored.day === day && int(stored.last, 1) ? (stored.last as number) : 0
+  lastNo = { day, last: Math.max(fromStore, lastNo.day === day ? lastNo.last : 0) + 1 }
+  try { localStorage.setItem(KIOSKNO_KEY, JSON.stringify(lastNo)) } catch { /* full or blocked: memory carries on */ }
+  return lastNo.last
 }
 
 /** What the full price would have been: «Без скидки» on the card. */
