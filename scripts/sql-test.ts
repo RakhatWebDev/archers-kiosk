@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { testDatabaseVerdict } from './sql-test-guard.ts'
+import { testDatabaseVerdict, urlParams } from './sql-test-guard.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const MIGRATIONS = join(root, 'supabase/migrations')
@@ -30,7 +30,7 @@ try {
   process.exit(2)
 }
 // The fresh database replaces the URL's path; a dbname parameter would win over it and run the suite elsewhere.
-if (server.searchParams.has('dbname')) {
+if (urlParams(given ?? '').some(([k]) => k === 'dbname')) {
   console.error('test:sql отказ: уберите dbname= из DATABASE_URL, база указывается в пути')
   process.exit(2)
 }

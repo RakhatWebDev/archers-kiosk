@@ -9,14 +9,19 @@ export type TestDbVerdict = { ok: true } | { ok: false; reason: string }
 // supabase.co (db.<ref>.supabase.co) and supabase.com (<region>.pooler.supabase.com) with any subdomain
 const SUPABASE_HOST = /(^|\.)supabase\.(co|com)$/
 
+// The query parameters as libpq reads them: keys and values percent-decoded (servic%65= is service=), keys lower-cased
+export function urlParams(url: string): [string, string][] {
+  const query = url.includes('?') ? url.slice(url.indexOf('?') + 1).replace(/#.*$/, '') : ''
+  return [...new URLSearchParams(query)].map(([k, v]) => [k.toLowerCase(), v])
+}
+
 export function urlHosts(url: string): string[] {
   const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
   const end = rest.search(/[/?#]/)
   const authority = end < 0 ? rest : rest.slice(0, end)
   const hostPart = authority.slice(authority.lastIndexOf('@') + 1)
   const hosts = hostPart.split(',').map((h) => (h.startsWith('[') ? h.slice(1, h.indexOf(']')) : h.replace(/:\d*$/, '')))
-  const query = url.includes('?') ? url.slice(url.indexOf('?') + 1).replace(/#.*$/, '') : ''
-  for (const [k, v] of new URLSearchParams(query)) if (k === 'host' || k === 'hostaddr') hosts.push(...v.split(','))
+  for (const [k, v] of urlParams(url)) if (k === 'host' || k === 'hostaddr') hosts.push(...v.split(','))
   return hosts.map((h) => {
     let s = h
     try {
@@ -31,7 +36,7 @@ export function urlHosts(url: string): string[] {
 export function testDatabaseVerdict(url: string | undefined): TestDbVerdict {
   if (!url) return { ok: false, reason: 'DATABASE_URL не задан: укажите одноразовую PostgreSQL, например postgres://postgres:postgres@127.0.0.1:5432/postgres' }
   if (!/^postgres(ql)?:\/\//i.test(url)) return { ok: false, reason: 'DATABASE_URL должен начинаться с postgres:// или postgresql://' }
-  if (/[?&]service=/i.test(url)) return { ok: false, reason: 'DATABASE_URL с service=: хост из pg_service.conf не проверить, укажите хост в самом URL' }
+  if (urlParams(url).some(([k]) => k === 'service')) return { ok: false, reason: 'DATABASE_URL с service=: хост из pg_service.conf не проверить, укажите хост в самом URL' }
   const supabase = urlHosts(url).filter((h) => SUPABASE_HOST.test(h))
   if (supabase.length) {
     return { ok: false, reason: `DATABASE_URL указывает на Supabase (${supabase.join(', ')}): набор создаёт и удаляет базу, его запускают только на одноразовой PostgreSQL.` }

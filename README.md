@@ -37,7 +37,8 @@ Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github
   the API roles, Storage, pg_cron, pg_net, Vault, pgcrypto) and every migration in order, runs each
   `supabase/tests/*.sql` (acting as kiosk, barista, admin or anon; each file rolls back, `concurrency.sql` deletes
   what its parallel calls committed), and drops the database.
-  Needs `psql`. It refuses any `supabase.co` / `pooler.supabase.com` host: never point it at the project.
+  Needs `psql`, a superuser, and the server listening on TCP 127.0.0.1 (`concurrency.sql` connects back through
+  dblink). It refuses any `supabase.co` / `pooler.supabase.com` host: never point it at the project.
   The suite holds every writing scenario of `db:check -- --write` (orders, numbering, idempotency, the rate limit
   under parallel calls, discounts, the menu editor, hours, PIN, ops_tick, Telegram retry), so the live database
   needs only the read-only check.

@@ -25,13 +25,16 @@ describe('testDatabaseVerdict', () => {
 
   it('refuses a Supabase host hidden in a host list, a host or hostaddr parameter, or percent-encoding', () => {
     for (const url of ['postgres://u@localhost:5432,db.abc.supabase.co:5432/postgres',
-      'postgres://u@localhost/postgres?host=db.abc.supabase.co', 'postgres://u@localhost/postgres?sslmode=require&hostaddr=x.pooler.supabase.com',
+      'postgres://u@localhost/postgres?host=db.abc.supabase.co', 'postgres://u@localhost/postgres?ho%73t=db.abc.supabase.co',
+      'postgres://u@localhost/postgres?sslmode=require&hostaddr=x.pooler.supabase.com',
       'postgres://u@%64b.abc.supabase.co/postgres', 'postgres://u:p%40ss@db.abc.supabase.co/postgres'])
       expect(refused(url), url).toBe(true)
   })
 
   it('refuses a pg_service.conf service, whose host it cannot see', () => {
     expect(refused('postgres:///postgres?service=prod')).toBe(true)
+    expect(refused('postgres:///postgres?servic%65=prod')).toBe(true)
+    expect(refused('postgres://u@localhost/postgres?sslmode=disable&SERVICE=prod')).toBe(true)
   })
 
   it('refuses a missing or non-PostgreSQL URL', () => {
