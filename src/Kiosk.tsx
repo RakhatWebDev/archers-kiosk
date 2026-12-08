@@ -42,6 +42,7 @@ const ARM_MS = 15_000 // «Бариста: принято» waits: the guest mus
 const HOLD_MS = 1500 // hold the logo this long for «Последние заказы»
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
+const UPDATE_MS = 5 * 60_000 // how often the idle splash looks for a new deploy
 const HINT_MS = 5000 // m7: calm on the cart before «← Свайпните влево, чтобы убрать»
 const LANGS: [Lang, string, string][] = [
   ['kk', 'Қазақша', 'Қаз'],
@@ -308,6 +309,22 @@ export default function Kiosk() {
       setIdle((s) => (s === null ? (screen !== 'show' && Date.now() - lastTouch.current > IDLE_MS ? IDLE_COUNT : null) : s - 1))
     }, 1000)
     return () => clearInterval(iv)
+  }, [screen, staff, thanking])
+
+  // A new deploy reaches the iPad by itself: on the idle splash the page asks every UPDATE_MS which bundle index.html
+  // loads now and reloads if it is another one. Unsent orders survive: the outbox lives in localStorage.
+  useEffect(() => {
+    if (screen !== 'splash' || staff || thanking) return
+    const mine = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src')
+    if (!mine) return // dev server: no hashed bundle
+    let live = true
+    const iv = setInterval(() => {
+      fetch(location.pathname, { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).then((html) => {
+        const next = /<script[^>]+src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1]
+        if (live && next && next !== mine && screenNow.current === 'splash') location.reload()
+      }).catch(() => {}) // offline: try again next time
+    }, UPDATE_MS)
+    return () => { live = false; clearInterval(iv) }
   }, [screen, staff, thanking])
 
   // A discount window opens or closes: one re-render with the new prices. Cart lines keep their own moment (grace).

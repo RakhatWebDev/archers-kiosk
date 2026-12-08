@@ -13,7 +13,8 @@
     "db:seed": "node scripts/gen-menu-seed.ts supabase/migrations/20261201120338_menu_seed.sql",
     "db:users": "node scripts/create-users.ts",
     "db:check": "node scripts/db-check.ts",
-    "db:clean": "node scripts/clean-test-data.ts"
+    "db:clean": "node scripts/clean-test-data.ts",
+    "deploy": "vite build && npx --yes wrangler@4 pages deploy dist --project-name archers-app --branch main --commit-dirty=true"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
