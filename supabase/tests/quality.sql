@@ -207,6 +207,8 @@ declare
   v_old bigint;
 begin
   perform pg_temp.eq(public.tg_send('m-ok'), true, 'tg_send');
+  perform pg_temp.eq((select timeout_milliseconds from net.http_request_queue where id = (pg_temp.msg('m-ok')).request_id), 20000,
+                     'pg_net timeout');
   perform public.tg_send('m-flaky');
   perform public.tg_send('m-error');
   perform public.tg_send('m-queued');
@@ -214,6 +216,7 @@ begin
   perform public.tg_send('m-fresh');
   perform public.tg_send('m-stale');
   perform public.tg_send('m-old');
+  perform public.tg_send('m-late');
   perform pg_temp.eq(((pg_temp.msg('m-ok')).tries, (pg_temp.msg('m-ok')).state), (1, 'sending'::text), 'recorded');
   -- no stored column holds the token, which lives only in the request URL
   perform pg_temp.eq((select count(*) from public.tg_messages t where t::text like '%TEST-TOKEN%'), 0::bigint, 'no token stored');
@@ -230,6 +233,9 @@ begin
   update public.tg_messages set sent_at = now() - interval '20 minutes' where text = 'm-lost';
   update public.tg_messages set sent_at = now() - interval '2 hours' where text = 'm-stale';
   update public.tg_messages set created_at = now() - interval '25 hours' where text = 'm-old';
+  -- a 500 answered while cron was down for 3 hours
+  perform pg_temp.answer((pg_temp.msg('m-late')).request_id, 500);
+  update public.tg_messages set sent_at = now() - interval '3 hours' where text = 'm-late';
   v_old := (pg_temp.msg('m-flaky')).request_id;
 
   -- a dry run judges nothing
@@ -240,9 +246,11 @@ begin
   perform pg_temp.eq(((pg_temp.msg('m-ok')).state, (pg_temp.msg('m-ok')).tries), ('sent'::text, 1), 'm-ok sent');
   perform pg_temp.eq(((pg_temp.msg('m-flaky')).state, (pg_temp.msg('m-flaky')).tries), ('sending'::text, 2), 'm-flaky 429: again');
   perform pg_temp.eq((pg_temp.msg('m-flaky')).request_id <> v_old, true, 'm-flaky new request');
-  perform pg_temp.eq((select (url, body) from net.http_request_queue where id = (pg_temp.msg('m-flaky')).request_id),
+  perform pg_temp.eq((select (url, body, timeout_milliseconds) from net.http_request_queue where id = (pg_temp.msg('m-flaky')).request_id),
                      ('https://api.telegram.org/botTEST-TOKEN/sendMessage'::text,
-                      '{"chat_id": "-1001234567890", "text": "m-flaky"}'::jsonb), 'retry request rebuilt from Vault');
+                      '{"chat_id": "-1001234567890", "text": "m-flaky"}'::jsonb, 20000), 'retry request rebuilt from Vault');
+  perform pg_temp.eq(((pg_temp.msg('m-late')).state, (pg_temp.msg('m-late')).tries), ('failed'::text, 1), 'm-late: stale, given up');
+  perform pg_temp.eq((select count(*) from net.http_request_queue where body ->> 'text' = 'm-late'), 0::bigint, 'm-late not resent');
   perform pg_temp.eq((pg_temp.msg('m-error')).tries, 2, 'm-error: again');
   perform pg_temp.eq(((pg_temp.msg('m-queued')).state, (pg_temp.msg('m-queued')).tries), ('sending'::text, 1), 'm-queued waits');
   perform pg_temp.eq(((pg_temp.msg('m-lost')).state, (pg_temp.msg('m-lost')).tries), ('sending'::text, 2), 'm-lost: again');

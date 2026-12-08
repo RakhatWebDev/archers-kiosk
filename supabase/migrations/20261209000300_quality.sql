@@ -60,7 +60,9 @@ begin
     return null;
   end if;
   return net.http_post(url := 'https://api.telegram.org/bot' || v_token || '/sendMessage',
-                       body := jsonb_build_object('chat_id', p_chat, 'text', p_text));
+                       body := jsonb_build_object('chat_id', p_chat, 'text', p_text),
+                       -- pg_net's 5 s default counts a slow but delivered send as timed out, and it would go again
+                       timeout_milliseconds := 20000);
 end;
 $$;
 
@@ -92,9 +94,9 @@ $$;
 --   2xx (no error, not timed out)          sent, never again;
 --   any other answer (429, 5xx, timeout)   again, unless it had 3 tries: then failed;
 --   no answer while still queued, or for less than 10 minutes: wait;
---   no answer, not queued, 10 minutes to 1 hour: lost, as a failed try;
---   no answer for over an hour: failed without a new try (pg_net keeps answers 6 hours, so it was not delivered
---     unseen, but a later copy would be stale).
+--   no answer, not queued, after 10 minutes: lost, as a failed try;
+--   not through and the latest try over an hour old (cron was down): failed without a new try, a late copy would
+--     be stale.
 -- While the bot token is missing nothing is sent and no try is counted.
 create function public.tg_retry(p_now timestamptz) returns void
 language plpgsql
@@ -118,12 +120,11 @@ begin
     elsif exists (select 1 from net.http_request_queue where id = v_msg.request_id)
           or v_msg.sent_at > p_now - interval '10 minutes' then
       continue;
-    elsif v_msg.sent_at < p_now - interval '1 hour' then
-      update public.tg_messages set state = 'failed' where id = v_msg.id;
-      continue;
     end if;
 
-    if v_msg.tries >= 3 then
+    -- not through: a 3rd try was the last, and a try over an hour old is not repeated (cron was down; a late copy
+    -- would be stale, and with no answer it may even have been delivered)
+    if v_msg.tries >= 3 or v_msg.sent_at < p_now - interval '1 hour' then
       update public.tg_messages set state = 'failed' where id = v_msg.id;
       continue;
     end if;
