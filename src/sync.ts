@@ -13,7 +13,6 @@ export const SYNC_MS = 300_000
 /** The one kiosk's id in devices (ops_tick watches it). */
 export const DEVICE_ID = 'kiosk-1'
 export const PIN_KEY = 'ak.pin.v1'
-const devKiosk = () => import.meta.env.DEV && location.hash === '#/dev-kiosk'
 
 function readOutbox(): Job[] {
   try {
@@ -144,7 +143,7 @@ function savePin(r: { data: unknown; error: unknown }) {
 const refresh = singleFlight(async () => {
   // The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
   // and no request leaves the page. import.meta.env.DEV is false in a build, so Vite drops the branch and the module.
-  if (devKiosk()) {
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') {
     const [dev, fake] = await Promise.all([import('./dev/seedRows'), import('./dev/fakeDb')])
     setClockOffset(dev.devOffset())
     savePin(await fake.devDb().rpc('staff_pin_local'))
@@ -180,12 +179,12 @@ let reported = 0
 /** The devices row ops_tick watches: alive, its build, its outbox, its last client error. */
 async function beat() {
   const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: lastError }
-  if (devKiosk()) return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
   await guarded(() => supabase.rpc('heartbeat', args))   // a failed beat is only a missed one: ops_tick waits 15 minutes
 }
 
 const flush = singleFlight(async () => {
-  if (devKiosk()) return console.info('dev-kiosk: outbox not sent', readOutbox())
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
   await drain({ read: readOutbox, write: writeOutbox, call: (job) => guarded(() => supabase.rpc(job.fn, job.args)) })
 })
 
@@ -228,7 +227,7 @@ export function accept(o: { id?: string; lines: CartLine[]; name: string; here: 
  */
 export type StaffAnswer = 'ok' | 'pin' | 'pin_locked' | 'offline' | 'error'
 export async function staffCall(fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>): Promise<StaffAnswer> {
-  const r = devKiosk()
+  const r = import.meta.env.DEV && location.hash === '#/dev-kiosk'
     ? await (await import('./dev/fakeDb')).devDb().rpc(fn, args)
     : await guarded(() => supabase.rpc(fn, args))
   if (r === 'timeout') return 'offline'

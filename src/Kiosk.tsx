@@ -7,6 +7,7 @@ import {
 } from './data'
 import { bizDay, fmtTime } from './discount'
 import { closedText, isOpen, overrideActive, type Override } from './hours'
+import { photoFiles } from './photos'
 import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { Receipt } from './StaffOrders'
@@ -55,19 +56,6 @@ const LANGS: [Lang, string, string][] = [
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
-
-// shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
-const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
-/**
- * A drink's photo files, best first. An uploaded photo (products.photo, a Storage URL) is one ~800 px file for the card
- * and the sheet alike; a bundled one (products.photo = its name, or none: the drink's id) has a card file and a 1600
- * px «-big» file. A file that fails to load gives way to the next, then to the vector drink.
- */
-function photoFiles(p: Pick<Product, 'id' | 'photo'>, big?: boolean): string[] {
-  if (p.photo && /^https?:\/\//.test(p.photo)) return [p.photo]
-  const name = p.photo || p.id
-  return big ? [photoUrl(`${name}-big`), photoUrl(name)] : [photoUrl(name)]
-}
 
 /** The splash cannot take an order now: no menu read yet, paused, or closed by the hours or «Закрыть сейчас». */
 const closedNow = (s: KioskStatus, at = serverNow()) => !s.ready || s.paused || !isOpen(s.hours, s.override, at)
@@ -1122,9 +1110,10 @@ function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> |
         <div className="flex-1" />
         {closed ? (
           // A tap re-reads at once: after unpausing, the barista taps here instead of waiting up to 5 minutes.
-          <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default pointer-events-auto">
+          // One line per language, in the language buttons' height: a closed text is longer than «order at the counter».
+          <button type="button" onClick={sync} className="w-full max-w-2xl grid gap-2 cursor-default pointer-events-auto">
             {LANGS.map(([code]) => (
-              <span key={code} lang={code} className="t-section text-on-dark">
+              <span key={code} lang={code} className="text-on-dark text-lg md:text-[22px] leading-snug font-medium text-balance">
                 {closed[code]}
               </span>
             ))}
@@ -1448,7 +1437,7 @@ function Card({ p, lang, n, onTap, onDec }: CardProps) {
       onPointerDown={(e) => {
         if (off) return void ticket.current?.animate({ transform: ['scale(1)', 'scale(1.04)', 'scale(1)'] }, { duration: 250, easing: 'ease-out' })
         if (e.button > 0 || !photo.current || (e.target as Element).closest('.count-pill')) return
-        if (!isQuick(p)) new Image().src = photoUrl(`${p.id}-big`) // decoded while the finger is down
+        if (!isQuick(p)) new Image().src = photoFiles(p, true)[0] // decoded while the finger is down
         lift(photo.current, 1)
       }}
       // the lift's click (if any) runs first: an opening photo is hidden by then and stays where it is

@@ -77,7 +77,10 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
           <li key={x.id}>
             <button className="ord-row" onClick={() => show(x.id)}>
               <span className="ord-time">{almaty(x.at).hm}</span>
-              <span className="ord-who"><b>{who(x)}</b><span>{what(x)}</span></span>
+              <span className="ord-who">
+                <b>{x.no ? <span className="ord-no">№{'\u00a0'}{x.no}</span> : null}{x.no && x.name ? ' · ' : ''}{x.name || (x.no ? '' : 'Без имени')}</b>
+                <span>{what(x)}</span>
+              </span>
               <span className="ord-sum">{tenge(x.total)}</span>
               <Chip s={x.status} />
             </button>
