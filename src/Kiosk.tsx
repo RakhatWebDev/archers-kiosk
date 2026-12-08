@@ -665,8 +665,8 @@ export default function Kiosk() {
   }
 
   // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id), with
-  // the guest's number. A drink gone from the menu fails before anything is marked, so the entry can still be accepted
-  // later; a size the editor moved since is followed by its id.
+  // the guest's number. A drink stop-listed or archived since the card is sent all the same (place_order keeps it); only
+  // a size the kiosk cannot name fails, before anything is marked. A size the editor moved since is followed by its id.
   // It sends the total the barista card showed (e.total): if the menu's price changed since, the server keeps that
   // figure and flags price_mismatch (an old server answers price_changed, which the outbox logs).
   function staffAccept(e: Entry): string | null {

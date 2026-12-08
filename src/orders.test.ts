@@ -3,6 +3,7 @@ import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, acceptCart, isCartLin
 import { SEED, addLine, setMenu, type CartLine } from './data'
 import { bizDay } from './discount'
 import { ruleFromRow } from './discount'
+import { rpcArgs } from './outbox'
 
 // A Map behind the Storage API: vitest runs in node, which has no localStorage.
 let store: Map<string, string>
@@ -155,22 +156,29 @@ it('cart lines may carry the snapshot; a bad one is refused', () => {
     expect(isCartLine(bad), JSON.stringify(bad)).toBe(false)
 })
 
-it('«Принять» refuses a stored order whose drink left the menu, even one this page load never saw, instead of throwing', () => {
+it('«Принять» sends a stored order whose drink was stop-listed or archived since the card; only an unnamed size is refused', () => {
+  // the server's menu: sizes carry their product_sizes.id
+  const withIds = { ...SEED, products: SEED.products.map((p, j) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 100 * (j + 1) + i })) })) }
+  setMenu(withIds)
   const c = cart()
   expect(acceptBlock(c)).toBeNull()
-  const stop = structuredClone(SEED)
+  const stop = structuredClone(withIds)
   stop.products.find((p) => p.id === 'latte')!.off = true
   setMenu(stop)
-  expect(acceptBlock(c)).toBe('Не удалось: часть заказа в стоп-листе')
-  setMenu(SEED)
-  const gone = structuredClone(SEED)
+  expect(acceptBlock(c)).toBeNull() // «Сегодня нет» after the card: place_order keeps the line
+  const gone = structuredClone(withIds)
   gone.products = gone.products.filter((p) => p.id !== 'latte')
-  setMenu(gone) // archived while the kiosk runs: still known, off
-  expect(acceptBlock(c)).toBe('Не удалось: напитка нет в меню')
-  // after a reload the stored entry names a drink and an option nothing knows about
-  expect(acceptBlock([{ ...c[0], pid: 'never-seen' }])).toBe('Не удалось: напитка нет в меню')
+  setMenu(gone) // archived while the kiosk runs
+  expect(acceptBlock(c)).toBeNull()
+  expect(() => rpcArgs({ id: 'x', lines: c, name: '', here: true, note: '' })).not.toThrow()
+  // after a reload: an entry with the size's id is still sent, the server knows the drink
+  expect(acceptBlock([{ ...c[0], pid: 'never-seen' }])).toBeNull()
+  expect(acceptBlock([{ ...c[0], mods: ['never-seen'] }])).toBeNull() // the server decides about an add-on
+  // an entry saved before sizes carried their id, of a drink nothing knows: the size cannot be named
+  const { sid: _s, ...old } = c[0]
+  expect(acceptBlock([{ ...old, pid: 'never-seen' }])).toBe('Не удалось: напитка нет в меню')
+  expect(() => rpcArgs({ id: 'x', lines: [{ ...old, pid: 'never-seen' }], name: '', here: true, note: '' })).toThrow()
   setMenu(SEED)
-  expect(acceptBlock([{ ...c[0], mods: ['never-seen'] }])).toBe('Не удалось: часть заказа в стоп-листе')
 })
 
 it('snapshot keeps the kiosk number the guest was shown', () => {
@@ -193,17 +201,17 @@ it('«Принять» follows a size the editor moved since the card (by its id
   const latte = after.products.find((p) => p.id === 'latte')!
   latte.sizes = latte.sizes.filter((s) => s.id === sid)
   setMenu(after)
-  expect(acceptBlock(c)).toBe('Не удалось: часть заказа в стоп-листе')
+  expect(acceptBlock(c)).toBeNull() // sent by its id
   const moved = acceptCart(c)
   expect(moved[0]).toMatchObject({ size: 0, sid })
   expect(acceptBlock(moved)).toBeNull()
-  // nothing is dropped: a line nothing is known about stays, and acceptBlock refuses it
+  // nothing is dropped: a line nothing is known about stays and goes by its size id
   expect(acceptCart([{ ...c[0], pid: 'never-seen' }])).toHaveLength(1)
-  expect(acceptBlock(acceptCart([{ ...c[0], pid: 'never-seen' }]))).toBe('Не удалось: напитка нет в меню')
-  // the size itself archived: still refused
+  expect(acceptBlock(acceptCart([{ ...c[0], pid: 'never-seen' }]))).toBeNull()
+  // the size itself archived: sent by its id all the same (place_order keeps an archived size)
   latte.sizes = latte.sizes.map((s) => ({ ...s, id: s.id! + 1 }))
   setMenu(after)
-  expect(acceptBlock(acceptCart(c))).toBe('Не удалось: часть заказа в стоп-листе')
+  expect(acceptBlock(acceptCart(c))).toBeNull()
   // unchanged lines are the same objects
   setMenu(before)
   expect(acceptCart(c)[0]).toBe(c[0])

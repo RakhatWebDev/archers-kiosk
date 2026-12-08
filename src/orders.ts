@@ -4,7 +4,7 @@
 // server answers, so it cannot be this history.
 import { PCT_MAX, PRICE_MAX, bizDay, discounted } from './discount'
 import {
-  PRODUCTS, cartSaving, cartTotal, lineBase, lineOff, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
+  cartSaving, cartTotal, lineBase, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
 } from './data'
 
 export const ORDERS_KEY = 'ak.orders.v1'
@@ -160,14 +160,15 @@ export function acceptCart(cart: CartLine[]): CartLine[] {
 }
 
 /**
- * Why «Принять» cannot send a stored order now (null: it can). The kiosk checks the menu before the barista card and
- * place_order keeps whatever it is sent, so a drink archived or stop-listed since the card is refused here; the entry
- * stays as it was and can be accepted once the drink is back.
+ * Why «Принять» cannot send a stored order now (null: it can). The order was already on the barista card, so the menu
+ * is not checked again (spec: pause, hours and «Сегодня нет» only before the card): a drink stop-listed or archived
+ * since is sent all the same and place_order keeps it (an `unavailable` note with kept: true). Refused only when the
+ * kiosk cannot even name the size: an entry saved before sizes carried their id, of a drink this page load never saw.
  */
 export function acceptBlock(cart: CartLine[]): string | null {
-  if (cart.some((l) => !PRODUCTS.some((p) => p.id === l.pid))) return 'Не удалось: напитка нет в меню'
-  if (cart.some(lineOff)) return 'Не удалось: часть заказа в стоп-листе'
-  return null
+  return cart.some((l) => l.sid === undefined && productById[l.pid]?.sizes?.[l.size]?.id === undefined)
+    ? 'Не удалось: напитка нет в меню'
+    : null
 }
 
 /** What the full price would have been: «Без скидки» on the card. */
