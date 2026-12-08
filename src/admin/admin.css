@@ -1,5 +1,5 @@
 /* The admin (a port of prototype/admin/admin.css): the kiosk's tokens, set dense and calm like a tool.
-   Everything sits under .adm and uses a- names: this file ships in the main bundle beside the kiosk's index.css. */
+   Everything sits under .adm and uses a- names; it ships in the lazy admin chunk, never with the kiosk. */
 
 .adm {
   --a-line: rgb(101 1 3 / .14);

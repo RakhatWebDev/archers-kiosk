@@ -20,3 +20,8 @@ jobs:
       - run: npx tsc -b
       - run: npx oxlint
       - run: npx vitest run
+      # The build needs only some VITE_SUPABASE_* values to bundle: placeholders, no secrets (nothing deploys from CI).
+      - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:9
+          VITE_SUPABASE_ANON_KEY: ci-placeholder

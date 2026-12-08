@@ -1,11 +1,13 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
 import Kiosk from './Kiosk'
-import Admin from './Admin'
 import Login from './Login'
 import { useSession } from './session'
 import { Mark } from './Drink'
 import { UI } from './data'
 
+// The admin is its own chunk: the kiosk never downloads it (nor keeps it in the service worker's cache). A failed
+// chunk load (a deploy removed it under an open tab) lands in the ErrorBoundary, which reloads once the page answers.
+const Admin = lazy(() => import('./Admin'))
 // DEV only: the offline routes on the in-memory fake (src/dev). In a build the ternary is false and Vite drops both.
 const DevKiosk = import.meta.env.DEV ? lazy(() => import('./dev/DevKiosk')) : () => null
 const DevAdmin = import.meta.env.DEV ? lazy(() => import('./dev/DevAdmin')) : () => null
@@ -20,15 +22,18 @@ export default function App() {
     return () => removeEventListener('hashchange', f)
   }, [])
   // dev server only: headless checks without a session or network
-  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense><DevKiosk /></Suspense>
-  if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense><DevAdmin /></Suspense>
+  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense fallback={<Blank />}><DevKiosk /></Suspense>
+  if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense fallback={<Blank />}><DevAdmin /></Suspense>
   if (route === '#/login') return <Login session={session} />
-  if (session === undefined) return <div className="h-dvh bg-bg" />
+  if (session === undefined) return <Blank />
   const role = session && session !== 'offline' ? session.user.app_metadata.role : undefined
-  if (route === '#/admin') return role === 'admin' ? <Admin /> : <Login session={session} />
+  if (route === '#/admin') return role === 'admin' ? <Suspense fallback={<Blank />}><Admin /></Suspense> : <Login session={session} />
   // One branch, so the kiosk keeps its state through TOKEN_REFRESHED; offline it works on its cached menu.
   return session === 'offline' || role === 'kiosk' ? <Kiosk /> : <NotConnected />
 }
+
+// The app's empty background: what shows while the session or a lazy screen loads, so nothing flashes.
+const Blank = () => <div className="h-dvh bg-bg" />
 
 function NotConnected() {
   return (
