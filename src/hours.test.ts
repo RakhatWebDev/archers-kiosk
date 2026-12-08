@@ -116,6 +116,16 @@ describe('Текст «закрыто»', () => {
     expect(H.closedText(tueOnly, SAT(13), 'en')).toBe('We are closed. We open on Tuesday at 09:00')
     expect(H.closedText(week, SAT(13), 'ru')).toBe('Мы закрыты. Откроемся в понедельник в 08:00')
   })
+  it('по-казахски время стоит отдельно: ни одного падежного окончания после цифр', () => {
+    const tueOnly = { days: [closed, open(540, 1200), closed, closed, closed, closed, closed] }
+    for (const h of [week, tueOnly, allDays(open(0, 1440)), allDays(open(570, 1350))]) {
+      for (let m = 0; m < 7 * 1440; m += 37) {
+        const s = H.closedText(h, MON(0) + m * 60000, 'kk')
+        expect(s, s).not.toMatch(/\d-?\p{L}/u)
+      }
+    }
+    expect(H.closedText(week, MON(7), 'kk')).toBe('Біз жабықпыз. Ашылу уақыты: бүгін 08:00')
+  })
   it('без следующего открытия — только «закрыто»', () => {
     expect(H.closedText(H.ALWAYS_OPEN, MON(12), 'ru')).toBe('Мы закрыты')
     expect(H.closedText(null, MON(12), 'kk')).toBe('Біз жабықпыз')

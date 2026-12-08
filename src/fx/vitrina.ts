@@ -1,10 +1,10 @@
 // m1 «Витрина» (from prototype/motion/moments/m1.js): the splash's attract loop. Fills a React-empty layer.
 // Every 7.2 s a chapter: the ground (stacked radial layers) crossfades to the drink's tone, the drink in an arch rises
 // and settles, its Russian name rises word by word out of a mask, steam or drops live on it. A ticker of live names runs
-// underneath, a «Коснитесь» ring breathes on the arch's corner; a tap on the arch → onTap(x, y). A finger tilts the arch
+// underneath, a trilingual «Коснитесь» ring breathes on the arch's corner; a tap on the arch → onTap(x, y). A finger tilts the arch
 // (max 8°) on «посадка» with a gloss, parts the steam and pushes the drops. The drink never changes under a finger.
 // Reduced motion: opacity crossfades, a still list, no tilt, the steam frozen (steam/cold start() draw one frame).
-import { productById, PRODUCTS, type Product } from '../data'
+import { productById, PRODUCTS, UI, type Product } from '../data'
 import { ANCHORS } from './anchors'
 import { steam } from './steam'
 import { cold } from './cold'
@@ -31,6 +31,8 @@ const tickerNames = () => PRODUCTS.filter((p) => !p.off).slice(0, 12).map((p) =>
 export const vitrinaSig = () => liveChapters().map((c) => c.pid + (productById[c.pid].photo ?? '')).join() + '|' + tickerNames().join()
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
+// «Коснитесь» in the three languages, taking turns (a CSS opacity cycle; reduced motion shows all three, still)
+const ringWords = (['ru', 'kk', 'en'] as const).map((l) => `<span class="m1-ring-w">${esc(UI.tap[l])}</span>`).join('')
 
 /** photo(p, big): the drink's photo URL; big = the arch's large file, else the small one it falls back to. */
 export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean) => string; onTap: (x: number, y: number) => void }) {
@@ -38,7 +40,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
   const names = tickerNames()
   const ticker = esc(names.join(' · ') + ' · ')
   root.innerHTML = `<div class="m1-grounds"></div><div class="m1-stage"></div>
-    <div class="m1-ring" aria-hidden="true"><span class="m1-ring-pulse"></span><span class="m1-ring-disc">Коснитесь</span></div>
+    <div class="m1-ring" aria-hidden="true"><span class="m1-ring-pulse"></span><span class="m1-ring-disc">${ringWords}</span></div>
     <div class="m1-copy" aria-hidden="true"></div>
     <div class="m1-ticker" aria-hidden="true"><div class="m1-track"><span>${ticker}</span><span>${ticker}</span></div></div>
     <p class="m1-list" aria-hidden="true">${esc(names.slice(0, 4).join(' · '))}…</p>`

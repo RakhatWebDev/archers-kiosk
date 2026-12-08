@@ -56,6 +56,8 @@ const LANGS: [Lang, string, string][] = [
   ['en', 'English', 'Eng'],
 ]
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
+// An option tile with nothing picked says what the drink gets: «Обычное» milk, «Без сиропа», «Без добавок»
+const NONE: Record<GroupId, Record<Lang, string>> = { milk: UI.regular, syrup: UI.noSyrup, extra: UI.noExtra }
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
 
@@ -2037,7 +2039,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
                 <button key={g} aria-expanded={panel === g} onClick={() => setPanel(panel === g ? null : g)} className="tile text-left items-start">
                   <span className="font-semibold">{GROUPS[g].name[lang]}</span>
                   <span className={`text-sm truncate w-full ${sel.length ? 'font-medium' : 'opacity-80'}`}>
-                    {sel.length ? sel.join(', ') : g === 'milk' ? UI.regular[lang] : '+'}
+                    {sel.length ? sel.join(', ') : NONE[g][lang]}
                   </span>
                 </button>
               )

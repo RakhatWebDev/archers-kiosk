@@ -319,6 +319,11 @@ export const UI = {
   // a menu chip's name for a screen reader: «Добавить Латте 350 мл, 1 290 ₸» (d: the drink, size and price)
   addChip: l('Добавить {d}', 'Қосу: {d}', 'Add {d}'),
   regular: l('Обычное', 'Кәдімгі', 'Regular'),
+  // a syrup / extras tile with nothing picked says so (the milk tile says «Обычное»)
+  noSyrup: l('Без сиропа', 'Сиропсыз', 'No syrup'),
+  noExtra: l('Без добавок', 'Қосымшасыз', 'No extras'),
+  // the splash ring on the arch: the words take turns (fx/vitrina.ts)
+  tap: l('Коснитесь', 'Түртіңіз', 'Tap'),
   upToTwo: l('можно два', 'екеуге дейін', 'up to two'),
   // the owner can set «сколько можно выбрать» to 3–5 (digits: a kk number word would need its own case ending)
   upToN: l('можно до {n}', 'ең көбі {n}', 'up to {n}'),
@@ -363,8 +368,9 @@ export const UI = {
   saveFailed: l('Не удалось сохранить заказ. Позовите бариста', 'Тапсырыс сақталмады. Баристаны шақырыңыз', "Couldn't save the order. Please call the barista"),
   // «Принять» in «Последние заказы» could not queue it (the staff screen reads .ru)
   notSavedFull: l('Не сохранено: память iPad заполнена', 'Сақталмады: iPad жады толы', "Not saved: the iPad's storage is full"),
-  until: l('до {t}', '{t}-ге дейін', 'until {t}'),
-  pctUntil: l('−{p}% до {t}', '{t}-ге дейін −{p}%', '−{p}% until {t}'),
+  // kk: a time or number never takes a case ending («{t}-ге» depends on how the hour is read): it stands alone
+  until: l('до {t}', 'аяқталуы: {t}', 'until {t}'),
+  pctUntil: l('−{p}% до {t}', '−{p}%, аяқталуы: {t}', '−{p}% until {t}'),
   pctToday: l('−{p}% сегодня', 'Бүгін −{p}%', '−{p}% today'),
   youSave: l('Вы экономите {n}', 'Үнемдеуіңіз: {n}', 'You save {n}'),
   notToday: l('сегодня нет', 'бүгін жоқ', 'not today'),

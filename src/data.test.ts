@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  PRODUCTS, MODS, GROUPS, SEED, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
+  CATS, PRODUCTS, MODS, GROUPS, SEED, fill, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './typeChar'
@@ -341,4 +341,38 @@ it('a line follows its size when the editor archives or reorders sizes', () => {
   expect(pruneCart(p)).toBe(p)
   // a new 450 ml with oat milk joins the moved line
   expect(addLine(p, 'latte', 0, ['m-oat'], 1, 1)[0]).toMatchObject({ qty: 2, sid: big })
+})
+
+// ---------- Kazakh: no case suffix glued to a time or a number ----------
+// «{t}-ге» is wrong for 10:00 (онға): the ending depends on how the number is read. A time or number stands alone.
+const glued = /[}%\d]-?\p{L}/u
+const kkTexts = (): [string, string][] => [
+  ...Object.entries(UI).map(([k, v]): [string, string] => [`UI.${k}`, v.kk]),
+  ...CATS.map((c): [string, string] => [`cat.${c.id}`, c.name.kk]),
+  ...Object.entries(GROUPS).map(([k, g]): [string, string] => [`group.${k}`, g.name.kk]),
+  ...MODS.map((m): [string, string] => [`mod.${m.id}`, m.name.kk]),
+  ...PRODUCTS.flatMap((p): [string, string][] => [[`product.${p.id}`, p.name.kk], [`product.${p.id}.desc`, p.desc.kk]]),
+]
+
+it('no Kazakh text glues a case suffix after a placeholder, a percent or a digit', () => {
+  const texts = kkTexts()
+  expect(texts.length).toBeGreaterThan(80)
+  for (const [k, s] of texts) expect(s, k).not.toMatch(glued)
+  // filled with real times and numbers, still nothing glued
+  const v = { t: '10:00', p: 20, n: 3, d: '200 ₸', ml: 450, s: 9 }
+  for (const [k, s] of texts) expect(fill(s, v), k).not.toMatch(/\d-?\p{L}/u)
+  expect(drinks(3, 'kk')).not.toMatch(/\d-?\p{L}/u)
+})
+
+it('the suffix check catches the old wording', () => {
+  for (const bad of ['{t}-ге дейін', '{t}ге дейін', '10:00-да', '{p}%-ке']) expect(bad).toMatch(glued)
+  expect('аяқталуы: {t}').not.toMatch(glued)
+})
+
+it('the discount end, the splash ring and the syrup tile read in three languages, the time alone in Kazakh', () => {
+  expect(fill(UI.until.kk, { t: '17:00' })).toBe('аяқталуы: 17:00')
+  expect(fill(UI.pctUntil.kk, { p: 20, t: '17:00' })).toBe('−20%, аяқталуы: 17:00')
+  expect(UI.tap).toEqual({ ru: 'Коснитесь', kk: 'Түртіңіз', en: 'Tap' })
+  expect(UI.noSyrup).toEqual({ ru: 'Без сиропа', kk: 'Сиропсыз', en: 'No syrup' })
+  expect(UI.noExtra).toEqual({ ru: 'Без добавок', kk: 'Қосымшасыз', en: 'No extras' })
 })
