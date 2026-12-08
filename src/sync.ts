@@ -37,7 +37,7 @@ export function subscribe(cb: () => void): () => void {
 /** Same object until something changes (useSyncExternalStore). */
 export const getStatus = (): KioskStatus => status
 
-// No try/catch: a write that fails must not look like a queued order.
+// Throws: a write that fails must not look like a queued order (accept and logEvent catch it themselves).
 function writeOutbox(list: Job[]) {
   localStorage.setItem(OUTBOX_KEY, JSON.stringify(list))
   const pending = placeJobs(list)
@@ -211,12 +211,18 @@ export function start(): () => void {
 }
 
 /**
- * Queues the order and returns its id at once; the outbox records it in the background. A recovered order from
- * «Последние заказы» passes its own id, so place_order sees the same p_id and records it once.
+ * Queues the order and returns its id at once; the outbox sends it in the background. null: the outbox write failed
+ * (storage full or blocked), so the order is NOT queued and must not look accepted (orderFlow.ts acceptOrder). A
+ * recovered order from «Последние заказы» passes its own id, so place_order sees the same p_id and records it once.
+ * Throws only when the order cannot be built (a size without an id: rpcArgs), before anything is written.
  */
-export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): string {
+export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): string | null {
   const args = rpcArgs({ ...o, id: o.id ?? uuid() })
-  writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
+  try {
+    writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
+  } catch {
+    return null
+  }
   flush()
   return args.p_id
 }
@@ -239,23 +245,32 @@ export async function staffCall(fn: 'staff_set_available' | 'staff_set_override'
   return status === 'ok' || status === 'pin' || status === 'pin_locked' ? status : 'error'
 }
 
-/** Queues a kiosk event (e.g. 'not_accepted': a Show that timed out or was reset unaccepted) and flushes. */
-export function logEvent(p_kind: EventArgs['p_kind'], p_order: string | null, p_detail: Record<string, unknown>): void {
-  writeOutbox(pushJob(readOutbox(), { id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order, p_detail } }))
+/**
+ * Queues a kiosk event (e.g. 'not_accepted': a Show that timed out or was reset unaccepted) and flushes. Best effort,
+ * never throws: it runs in effects and handlers, and a full storage must not crash the kiosk. False: not queued.
+ */
+export function logEvent(p_kind: EventArgs['p_kind'], p_order: string | null, p_detail: Record<string, unknown>): boolean {
+  try {
+    writeOutbox(pushJob(readOutbox(), { id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order, p_detail } }))
+  } catch {
+    return false
+  }
   flush()
+  return true
 }
 
 /**
  * An unhandled error on the kiosk: one client_error event (where it happened and the message, never the order), at
- * most 5 per page load so a failing loop cannot flood the outbox, and its time for the next heartbeat. Never throws:
- * it runs inside error handlers. Staff pages report nothing: their roles cannot write kiosk events.
+ * most 5 per page load so a failing loop cannot flood the outbox, and its time for the next heartbeat. extra.reason:
+ * a known failure (e.g. 'storage_full' from acceptOrder). Never throws: it runs inside error handlers. Staff pages report nothing: their roles cannot write kiosk events.
  */
-export function reportError(e: unknown, where: string): void {
+export function reportError(e: unknown, where: string, extra?: { reason: string }): void {
   try {
     if (/^#\/(admin|login|dev-admin)/.test(location.hash)) return
     lastError = new Date(serverNow()).toISOString()
     if (reported >= 5) return
     reported++
-    logEvent('client_error', null, { where, msg: String(e).slice(0, 200) })
-  } catch { /* storage full or blocked: the heartbeat still carries the time */ }
+    // storage full or blocked: not queued, but the heartbeat still carries the time
+    logEvent('client_error', null, { where, msg: String(e).slice(0, 200), ...extra })
+  } catch { /* never from an error handler */ }
 }

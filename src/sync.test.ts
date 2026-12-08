@@ -74,6 +74,34 @@ it('sends the kiosk number with the order', async () => {
   expect(calls('place_order')[0]).toMatchObject({ p_kiosk_no: 7 })
 })
 
+it('a full storage: accept answers null and queues nothing, logEvent and reportError do not throw', async () => {
+  const { setMenu, SEED, lineKey } = await import('./data')
+  setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 1000 + i })) })) })
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: () => { throw new DOMException('quota', 'QuotaExceededError') },
+    removeItem: (k: string) => store.delete(k),
+  })
+  const sync = await import('./sync')
+  const line = { key: lineKey('latte', 0, []), pid: 'latte', size: 0, mods: [], qty: 1, at: Date.now() }
+  expect(sync.accept({ lines: [line], name: '', here: true, note: '' })).toBeNull()
+  expect(sync.getStatus().pending).toBe(0)
+  expect(sync.logEvent('not_accepted', null, { reason: 'timeout' })).toBe(false)
+  expect(() => sync.reportError(new Error('x'), 'accept', { reason: 'storage_full' })).not.toThrow()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls('place_order')).toEqual([])
+  expect(store.has('ak.outbox.v1')).toBe(false)
+})
+
+it('reportError carries a known reason', async () => {
+  const sync = await import('./sync')
+  sync.reportError(new Error('outbox write failed'), 'accept', { reason: 'storage_full' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls('log_kiosk_event')).toEqual([
+    { p_kind: 'client_error', p_order: null, p_detail: { where: 'accept', msg: 'Error: outbox write failed', reason: 'storage_full' } },
+  ])
+})
+
 const PIN = { salt: 'c2FsdHNhbHRzYWx0c2FsdA==', iterations: 210000, hash: 'aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g=' }
 const answer = (fn: string, r: { data: unknown; error: unknown }) =>
   rpc.mockImplementation((async (f: string) => (f === fn ? r : { data: null, error: null })) as never)

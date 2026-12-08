@@ -357,6 +357,10 @@ export const UI = {
   newOrder: l('Новый заказ', 'Жаңа тапсырыс', 'New order'),
   restartAsk: l('Начать заново?', 'Қайта бастайсыз ба?', 'Start over?'),
   baristaOnly: l('Эту кнопку нажимает бариста', 'Бұл түймені бариста басады', 'For the barista only'),
+  // «Бариста: принято» could not queue the order (storage full): the Show stays, the barista takes it from the screen
+  saveFailed: l('Не удалось сохранить заказ. Позовите бариста', 'Тапсырыс сақталмады. Баристаны шақырыңыз', "Couldn't save the order. Please call the barista"),
+  // «Принять» in «Последние заказы» could not queue it (the staff screen reads .ru)
+  notSavedFull: l('Не сохранено: память iPad заполнена', 'Сақталмады: iPad жады толы', "Not saved: the iPad's storage is full"),
   until: l('до {t}', '{t}-ге дейін', 'until {t}'),
   pctUntil: l('−{p}% до {t}', '{t}-ге дейін −{p}%', '−{p}% until {t}'),
   pctToday: l('−{p}% сегодня', 'Бүгін −{p}%', '−{p}% today'),

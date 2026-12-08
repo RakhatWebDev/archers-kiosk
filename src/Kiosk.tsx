@@ -17,7 +17,8 @@ import { typeChar } from './typeChar'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
-import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
+import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
+import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
@@ -42,7 +43,6 @@ type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
 const SHOW_MS = 120_000 // barista screen without «Принято» asks «Вы ещё здесь?», then returns to the splash
-const ARM_MS = 15_000 // «Бариста: принято» waits: the guest must not accept their own order by tapping on
 const HOLD_MS = 1500 // hold the logo this long for the staff PIN pad
 const OPEN_TICK_MS = 30_000 // how often the idle splash looks whether the coffee shop opened or closed
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
@@ -57,6 +57,13 @@ const LANGS: [Lang, string, string][] = [
 const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: 'Выберите язык', en: 'Choose language' }
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
+
+// acceptOrder's wiring (Show and «Последние заказы»): the outbox, the history, one client_error if not queued
+const acceptDeps: AcceptDeps = {
+  queue: accept,
+  mark: (id) => mark(id, 'accepted'),
+  report: (reason, e) => reportError(e, 'accept', { reason }),
+}
 
 /** What the splash shows now, as one value: '' open, else the closed text (with its opening time). */
 const closedKey = (s = getStatus()) => (closedNow(s) ? closedLines(s).ru : '')
@@ -111,9 +118,12 @@ export default function Kiosk() {
   // the Show's entry in «Последние заказы» (= the place_order p_id), when it appeared, and why it is being left
   const entryId = useRef<string | null>(null)
   const shownAt = useRef(0)
-  const exitWhy = useRef<'timeout' | 'new_order'>('timeout')
-  // S4a: true while «Бариста: принято» plays out on the Show; the pruning effect never bounces that Show to the cart
+  const exitWhy = useRef<ExitWhy>('timeout')
+  // S4a: true while «Бариста: принято» plays out on the Show; the pruning effect never bounces that Show to the cart.
+  // A ref, so «Принято» records once: two clicks in one task both see the old render, the ref flips at once.
   const accepting = useRef(false)
+  // «Бариста: принято» could not queue the order: the Show stays and says so (orderFlow.ts acceptOrder)
+  const [saveFailed, setSaveFailed] = useState(false)
   const prevScreen = useRef<Screen>('splash')
   const onlyBarista = useRef<HTMLParagraphElement>(null)
   const lastTouch = useRef(0) // set when the idle countdown starts watching, before it is ever read
@@ -141,8 +151,6 @@ export default function Kiosk() {
   // For 350 ms after it the kiosk ignores taps, so the 2nd tap of a double tap never lands on what is now underneath.
   const quiet = useRef(0)
   const hush = () => (quiet.current = performance.now())
-  // «Принято» records once: two clicks in one task both see the old render's armed=true, the ref flips at once
-  const armedNow = useRef(false)
   const t = (k: keyof typeof UI) => UI[k][lang]
   // S4a: the bow «Прицел» lives in Details (fx/aim.ts). When its close-up is done the Show renders over the details,
   // which stay mounted (held, inert) under m8's opening paper; m9's thank-you plays on the Show after «Бариста: принято».
@@ -224,7 +232,7 @@ export default function Kiosk() {
   function shotDone(h: Hit) {
     if (screenNow.current !== 'details') return
     const em = still(h.world) // read the world as drawn BEFORE the Show renders
-    orderNo.current ??= nextKioskNo(bizDay(serverNow()))
+    orderNo.current = showNo(orderNo.current, () => nextKioskNo(bizDay(serverNow())))
     flushSync(() => {
       setDetailsHeld(true)
       setShownNo(orderNo.current)
@@ -254,6 +262,7 @@ export default function Kiosk() {
     stopEnding()
     setDetailsHeld(false)
     setThanking(false)
+    setSaveFailed(false)
     setClosing(false)
     setStaff(false)
     orderNo.current = null
@@ -294,7 +303,7 @@ export default function Kiosk() {
   // a reload in the middle of a Show leaves no order «на экране», and counts as not accepted
   useEffect(() => {
     for (const e of settle()) {
-      logEvent('not_accepted', e.id, { reason: 'reload', total: e.total, cups: e.cart.reduce((n, l) => n + l.qty, 0) })
+      logEvent('not_accepted', e.id, notAccepted(e, 'reload'))
     }
   }, [])
 
@@ -370,16 +379,6 @@ export default function Kiosk() {
 
   useEffect(() => void hush(), [screen, open])
 
-  // keyed on the screen only: «Продолжить» after the Show's idle dialog does not lock the button again
-  useEffect(() => {
-    if (screen !== 'show') return
-    const arm = setTimeout(() => { armedNow.current = true; setArmed(true) }, ARM_MS)
-    return () => {
-      clearTimeout(arm)
-      armedNow.current = false
-      setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
-    }
-  }, [screen])
   // no «Бариста: принято» in SHOW_MS: «Вы ещё здесь?»; «Продолжить» bumps showRound and the wait starts over
   useEffect(() => {
     if (screen !== 'show' || thanking) return
@@ -398,33 +397,39 @@ export default function Kiosk() {
   // count, total and saving over the lines that can still be ordered: the bar, the cart and the barista always agree
   const { count, total, saving, anyOff } = cartSums(lines)
 
+  // What the Show records when it appears, as this render has it (read by the effect below, keyed on the screen only)
+  const showOrder = useRef<Omit<AcceptInput, 'id' | 'no'>>({ lines: [], name: '', here: false, note: '' })
+  useEffect(() => void (showOrder.current = { lines, name, here: !!here, note }))
   // The Show appears: it goes into «Последние заказы». Leaving it: to the cart is «изменён», anything else «не принят»
   // (refused after «Бариста: принято»: accepted is final), and an unaccepted order is logged for the admin report.
   useEffect(() => {
     const prev = prevScreen.current
     prevScreen.current = screen
     if (screen === 'show' && prev !== 'show') {
-      const id = uuid()
-      entryId.current = record(snapshot({ id, name, here: !!here, note, lines, no: orderNo.current ?? undefined }))
+      entryId.current = record(snapshot({ ...showOrder.current, id: uuid(), no: orderNo.current ?? undefined }))
       shownAt.current = clock()
       exitWhy.current = 'timeout'
     } else if (prev === 'show' && screen !== 'show') {
       const id = entryId.current
       entryId.current = null
       accepting.current = false
-      if (screen === 'cart') mark(id, 'changed')
-      else if (id && mark(id, 'missed')) {
-        // the numbers come from the entry: reset() has already emptied the cart. No name and no note.
-        const e = list().find((x) => x.id === id)
-        logEvent('not_accepted', id, {
-          reason: exitWhy.current,
-          total: e?.total ?? 0,
-          cups: e?.cart.reduce((n, l) => n + l.qty, 0) ?? 0,
-          shown_s: Math.round((clock() - shownAt.current) / 1000),
-        })
+      setSaveFailed(false)
+      const leave = leaveShow(screen, exitWhy.current)
+      // the numbers come from the entry: reset() has already emptied the cart
+      if (mark(id, leave.status) && leave.status === 'missed') {
+        logEvent('not_accepted', id, notAccepted(list().find((x) => x.id === id), leave.why, clock() - shownAt.current))
       }
     }
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a screen change records or marks; the cart is read as it is then
+  }, [screen])
+  // «Бариста: принято» answers ARM_MS after the Show appeared (tapAction); this only draws it. Keyed on the screen only:
+  // «Продолжить» after the Show's idle dialog does not lock the button again.
+  useEffect(() => {
+    if (screen !== 'show') return
+    const arm = setTimeout(() => setArmed(true), Math.max(0, shownAt.current + ARM_MS - clock()))
+    return () => {
+      clearTimeout(arm)
+      setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
+    }
   }, [screen])
   // A re-read menu may have dropped the open category: show the first one instead of crashing.
   const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
@@ -645,15 +650,19 @@ export default function Kiosk() {
   useEffect(() => void (!open && settleMorph()), [open])
 
   // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead. Unlocked: FIRST the order
-  // is recorded (once), then m9's thank-you plays (no idle, no Show timer, no pruning bounce; its layer swallows taps)
-  // and hands back to the splash at 3.3 s.
+  // is queued (once), then m9's thank-you plays (no idle, no Show timer, no pruning bounce; its layer swallows taps) and
+  // hands back to the splash at 3.3 s. Not queued (storage full): no thank-you, the Show stays and says so.
   function accepted(e: ME<HTMLButtonElement>) {
-    if (!armedNow.current) return nudge(onlyBarista.current, calm())
-    armedNow.current = false
-    const id = entryId.current ?? uuid()
-    mark(id, 'accepted')
-    accept({ id, lines, name, here: here!, note, no: orderNo.current ?? undefined }) // here is set: «Показать бариста» needs it
+    const act = tapAction({ shownAt: shownAt.current, accepting: accepting.current }, clock())
+    if (act === 'nudge') return nudge(onlyBarista.current, calm())
+    if (act === 'ignore') return
     accepting.current = true
+    const r = acceptOrder({ id: acceptId(entryId.current, uuid), lines, name, here: here!, note, no: orderNo.current ?? undefined }, acceptDeps) // here is set: «Показать бариста» needs it
+    if (!r.ok) {
+      accepting.current = false
+      return setSaveFailed(true)
+    }
+    setSaveFailed(false)
     setIdle(null)
     setThanking(true)
     const b = e.currentTarget.getBoundingClientRect()
@@ -667,12 +676,14 @@ export default function Kiosk() {
     })
   }
 
-  // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id), with
-  // the guest's number. A drink stop-listed or archived since the card is sent all the same (place_order keeps it); only
-  // a size the kiosk cannot name fails, before anything is marked. A size the editor moved since is followed by its id.
-  // It sends the total the barista card showed (e.total): if the menu's price changed since, the server keeps that
-  // figure and flags price_mismatch (an old server answers price_changed, which the outbox logs).
+  // «Принять» in «Последние заказы»: the same path (acceptOrder: queued first, then «принят»), with the guest's number
+  // and the entry's id, so place_order records it once. A drink stop-listed or archived since the card is sent all the
+  // same (place_order keeps it); only a size the kiosk cannot name fails, before anything is queued. A size the editor
+  // moved since is followed by its id. It sends the total the barista card showed (e.total): if the menu's price
+  // changed since, the server keeps that figure and flags price_mismatch (an old server answers price_changed, which
+  // the outbox logs). An entry already accepted is not sent again.
   function staffAccept(e: Entry): string | null {
+    if (e.status === 'accepted') return null
     const o = { id: e.id, lines: acceptCart(e.cart), name: e.name, here: e.here, note: e.note, total: e.total, no: e.no }
     const block = acceptBlock(o.lines)
     if (block) return block
@@ -681,8 +692,7 @@ export default function Kiosk() {
     } catch {
       return 'Не удалось: напитка нет в меню'
     }
-    if (mark(e.id, 'accepted')) accept(o)
-    return null
+    return acceptOrder(o, acceptDeps).ok ? null : UI.notSavedFull.ru
   }
   const hold = useHold(() => { setStaff(true); hush() })
 
@@ -904,6 +914,8 @@ export default function Kiosk() {
                     >
                       Бариста: принято
                     </button>
+                    {/* not queued (storage full): the barista takes the order from this screen */}
+                    {saveFailed && <p role="alert" lang={lang} className="text-primary font-semibold text-center mt-2">{t('saveFailed')}</p>}
                   </Receipt>
                 </div>
               </div>
