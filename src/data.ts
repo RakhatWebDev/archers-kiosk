@@ -28,6 +28,8 @@ export type Product = {
   art: Art
   off?: boolean // stop-list
   disc?: Rule // its discount (product_discounts), for all sizes; absent = none
+  photo?: string // products.photo: a menu-photos Storage URL or a bundled photo's name; absent = photos/<id>.webp
+  ticket?: string // products.ticket_name: the barista's name for it; absent = ticketName's default
 }
 export type Mod = { id: string; group: GroupId; name: L; price: number; off?: boolean }
 export type Menu = { cats: { id: CatId; name: L }[]; groups: Record<GroupId, { name: L; max: number }>; mods: Mod[]; products: Product[] }
@@ -245,9 +247,10 @@ export function toggleMod(selected: string[], id: string): string[] {
   return [...selected.filter((x) => x !== drop), id]
 }
 
-// The barista reads Russian: «Казахский» alone does not say it is a tea. Also the seed's products.ticket_name.
+// The barista reads Russian: «Казахский» alone does not say it is a tea. Also the seed's products.ticket_name and
+// save_product's default for it (the same prefixes in SQL).
 const TICKET_PREFIX: Partial<Record<CatId, string>> = { tea: 'Чай ', lemonade: 'Лимонад ', smoothie: 'Смузи ', shake: 'Милкшейк ' }
-export const ticketName = (p: Product) => (TICKET_PREFIX[p.cat] ?? '') + p.name.ru
+export const ticketName = (p: Product) => p.ticket || (TICKET_PREFIX[p.cat] ?? '') + p.name.ru
 export const ticketMod = (m: Mod) => m.name.ru + (m.group === 'milk' ? ' молоко' : '')
 
 // Narrow no-break spaces: a price must never wrap onto two lines.

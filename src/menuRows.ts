@@ -1,16 +1,21 @@
 // Menu rows from Supabase (or their localStorage cache) → the kiosk menu. Pure: sync.ts and Admin.tsx do the fetching.
-import type { Art, CatId, GroupId, L, Menu, Product } from './data'
+// A cache or a database from before the menu editor has no archived, photo or ticket_name, and no hours settings:
+// read as «not archived», «bundled photo», «the default barista name» and «always open».
+import { serverNow, type Art, type CatId, type GroupId, type L, type Menu, type Product } from './data'
 import { ruleFromRow, validateRule, type DiscountRow } from './discount'
+import { overrideActive, validateHours, type Hours, type Override } from './hours'
 
 export const MENU_KEY = 'ak.menu.v1'
 
 export type MenuRows = {
   categories: { id: string; sort: number; name: L }[]
+  // photo: null = the bundled photos/<id>.webp; else a bundled photo's name or a menu-photos Storage URL
   products: { id: string; category_id: string; name: L; description: L; badge: string | null; art: Art; sort: number; available: boolean
-              product_sizes: { id: number; ml: number | null; price: number; sort: number }[]
+              archived: boolean; photo: string | null; ticket_name: string
+              product_sizes: { id: number; ml: number | null; price: number; sort: number; archived: boolean }[]
               product_modifier_groups: { group_id: string }[] }[]
   groups: { id: string; name: L; max_select: number; sort: number }[]
-  modifiers: { id: string; group_id: string; name: L; price: number; available: boolean; sort: number }[]
+  modifiers: { id: string; group_id: string; name: L; price: number; available: boolean; archived: boolean; sort: number }[]
   settings: { key: string; value: unknown }[]
   // null: the DB has no product_discounts yet (the migration is not applied); absent: a cache from before discounts
   discounts?: DiscountRow[] | null
@@ -26,23 +31,48 @@ export function discountRows(r: { data: unknown; error: { code?: string; message
 }
 
 const bySort = <T extends { sort: number }>(a: T[]) => [...a].sort((x, y) => x.sort - y.sort)
+const live = <T extends { archived?: boolean }>(a: T[]) => a.filter((x) => x.archived !== true)
+const text = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
 
-/** canDiscount: the DB has the discounts table (the admin shows the discount editor only then). */
-export function rowsToMenu(rows: MenuRows): { menu: Menu; paused: boolean; canDiscount: boolean } {
+/** Empty kk / en (only ru is required) show the ru text. */
+export const fillL = (l: L): L => ({ ru: l.ru, kk: text(l.kk) ? l.kk : l.ru, en: text(l.en) ? l.en : l.ru })
+
+/** The hours setting, or null (an old DB, or a schedule the kiosk cannot read = always open). */
+function hoursOf(v: unknown): Hours | null {
+  return validateHours(v).ok ? (v as Hours) : null
+}
+
+/** The override setting, or null when it is not one (the schedule decides). */
+function overrideOf(v: unknown): Override {
+  const o = v as { kind?: unknown; until?: unknown } | null
+  if (!o || typeof o !== 'object' || (o.kind !== 'closed' && o.kind !== 'open_until')) return null
+  return typeof o.until === 'string' || o.until === null ? { kind: o.kind, until: o.until } : null
+}
+
+/**
+ * canDiscount: the DB has the discounts table (the admin shows the discount editor only then). paused: the old
+ * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`; the schedule
+ * itself is the caller's question (isOpen with hours and override), asked at the moment it matters.
+ */
+export function rowsToMenu(rows: MenuRows, at = serverNow()): {
+  menu: Menu; paused: boolean; canDiscount: boolean; hours: Hours | null; override: Override
+} {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
   if (![categories, products, groups, modifiers, settings].every(Array.isArray)) throw new Error('menu: bad rows')
   const groupIds = bySort(groups).map((g) => g.id)
-  const kept = bySort(products).filter((p) => p.product_sizes.length).map((p): Product => {
+  const kept = bySort(live(products)).filter((p) => live(p.product_sizes).length).map((p): Product => {
     const d = discounts.find((x) => x?.product_id === p.id)
     const disc = d && ruleFromRow(d)
     const mods = groupIds.filter((g) => p.product_modifier_groups.some((x) => x.group_id === g)) as GroupId[]
     return {
       id: p.id,
       cat: p.category_id as CatId,
-      name: p.name,
-      desc: p.description,
-      sizes: bySort(p.product_sizes).map((s) => ({ id: s.id, ml: s.ml ?? undefined, price: s.price })),
+      name: fillL(p.name),
+      desc: fillL(p.description),
+      sizes: bySort(live(p.product_sizes)).map((s) => ({ id: s.id, ml: s.ml ?? undefined, price: s.price })),
+      ...(text(p.photo) ? { photo: p.photo } : {}),
+      ...(text(p.ticket_name) ? { ticket: p.ticket_name } : {}),
       ...(mods.length ? { mods } : {}),
       badge: p.badge === 'hit' || p.badge === 'season' ? p.badge : undefined,
       art: p.art,
@@ -51,18 +81,22 @@ export function rowsToMenu(rows: MenuRows): { menu: Menu; paused: boolean; canDi
       ...(disc && validateRule(disc).ok ? { disc } : {}),
     }
   })
-  const pause = settings.find((s) => s.key === 'kiosk_paused')
+  const setting = (key: string) => settings.find((s) => s.key === key)
+  const pause = setting('kiosk_paused')
   // The seed always has all three: an empty answer is a request without a kiosk session, never a real menu.
   if (!categories.length || !kept.length || !pause) throw new Error('menu: empty')
+  const override = overrideOf(setting('hours_override')?.value)
   return {
     menu: {
       cats: bySort(categories).map((c) => ({ id: c.id as CatId, name: c.name })),
       groups: Object.fromEntries(bySort(groups).map((g) => [g.id, { name: g.name, max: g.max_select }])) as Menu['groups'],
-      mods: bySort(modifiers).filter((m) => groupIds.includes(m.group_id))
-        .map((m) => ({ id: m.id, group: m.group_id as GroupId, name: m.name, price: m.price, off: !m.available })),
+      mods: bySort(live(modifiers)).filter((m) => groupIds.includes(m.group_id))
+        .map((m) => ({ id: m.id, group: m.group_id as GroupId, name: fillL(m.name), price: m.price, off: !m.available })),
       products: kept,
     },
-    paused: pause.value === true,
+    paused: pause.value === true || (override?.kind === 'closed' && overrideActive(override, at)),
     canDiscount: rows.discounts != null,
+    hours: hoursOf(setting('hours')?.value),
+    override,
   }
 }

@@ -2,11 +2,15 @@
 // Every decision lives in the tested pure modules (menuRows.ts, outbox.ts).
 import { supabase } from './lib/supabase'
 import { setClockOffset, setMenu, type CartLine } from './data'
+import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
 import { OUTBOX_KEY, REQUEST_MS, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type EventArgs, type Job } from './outbox'
 
-export type KioskStatus = { ready: boolean; paused: boolean; pending: number }   // pending = place_order jobs in the outbox
+// pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
+export type KioskStatus = { ready: boolean; paused: boolean; pending: number; hours: Hours | null; override: Override }
 export const SYNC_MS = 300_000
+/** The one kiosk's id in devices (ops_tick watches it). */
+export const DEVICE_ID = 'kiosk-1'
 
 function readOutbox(): Job[] {
   try {
@@ -18,7 +22,7 @@ function readOutbox(): Job[] {
 const placeJobs = (list: Job[]) => list.filter((j) => j.fn === 'place_order').length
 
 const subs = new Set<() => void>()
-let status: KioskStatus = { ready: false, paused: false, pending: placeJobs(readOutbox()) }
+let status: KioskStatus = { ready: false, paused: false, pending: placeJobs(readOutbox()), hours: null, override: null }
 function setStatus(next: KioskStatus) {
   status = next
   subs.forEach((f) => f())
@@ -39,25 +43,38 @@ function writeOutbox(list: Job[]) {
 
 // Module load: the last menu read, so the kiosk opens with it before (or without) a re-read.
 try {
-  const { menu, paused } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
+  const { menu, paused, hours, override } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
   setMenu(menu)
-  status = { ...status, ready: true, paused }
+  status = { ...status, ready: true, paused, hours, override }
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
 
+const SELECTS = {
+  products: 'id, category_id, name, description, badge, art, sort, available, archived, photo, ticket_name, product_sizes(id, ml, price, sort, archived), product_modifier_groups(group_id)',
+  modifiers: 'id, group_id, name, price, available, archived, sort',
+}
+// Before 20261209000000_menu_editor.sql: no archived, photo or ticket_name (rowsToMenu reads them as absent).
+const OLD_SELECTS = {
+  products: 'id, category_id, name, description, badge, art, sort, available, product_sizes(id, ml, price, sort), product_modifier_groups(group_id)',
+  modifiers: 'id, group_id, name, price, available, sort',
+}
+
 /**
  * The six selects in parallel; throws Error(message) on any select error. product_discounts missing (an old DB) is
- * discounts: null. db: S2's offline admin passes its in-memory fake.
+ * discounts: null; the menu editor's columns missing (42703, an old DB) is one more try without them. db: the admin's
+ * client, or the dev fake.
  */
 export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase): Promise<MenuRows> {
-  const rs = await Promise.all([
+  const read = (cols: typeof SELECTS) => Promise.all([
     db.from('categories').select('id, sort, name'),
-    db.from('products').select('id, category_id, name, description, badge, art, sort, available, product_sizes(id, ml, price, sort), product_modifier_groups(group_id)'),
+    db.from('products').select(cols.products),
     db.from('modifier_groups').select('id, name, max_select, sort'),
-    db.from('modifiers').select('id, group_id, name, price, available, sort'),
-    db.from('settings').select('key, value').eq('key', 'kiosk_paused'),
+    db.from('modifiers').select(cols.modifiers),
+    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override']),
     db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
+  let rs = await read(SELECTS)
+  if (rs.some((r) => r.error?.code === '42703')) rs = await read(OLD_SELECTS)
   const failed = rs.slice(0, 5).find((r) => r.error)?.error
   if (failed) throw Object.assign(new Error(failed.message), { code: failed.code })   // errText needs the code
   const discounts = discountRows(rs[5])
@@ -105,11 +122,12 @@ const refresh = singleFlight(async () => {
   // The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
   // and no request leaves the page. import.meta.env.DEV is false in a build, so Vite drops the branch and the module.
   if (import.meta.env.DEV && location.hash === '#/dev-kiosk') {
-    const dev = await import('./dev/seedRows')
+    const [dev, fake] = await Promise.all([import('./dev/seedRows'), import('./dev/fakeDb')])
     setClockOffset(dev.devOffset())
-    const next = rowsToMenu(dev.devRows())
+    // the fake #/dev-admin writes to: its hours, «Закрыть сейчас» and menu edits show here after a hash change
+    const next = rowsToMenu(fake.devDb().rows())
     setMenu(next.menu)
-    return setStatus({ ...status, ready: true, paused: next.paused })
+    return setStatus({ ...status, ready: true, paused: next.paused, hours: next.hours, override: next.override })
   }
   readClock().catch(() => { /* the device clock stays */ })
   const rows = await guarded(() => fetchMenuRows())   // a select error counts as 'timeout'
@@ -122,8 +140,20 @@ const refresh = singleFlight(async () => {
   }
   setMenu(next.menu)
   try { localStorage.setItem(MENU_KEY, JSON.stringify(rows)) } catch { /* the cache is only a head start for the next load */ }
-  setStatus({ ...status, ready: true, paused: next.paused })   // a new object re-renders the kiosk with the new menu
+  // a new object re-renders the kiosk with the new menu
+  setStatus({ ...status, ready: true, paused: next.paused, hours: next.hours, override: next.override })
 })
+
+// The bundle's file name (index-<hash>.js): which build the kiosk runs, for the devices row. 'dev' on the dev server.
+const build = () =>
+  (document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '').split('/').pop()?.slice(0, 40) || 'dev'
+
+/** The devices row ops_tick watches: alive, its build, its outbox. p_error: Task 5's last client error (null until then). */
+async function beat() {
+  const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: null }
+  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
+  await guarded(() => supabase.rpc('heartbeat', args))   // a failed beat is only a missed one: ops_tick waits 15 minutes
+}
 
 const flush = singleFlight(async () => {
   if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
@@ -148,8 +178,12 @@ export function sync(): void {
 
 /** Returns the cleanup (StrictMode mounts twice in dev). */
 export function start(): () => void {
-  sync()
-  const tick = setInterval(sync, SYNC_MS)
+  const run = () => {
+    sync()
+    beat().catch(() => { /* the next tick beats again */ })
+  }
+  run()
+  const tick = setInterval(run, SYNC_MS)
   addEventListener('online', sync)
   return () => {
     clearInterval(tick)

@@ -1,0 +1,323 @@
+// The fake DB answers like the SQL of 20261209000000_menu_editor.sql and 20261209000100_hours_ops.sql: the dev routes
+// and later tests trust it, so its answers are pinned here.
+import { beforeEach, expect, it, vi } from 'vitest'
+import { rowsToMenu, type MenuRows } from '../menuRows'
+import { fetchMenuRows } from '../sync'
+import { createFakeDb, DEV_PIN, type FakeDb } from './fakeDb'
+
+vi.mock('../lib/supabase', () => ({ supabase: {} }))
+
+const T0 = Date.parse('2026-12-08T12:00:00+05:00')   // a Tuesday
+let now = T0
+let db: FakeDb
+beforeEach(() => {
+  now = T0
+  db = createFakeDb({ delay: 0, now: T0, clock: () => now })
+})
+
+type Answer = { data: unknown; error: { code: string; message: string } | null }
+const call = (fn: string, args: Record<string, unknown> = {}) => db.rpc(fn, args) as unknown as Promise<Answer>
+const ok = async (fn: string, args: Record<string, unknown> = {}) => {
+  const r = await call(fn, args)
+  expect(r.error).toBeNull()
+  return r.data
+}
+const refused = async (fn: string, args: Record<string, unknown>, message: string) =>
+  expect((await call(fn, args)).error).toMatchObject({ code: '22023', message })
+const journal = async () => (await db.from('admin_events').select('*').order('id', { ascending: false })).data as
+  { kind: string; ref: string; before: unknown; after: unknown }[]
+const L = (ru: string) => ({ ru, kk: '', en: '' })
+const drink = (o: Record<string, unknown> = {}) => ({
+  category_id: 'tea', name: L('Тестовый'), description: L('Описание'), badge: null,
+  sizes: [{ ml: 350, price: 900 }, { ml: 450, price: 1100 }], groups: ['syrup'], ...o,
+})
+const product = (id: string) => db.rows().products.find((p) => p.id === id)!
+
+it('fetchMenuRows reads the fake: new columns, the three settings, the hours', async () => {
+  const rows = await fetchMenuRows(db)
+  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused'])
+  expect(rows.products[0]).toMatchObject({ archived: false, photo: null, ticket_name: 'Эспрессо' })
+  expect(rowsToMenu(rows, T0).hours?.days[6].mode).toBe('closed')
+})
+
+it('fetchMenuRows on a database before the menu editor: the old columns', async () => {
+  const fake = createFakeDb({ delay: 0 })
+  const selects: string[] = []
+  const old = {
+    from: (t: string) => ({
+      select: (cols: string) => {
+        selects.push(`${t}: ${cols}`)
+        if (!/archived|photo|ticket_name/.test(cols)) return fake.from(t).select(cols)
+        const missing = Promise.resolve({ data: null, error: { code: '42703', message: `column ${t}.archived does not exist` } })
+        return Object.assign(missing, { in: () => missing })
+      },
+    }),
+  }
+  const rows = await fetchMenuRows(old as unknown as FakeDb)
+  expect(rowsToMenu(rows, T0).menu.products.length).toBeGreaterThan(0)
+  expect(selects.filter((s) => s.startsWith('products:'))).toHaveLength(2)
+  // any other error still throws
+  const broken = { from: () => ({ select: () => Object.assign(Promise.resolve({ data: null, error: { code: '42501', message: 'denied' } }), { in: () => Promise.resolve({ data: null, error: { code: '42501', message: 'denied' } }) }) }) }
+  await expect(fetchMenuRows(broken as unknown as FakeDb)).rejects.toThrow('denied')
+})
+
+it('save_product: a new drink, its defaults and its journal row', async () => {
+  const id = await ok('save_product', { p: drink() }) as string
+  expect(id).toMatch(/^p-[0-9a-f]{8}$/)
+  const p = product(id)
+  const teas = db.rows().products.filter((x) => x.category_id === 'tea' && x.id !== id)
+  expect(p).toMatchObject({ ticket_name: 'Чай Тестовый', photo: null, archived: false, available: true, badge: null,
+    sort: Math.max(...teas.map((x) => x.sort)) + 1, art: [...teas].sort((a, b) => a.sort - b.sort)[0].art,
+    name: { ru: 'Тестовый', kk: '', en: '' } })
+  expect(p.product_sizes.map((s) => [s.ml, s.price, s.sort, s.archived])).toEqual([[350, 900, 0, false], [450, 1100, 1, false]])
+  expect(p.product_modifier_groups).toEqual([{ group_id: 'syrup' }])
+  const [row] = await journal()
+  expect(row).toMatchObject({ kind: 'product', ref: `product:${id}`, before: null })
+  expect(row.after).toMatchObject({ id, ticket_name: 'Чай Тестовый', groups: ['syrup'], sizes: [{ ml: 350, price: 900 }, { ml: 450, price: 1100 }] })
+  // the kiosk menu shows it with the ru text in kk and en
+  expect(rowsToMenu(db.rows(), T0).menu.products.find((x) => x.id === id)?.name.kk).toBe('Тестовый')
+})
+
+it('save_product: sizes keep their ids, an omitted one is archived and comes back by id', async () => {
+  const id = await ok('save_product', { p: drink({ photo: 'latte' }) }) as string
+  const [a, b] = product(id).product_sizes
+  await ok('save_product', { p: drink({ id, name: L('  Другой  '), sizes: [{ id: b.id, ml: 500, price: 1200 }, { ml: null, price: 700 }] }) })
+  const sizes = product(id).product_sizes
+  expect(sizes.find((s) => s.id === b.id)).toMatchObject({ ml: 500, price: 1200, sort: 0, archived: false })
+  expect(sizes.find((s) => s.id === a.id)).toMatchObject({ archived: true, sort: 100 })
+  expect(sizes.filter((s) => !s.archived).map((s) => s.sort)).toEqual([0, 1])
+  expect(product(id)).toMatchObject({ photo: 'latte', name: { ru: 'Другой' }, ticket_name: 'Чай Другой' })   // photo left out = kept
+  const [row] = await journal()
+  expect(row.before).toMatchObject({ sizes: [{ id: a.id }, { id: b.id }] })
+  await ok('save_product', { p: drink({ id, photo: null, sizes: [{ id: a.id, ml: 350, price: 900 }] }) })
+  expect(product(id).product_sizes.find((s) => s.id === a.id)).toMatchObject({ archived: false, sort: 0 })
+  expect(product(id).photo).toBeNull()
+})
+
+it('save_product refuses like the SQL and changes nothing', async () => {
+  const before = JSON.stringify(db.rows())
+  await refused('save_product', { p: drink({ name: L('  ') }) }, 'invalid_input: name')
+  await refused('save_product', { p: drink({ name: L('x'.repeat(41)) }) }, 'invalid_input: name')
+  await refused('save_product', { p: drink({ description: { ru: 'd', kk: 5 } }) }, 'invalid_input: description')
+  await refused('save_product', { p: drink({ sizes: [] }) }, 'invalid_input: sizes')
+  await refused('save_product', { p: drink({ sizes: Array(4).fill({ ml: 1, price: 1 }) }) }, 'invalid_input: sizes')
+  await refused('save_product', { p: drink({ sizes: [{ ml: 2001, price: 1 }] }) }, 'invalid_input: sizes')
+  await refused('save_product', { p: drink({ sizes: [{ ml: 300, price: 0 }] }) }, 'invalid_input: price')
+  await refused('save_product', { p: drink({ sizes: [{ ml: 300, price: 100001 }] }) }, 'invalid_input: price')
+  await refused('save_product', { p: drink({ sizes: [{ id: 1, ml: 300, price: 10 }] }) }, 'invalid_input: sizes')   // a new drink owns no size
+  await refused('save_product', { p: drink({ category_id: 'pastry' }) }, 'invalid_input: category')
+  await refused('save_product', { p: drink({ badge: 'new' }) }, 'invalid_input: badge')
+  await refused('save_product', { p: drink({ ticket_name: 'x'.repeat(61) }) }, 'invalid_input: ticket_name')
+  await refused('save_product', { p: drink({ photo: 'https://evil.example/x.webp' }) }, 'invalid_input: photo')
+  await refused('save_product', { p: drink({ groups: ['coffee'] }) }, 'invalid_input: groups')
+  await refused('save_product', { p: drink({ id: 'nope' }) }, 'invalid_input: id')
+  await refused('save_product', { p: drink({ id: 'latte', sizes: [{ id: product('raf').product_sizes[0].id, ml: 1, price: 1 }] }) }, 'invalid_input: sizes')
+  await refused('save_product', { p: 'x' }, 'invalid_input: product')
+  expect(JSON.stringify(db.rows())).toBe(before)
+  expect(await journal()).toHaveLength(4)   // only the seeded rows
+})
+
+it('set_archived and move_product', async () => {
+  await ok('set_archived', { p_kind: 'product', p_id: 'latte', p_archived: true })
+  expect(rowsToMenu(db.rows(), T0).menu.products.some((p) => p.id === 'latte')).toBe(false)
+  expect((await journal())[0]).toMatchObject({ kind: 'product', ref: 'product:latte', before: false, after: true })
+  await ok('set_archived', { p_kind: 'modifier', p_id: 'm-oat', p_archived: true })
+  expect(rowsToMenu(db.rows(), T0).menu.mods.some((m) => m.id === 'm-oat')).toBe(false)
+  await refused('set_archived', { p_kind: 'size', p_id: 'latte', p_archived: true }, 'invalid_input: kind')
+  await refused('set_archived', { p_kind: 'product', p_id: 'nope', p_archived: true }, 'invalid_input: id')
+  await refused('set_archived', { p_kind: 'product', p_id: 'latte', p_archived: null }, 'invalid_input: archived')
+
+  const coffee = () => db.rows().products.filter((p) => p.category_id === 'coffee').sort((a, b) => a.sort - b.sort).map((p) => p.id)
+  const first = coffee()
+  // latte (archived) is skipped: the drink after it swaps with the one before it
+  const i = first.indexOf('latte')
+  await ok('move_product', { p_id: first[i + 1], p_dir: -1 })
+  expect((await journal())[0]).toMatchObject({ kind: 'product', ref: `product:${first[i + 1]}`, after: { swapped: first[i - 1] } })
+  const moved = coffee()
+  expect(moved.indexOf(first[i + 1])).toBe(i - 1)
+  const rows = (await journal()).length
+  await ok('move_product', { p_id: moved[0], p_dir: -1 })   // nothing above: no-op, no journal row
+  expect(coffee()).toEqual(moved)
+  expect(await journal()).toHaveLength(rows)
+  await refused('move_product', { p_id: 'latte', p_dir: 2 }, 'invalid_input: dir')
+})
+
+it('save_modifier and set_group_max', async () => {
+  const id = await ok('save_modifier', { m: { group_id: 'syrup', name: L('Лаванда'), price: 200 } }) as string
+  expect(id).toMatch(/^m-[0-9a-f]{8}$/)
+  const sorts = db.rows().modifiers.map((m) => m.sort)
+  expect(db.rows().modifiers.find((m) => m.id === id)).toMatchObject({ sort: Math.max(...sorts), available: true, archived: false })
+  expect((await journal())[0]).toMatchObject({ kind: 'modifier', before: null, after: { id, group_id: 'syrup', name: L('Лаванда'), price: 200 } })
+  await ok('save_modifier', { m: { id, group_id: 'syrup', name: L('Лавандовый'), price: 250 } })
+  expect((await journal())[0]).toMatchObject({ before: { price: 200 }, after: { price: 250 } })
+  expect(rowsToMenu(db.rows(), T0).menu.mods.find((m) => m.id === id)?.name.en).toBe('Лавандовый')
+  await refused('save_modifier', { m: { group_id: 'syrup', name: L('x'.repeat(31)), price: 1 } }, 'invalid_input: name')
+  await refused('save_modifier', { m: { group_id: 'syrup', name: L('x'), price: 0 } }, 'invalid_input: price')
+  await refused('save_modifier', { m: { group_id: 'sauce', name: L('x'), price: 1 } }, 'invalid_input: group')
+
+  await ok('set_group_max', { p_group: 'syrup', p_max: 3 })
+  expect(rowsToMenu(db.rows(), T0).menu.groups.syrup.max).toBe(3)
+  expect((await journal())[0]).toMatchObject({ kind: 'group', ref: 'group:syrup', before: 2, after: 3 })
+  await refused('set_group_max', { p_group: 'syrup', p_max: 6 }, 'invalid_input: max')
+  await refused('set_group_max', { p_group: 'sauce', p_max: 1 }, 'invalid_input: group')
+})
+
+const line = (pid: string, mods: string[] = [], o: Record<string, unknown> = {}) =>
+  ({ product_id: pid, size_id: product(pid)?.product_sizes[0].id ?? 1, qty: 1, modifier_ids: mods, priced_at: new Date(now).toISOString(), ...o })
+const price = (pid: string) => product(pid).product_sizes[0].price
+const place = (o: Record<string, unknown>): Record<string, unknown> =>
+  ({ p_id: crypto.randomUUID(), p_name: 'Аня', p_here: true, p_comment: null, ...o })
+
+it('place_order stores a stop-listed, archived or over-the-limit order with kiosk_no, noting it', async () => {
+  await ok('set_available', { p_kind: 'product', p_id: 'latte', p_available: false })
+  await ok('set_archived', { p_kind: 'product', p_id: 'espresso', p_archived: true })
+  await ok('set_paused', { p_paused: true })
+  const args = place({ p_lines: [line('latte', ['m-oat']), line('espresso')], p_expected_total: price('latte') + 690 + price('espresso'), p_kiosk_no: 12 })
+  const r = await ok('place_order', args) as Record<string, unknown>
+  expect(r).toMatchObject({ status: 'ok', id: args.p_id, total: args.p_expected_total, number: 4 })
+  const orders = (await db.from('orders').select('*').eq('id', args.p_id)).data as Record<string, unknown>[]
+  expect(orders[0]).toMatchObject({ kiosk_no: 12, price_mismatch: false, name: 'Аня' })
+  expect((orders[0].order_items as Record<string, unknown>[])[0]).toMatchObject({ title: 'Латте', mods: [{ id: 'm-oat', name_ru: 'Овсяное', price: 690 }] })
+  const ev = (await db.from('kiosk_events').select('*').eq('order_id', args.p_id)).data as Record<string, unknown>[]
+  expect(ev).toEqual([expect.objectContaining({ kind: 'unavailable', detail: { product_ids: ['espresso', 'latte'], modifier_ids: [], kept: true } })])
+  // the same id again: the same order, nothing new
+  expect(await ok('place_order', args)).toMatchObject({ status: 'ok', number: 4 })
+  expect((await db.from('orders').select('*')).data).toHaveLength(4)
+  // an add-on over its group's limit is kept and noted
+  await ok('set_group_max', { p_group: 'syrup', p_max: 1 })
+  const two = place({ p_lines: [line('latte', ['s-caramel', 's-vanilla'])], p_expected_total: price('latte') + 300, p_kiosk_no: 0 })
+  expect(await ok('place_order', two)).toMatchObject({ status: 'ok', number: 5 })
+  const kept = (await db.from('kiosk_events').select('*').eq('order_id', two.p_id)).data as { detail: { modifier_ids: string[] } }[]
+  expect(kept[0].detail.modifier_ids).toEqual(['s-caramel', 's-vanilla'])
+  expect(((await db.from('orders').select('*').eq('id', two.p_id)).data as Record<string, unknown>[])[0].kiosk_no).toBeNull()
+})
+
+it('place_order: 22023 for unknown or repeated ids, price_changed for an old kiosk, mismatch kept for a new one', async () => {
+  await refused('place_order', place({ p_lines: [line('nope')], p_expected_total: 1 }), 'invalid_input: product at lines[0]')
+  await refused('place_order', place({ p_lines: [line('latte', ['m-oat', 'm-oat'])], p_expected_total: 1 }), 'invalid_input: modifier at lines[0]')
+  await refused('place_order', place({ p_lines: [line('latte', [], { qty: 21 })], p_expected_total: 1 }), 'invalid_input: qty at lines[0]')
+  await refused('place_order', place({ p_lines: [], p_expected_total: 0 }), 'invalid_input: lines')
+  const old = { ...line('latte'), priced_at: undefined }
+  delete old.priced_at
+  expect(await ok('place_order', place({ p_lines: [old], p_expected_total: 1 }))).toEqual({ status: 'price_changed', total: price('latte'), lines: [{ index: 0, unit_price: price('latte') }] })
+  const r = await ok('place_order', place({ p_lines: [line('latte')], p_expected_total: 1 }))
+  expect(r).toMatchObject({ status: 'ok', total: 1, mismatch: true })
+  // the discount of the priced_at moment: Раф −15% always in the sample discounts
+  const raf = await ok('place_order', place({ p_lines: [line('raf')], p_expected_total: Math.floor(price('raf') * 0.85 / 10) * 10 }))
+  expect(raf).not.toHaveProperty('mismatch')
+})
+
+it('hours and «Закрыть сейчас»: set_hours, set_override', async () => {
+  const hours = { days: Array.from({ length: 7 }, (_, i) => (i === 6 ? { mode: 'closed', from: 480, to: 1320 } : { mode: 'open', from: 480, to: 120 })) }
+  await ok('set_hours', { p_hours: hours })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual(hours)
+  expect((await journal())[0]).toMatchObject({ kind: 'hours', ref: 'hours', after: hours })
+  await refused('set_hours', { p_hours: { days: [] } }, 'invalid_input: hours')
+  await refused('set_hours', { p_hours: { days: Array(7).fill({ mode: 'open', from: 240, to: 600 }) } }, 'invalid_input: hours')
+
+  const until = new Date(T0 + 3_600_000).toISOString()
+  await ok('set_override', { p_override: { kind: 'closed', until } })
+  expect(rowsToMenu(db.rows(), T0)).toMatchObject({ paused: true, override: { kind: 'closed' } })
+  expect(Date.parse(rowsToMenu(db.rows(), T0).override!.until!)).toBe(T0 + 3_600_000)
+  expect((await journal())[0]).toMatchObject({ kind: 'hours', ref: 'override', before: null, after: { kind: 'closed' } })
+  await ok('set_override', { p_override: null })
+  expect(rowsToMenu(db.rows(), T0)).toMatchObject({ paused: false, override: null })
+  expect((await journal())[0]).toMatchObject({ ref: 'override', after: null, before: { kind: 'closed' } })
+  await ok('set_override', { p_override: { kind: 'closed', until: null } })
+  await refused('set_override', { p_override: { kind: 'open_until', until: null } }, 'invalid_input: until')
+  await refused('set_override', { p_override: { kind: 'open_until', until: new Date(T0 + 25 * 3_600_000).toISOString() } }, 'invalid_input: until')
+  await refused('set_override', { p_override: { kind: 'closed', until: new Date(T0 + 9 * 86_400_000).toISOString() } }, 'invalid_input: until')
+  await refused('set_override', { p_override: { kind: 'closed', until: 'tomorrow' } }, 'invalid_input: until')
+  await refused('set_override', { p_override: { kind: 'pause', until: null } }, 'invalid_input: override')
+  // «Пауза» of an old admin touches only its own row
+  await ok('set_paused', { p_paused: true })
+  expect(rowsToMenu(db.rows(), T0)).toMatchObject({ paused: true, hours, override: { kind: 'closed', until: null } })
+})
+
+it(`staff PIN: the seed is ${DEV_PIN}; wrong answers pin, the 5th pin_locked, a minute later it works`, async () => {
+  const local = await ok('staff_pin_local') as { salt: string; iterations: number; hash: string }
+  // the PBKDF2-SHA256 that Task 7's kiosk checks offline: 32 bytes over the base64 salt's bytes
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(DEV_PIN), 'PBKDF2', false, ['deriveBits'])
+  const salt = Uint8Array.from(atob(local.salt), (c) => c.charCodeAt(0))
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: local.iterations }, key, 256)
+  expect(btoa(String.fromCharCode(...new Uint8Array(bits)))).toBe(local.hash)
+  for (let i = 1; i <= 4; i++) expect(await ok('staff_set_available', { p_pin: '0000', p_kind: 'product', p_id: 'raf', p_available: false })).toEqual({ status: 'pin' })
+  now += 30_000
+  expect(await ok('staff_set_override', { p_pin: '1111', p_override: null })).toEqual({ status: 'pin_locked' })
+  expect(await ok('staff_set_available', { p_pin: DEV_PIN, p_kind: 'product', p_id: 'raf', p_available: false })).toEqual({ status: 'pin_locked' })
+  expect(product('raf').available).toBe(true)
+  now += 61_000
+  expect(await ok('staff_set_available', { p_pin: DEV_PIN, p_kind: 'product', p_id: 'raf', p_available: false })).toEqual({ status: 'ok' })
+  expect(product('raf').available).toBe(false)
+  expect((await journal())[0]).toMatchObject({ kind: 'available', ref: 'product:raf', before: null, after: { available: false, via: 'pin' } })
+  expect(await ok('staff_set_override', { p_pin: DEV_PIN, p_override: { kind: 'closed', until: null } })).toEqual({ status: 'ok' })
+  expect((await journal())[0]).toMatchObject({ kind: 'hours', ref: 'override', after: { kind: 'closed', until: null, via: 'pin' } })
+  expect(await ok('staff_set_override', { p_pin: DEV_PIN, p_override: null })).toEqual({ status: 'ok' })
+  expect((await journal())[0]).toMatchObject({ after: { via: 'pin' } })
+  // bad input after a right PIN is 22023, and rolls the attempt back like the SQL transaction
+  await refused('staff_set_available', { p_pin: DEV_PIN, p_kind: 'size', p_id: 'raf', p_available: true }, 'invalid_input: kind')
+})
+
+it('set_staff_pin replaces the PIN, clears the lock and journals nothing secret', async () => {
+  for (let i = 0; i < 5; i++) await call('staff_set_available', { p_pin: '0000', p_kind: 'product', p_id: 'raf', p_available: false })
+  const local = { salt: 'c2FsdHNhbHQ=', iterations: 210000, hash: 'aGFzaGhhc2hoYXNo' }
+  await refused('set_staff_pin', { p_pin: '123', p_local: local }, 'invalid_input: pin')
+  await refused('set_staff_pin', { p_pin: '1234', p_local: { ...local, iterations: 1000 } }, 'invalid_input: local')
+  await ok('set_staff_pin', { p_pin: '123456', p_local: local })
+  expect(await ok('staff_pin_local')).toEqual(local)
+  expect((await journal())[0]).toMatchObject({ kind: 'pin', ref: 'pin', before: null, after: null })
+  expect(await ok('staff_set_override', { p_pin: '123456', p_override: null })).toEqual({ status: 'ok' })
+  expect(await ok('staff_set_override', { p_pin: DEV_PIN, p_override: null })).toEqual({ status: 'pin' })
+})
+
+it('heartbeat keeps pending_since across a non-empty outbox and clears it at 0', async () => {
+  const dev = async () => ((await db.from('devices').select('*').eq('id', 'kiosk-1')).data as Record<string, unknown>[])[0]
+  await ok('heartbeat', { p_device: 'kiosk-1', p_version: 'index-abc.js', p_pending: 2, p_error: null })
+  const since = (await dev()).pending_since
+  expect(since).toBe(new Date(T0).toISOString())
+  now += 300_000
+  await ok('heartbeat', { p_device: 'kiosk-1', p_version: 'index-abc.js', p_pending: 3, p_error: new Date(now + 60_000).toISOString() })
+  expect(await dev()).toMatchObject({ pending: 3, pending_since: since, last_error: new Date(now).toISOString(), last_seen: new Date(now).toISOString() })
+  await ok('heartbeat', { p_device: 'kiosk-1', p_version: 'index-abc.js' })   // an old kiosk: pending untouched
+  expect(await dev()).toMatchObject({ pending: 3, pending_since: since })
+  await ok('heartbeat', { p_device: 'kiosk-1', p_version: 'index-abc.js', p_pending: 0 })
+  expect(await dev()).toMatchObject({ pending: 0, pending_since: null })
+  await refused('heartbeat', { p_device: '', p_version: 'x' }, 'invalid_input: device')
+  await refused('heartbeat', { p_device: 'kiosk-1', p_version: 'x', p_pending: -1 }, 'invalid_input: pending')
+})
+
+it('Telegram: set_telegram_chat, tg_test says what is missing', async () => {
+  expect(await ok('tg_test')).toEqual({ token: false, chat: false })
+  await refused('set_telegram_chat', { p_chat: '12ab' }, 'invalid_input: chat')
+  await ok('set_telegram_chat', { p_chat: ' -1001234567890 ' })
+  expect((await journal())[0]).toMatchObject({ kind: 'telegram', ref: 'telegram_chat_id', before: null, after: '-1001234567890' })
+  expect(await ok('tg_test')).toEqual({ token: false, chat: true })
+  expect(await createFakeDb({ delay: 0, tgToken: true }).rpc('tg_test')).toMatchObject({ data: { token: true, chat: false } })
+  await ok('set_telegram_chat', { p_chat: '' })
+  expect(await ok('tg_test')).toEqual({ token: false, chat: false })
+})
+
+it('log_kiosk_event takes client_error', async () => {
+  await ok('log_kiosk_event', { p_kind: 'client_error', p_order: null, p_detail: { where: 'window', msg: 'boom' } })
+  expect((await db.from('kiosk_events').select('*').eq('kind', 'client_error')).data).toHaveLength(1)
+  await refused('log_kiosk_event', { p_kind: 'oops', p_order: null, p_detail: {} }, 'invalid_input: kind')
+  await refused('log_kiosk_event', { p_kind: 'client_error', p_order: null, p_detail: { msg: 'x'.repeat(2000) } }, 'invalid_input: detail')
+})
+
+it('storage: an uploaded photo gets a public URL that save_product takes', async () => {
+  const bucket = db.storage.from('menu-photos')
+  const up = await bucket.upload('new-1.webp', new Blob(['x'], { type: 'image/webp' }), { contentType: 'image/webp' })
+  expect(up.error).toBeNull()
+  const url = bucket.getPublicUrl('new-1.webp').data.publicUrl
+  expect(url).toMatch(/^blob:/)
+  const id = await ok('save_product', { p: drink({ photo: url }) }) as string
+  expect(rowsToMenu(db.rows(), T0).menu.products.find((p) => p.id === id)?.photo).toBe(url)
+  expect((await bucket.upload('big.webp', new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: 'image/webp' }))).error).not.toBeNull()
+  expect((await bucket.upload('a.png', new Blob(['x'], { type: 'image/png' }), { contentType: 'image/png' })).error).not.toBeNull()
+  expect((await db.storage.from('other').upload('a.webp', new Blob(['x'], { type: 'image/webp' }))).error).not.toBeNull()
+})
+
+it('rows() is what fetchMenuRows returns', async () => {
+  const rows: MenuRows = db.rows()
+  expect(rows).toEqual({ ...(await fetchMenuRows(db)) })
+})

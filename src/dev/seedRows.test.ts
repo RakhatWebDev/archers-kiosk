@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
-import { SEED } from '../data'
+import { SEED, ticketName } from '../data'
 import { rowsToMenu } from '../menuRows'
-import { DEV_KEY, devOffset, devRows, readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
+import { DEV_KEY, devOffset, readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
 const store = new Map<string, string>()
 const ls = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
@@ -14,7 +14,7 @@ it('round-trips SEED: rowsToMenu(seedRows()) is SEED with sequential size ids', 
   expect(menu).toEqual({
     ...SEED,
     mods: SEED.mods.map((m) => ({ ...m, off: false })),
-    products: SEED.products.map((p) => ({ ...p, off: false, sizes: p.sizes.map((s) => ({ ...s, id: ++id })) })),
+    products: SEED.products.map((p) => ({ ...p, off: false, ticket: ticketName(p), sizes: p.sizes.map((s) => ({ ...s, id: ++id })) })),
   })
   expect([paused, canDiscount]).toEqual([false, true])
   // a JSON round trip, as through the localStorage cache, changes nothing
@@ -41,7 +41,7 @@ it('the dev state: stop-list and clock from localStorage, tolerant of junk', () 
   expect(readDev()).toEqual({ off: [] })
   writeDev({ off: ['raf', 1 as unknown as string], now: '2026-12-07T21:30:00+05:00' })
   expect(readDev()).toEqual({ off: ['raf'], now: '2026-12-07T21:30:00+05:00' })
-  expect(rowsToMenu(devRows()).menu.products.find((p) => p.id === 'raf')?.off).toBe(true)
+  expect(rowsToMenu(seedRows({ off: readDev().off })).menu.products.find((p) => p.id === 'raf')?.off).toBe(true)
   expect(devOffset(readDev(), Date.UTC(2026, 11, 7, 16, 0))).toBe(30 * 60_000)
   expect(devOffset({ off: [], now: 'never' })).toBe(0)
 })

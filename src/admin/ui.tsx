@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-/** What the admin needs of a Supabase client: the real one, or the dev fake. */
-export type Db = Pick<SupabaseClient, 'from' | 'rpc'>
+/** What the admin needs of a Supabase client: the real one, or the dev fake. storage: menu photos (bucket menu-photos). */
+export type Db = Pick<SupabaseClient, 'from' | 'rpc' | 'storage'>
 
 const plural = (n: number, one: string, few: string, many: string) => {
   const m10 = n % 10, m100 = n % 100
