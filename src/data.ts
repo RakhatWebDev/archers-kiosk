@@ -146,7 +146,10 @@ export function setClockOffset(ms: number) {
 // ---------- pricing (whole tenge) ----------
 // at: server ms when the line was added. A line keeps that moment's price (the grace rule): a discount in the cart
 // stays after its window ends, and place_order prices the line at the same moment (p_lines[].priced_at).
-export type CartLine = { key: string; pid: string; size: number; mods: string[]; qty: number; at: number }
+// pct, base: the size's discount % and list price at `at`, so an admin edit (a rule switched off, a new price) never
+// changes an open cart. sid: the size's product_sizes.id (server menu only); the editor may move a size's index.
+// Lines saved before the snapshot have none of the three and are priced from the menu as before.
+export type CartLine = { key: string; pid: string; size: number; mods: string[]; qty: number; at: number; pct?: number; base?: number; sid?: number }
 // The same limits as place_order: past them the server refuses the whole order.
 export const MAX_QTY = 20
 export const MAX_LINES = 30
@@ -160,12 +163,15 @@ export const pctAt = (p: Product, at: number) => (p.off || !p.disc ? 0 : isActiv
 /** One cup of a size at a moment, without modifiers: only the size price is discounted. */
 export const sizePrice = (p: Product, i: number, at = serverNow()) => discounted(p.sizes[i].price, pctAt(p, at))
 
-type Priced = Pick<CartLine, 'pid' | 'size' | 'mods'> & { at?: number }
+type Priced = Pick<CartLine, 'pid' | 'size' | 'mods'> & Partial<Pick<CartLine, 'at' | 'pct' | 'base'>>
 const modsPrice = (mods: string[]) => mods.reduce((s, id) => s + modById[id].price, 0)
-/** One cup at the line's moment (now when it has none): the size price discounted, the modifiers at full price. */
-export const unitPrice = (l: Priced) => sizePrice(productById[l.pid], l.size, l.at ?? serverNow()) + modsPrice(l.mods)
+/** The line's discount % and list price: its snapshot, or the menu's at its moment (now when it has none). */
+export const linePct = (l: Priced) => l.pct ?? pctAt(productById[l.pid], l.at ?? serverNow())
+export const lineBase = (l: Priced) => l.base ?? productById[l.pid].sizes[l.size].price
+/** One cup: the size price discounted, the modifiers at today's full price. */
+export const unitPrice = (l: Priced) => discounted(lineBase(l), linePct(l)) + modsPrice(l.mods)
 /** One cup without any discount: the struck-through price. */
-export const listPrice = (l: Priced) => productById[l.pid].sizes[l.size].price + modsPrice(l.mods)
+export const listPrice = (l: Priced) => lineBase(l) + modsPrice(l.mods)
 export const cartTotal = (lines: CartLine[]) => lines.reduce((s, l) => s + unitPrice(l) * l.qty, 0)
 export const cartCount = (lines: CartLine[]) => lines.reduce((s, l) => s + l.qty, 0)
 /** «Вы экономите N ₸»: list minus discounted, over every line. */
@@ -183,14 +189,30 @@ export function cartSums(lines: CartLine[]) {
 /** Which drinks are discounted at this moment: a changed signature means a window opened or closed (one re-render). */
 export const pctSignature = (at = serverNow()) => PRODUCTS.map((p) => pctAt(p, at)).join()
 
+/** What addLine stamps on a new line of this drink at `at`. */
+function snap(pid: string, size: number, at: number): Pick<CartLine, 'pct' | 'base' | 'sid'> {
+  const p = productById[pid], s = p?.sizes?.[size]
+  return s ? { pct: pctAt(p, at), base: s.price, sid: s.id } : {}
+}
+const samePrice = (l: CartLine, at: number) => {
+  const s = snap(l.pid, l.size, at)
+  return s.base === undefined || (linePct(l) === s.pct && lineBase(l) === s.base)
+}
+
 /**
- * The line a cup of this drink added at `at` joins: the same drink, size and options AND the same discount % now as
- * that line's own snapshot. A drink added after its window ended (or before it opened) gets a line of its own.
+ * The line a cup of this drink added at `at` joins: the same drink, size and options AND the same discount % and
+ * list price now as that line's own snapshot. A drink added after its window ended (or before it opened), or after
+ * the admin changed its price, gets a line of its own.
  */
 export function mergeTarget(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()): CartLine | undefined {
-  const key = lineKey(pid, size, mods), p = productById[pid]
-  const pct = p ? pctAt(p, at) : 0
-  return lines.find((x) => x.key.split('@')[0] === key && (!p || pctAt(p, x.at) === pct))
+  const key = lineKey(pid, size, mods)
+  return lines.find((x) => x.key.split('@')[0] === key && samePrice(x, at))
+}
+
+const freeKey = (lines: CartLine[], base: string, at: number) => {
+  let key = base
+  for (let n = at; lines.some((x) => x.key === key); n++) key = `${base}@${n}`
+  return key
 }
 
 /**
@@ -201,10 +223,8 @@ export function addLine(lines: CartLine[], pid: string, size: number, mods: stri
   const hit = mergeTarget(lines, pid, size, mods, at)
   if (hit) return lines.map((x) => (x === hit ? { ...x, qty: Math.min(MAX_QTY, x.qty + qty) } : x))
   if (lines.length >= MAX_LINES) return lines
-  const base = lineKey(pid, size, mods)
-  let key = base
-  for (let n = at; lines.some((x) => x.key === key); n++) key = `${base}@${n}`
-  return [...lines, { key, pid, size, mods: [...mods], qty: Math.min(MAX_QTY, qty), at }]
+  const key = freeKey(lines, lineKey(pid, size, mods), at)
+  return [...lines, { key, pid, size, mods: [...mods], qty: Math.min(MAX_QTY, qty), at, ...snap(pid, size, at) }]
 }
 
 /**
@@ -214,7 +234,7 @@ export function addLine(lines: CartLine[], pid: string, size: number, mods: stri
 export function stepLine(lines: CartLine[], key: string, d: number, at = serverNow()): CartLine[] {
   const l = lines.find((x) => x.key === key)
   if (!l) return lines
-  if (d > 0 && productById[l.pid] && pctAt(productById[l.pid], l.at) !== pctAt(productById[l.pid], at)) return addLine(lines, l.pid, l.size, l.mods, d, at)
+  if (d > 0 && !samePrice(l, at)) return addLine(lines, l.pid, l.size, l.mods, d, at)
   return lines.flatMap((x) => (x !== l ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : []))
 }
 
@@ -232,10 +252,20 @@ const fits = (l: CartLine) => {
   const p = productById[l.pid]
   return !!p?.sizes?.[l.size] && l.mods.every((id) => modById[id] && p.mods?.includes(modById[id].group))
 }
-/** Drops lines the live menu no longer has (stop-listed lines stay); the same array when nothing is dropped. */
+/**
+ * Drops lines the live menu no longer has: an archived drink, size or option cannot be shown, named or sent (a
+ * stop-listed line stays, marked). A line whose size the editor moved follows it by id. The same array when nothing
+ * changes.
+ */
 export function pruneCart(lines: CartLine[]): CartLine[] {
-  const kept = lines.filter(fits)
-  return kept.length === lines.length ? lines : kept
+  const out: CartLine[] = []
+  for (const l of lines) {
+    const sizes = productById[l.pid]?.sizes
+    const size = l.sid === undefined || sizes?.[l.size]?.id === l.sid ? l.size : (sizes?.findIndex((s) => s.id === l.sid) ?? -1)
+    const m = size === l.size ? l : { ...l, size, key: freeKey([...out, ...lines], lineKey(l.pid, size, l.mods), l.at) }
+    if (fits(m)) out.push(m)
+  }
+  return out.length === lines.length && out.every((l, i) => l === lines[i]) ? lines : out
 }
 
 /** Select a modifier respecting the group's limit: a single-choice group swaps, a full group drops its oldest pick. */

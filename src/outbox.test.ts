@@ -300,3 +300,10 @@ it('a job queued while a call is out is kept and sent in the same run', async ()
   expect(h.calls).toEqual([A, B])
   expect(h.list()).toEqual([])
 })
+
+it('a line sends the size it was added with, even after the editor moved that size', () => {
+  setMenu(IDS)
+  const moved = { ...latte([], 1), sid: 1000 } // added as index 0; the 350 ml now sits at index 1
+  expect(rpcArgs({ id: 'X', lines: [moved], name: '', here: true, note: '' }).p_lines[0].size_id).toBe(1000)
+  expect(() => rpcArgs({ id: 'X', lines: [{ ...moved, pid: 'gone' }], name: '', here: true, note: '' })).toThrow()
+})

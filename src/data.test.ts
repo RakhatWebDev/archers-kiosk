@@ -241,3 +241,73 @@ it('new guest strings exist in all three languages and keep their placeholders',
   }
   expect(UI.justOut.ru).toBe('Только что закончилось')
 })
+
+// ---------- the line's price snapshot ----------
+it('a line added at −20 % keeps 1 030 ₸ after the product\'s rule is switched off', () => {
+  discountMenu()
+  const c = addLine([], 'latte', 0, [], 2, IN)
+  expect(c[0]).toMatchObject({ pct: 20, base: 1290 })
+  setMenu({ ...SEED, products: PRODUCTS.map((p) => (p.id === 'latte' ? { ...p, disc: undefined } : p)) })
+  expect(pctAt(productById.latte, IN)).toBe(0)
+  expect(unitPrice(c[0])).toBe(1030)
+  expect(listPrice(c[0])).toBe(1290)
+  expect(cartSums(c)).toEqual({ count: 2, total: 2 * 1030, saving: 2 * 260, anyOff: false })
+})
+
+const repriced = (pid: string, size: number, price: number) => {
+  const m = structuredClone(SEED); m.products.find((p) => p.id === pid)!.sizes[size].price = price
+  setMenu(m)
+}
+
+it('a size price raised in the menu does not change an existing line', () => {
+  const c = addLine([], 'latte', 1, ['m-oat'], 1, 0)
+  repriced('latte', 1, 1450)
+  expect(unitPrice(c[0])).toBe(1390 + 690)
+  expect(listPrice(c[0])).toBe(1390 + 690)
+  expect(cartTotal(c)).toBe(1390 + 690)
+  expect(cartSaving(c)).toBe(0)
+  expect(unitPrice({ pid: 'latte', size: 1, mods: [] })).toBe(1450) // a price shown outside the cart is the menu's
+  // «−» and a «+» at the same price keep the snapshot
+  const c2 = addLine([], 'latte', 0, [], 2, 0)
+  expect(stepLine(c2, c2[0].key, -1, 1)).toEqual([{ ...c2[0], qty: 1 }])
+})
+
+it('an add after the change gets the new price as a separate line', () => {
+  let c = addLine([], 'latte', 1, [], 1, 0)
+  repriced('latte', 1, 1450)
+  expect(room(c, 'latte', 1, [], 1)).toBe(20) // it would be a new line
+  c = addLine(c, 'latte', 1, [], 1, 1)
+  expect(c).toHaveLength(2)
+  expect(new Set(c.map((l) => l.key)).size).toBe(2)
+  expect(c.map(unitPrice)).toEqual([1390, 1450])
+  // «+» on the old line: the cup goes to the line at today's price
+  c = stepLine(c, c[0].key, 1, 2)
+  expect(c.map((l) => [l.qty, unitPrice(l)])).toEqual([[1, 1390], [2, 1450]])
+  // back at the old price: «+» joins its own line again
+  repriced('latte', 1, 1390)
+  expect(stepLine(c, c[0].key, 1, 3).map((l) => l.qty)).toEqual([2, 2])
+})
+
+it('a line follows its size when the editor archives or reorders sizes', () => {
+  let id = 0
+  const m = structuredClone(SEED)
+  for (const p of m.products) for (const s of p.sizes) s.id = ++id
+  setMenu(m)
+  let c = addLine([], 'latte', 1, ['m-oat'], 1, 0)
+  c = addLine(c, 'latte', 0, [], 1, 0)
+  c = addLine(c, 'raf', 0, [], 1, 0)
+  const [big, small] = c.map((l) => l.sid)
+  expect([big, small]).toEqual([m.products.find((p) => p.id === 'latte')!.sizes[1].id, m.products.find((p) => p.id === 'latte')!.sizes[0].id])
+  expect(pruneCart(c)).toBe(c)
+  // the sizes swap places: each line follows its own
+  const swapped = structuredClone(m); swapped.products.find((p) => p.id === 'latte')!.sizes.reverse(); setMenu(swapped)
+  expect(pruneCart(c).map((l) => [l.size, l.sid])).toEqual([[0, big], [1, small], [0, c[2].sid]])
+  // the 350 ml size is archived: the 450 ml line moves to index 0, the 350 ml line goes
+  const next = structuredClone(m); next.products.find((p) => p.id === 'latte')!.sizes.shift(); setMenu(next)
+  const p = pruneCart(c)
+  expect(p.map((l) => [l.pid, l.size, l.sid])).toEqual([['latte', 0, big], ['raf', 0, c[2].sid]])
+  expect(unitPrice(p[0])).toBe(1390 + 690)
+  expect(pruneCart(p)).toBe(p)
+  // a new 450 ml with oat milk joins the moved line
+  expect(addLine(p, 'latte', 0, ['m-oat'], 1, 1)[0]).toMatchObject({ qty: 2, sid: big })
+})

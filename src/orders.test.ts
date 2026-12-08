@@ -133,3 +133,24 @@ it('a full storage keeps the newest 10 and touches no other key', () => {
   expect(saved.map((o) => o.id)).toEqual(['n10', 'n9', 'n8', 'n7', 'n6', 'n5', 'n4', 'n3', 'n2', 'n1'])
   expect(store.get('ak.outbox.v1')).toBe('[]')
 })
+
+it('the card shows the line\'s own discount and price, not the menu\'s after an edit', () => {
+  const menu = structuredClone(SEED)
+  menu.products.find((p) => p.id === 'raf')!.disc = ruleFromRow({ enabled: true, pct: 15, mode: 'always', days: [], from_min: 0, to_min: 60 })
+  setMenu(menu)
+  const lines = addLine([], 'raf', 0, [], 1, NOW)
+  setMenu(SEED) // the rule is switched off and the price edited meanwhile
+  const e = snapshot({ id: 'r', name: '', here: false, note: '', lines }, NOW)
+  expect(e.lines[0].disc!.replace(/[  ]/g, ' ')).toBe('1 390 → 1 180 ₸ · скидка 15%')
+  expect(e.total).toBe(1180)
+  expect(e.saving).toBe(210)
+})
+
+it('cart lines may carry the snapshot; a bad one is refused', () => {
+  const ok = cart()[0]
+  const { pct: _p, base: _b, ...old } = ok
+  expect(isCartLine(old)).toBe(true) // saved before the snapshot
+  expect(isCartLine({ ...ok, pct: 20, base: 1290, sid: 7 })).toBe(true)
+  for (const bad of [{ ...ok, pct: 91 }, { ...ok, pct: -1 }, { ...ok, base: 1.5 }, { ...ok, base: 100001 }, { ...ok, base: '1290' }, { ...ok, sid: 'x' }])
+    expect(isCartLine(bad), JSON.stringify(bad)).toBe(false)
+})

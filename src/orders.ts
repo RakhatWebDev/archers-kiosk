@@ -2,9 +2,9 @@
 // newest 30) with its status, so staff can find and accept one the barista missed. A port of the storage half of
 // prototype/motion/core/orders.js. Pure apart from localStorage; the outbox (ak.outbox.v1) only holds orders until the
 // server answers, so it cannot be this history.
-import { bizDay } from './discount'
+import { PCT_MAX, PRICE_MAX, bizDay, discounted } from './discount'
 import {
-  cartSaving, cartTotal, modById, pctAt, productById, serverNow, sizePrice, tenge, ticketMod, ticketName, type CartLine,
+  cartSaving, cartTotal, lineBase, linePct, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
 } from './data'
 
 export const ORDERS_KEY = 'ak.orders.v1'
@@ -36,6 +36,8 @@ const isLine = (l: unknown) => isObj(l) && int(l.qty, 1) && str(l.name) && (l.ml
   && Array.isArray(l.mods) && l.mods.every(str) && (l.disc === null || str(l.disc))
 export const isCartLine = (c: unknown): c is CartLine => isObj(c) && str(c.key) && str(c.pid) && int(c.size) && int(c.qty, 1)
   && Array.isArray(c.mods) && c.mods.every(str) && Number.isFinite(c.at)
+  && (c.pct === undefined || (int(c.pct) && (c.pct as number) <= PCT_MAX)) && (c.base === undefined || (int(c.base) && (c.base as number) <= PRICE_MAX))
+  && (c.sid === undefined || int(c.sid))
 export const isEntry = (o: unknown): o is Entry => isObj(o) && str(o.id) && Number.isFinite(o.at) && str(o.day) && str(o.name)
   && typeof o.here === 'boolean' && str(o.note) && int(o.total) && int(o.saving) && Object.hasOwn(NEXT, o.status as string)
   && Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every(isLine) && Array.isArray(o.cart) && o.cart.length > 0 && o.cart.every(isCartLine)
@@ -87,14 +89,14 @@ export function snapshot(o: { id: string; name: string; here: boolean; note: str
     status: 'shown',
     lines: o.lines.map((l) => {
       const p = productById[l.pid]
-      const pct = pctAt(p, l.at)
-      const list = p.sizes[l.size].price
+      const pct = linePct(l)
+      const list = lineBase(l)
       return {
         qty: l.qty,
         name: ticketName(p),
         ml: p.sizes[l.size].ml ?? null,
         mods: l.mods.map((m) => ticketMod(modById[m])),
-        disc: pct ? `${tenge(list).slice(0, -2)} → ${tenge(sizePrice(p, l.size, l.at))} · скидка ${pct}%` : null,
+        disc: pct ? `${tenge(list).slice(0, -2)} → ${tenge(discounted(list, pct))} · скидка ${pct}%` : null,
       }
     }),
     cart: o.lines.map((l) => ({ ...l, mods: [...l.mods] })),
