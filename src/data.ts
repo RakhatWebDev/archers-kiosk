@@ -378,6 +378,8 @@ export const UI = {
   restart: l('Начать заново', 'Қайта бастау', 'Start over'),
   undo: l('Отменить', 'Болдырмау', 'Undo'),
   added: l('Добавлено', 'Қосылды', 'Added'),
+  // a menu chip when its line holds MAX_QTY cups or the cart MAX_LINES lines: nothing more goes in
+  noMore: l('Больше нельзя', 'Бұдан көп болмайды', 'No more'),
   swipeHint: l('Свайпните влево, чтобы убрать', 'Өшіру үшін солға сырғытыңыз', 'Swipe left to remove'),
   done: l('Готово', 'Дайын', 'Done'),
   remove: l('Убрать', 'Алып тастау', 'Remove'),

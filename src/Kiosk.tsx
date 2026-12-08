@@ -20,7 +20,7 @@ import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
 import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
-import { chipLabel, defaultMods, quickAdd } from './quickAdd'
+import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
@@ -506,11 +506,13 @@ export default function Kiosk() {
 
   /**
    * One cup straight into the cart (a size chip; the photo of a drink without options): the default options, priced
-   * at the tap. false when nothing is added (stop-listed, archived, MAX_QTY or MAX_LINES): nothing flies, nothing to undo.
+   * at the tap. Nothing is added when it is off (stop-listed, archived) or 'full' (MAX_QTY or MAX_LINES): nothing flies,
+   * nothing to undo, and the answer says which.
    */
-  function quick(p: Product, size: number, photo: HTMLElement | null): boolean {
-    const r = quickAdd(lines, p.id, size, serverNow())
-    if (!r) return false
+  function quick(p: Product, size: number, photo: HTMLElement | null): 'added' | 'off' | 'full' {
+    const at = serverNow()
+    const r = quickAdd(lines, p.id, size, at)
+    if (!r) return cannotAdd(lines, p.id, size, at) ?? 'off'
     const fx = fxLayer.current
     if (reduced() || !photo || !fx) setCart(r.lines)
     else {
@@ -530,16 +532,16 @@ export default function Kiosk() {
     }
     // the undo takes back this cup: the line it merged into, or the new one (after a window, a line of its own)
     setAdded({ key: r.key, name: p.name, ml: p.sizes[size].ml })
-    return true
+    return 'added'
   }
 
   /** The photo or the name: a drink with options opens its screen, one without goes straight into the cart. */
-  function tap(p: Product, size: number, photo: HTMLElement | null) {
-    if (isQuick(p)) return void quick(p, size, photo)
+  function tap(p: Product, photo: HTMLElement | null) {
+    if (isQuick(p)) return void quick(p, 0, photo) // the first size, as on its card
     cardPhoto.current = photo
     // where the guest sees the photo now (lifted)
     const b = photo?.getBoundingClientRect()
-    flushSync(() => setOpen({ pid: p.id, size }))
+    flushSync(() => setOpen({ pid: p.id, size: 0 }))
     const parts = sheetParts()
     const card = photo?.closest<HTMLElement>('.card')
     if (!photo || !b || !parts || !card) return void fadeSheet(false)
@@ -1439,12 +1441,12 @@ type CardProps = {
   p: Product
   lang: Lang
   n: number
-  onTap: (p: Product, size: number, photo: HTMLElement | null) => void
-  onAdd: (p: Product, size: number, photo: HTMLElement | null) => boolean
+  onTap: (p: Product, photo: HTMLElement | null) => void
+  onAdd: (p: Product, size: number, photo: HTMLElement | null) => 'added' | 'off' | 'full'
   onDec: (pid: string) => void
 }
 
-const ADDED_MS = 900 // a chip's «Добавлено» after its cup went into the cart
+const ADDED_MS = 900 // a chip's «Добавлено» after its cup went into the cart (or «Больше нельзя» when none fits)
 
 function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
   const photo = useRef<HTMLDivElement>(null)
@@ -1454,10 +1456,15 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
   const [seenOn, setSeenOn] = useState(!off)
   if (!off && !seenOn) setSeenOn(true)
   const live = off && seenOn
-  const go = (size: number) => !off && onTap(p, size, photo.current)
-  // a chip adds its size and says «Добавлено» on itself (n: a new tap restarts it); the photo and the name open the drink
-  const [flash, setFlash] = useState<{ i: number; n: number } | null>(null)
-  const add = (i: number) => !off && onAdd(p, i, photo.current) && setFlash((f) => ({ i, n: (f?.n ?? 0) + 1 }))
+  const go = () => !off && onTap(p, photo.current)
+  // a chip adds its size and says «Добавлено» on itself, or «Больше нельзя» when the line or the cart is full (the
+  // drink screen's «Добавить» is disabled then); n: a new tap restarts it. The photo and the name open the drink.
+  const [flash, setFlash] = useState<{ i: number; n: number; full: boolean } | null>(null)
+  const add = (i: number) => {
+    if (off) return
+    const r = onAdd(p, i, photo.current)
+    if (r !== 'off') setFlash((f) => ({ i, n: (f?.n ?? 0) + 1, full: r === 'full' }))
+  }
   useEffect(() => {
     if (!flash) return
     const tm = setTimeout(() => setFlash(null), ADDED_MS)
@@ -1484,7 +1491,7 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
     >
       {/* the count sits on the photo, beside its button (a button cannot hold another): the chips below never shift */}
       <div className="relative">
-        <button onClick={() => go(0)} aria-disabled={off || undefined} className="card-photo" aria-label={off ? `${p.name[lang]}, ${UI.soldOut[lang]}` : p.name[lang]}>
+        <button onClick={go} aria-disabled={off || undefined} className="card-photo" aria-label={off ? `${p.name[lang]}, ${UI.soldOut[lang]}` : p.name[lang]}>
           <div ref={photo} className="absolute inset-0 overflow-hidden rounded-(--r-lg)">
             <Photo p={p} className="h-full w-full" />
             {/* a static grey copy over the colour photo: only its opacity ever moves */}
@@ -1503,7 +1510,7 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
           </div>
         )}
       </div>
-      <button onClick={() => go(0)} aria-disabled={off || undefined} className="card-name text-left mt-2.5">
+      <button onClick={go} aria-disabled={off || undefined} className="card-name text-left mt-2.5">
         <h3 className="t-card">{p.name[lang]}</h3>
         <p className="text-base text-ink/80 line-clamp-3 mt-1">{p.desc[lang]}</p>
         {pct > 0 && rule?.mode === 'schedule' && <span className="until">{fill(UI.until[lang], { t: fmtTime(rule.to) })}</span>}
@@ -1512,7 +1519,12 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
         {p.sizes.map((_, i) => (
           <button key={i} onClick={() => add(i)} aria-disabled={off || undefined} aria-label={chipLabel(p, i, lang, now)} className="chip relative flex-1 min-w-0 px-1">
             <PriceRows p={p} i={i} lang={lang} at={now} />
-            {flash?.i === i && <span key={flash.n} className="chip-added" aria-hidden="true">{UI.added[lang]}</span>}
+            {flash?.i === i && (
+              // «Добавлено» is announced by the toast; «Больше нельзя» has no toast, so the chip says it aloud itself
+              <span key={flash.n} className="chip-added" aria-hidden={!flash.full || undefined} role={flash.full ? 'alert' : undefined}>
+                {flash.full ? UI.noMore[lang] : UI.added[lang]}
+              </span>
+            )}
           </button>
         ))}
       </div>

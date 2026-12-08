@@ -15,13 +15,22 @@ export function canQuickAdd(pid: string, size: number): boolean {
 }
 
 /**
+ * Why a chip adds nothing now: 'off' (stop-listed, archived, no such size) or 'full' (its line is at MAX_QTY, or the
+ * cart at MAX_LINES with no line to merge into); null when a cup fits.
+ */
+export function cannotAdd(lines: CartLine[], pid: string, size: number, at: number): 'off' | 'full' | null {
+  if (!canQuickAdd(pid, size)) return 'off'
+  return room(lines, pid, size, defaultMods(), at) === 0 ? 'full' : null
+}
+
+/**
  * One cup of the drink in this size with the default options, priced at `at` (the tap: addLine stamps the size price
  * and the discount % of that moment, like the drink screen). `key` is the cart line the cup went to (the one it merged
  * into, or the new one), for the undo. null: nothing is added (off, archived, no such size, MAX_QTY or MAX_LINES).
  */
 export function quickAdd(lines: CartLine[], pid: string, size: number, at: number): { lines: CartLine[]; key: string } | null {
   const mods = defaultMods()
-  if (!canQuickAdd(pid, size) || room(lines, pid, size, mods, at) === 0) return null
+  if (cannotAdd(lines, pid, size, at)) return null
   const next = addLine(lines, pid, size, mods, 1, at)
   return { lines: next, key: mergeTarget(lines, pid, size, mods, at)?.key ?? next[next.length - 1].key }
 }

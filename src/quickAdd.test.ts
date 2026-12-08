@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { MAX_LINES, MAX_QTY, PRODUCTS, SEED, UI, tenge, addLine, cartTotal, productById, setMenu, unitPrice, type CartLine, type Product } from './data'
-import { canQuickAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
+import { canQuickAdd, cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { discounted } from './discount'
 
 afterEach(() => setMenu(SEED))
@@ -54,6 +54,8 @@ it('a stop-listed drink cannot be added from a chip', () => {
   withProduct('latte', (p) => ({ ...p, off: true }))
   expect(canQuickAdd('latte', 0)).toBe(false)
   expect(quickAdd([], 'latte', 0, T)).toBeNull()
+  expect(cannotAdd([], 'latte', 0, T)).toBe('off') // off before full: a stop-listed chip never says «Больше нельзя»
+  expect(cannotAdd(addLine([], 'latte', 0, [], MAX_QTY, T), 'latte', 0, T)).toBe('off')
 })
 
 it('an archived drink cannot be added (it stays in productById, marked off)', () => {
@@ -66,7 +68,9 @@ it('an archived drink cannot be added (it stays in productById, marked off)', ()
 it('a size the drink no longer has (archived) or never had cannot be added', () => {
   withProduct('latte', (p) => ({ ...p, sizes: p.sizes.slice(0, 1) }))
   expect(canQuickAdd('latte', 0)).toBe(true)
+  expect(cannotAdd([], 'latte', 0, T)).toBeNull()
   expect(canQuickAdd('latte', 1)).toBe(false)
+  expect(cannotAdd([], 'latte', 1, T)).toBe('off')
   expect(quickAdd([], 'latte', 1, T)).toBeNull()
   for (const size of [-1, 0.5, NaN]) expect(canQuickAdd('latte', size), String(size)).toBe(false)
   for (const pid of ['nope', 'constructor', '__proto__']) expect(canQuickAdd(pid, 0), pid).toBe(false)
@@ -75,10 +79,13 @@ it('a size the drink no longer has (archived) or never had cannot be added', () 
 it('a full line or a full cart takes nothing: no cup and nothing to undo', () => {
   const full: CartLine[] = addLine([], 'latte', 0, [], MAX_QTY, T)
   expect(quickAdd(full, 'latte', 0, T)).toBeNull()
+  expect(cannotAdd(full, 'latte', 0, T)).toBe('full') // the chip says «Больше нельзя»
+  expect(cannotAdd(full, 'latte', 1, T)).toBeNull() // the other size is another line
   let many: CartLine[] = []
   for (let i = 0; many.length < MAX_LINES; i++) many = addLine(many, PRODUCTS[i % PRODUCTS.length].id, 0, [], 1, T + i)
   const other = PRODUCTS.find((p) => !many.some((l) => l.pid === p.id && l.size === 1 && p.sizes.length > 1))!
   expect(quickAdd(many, other.id, 1, T)).toBeNull()
+  expect(cannotAdd(many, other.id, 1, T)).toBe('full')
   // but a chip whose line is in the cart and not full still merges
   const r = quickAdd(many, many[0].pid, many[0].size, many[0].at)!
   expect(r.lines).toHaveLength(MAX_LINES)

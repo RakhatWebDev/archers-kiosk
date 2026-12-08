@@ -177,7 +177,7 @@ h1, h2 { text-wrap: balance; }
   }
   @media (min-width: 768px) { .chip { min-width: 5.5rem; padding: .25rem .9rem; } }
   .card-c .chip { min-width: 0; flex: 1 1 0; padding: .25rem .35rem; }
-  /* a chip's cup went into the cart: «Добавлено» over the chip until the card unmounts it (ADDED_MS) */
+  /* a chip's cup went into the cart: «Добавлено» over the chip for the card's ADDED_MS timer (also «Больше нельзя» when nothing fits) */
   .chip-added {
     position: absolute; inset: -1.5px; display: grid; place-items: center; border-radius: inherit; font-weight: 600;
     background: var(--color-primary); color: var(--color-on-primary); animation: chip-added 160ms ease-out both;
