@@ -305,7 +305,7 @@ it('a line sends the size it was added with, even after the editor moved that si
   setMenu(IDS)
   const moved = { ...latte([], 1), sid: 1000 } // added as index 0; the 350 ml now sits at index 1
   expect(rpcArgs({ id: 'X', lines: [moved], name: '', here: true, note: '' }).p_lines[0].size_id).toBe(1000)
-  // a recovered order for a drink archived since: its sid is enough, the server keeps the order
+  // rpcArgs needs only the sid; whether a drink archived since may be sent is acceptBlock's call (orders.ts)
   expect(rpcArgs({ id: 'X', lines: [{ ...moved, pid: 'gone' }], name: '', here: true, note: '', total: 1 }).p_lines[0].size_id).toBe(1000)
   expect(() => rpcArgs({ id: 'X', lines: [{ ...moved, pid: 'gone', sid: undefined }], name: '', here: true, note: '', total: 1 })).toThrow()
 })

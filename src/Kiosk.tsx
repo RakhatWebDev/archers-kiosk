@@ -7,7 +7,7 @@ import {
 } from './data'
 import { fmtTime } from './discount'
 import { rpcArgs, uuid } from './outbox'
-import { list, mark, record, settle, snapshot, type Entry } from './orders'
+import { acceptBlock, list, mark, record, settle, snapshot, type Entry } from './orders'
 import { Orders, Receipt } from './StaffOrders'
 import { Keyboard, typeChar } from './Keyboard'
 import { Morph } from './Morph'
@@ -641,12 +641,13 @@ export default function Kiosk() {
   // figure and flags price_mismatch (an old server answers price_changed, which the outbox logs).
   function staffAccept(e: Entry): string | null {
     const o = { id: e.id, lines: e.cart, name: e.name, here: e.here, note: e.note, total: e.total }
+    const block = acceptBlock(e.cart)
+    if (block) return block
     try {
       rpcArgs(o)
     } catch {
       return 'Не удалось: напитка нет в меню'
     }
-    if (e.cart.some(lineOff)) return 'Не удалось: часть заказа в стоп-листе'
     if (mark(e.id, 'accepted')) accept(o)
     return null
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
+import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { SEED, addLine, setMenu, type CartLine } from './data'
 import { bizDay } from './discount'
 import { ruleFromRow } from './discount'
@@ -153,4 +153,22 @@ it('cart lines may carry the snapshot; a bad one is refused', () => {
   expect(isCartLine({ ...ok, pct: 20, base: 1290, sid: 7 })).toBe(true)
   for (const bad of [{ ...ok, pct: 91 }, { ...ok, pct: -1 }, { ...ok, base: 1.5 }, { ...ok, base: 100001 }, { ...ok, base: '1290' }, { ...ok, sid: 'x' }])
     expect(isCartLine(bad), JSON.stringify(bad)).toBe(false)
+})
+
+it('«Принять» refuses a stored order whose drink left the menu, even one this page load never saw, instead of throwing', () => {
+  const c = cart()
+  expect(acceptBlock(c)).toBeNull()
+  const stop = structuredClone(SEED)
+  stop.products.find((p) => p.id === 'latte')!.off = true
+  setMenu(stop)
+  expect(acceptBlock(c)).toBe('Не удалось: часть заказа в стоп-листе')
+  setMenu(SEED)
+  const gone = structuredClone(SEED)
+  gone.products = gone.products.filter((p) => p.id !== 'latte')
+  setMenu(gone) // archived while the kiosk runs: still known, off
+  expect(acceptBlock(c)).toBe('Не удалось: напитка нет в меню')
+  // after a reload the stored entry names a drink and an option nothing knows about
+  expect(acceptBlock([{ ...c[0], pid: 'never-seen' }])).toBe('Не удалось: напитка нет в меню')
+  setMenu(SEED)
+  expect(acceptBlock([{ ...c[0], mods: ['never-seen'] }])).toBe('Не удалось: часть заказа в стоп-листе')
 })

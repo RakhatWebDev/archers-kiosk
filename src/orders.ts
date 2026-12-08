@@ -4,7 +4,7 @@
 // server answers, so it cannot be this history.
 import { PCT_MAX, PRICE_MAX, bizDay, discounted } from './discount'
 import {
-  cartSaving, cartTotal, lineBase, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
+  PRODUCTS, cartSaving, cartTotal, lineBase, lineOff, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
 } from './data'
 
 export const ORDERS_KEY = 'ak.orders.v1'
@@ -145,4 +145,15 @@ export function nextKioskNo(day: string): number {
 }
 
 /** What the full price would have been: «Без скидки» on the card. */
+/**
+ * Why «Принять» cannot send a stored order now (null: it can). The kiosk checks the menu before the barista card and
+ * place_order keeps whatever it is sent, so a drink archived or stop-listed since the card is refused here; the entry
+ * stays as it was and can be accepted once the drink is back.
+ */
+export function acceptBlock(cart: CartLine[]): string | null {
+  if (cart.some((l) => !PRODUCTS.some((p) => p.id === l.pid))) return 'Не удалось: напитка нет в меню'
+  if (cart.some(lineOff)) return 'Не удалось: часть заказа в стоп-листе'
+  return null
+}
+
 export const fullTotal = (e: Pick<Entry, 'total' | 'saving'>) => e.total + e.saving

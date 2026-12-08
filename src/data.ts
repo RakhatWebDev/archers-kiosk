@@ -272,12 +272,14 @@ export const lineSize = (l: Pick<CartLine, 'pid' | 'size' | 'sid'>): Size | unde
  */
 export const lineOff = (l: CartLine) => {
   const p = productById[l.pid]
-  return !!p.off || !liveSize(l) || l.mods.some((id) => modById[id].off || !p.mods?.includes(modById[id].group))
+  // !p, !m: a line from storage («Последние заказы») may name what this page load never saw
+  return !p || !!p.off || !liveSize(l) || l.mods.some((id) => { const m = modById[id]; return !m || m.off || !p.mods?.includes(m.group) })
 }
 
 const fits = (l: CartLine) => !!productById[l.pid]?.sizes && !!lineSize(l) && l.mods.every((id) => modById[id])
 /**
- * Drops lines nothing is known about (a stale or foreign stored cart). A line whose size the editor moved follows it
+ * Drops lines nothing is known about (a stale or foreign stored cart; also a stored cart after a reload, since the
+ * archived drinks, sizes and options setMenu keeps live only in memory). A line whose size the editor moved follows it
  * by id; a line whose drink, size or option left the menu stays, marked off (lineOff). The same array when nothing
  * changes.
  */
