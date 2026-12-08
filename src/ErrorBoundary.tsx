@@ -16,8 +16,8 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
     reportError(error, 'render')
     // The only removal: the outbox (ak.outbox.v1) holds accepted orders and must survive.
     try { localStorage.removeItem(MENU_KEY) } catch { /* storage blocked: the reload still helps */ }
-    // Reload only once the page is reachable: offline, with no service worker, Safari shows its offline page,
-    // which nobody can leave under Guided Access.
+    // Reload only once the page is reachable: offline with no saved page (no service worker yet), Safari shows its
+    // offline page, which nobody can leave under Guided Access.
     setInterval(() => fetch(location.pathname, { cache: 'no-store' }).then((r) => r.ok && location.reload()).catch(() => {}), 5000)
   }
 
