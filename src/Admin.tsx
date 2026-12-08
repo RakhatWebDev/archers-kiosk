@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { supabase } from './lib/supabase'
-import { serverNow, tenge, type CatId, type Menu, type Product } from './data'
+import { serverNow, tenge, type CatId, type GroupId, type L, type Menu, type Product } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
-import { bigChange, bizDay, dayRange, errText, num, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
+import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
 import DrinkPanel, { type RawProduct } from './admin/DrinkPanel'
@@ -19,6 +19,7 @@ type Filter = 'all' | 'now' | 'disc' | 'off'
 type Panel = { ids: string[]; kicker?: string }
 type Edit = { raw?: RawProduct; cat: CatId }   // raw undefined: a new drink in cat
 type Err = { code?: string; message?: string }
+type RawMod = MenuRows['modifiers'][number]
 
 const ruleText = (r: Rule) => `${describeRule(r)}${r.on ? '' : ' (выключена)'}`
 const sizeName = (p: Product, i: number) => (p.sizes[i].ml ? `${p.name.ru} ${p.sizes[i].ml} мл` : p.name.ru)
@@ -144,7 +145,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         tab === 'drinks'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
               onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
-          : <Mods menu={m} busy={saving > 0} ask={ask} run={run} />
+          : <Mods data={data} busy={saving > 0} ask={ask} run={run} />
       )}
 
       {panel && m && (
@@ -308,7 +309,13 @@ function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onGuest }: {
         )
       })}
 
-      {archived.length > 0 && <Archive rows={archived} cats={m.cats} busy={busy} run={run} />}
+      {archived.length > 0 && (
+        <section className="a-cat a-archive">
+          <Archive kind="product" busy={busy} run={run} items={archived.map((r) => ({
+            id: r.id, name: r.name.ru, thumb: photoUrl(r), sub: m.cats.find((c) => c.id === r.category_id)?.name.ru ?? r.category_id,
+          }))} />
+        </section>
+      )}
 
       {sel.size > 0 && (
         <div className="a-bulkbar" role="region" aria-label="Действия с выбранными">
@@ -384,35 +391,41 @@ function DrinkRow({ p, can, now, busy, selected, ask, run, order, onSel, onAvail
   )
 }
 
-/** «Архив (N)» at the end of the drinks list, collapsed; each drink comes back with «Вернуть». */
-function Archive({ rows, cats, busy, run }: { rows: RawProduct[]; cats: Menu['cats']; busy: boolean; run: RunFn }) {
+/**
+ * «Архив (N)», collapsed, with «Вернуть» on each row: at the end of the drinks list (h2), and under each add-on group
+ * (h3, inside the group's section).
+ */
+function Archive({ kind, items, busy, run, level = 2 }: {
+  kind: 'product' | 'modifier'; items: { id: string; name: string; sub?: string; thumb?: string }[]; busy: boolean; run: RunFn; level?: 2 | 3
+}) {
   const [open, setOpen] = useState(false)
   const id = useId()
+  const H = level === 2 ? 'h2' : 'h3'
   return (
-    <section className="a-cat a-archive">
+    <>
       <div className="a-cat-head">
         <button type="button" className="a-arch-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           <span aria-hidden="true" className="a-chev">›</span>
-          <h2>Архив</h2>
-          <span className="a-count">{rows.length}</span>
+          <H>Архив</H>
+          <span className="a-count">{items.length}</span>
         </button>
       </div>
       {open && (
         <ul className="a-cat-list" id={id}>
-          {rows.map((r) => {
-            const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: 'product', p_id: r.id, p_archived: a } })
+          {items.map((r) => {
+            const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: kind, p_id: r.id, p_archived: a } })
             return (
               <li key={r.id} className="a-mrow">
-                <img className="a-thumb" src={photoUrl(r)} alt="" width={48} height={60} loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
-                <span className="a-name">{r.name.ru}<span className="a-sub"> · {cats.find((c) => c.id === r.category_id)?.name.ru ?? r.category_id}</span></span>
-                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={busy}
-                  onClick={() => void run([call(false)], `${r.name.ru}: вернули из архива`, [call(true)])}>Вернуть</button>
+                {r.thumb && <img className="a-thumb" src={r.thumb} alt="" width={48} height={60} loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />}
+                <span className="a-name">{r.name}{r.sub && <span className="a-sub"> · {r.sub}</span>}</span>
+                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={busy} aria-label={`Вернуть: ${r.name}`}
+                  onClick={() => void run([call(false)], `${r.name}: вернули из архива`, [call(true)])}>Вернуть</button>
               </li>
             )
           })}
         </ul>
       )}
-    </section>
+    </>
   )
 }
 
@@ -478,30 +491,197 @@ function PriceField({ label, owner, value, after, ask, onSave }: {
   )
 }
 
-function Mods({ menu, busy, ask, run }: { menu: Menu; busy: boolean; ask: AskFn; run: RunFn }) {
+const bySort = (a: RawMod, b: RawMod) => a.sort - b.sort
+
+// Groups are fixed (Молоко, Сироп, Дополнительно); their add-ons are added, edited, archived and brought back here.
+function Mods({ data, busy, ask, run }: { data: Data; busy: boolean; ask: AskFn; run: RunFn }) {
+  const menu = data.menu
+  const [open, setOpen] = useState<Set<string>>(new Set())   // open editors: an add-on's id, or `new:<group>`
+  const edit = (k: string, on: boolean) => setOpen((s) => {
+    const n = new Set(s)
+    if (on) n.add(k)
+    else n.delete(k)
+    return n
+  })
+  const rawOf = (id: string) => data.rows.modifiers.find((r) => r.id === id)
+
+  const archive = async (x: Menu['mods'][number]) => {
+    if (!(await ask({
+      title: `Убрать «${x.name.ru}» в архив?`,
+      text: 'Гости перестанут видеть эту добавку во всех напитках. Вернуть можно из «Архива» этой группы, с ценой.',
+      yes: 'В архив',
+    }))) return
+    edit(x.id, false)
+    const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: 'modifier', p_id: x.id, p_archived: a } })
+    void run([call(true)], `${x.name.ru}: в архиве`, [call(false)])
+  }
+  const setMax = (g: GroupId, n: number) => {
+    const was = menu.groups[g].max
+    const call = (v: number): Call => ({ fn: 'set_group_max', args: { p_group: g, p_max: v } })
+    void run([call(n)], `${menu.groups[g].name.ru}: можно выбрать ${n}`, [call(was)])
+  }
+
   return (
     <main className="a-mods">
-      {(Object.keys(menu.groups) as (keyof Menu['groups'])[]).map((g) => (
-        <section key={g} className="a-cat">
-          <div className="a-cat-head"><h2>{menu.groups[g].name.ru}</h2></div>
-          <ul className="a-cat-list">
-            {menu.mods.filter((x) => x.group === g).map((x) => (
-              <li key={x.id} className={`a-mrow${x.off ? ' is-off' : ''}`}>
-                <span className="a-name">{x.name.ru}</span>
-                <PriceField label="Цена" owner={x.name.ru} value={x.price} ask={ask}
-                  onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: n } }],
-                    `${x.name.ru}: ${tenge(x.price)} → ${tenge(n)}`,
-                    [{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: x.price } }])} />
-                <Switch on={!x.off} disabled={busy} label={`${x.name.ru}: ${x.off ? 'сегодня нет' : 'в наличии'}`} text={x.off ? 'Сегодня нет' : 'В наличии'}
-                  onToggle={() => void run([{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !!x.off } }],
-                    x.off ? `${x.name.ru}: снова в наличии` : `${x.name.ru}: сегодня нет`,
-                    [{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !x.off } }])} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      {(Object.keys(menu.groups) as GroupId[]).map((g) => {
+        const group = menu.groups[g]
+        const mods = menu.mods.filter((x) => x.group === g)
+        const archived = data.rows.modifiers.filter((r) => r.group_id === g && r.archived).sort(bySort)
+        const adding = open.has(`new:${g}`)
+        return (
+          <section key={g} className="a-cat" aria-labelledby={`a-grp-${g}`}>
+            <div className="a-cat-head">
+              <h2 id={`a-grp-${g}`}>{group.name.ru}</h2>
+              <span className="a-count">{mods.length}</span>
+              <span className="a-cat-tools">
+                <label className="a-max">
+                  <span>Можно выбрать:</span>
+                  <select value={group.max} disabled={busy} onChange={(e) => setMax(g, +e.target.value)}
+                    aria-label={`${group.name.ru}: сколько добавок гость может выбрать`}>
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={adding} onClick={() => edit(`new:${g}`, true)}>+ Добавить</button>
+              </span>
+            </div>
+            {mods.length || adding ? (
+              <ul className="a-cat-list">
+                {mods.map((x) => {
+                  const raw = rawOf(x.id)
+                  return open.has(x.id) && raw
+                    ? <ModForm key={x.id} raw={raw} group={g} run={run} ask={ask} onClose={() => edit(x.id, false)} />
+                    : (
+                      <li key={x.id} className={`a-mrow${x.off ? ' is-off' : ''}`}>
+                        <span className="a-name">{x.name.ru}</span>
+                        <span className="a-mrow-acts">
+                          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={() => edit(x.id, true)} disabled={!raw}
+                            aria-label={`Изменить: ${x.name.ru}`}>Изменить</button>
+                          <button type="button" className="a-btn a-btn-ghost a-btn-sm a-muted-btn" disabled={busy} onClick={() => void archive(x)}
+                            aria-label={`В архив: ${x.name.ru}`}>В архив</button>
+                        </span>
+                        <PriceField label="Цена" owner={x.name.ru} value={x.price} ask={ask}
+                          onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: n } }],
+                            `${x.name.ru}: ${tenge(x.price)} → ${tenge(n)}`,
+                            [{ fn: 'set_price', args: { p_kind: 'modifier', p_id: x.id, p_price: x.price } }])} />
+                        <Switch on={!x.off} disabled={busy} label={`${x.name.ru}: ${x.off ? 'сегодня нет' : 'в наличии'}`} text={x.off ? 'Сегодня нет' : 'В наличии'}
+                          onToggle={() => void run([{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !!x.off } }],
+                            x.off ? `${x.name.ru}: снова в наличии` : `${x.name.ru}: сегодня нет`,
+                            [{ fn: 'set_available', args: { p_kind: 'modifier', p_id: x.id, p_available: !x.off } }])} />
+                      </li>
+                    )
+                })}
+                {adding && <ModForm group={g} groupName={group.name.ru} run={run} ask={ask} onClose={() => edit(`new:${g}`, false)} />}
+              </ul>
+            ) : <p className="a-cat-empty">Здесь пока нет добавок.</p>}
+            {archived.length > 0 && (
+              <div className="a-archive a-archive-sub">
+                <Archive kind="modifier" level={3} busy={busy} run={run} items={archived.map((r) => ({ id: r.id, name: r.name.ru }))} />
+              </div>
+            )}
+          </section>
+        )
+      })}
+      <p className="a-muted a-small">Новая добавка сразу появится у всех напитков, где отмечена её группа.</p>
     </main>
+  )
+}
+
+// save_modifier's `invalid_input: <field>` → the form field it belongs to; anything else goes under the form
+const MOD_SERVER: Record<string, [string, string]> = {
+  name: ['name', 'Русское название обязательно, до 30 знаков'],
+  price: ['price', 'Цена — целое число от 1 до 100 000'],
+}
+const MOD_LANGS = [['ru', 'RU'], ['kk', 'KK'], ['en', 'EN']] as const
+
+/** An add-on's row editor, in place of its row (or at the end of the group for a new one): names, price. */
+function ModForm({ raw, group, groupName, run, ask, onClose }: {
+  raw?: RawMod   // undefined: a new add-on in `group`
+  group: GroupId; groupName?: string; run: RunFn; ask: AskFn; onClose: () => void
+}) {
+  const [name, setName] = useState<L>(() => (raw ? modInput(raw).name : { ru: '', kk: '', en: '' }))
+  const [price, setPrice] = useState(() => (raw ? num(raw.price) : ''))
+  const [tried, setTried] = useState(false)
+  const [errs, setErrs] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState(false)
+  const box = useRef<HTMLFormElement>(null)
+  const id = useId()
+  const [start] = useState(() => JSON.stringify([name, price]))
+  const dirty = JSON.stringify([name, price]) !== start
+
+  const check: Record<string, string | undefined> = modChecks({ name, price })
+  const shown = (k: string) => (tried ? check[k] : '') || errs[k] || ''
+  const inv = (k: string) => (shown(k) ? true : undefined)
+
+  async function cancel() {
+    if (busy) return
+    if (dirty && !(await ask({ title: 'Закрыть без сохранения?', text: 'Изменения в добавке пропадут.', yes: 'Закрыть', no: 'Остаться' }))) return
+    onClose()
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setTried(true)
+    setErrs({})
+    if (Object.values(check).some(Boolean)) {
+      requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+      return
+    }
+    setBusy(true)
+    const input = {
+      ...(raw ? { id: raw.id } : {}),
+      group_id: raw?.group_id ?? group,
+      name: { ru: name.ru.trim(), kk: name.kk.trim(), en: name.en.trim() },
+      price: parsePrice(price)!,
+    }
+    const ok = await run([{ fn: 'save_modifier', args: { m: input } }],
+      raw ? `${input.name.ru}: сохранено` : `Новая добавка: ${input.name.ru}`,
+      raw ? [{ fn: 'save_modifier', args: { m: modInput(raw) } }] : undefined,
+      (er) => {
+        const f = /^invalid_input: (\w+)$/.exec(er.message ?? '')?.[1]
+        const [field, text] = (er.code === '22023' && f && MOD_SERVER[f]) || ['form', `Не сохранилось: ${errText(er)}`]
+        setErrs({ [field]: text })
+        return true
+      })
+    setBusy(false)
+    if (ok) onClose()
+  }
+
+  const err = (k: string) => <p className="a-err" id={`${id}-${k}`} role="alert">{shown(k)}</p>
+  return (
+    <li className="a-mrow a-mform">
+      <form ref={box} onSubmit={save} noValidate aria-label={raw ? `Изменить добавку: ${raw.name.ru}` : `Новая добавка: ${groupName}`}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); void cancel() } }}>
+        <div className="a-langs a-mform-names">
+          {MOD_LANGS.map(([k, t]) => (
+            <label key={k} className="a-field">
+              <span>{t}{k === 'ru' ? ' *' : ''}</span>
+              <input aria-label={`Название добавки, ${t}`} value={name[k]} maxLength={30} autoComplete="off" autoFocus={k === 'ru'}
+                placeholder={k === 'ru' ? '' : name.ru || 'Как по-русски'}
+                aria-invalid={k === 'ru' ? inv('name') : undefined} aria-describedby={`${id}-name`}
+                onChange={(e) => setName((l) => ({ ...l, [k]: e.target.value }))} />
+            </label>
+          ))}
+          {err('name')}
+        </div>
+        <div className="a-mform-price">
+          <label className="a-field">
+            <span>Цена</span>
+            <span className="a-unit">
+              <input inputMode="numeric" autoComplete="off" value={price} aria-label="Цена добавки в тенге"
+                aria-invalid={inv('price')} aria-describedby={`${id}-price`} onChange={(e) => setPrice(e.target.value)} />
+              <span aria-hidden="true">₸</span>
+            </span>
+          </label>
+          {err('price')}
+        </div>
+        <div className="a-mform-acts">
+          <p className="a-err" role="alert">{errs.form ?? ''}</p>
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={busy} onClick={() => void cancel()}>Отмена</button>
+          <button type="submit" className="a-btn a-btn-primary a-btn-sm" disabled={busy}>{busy ? 'Сохраняем…' : raw ? 'Сохранить' : 'Добавить'}</button>
+        </div>
+      </form>
+    </li>
   )
 }
 

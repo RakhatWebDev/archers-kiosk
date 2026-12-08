@@ -1933,7 +1933,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           <div ref={panelEl} data-nodrag className="panel-in absolute inset-x-4 md:inset-x-10 bottom-3 max-h-[calc(100%-6rem)] overflow-y-auto rounded-(--r-lg) border border-line bg-sheet p-4">
             <p className="pb-3 text-lg font-semibold">
               {GROUPS[panel].name[lang]}
-              {GROUPS[panel].max === 2 && <span className="font-normal text-muted"> · {UI.upToTwo[lang]}</span>}
+              {GROUPS[panel].max > 1 && <span className="font-normal text-muted"> · {GROUPS[panel].max === 2 ? UI.upToTwo[lang] : fill(UI.upToN[lang], { n: GROUPS[panel].max })}</span>}
             </p>
             <div className="grid grid-cols-2 md:grid-cols-3 auto-rows-fr gap-2">{opts(panel)}</div>
             <button onClick={() => setPanel(null)} className="btn-outline w-full mt-3">{UI.done[lang]}</button>

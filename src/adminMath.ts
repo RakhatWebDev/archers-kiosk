@@ -1,7 +1,8 @@
 // Admin decisions, pure: price input checks, the business-day report, the journal's words and its «Вернуть», plain
 // error texts. Admin.tsx and src/admin/* are the glue.
-import { tenge, type Menu } from './data'
+import { tenge, type L, type Menu } from './data'
 import { describeRule, discounted, type Rule } from './discount'
+import type { MenuRows } from './menuRows'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -16,6 +17,26 @@ export const bigChange = (before: number, after: number): boolean => after > bef
 
 /** A price field's text: «1 290» (plain spaces; parsePrice takes them back out). */
 export const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+
+// ---- add-on editor ----
+
+export type ModDraft = { name: L; price: string }
+
+/** The add-on form's own checks, the same limits save_modifier applies; {} = fine. Field → what to say there. */
+export function modChecks(d: ModDraft): { name?: string; price?: string } {
+  const out: { name?: string; price?: string } = {}
+  const len = (s: string) => [...s.trim()].length
+  if (!d.name.ru.trim()) out.name = 'Введите название по-русски'
+  else if ((['ru', 'kk', 'en'] as const).some((k) => len(d.name[k] ?? '') > 30)) out.name = 'Не длиннее 30 знаков'
+  const p = parsePrice(d.price)
+  if (p === null || p < 1) out.price = 'Цена — целое число от 1 до 100 000'
+  return out
+}
+
+/** save_modifier's input for the add-on as it is now: what «Отменить» saves back. */
+export function modInput(r: MenuRows['modifiers'][number]) {
+  return { id: r.id, group_id: r.group_id, name: { ru: r.name.ru, kk: r.name.kk ?? '', en: r.name.en ?? '' }, price: r.price }
+}
 
 // ---- report ----
 
@@ -76,7 +97,7 @@ export function dayRange(day: string): [string, string] {
 // ---- journal (admin_events) ----
 
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
-export type Call = { fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product'; args: Record<string, unknown> }
+export type Call = { fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier' | 'set_group_max'; args: Record<string, unknown> }
 /** What the journal entry's thing is now: a price, a boolean (available / paused) or a discount rule (null = none). */
 export type Current = number | boolean | Rule | null | undefined
 

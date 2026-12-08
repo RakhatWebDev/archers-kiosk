@@ -156,6 +156,26 @@
 .adm .a-archive .a-mrow .a-thumb { width: 40px; height: 50px; filter: grayscale(1); opacity: .7; }
 .adm .a-archive .a-mrow .a-sub { display: inline; font-weight: 400; }
 
+/* add-ons: the row's own actions, the row editor in place of the row, «Можно выбрать», the archive under a group */
+.adm .a-mrow-acts { display: flex; flex-wrap: wrap; gap: 2px; }
+.adm .a-mrow-acts .a-btn { min-height: 32px; padding: 0 10px; font-size: 13px; }
+@media (pointer: coarse) { .adm .a-mrow-acts .a-btn { min-height: 44px; } }
+.adm .a-mrow-acts .a-muted-btn { color: var(--color-muted); }
+.adm .a-max { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-muted); }
+.adm .a-max select { min-height: var(--a-h-ctl); padding: 0 10px; border-radius: var(--a-r-sm); border: 1.5px solid var(--a-line-ctl); background: #fff; color: var(--color-ink); font-size: 16px; font-weight: 600; }
+.adm .a-max select:focus-visible { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(101 1 3 / .12); }
+.adm .a-mform { display: block; padding: 14px 16px; background: var(--color-bg); }
+.adm .a-mform form { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px 20px; align-items: start; }
+.adm .a-mform-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.adm .a-mform-acts .a-err { margin: 0 auto 0 0; }
+.adm .a-archive-sub { margin-top: 10px; }
+.adm .a-arch-toggle h3 { font: 400 17px/1.2 var(--font-display); color: var(--color-muted); }
+@media (max-width: 699px) {
+  .adm .a-mform { padding: 12px; }
+  .adm .a-mform form { grid-template-columns: minmax(0, 1fr); }
+  .adm .a-mform-price { max-width: 170px; }
+}
+
 /* price field: label, the field, then the discounted price under it */
 .adm .a-pf { position: relative; display: grid; gap: 2px; width: 116px; }
 .adm .a-pf-lbl { font-size: 12px; color: var(--color-muted); }

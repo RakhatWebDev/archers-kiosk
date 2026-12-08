@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bigChange, bizDay, currentOf, dayRange, errText, eventText, num, parsePrice, report, revertPlan, type AdminEvent } from './adminMath'
+import { bigChange, bizDay, currentOf, dayRange, errText, eventText, modChecks, modInput, num, parsePrice, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { rowsToMenu } from './menuRows'
@@ -150,4 +150,21 @@ it('errText never shows the raw Postgres text', () => {
   expect(errText({ code: '22023', message: 'invalid_input: price' })).toBe('Сервер не принял значение')
   expect(errText({ code: '', message: 'TypeError: Failed to fetch' })).toBe('Нет связи с сервером')
   expect(errText({ code: 'P0001', message: 'boom' })).toBe('Не сохранилось. Попробуйте ещё раз')
+})
+
+it('modChecks: the limits save_modifier applies (ru 1..30, kk/en up to 30, price 1..100000)', () => {
+  const ok = { name: { ru: 'Кокос', kk: '', en: '' }, price: '250' }
+  expect(modChecks(ok)).toEqual({})
+  expect(modChecks({ ...ok, name: { ru: '  ', kk: 'Кокос', en: '' } }).name).toBe('Введите название по-русски')
+  expect(modChecks({ ...ok, name: { ru: 'К'.repeat(30), kk: '', en: '' } })).toEqual({})
+  expect(modChecks({ ...ok, name: { ru: 'К'.repeat(31), kk: '', en: '' } }).name).toBe('Не длиннее 30 знаков')
+  expect(modChecks({ ...ok, name: { ru: 'Кокос', kk: '', en: 'x'.repeat(31) } }).name).toBe('Не длиннее 30 знаков')
+  expect(modChecks({ ...ok, name: { ru: `  ${'К'.repeat(30)}  `, kk: '', en: '' } })).toEqual({})   // the server trims
+  for (const price of ['0', '', '12a', '100 001']) expect(modChecks({ ...ok, price }).price, price).toBe('Цена — целое число от 1 до 100 000')
+  expect(modChecks({ ...ok, price: '100 000' })).toEqual({})
+})
+
+it('modInput: the save_modifier input that puts an add-on back as it is now', () => {
+  expect(modInput({ id: 'm-1', group_id: 'syrup', name: { ru: 'Кокос' } as never, price: 250, available: false, archived: false, sort: 7 }))
+    .toEqual({ id: 'm-1', group_id: 'syrup', name: { ru: 'Кокос', kk: '', en: '' }, price: 250 })
 })

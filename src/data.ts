@@ -318,6 +318,8 @@ export const UI = {
   add: l('Добавить', 'Қосу', 'Add'),
   regular: l('Обычное', 'Кәдімгі', 'Regular'),
   upToTwo: l('можно два', 'екеуге дейін', 'up to two'),
+  // the owner can set «сколько можно выбрать» to 3–5 (digits: a kk number word would need its own case ending)
+  upToN: l('можно до {n}', 'ең көбі {n}', 'up to {n}'),
   sizeUp: l('{ml} мл всего на {d} дороже', '{ml} мл — небәрі +{d}', '{ml} ml is only {d} more'),
   ml: l('мл', 'мл', 'ml'),
   hit: l('Хит', 'Хит', 'Popular'),
