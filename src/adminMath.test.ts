@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bigChange, bizDay, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, report, revertPlan, type AdminEvent } from './adminMath'
+import { bigChange, bizDay, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -55,7 +55,7 @@ it('report counts, sums, averages and ranks the top five', () => {
     o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
     o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
   ])).toEqual({
-    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0,
+    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0,
     top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
   })
 })
@@ -67,7 +67,7 @@ it('report groups by product, keeps the first title and rounds the average', () 
 })
 
 it('an empty day reports zeros', () => {
-  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0 })
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0 })
 })
 
 it('report adds the discounts, the price mismatches and the unaccepted Shows', () => {
@@ -87,6 +87,20 @@ it('report adds the discounts, the price mismatches and the unaccepted Shows', (
   ])
   // 1290 −15% = 1096.5 → 1090: 200 off
   expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3 })
+})
+
+it('report counts the refused orders once per id, less the ones stored that day or since', () => {
+  const rows = [{ id: 'a', total: 990, order_items: [] }]
+  const failed = [
+    { order_id: 'x' }, { order_id: 'x' },   // one order in two slices (or logged twice): one
+    { order_id: 'a' },                      // refused 5 times, then stored the same day
+    { order_id: 'y' },                      // stored the next day: the caller found it
+    { order_id: 'z' }, { order_id: null },  // an event about no order is not an order
+  ]
+  expect(refusedToCheck(rows, failed)).toEqual(['x', 'y', 'z'])
+  expect(report(rows, [], failed, ['y']).notSaved).toBe(2)
+  expect(report(rows, [], failed).notSaved).toBe(3)
+  expect(report(rows).notSaved).toBe(0)
 })
 
 const menu = rowsToMenu(seedRows({ discounts: [{ product_id: 'raf', enabled: true, pct: 15, mode: 'always', days: [], from_min: 1200, to_min: 1320 }], off: ['espresso'] })).menu

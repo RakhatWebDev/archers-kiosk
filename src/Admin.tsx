@@ -4,7 +4,7 @@ import { serverNow, tenge, type CatId, type GroupId, type L, type Menu, type Pro
 import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
-import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
+import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, refusedToCheck, report, type Call, type NotAccepted, type ReportRow, type SendFailed } from './adminMath'
 import { closeNow as closeNowOverride, overrideActive } from './hours'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
@@ -722,7 +722,8 @@ function ModForm({ raw, group, groupName, run, ask, onClose }: {
 function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)   // null: today's business day, which rolls over at 05:00
   const day = picked ?? bizDay(serverNow())
-  const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; error?: string }>()
+  // unsaved: false when the refused orders could not be read (the tile shows «—»)
+  const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; unsaved?: boolean; error?: string }>()
   const [tick, setTick] = useState(0)
   // The owner leaves the tab open on the phone: coming back to it re-reads the numbers.
   useEffect(() => {
@@ -738,14 +739,22 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
     Promise.all([
       db.from('orders').select('*, order_items(*)').eq('biz_day', day),
       db.from('kiosk_events').select('order_id, at').eq('kind', 'not_accepted').gte('at', from).lt('at', to),
-    ]).then(([o, ev]) => {
+      db.from('kiosk_events').select('order_id').eq('kind', 'send_failed').gte('at', from).lt('at', to),
+    ]).then(async ([o, ev, sf]) => {
+      if (o.error) return live && setGot({ day, error: errText(o.error) })
+      const rows = o.data as ReportRow[]
+      const failed = sf.error ? [] : sf.data as SendFailed[]
+      // a refused order the server stored after all, on another day, is not «не сохранён»
+      const check = refusedToCheck(rows, failed)
+      const st = check.length ? await db.from('orders').select('id').in('id', check) : { data: [], error: null }
       if (!live) return
-      // a failed event read only loses the «не приняты» count, never the report
-      setGot(o.error ? { day, error: errText(o.error) } : { day, r: report(o.data as ReportRow[], ev.error ? [] : ev.data as NotAccepted[]) })
-    }, (e) => live && setGot({ day, error: errText({ message: String(e) }) }))
+      // a failed event read only loses its count, never the report
+      setGot({ day, unsaved: !sf.error && !st.error, r: report(rows, ev.error ? [] : ev.data as NotAccepted[], failed,
+        st.error ? [] : (st.data as { id: string }[]).map((x) => x.id)) })
+    }).catch((e) => live && setGot({ day, error: errText({ message: String(e) }) }))
     return () => void (live = false)
   }, [db, day, tick])
-  const { r, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
+  const { r, unsaved, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
 
   const tile = (label: string, value: string, sub?: string) => (
     <div className="a-tile">
@@ -775,6 +784,7 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
             {canDiscount && tile('Скидки', r.discount ? `−${tenge(r.discount)}` : '0 ₸', `чашек со скидкой: ${r.discountCups}`)}
             {canDiscount && tile('Расхождения цены', String(r.mismatch), 'сумма киоска ≠ сумма сервера')}
             {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не нажал «Принято»')}
+            {tile('Не сохранены сервером', unsaved ? String(r.notSaved) : '—', 'сервер не принял заказ')}
           </div>
           <h2 className="a-h2">Топ-5 напитков</h2>
           {r.top.length > 0 && (

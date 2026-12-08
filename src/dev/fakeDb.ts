@@ -1,10 +1,12 @@
 // fake-db-dev-only: an in-memory Supabase stand-in for the offline #/dev-admin and #/dev-kiosk (and tests).
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lt / order / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
-// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql); and
-// storage.from('menu-photos') with object URLs. A refused call changes nothing, like a rolled-back transaction.
+// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql; 20261209000300_quality.sql
+// drops only RPCs the fake never had); and storage.from('menu-photos') with object URLs. A refused call changes nothing,
+// like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
+// «Не сохранены сервером» has something to count.
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
-// itself. DEV and tests only: no production code imports it.
+// itself (its retry included). DEV and tests only: no production code imports it.
 import type { Db } from '../admin/ui'
 import { SEED, serverNow, type L } from '../data'
 import { bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
@@ -150,6 +152,13 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     { id: 1, at: iso(45), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-0000000000aa', detail: { reason: 'timeout' } },
     // accepted later from «Последние заказы»: the report leaves it out
     { id: 2, at: iso(31), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: 'idle' } },
+    // refused by the server (22023): the only copy of the order is here, so the report counts it as not saved
+    { id: 3, at: iso(20), kiosk_user: null, kind: 'send_failed', order_id: '00000000-0000-4000-8000-0000000000bb',
+      detail: { reason: '22023 invalid_input: name', order: { p_id: '00000000-0000-4000-8000-0000000000bb', p_lines: [{ product_id: 'latte',
+        size_id: size('latte').id, modifier_ids: [], qty: 1 }], p_name: null, p_here: true, p_comment: null,
+        p_expected_total: size('latte').price, p_kiosk_no: 4 } } },
+    // its fifth refusal, then stored after all: not counted
+    { id: 4, at: iso(35), kiosk_user: null, kind: 'send_failed', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: '42501 forbidden' } },
   ]
 
   // Everything a call may change: copied before each call and put back when it is refused.

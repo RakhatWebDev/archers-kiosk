@@ -1,6 +1,7 @@
-// The fake DB answers like the SQL of 20261209000000_menu_editor.sql and 20261209000100_hours_ops.sql: the dev routes
-// and later tests trust it, so its answers are pinned here.
+// The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql and
+// 20261209000300_quality.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
+import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
 import { rowsToMenu, type MenuRows } from '../menuRows'
 import { fetchMenuRows } from '../sync'
 import { createFakeDb, DEV_PIN, type FakeDb } from './fakeDb'
@@ -302,6 +303,32 @@ it('log_kiosk_event takes client_error', async () => {
   expect((await db.from('kiosk_events').select('*').eq('kind', 'client_error')).data).toHaveLength(1)
   await refused('log_kiosk_event', { p_kind: 'oops', p_order: null, p_detail: {} }, 'invalid_input: kind')
   await refused('log_kiosk_event', { p_kind: 'client_error', p_order: null, p_detail: { msg: 'x'.repeat(2000) } }, 'invalid_input: detail')
+})
+
+// The report's reads as Admin.tsx makes them: the day's orders, its Shows nobody accepted, its refused orders and
+// which of those the server stored after all (on any day).
+async function dayReport(day: string) {
+  const [from, to] = dayRange(day)
+  const rows = (await db.from('orders').select('*, order_items(*)').eq('biz_day', day)).data as ReportRow[]
+  const missed = (await db.from('kiosk_events').select('order_id, at').eq('kind', 'not_accepted').gte('at', from).lt('at', to)).data as NotAccepted[]
+  const failed = (await db.from('kiosk_events').select('order_id').eq('kind', 'send_failed').gte('at', from).lt('at', to)).data as SendFailed[]
+  const stored = (await db.from('orders').select('id').in('id', refusedToCheck(rows, failed))).data as { id: string }[]
+  return report(rows, missed, failed, stored.map((x) => x.id))
+}
+
+it('the seed has one refused order; the report counts refused orders by id, less those stored since', async () => {
+  const day = bizDay(T0)
+  expect(await dayReport(day)).toMatchObject({ count: 3, notAccepted: 1, notSaved: 1 })
+  const late = place({ p_lines: [line('latte')], p_expected_total: price('latte'), p_kiosk_no: 9 })
+  // the same refused order again, and the fifth refusal of an order still on the iPad
+  await ok('log_kiosk_event', { p_kind: 'send_failed', p_order: '00000000-0000-4000-8000-0000000000bb', p_detail: { reason: '22023 x' } })
+  await ok('log_kiosk_event', { p_kind: 'send_failed', p_order: late.p_id, p_detail: { reason: '42501 forbidden' } })
+  await ok('log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} })
+  expect((await dayReport(day)).notSaved).toBe(2)
+  // it gets through the next business day: not «не сохранён» on the day it was refused
+  now = T0 + 86_400_000
+  await ok('place_order', late)
+  expect(await dayReport(day)).toMatchObject({ count: 3, notSaved: 1 })
 })
 
 it('storage: an uploaded photo gets a public URL that save_product takes', async () => {

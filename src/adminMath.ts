@@ -102,6 +102,8 @@ export type ReportItem = { product_id: string; title: string; qty: number; base_
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; order_items: ReportItem[] }
 /** A kiosk_events row of kind 'not_accepted'. */
 export type NotAccepted = { order_id: string | null }
+/** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
+export type SendFailed = { order_id: string | null }
 
 export type Report = {
   count: number; sum: number; avg: number | null; top: { title: string; qty: number }[]
@@ -109,14 +111,17 @@ export type Report = {
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
   notAccepted: number   // Shows that ended without «Бариста: принято», less those accepted later
+  notSaved: number      // orders the server refused (send_failed), less those it stored since
 }
 
 /**
  * Accepted orders, their sum, the average check (null with no orders), the five drinks with the most cups, the
- * discounts given, the price mismatches, and the Shows nobody accepted. An unaccepted Show whose order is among the
- * day's orders was accepted later («Последние заказы»), so it does not count; one Show is one order id.
+ * discounts given, the price mismatches, the Shows nobody accepted and the orders the server did not store. An
+ * unaccepted Show whose order is among the day's orders was accepted later («Последние заказы»), so it does not count;
+ * one Show is one order id. A refused order counts once per id, unless it is among the day's orders or `stored` (the
+ * ids of those refused that day which the server has stored since, on any day): public.day_summary counts the same.
  */
-export function report(rows: ReportRow[], notAccepted: NotAccepted[] = []): Report {
+export function report(rows: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
   const sum = rows.reduce((s, r) => s + r.total, 0)
   const byProduct = new Map<string, { title: string; qty: number }>()
   let discount = 0, discountCups = 0
@@ -138,11 +143,19 @@ export function report(rows: ReportRow[], notAccepted: NotAccepted[] = []): Repo
     if (e.order_id === null) anonymous++
     else if (!ids.has(e.order_id)) missed.add(e.order_id)
   }
+  const saved = new Set([...ids, ...stored])
+  const notSaved = new Set(failed.flatMap((e) => (e.order_id !== null && !saved.has(e.order_id) ? [e.order_id] : [])))
   return {
     count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size + anonymous,
+    notAccepted: missed.size + anonymous, notSaved: notSaved.size,
   }
+}
+
+/** The refused orders' ids a report has to ask the server about: those not among the day's orders. */
+export function refusedToCheck(rows: ReportRow[], failed: SendFailed[]): string[] {
+  const ids = new Set(rows.map((r) => r.id))
+  return [...new Set(failed.flatMap((e) => (e.order_id !== null && !ids.has(e.order_id) ? [e.order_id] : [])))]
 }
 
 /** The kiosk_events interval of a business day: [day 00:00Z, day+1 00:00Z) is exactly 05:00–05:00 in Almaty. */
