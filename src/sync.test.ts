@@ -14,7 +14,7 @@ vi.mock('./lib/supabase', () => {
 let store: Map<string, string>
 beforeEach(() => {
   vi.resetModules()
-  rpc.mockClear()
+  rpc.mockReset()
   store = new Map()
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => store.get(k) ?? null,
@@ -72,4 +72,72 @@ it('sends the kiosk number with the order', async () => {
   sync.accept({ lines: [{ key: lineKey('latte', 0, []), pid: 'latte', size: 0, mods: [], qty: 1, at: Date.now() }], name: '', here: true, note: '', no: 7 })
   await vi.advanceTimersByTimeAsync(0)
   expect(calls('place_order')[0]).toMatchObject({ p_kiosk_no: 7 })
+})
+
+const PIN = { salt: 'c2FsdHNhbHRzYWx0c2FsdA==', iterations: 210000, hash: 'aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g=' }
+const answer = (fn: string, r: { data: unknown; error: unknown }) =>
+  rpc.mockImplementation((async (f: string) => (f === fn ? r : { data: null, error: null })) as never)
+
+it('caches the staff PIN record on every re-read; null (no PIN) clears it, a failed read keeps it', async () => {
+  answer('staff_pin_local', { data: PIN, error: null })
+  const sync = await import('./sync')
+  expect(sync.getPinLocal()).toBeNull()
+  sync.sync()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(calls('staff_pin_local')).toHaveLength(1)
+  expect(sync.getPinLocal()).toEqual(PIN)
+  expect(JSON.parse(store.get('ak.pin.v1')!)).toEqual(PIN)
+
+  // an old DB (no such function) or no network: the kiosk keeps the PIN it knows
+  answer('staff_pin_local', { data: null, error: { code: 'PGRST202', message: 'not found' } })
+  sync.sync()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sync.getPinLocal()).toEqual(PIN)
+
+  // the admin has not set a PIN (or a record the kiosk cannot use): none
+  answer('staff_pin_local', { data: { ...PIN, iterations: 5 }, error: null })
+  sync.sync()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sync.getPinLocal()).toBeNull()
+  expect(store.has('ak.pin.v1')).toBe(false)
+})
+
+it('a corrupt PIN cache reads as no PIN', async () => {
+  store.set('ak.pin.v1', '{"salt":1}')
+  const sync = await import('./sync')
+  expect(sync.getPinLocal()).toBeNull()
+  store.set('ak.pin.v1', 'not json')
+  expect(sync.getPinLocal()).toBeNull()
+})
+
+it('staff writes: the server answer, offline, or an error; an ok re-reads the menu', async () => {
+  const sync = await import('./sync')
+  const args = { p_pin: '1234', p_kind: 'product', p_id: 'latte', p_available: false }
+
+  answer('staff_set_available', { data: { status: 'ok' }, error: null })
+  const ok = sync.staffCall('staff_set_available', args)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await ok).toBe('ok')
+  expect(calls('staff_set_available')).toEqual([args])
+  expect(calls('server_now').length).toBeGreaterThan(0) // the re-read ran
+
+  for (const [r, want] of [
+    [{ data: { status: 'pin' }, error: null }, 'pin'],
+    [{ data: { status: 'pin_locked' }, error: null }, 'pin_locked'],
+    [{ data: { status: 'what' }, error: null }, 'error'],
+    [{ data: null, error: { code: '42501', message: 'forbidden' } }, 'error'],
+    // supabase-js answers a failed fetch with an error that has no code
+    [{ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }, 'offline'],
+  ] as const) {
+    answer('staff_set_override', r)
+    const p = sync.staffCall('staff_set_override', { p_pin: '1234', p_override: null })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await p, JSON.stringify(r)).toBe(want)
+  }
+
+  // no answer in time
+  rpc.mockImplementation((() => new Promise(() => {})) as never)
+  const slow = sync.staffCall('staff_set_override', { p_pin: '1234', p_override: null })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await slow).toBe('offline')
 })

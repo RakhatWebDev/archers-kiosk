@@ -5,12 +5,15 @@ import { serverNow, setClockOffset, setMenu, type CartLine } from './data'
 import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
 import { OUTBOX_KEY, REQUEST_MS, drain, parseOutbox, pushJob, rpcArgs, uuid, within, type EventArgs, type Job } from './outbox'
+import { isPinLocal, type PinLocal } from './pin'
 
 // pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
 export type KioskStatus = { ready: boolean; paused: boolean; pending: number; hours: Hours | null; override: Override }
 export const SYNC_MS = 300_000
 /** The one kiosk's id in devices (ops_tick watches it). */
 export const DEVICE_ID = 'kiosk-1'
+export const PIN_KEY = 'ak.pin.v1'
+const devKiosk = () => import.meta.env.DEV && location.hash === '#/dev-kiosk'
 
 function readOutbox(): Job[] {
   try {
@@ -118,18 +121,40 @@ async function readClock() {
   if (Number.isFinite(srv)) setClockOffset(srv - (t0 + t1) / 2)
 }
 
+/** The staff PIN's PBKDF2 record as last read; null = no PIN set (or none read yet). Never throws. */
+export function getPinLocal(): PinLocal | null {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(PIN_KEY) ?? 'null')
+    return isPinLocal(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+// The cache the staff pad checks offline. A failed read (no network, an old DB without the function) keeps the PIN
+// the kiosk knows; an answer without a usable record (no PIN set) removes it, so a removed PIN stops working.
+function savePin(r: { data: unknown; error: unknown }) {
+  if (r.error) return
+  try {
+    if (isPinLocal(r.data)) localStorage.setItem(PIN_KEY, JSON.stringify(r.data))
+    else localStorage.removeItem(PIN_KEY)
+  } catch { /* storage blocked: the pad says «PIN не задан» */ }
+}
+
 const refresh = singleFlight(async () => {
   // The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
   // and no request leaves the page. import.meta.env.DEV is false in a build, so Vite drops the branch and the module.
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') {
+  if (devKiosk()) {
     const [dev, fake] = await Promise.all([import('./dev/seedRows'), import('./dev/fakeDb')])
     setClockOffset(dev.devOffset())
+    savePin(await fake.devDb().rpc('staff_pin_local'))
     // the fake #/dev-admin writes to: its hours, «Закрыть сейчас» and menu edits show here after a hash change
     const next = rowsToMenu(fake.devDb().rows())
     setMenu(next.menu)
     return setStatus({ ...status, ready: true, paused: next.paused, hours: next.hours, override: next.override })
   }
   readClock().catch(() => { /* the device clock stays */ })
+  guarded(() => supabase.rpc('staff_pin_local')).then((r) => typeof r === 'object' && savePin(r), () => {})
   const rows = await guarded(() => fetchMenuRows())   // a select error counts as 'timeout'
   if (rows === 'no_session' || rows === 'timeout') return
   let next: ReturnType<typeof rowsToMenu>
@@ -155,12 +180,12 @@ let reported = 0
 /** The devices row ops_tick watches: alive, its build, its outbox, its last client error. */
 async function beat() {
   const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: lastError }
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
+  if (devKiosk()) return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
   await guarded(() => supabase.rpc('heartbeat', args))   // a failed beat is only a missed one: ops_tick waits 15 minutes
 }
 
 const flush = singleFlight(async () => {
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
+  if (devKiosk()) return console.info('dev-kiosk: outbox not sent', readOutbox())
   await drain({ read: readOutbox, write: writeOutbox, call: (job) => guarded(() => supabase.rpc(job.fn, job.args)) })
 })
 
@@ -194,6 +219,24 @@ export function accept(o: { id?: string; lines: CartLine[]; name: string; here: 
   writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
   flush()
   return args.p_id
+}
+
+/**
+ * A staff screen write, PIN included: the server's own answer ('ok', 'pin' = wrong PIN, 'pin_locked'), 'offline' (no
+ * answer, or the request never reached it) or 'error' (refused, or an answer this build does not know). Never queued:
+ * a stop-list switch or «Закрыть сейчас» that did not happen must say so at once. An 'ok' re-reads the menu.
+ */
+export type StaffAnswer = 'ok' | 'pin' | 'pin_locked' | 'offline' | 'error'
+export async function staffCall(fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>): Promise<StaffAnswer> {
+  const r = devKiosk()
+    ? await (await import('./dev/fakeDb')).devDb().rpc(fn, args)
+    : await guarded(() => supabase.rpc(fn, args))
+  if (r === 'timeout') return 'offline'
+  if (r === 'no_session') return 'error'
+  if (r.error) return r.error.code ? 'error' : 'offline'
+  const status = (r.data as { status?: unknown } | null)?.status
+  if (status === 'ok') refresh()
+  return status === 'ok' || status === 'pin' || status === 'pin_locked' ? status : 'error'
 }
 
 /** Queues a kiosk event (e.g. 'not_accepted': a Show that timed out or was reset unaccepted) and flushes. */

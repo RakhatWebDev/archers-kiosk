@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
+import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, acceptCart, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { SEED, addLine, setMenu, type CartLine } from './data'
 import { bizDay } from './discount'
 import { ruleFromRow } from './discount'
@@ -171,4 +171,40 @@ it('«Принять» refuses a stored order whose drink left the menu, even on
   expect(acceptBlock([{ ...c[0], pid: 'never-seen' }])).toBe('Не удалось: напитка нет в меню')
   setMenu(SEED)
   expect(acceptBlock([{ ...c[0], mods: ['never-seen'] }])).toBe('Не удалось: часть заказа в стоп-листе')
+})
+
+it('snapshot keeps the kiosk number the guest was shown', () => {
+  const e = snapshot({ id: 'n', name: '', here: true, note: '', lines: cart(), no: 12 }, NOW)
+  expect(e.no).toBe(12)
+  expect(isEntry(e)).toBe(true)
+  expect(record(e)).toBe('n')
+  expect(list(NOW)[0].no).toBe(12)
+  expect('no' in snapshot({ id: 'm', name: '', here: true, note: '', lines: cart() }, NOW)).toBe(false)
+})
+
+it('«Принять» follows a size the editor moved since the card (by its id), as the cart does', () => {
+  const ids = (m: typeof SEED) => ({ ...m, products: m.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 100 * (m.products.indexOf(p) + 1) + i })) })) })
+  const before = ids(SEED)
+  setMenu(before)
+  const c = addLine([], 'latte', 1, [], 1, NOW) // 450 ml, the second size
+  const sid = c[0].sid!
+  // the 350 ml size is archived: 450 ml is now the first size
+  const after = structuredClone(before)
+  const latte = after.products.find((p) => p.id === 'latte')!
+  latte.sizes = latte.sizes.filter((s) => s.id === sid)
+  setMenu(after)
+  expect(acceptBlock(c)).toBe('Не удалось: часть заказа в стоп-листе')
+  const moved = acceptCart(c)
+  expect(moved[0]).toMatchObject({ size: 0, sid })
+  expect(acceptBlock(moved)).toBeNull()
+  // nothing is dropped: a line nothing is known about stays, and acceptBlock refuses it
+  expect(acceptCart([{ ...c[0], pid: 'never-seen' }])).toHaveLength(1)
+  expect(acceptBlock(acceptCart([{ ...c[0], pid: 'never-seen' }]))).toBe('Не удалось: напитка нет в меню')
+  // the size itself archived: still refused
+  latte.sizes = latte.sizes.map((s) => ({ ...s, id: s.id! + 1 }))
+  setMenu(after)
+  expect(acceptBlock(acceptCart(c))).toBe('Не удалось: часть заказа в стоп-листе')
+  // unchanged lines are the same objects
+  setMenu(before)
+  expect(acceptCart(c)[0]).toBe(c[0])
 })

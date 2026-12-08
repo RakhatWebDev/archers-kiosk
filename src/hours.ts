@@ -109,10 +109,40 @@ const WHEN: Record<Lang, [string, string, (day: string, time: string) => string]
   en: ['today', 'tomorrow', (day, time) => `We open ${day} at ${time}`],
 }
 
-/** «Мы закрыты. Откроемся сегодня в 12:00» / «завтра в 08:00» / «во вторник в 09:00». Today and tomorrow are
- *  calendar days (at 01:00, an 08:00 opening is «сегодня»). No next opening → «Мы закрыты». */
-export function closedText(h: Hours | null, t: number | Date, lang: Lang): string {
+/**
+ * When the kiosk opens again, seen at t while it is closed: a «Закрыть сейчас» ends at its until (or, if the schedule
+ * is closed then, at the schedule's next opening after it); otherwise the schedule's next opening. null = not known:
+ * closed until cancelled, or a schedule that never opens.
+ */
+export function reopensAt(h: Hours | null, o: Override, t: number | Date): number | null {
+  if (o?.kind !== 'closed' || !overrideActive(o, t)) return nextOpening(h, t)
+  if (o.until === null) return null
+  const u = Date.parse(o.until)
+  return isOpen(h, null, u) ? u : nextOpening(h, u)
+}
+
+/** The next moment at or after the next minute when Almaty clocks show `min` (minutes since midnight): «до 23:00». */
+export function nextTime(t: number | Date, min: number): number {
+  const v = ms(t)
+  const a = almaty(v)
+  const at = v - (((v % MIN_MS) + MIN_MS) % MIN_MS) + (min - a.min) * MIN_MS
+  return at > v ? at : at + 1440 * MIN_MS
+}
+
+const iso = (v: number) => new Date(v).toISOString()
+/** «Закрыть сейчас»: closed until the schedule's next opening; until cancelled when it never opens (every day 24h). */
+export function closeNow(h: Hours | null, t: number | Date): Override {
   const next = nextOpening(h, t)
+  return { kind: 'closed', until: next === null ? null : iso(next) }
+}
+/** «Работать дольше: до ЧЧ:ММ»: open until the next time the clocks show it (always within a day, as the server asks). */
+export const workLonger = (t: number | Date, min: number): Override => ({ kind: 'open_until', until: iso(nextTime(t, min)) })
+
+/** «Мы закрыты. Откроемся сегодня в 12:00» / «завтра в 08:00» / «во вторник в 09:00». Today and tomorrow are
+ *  calendar days (at 01:00, an 08:00 opening is «сегодня»). With o, a «Закрыть сейчас» in force decides (reopensAt).
+ *  No next opening → «Мы закрыты». */
+export function closedText(h: Hours | null, t: number | Date, lang: Lang, o: Override = null): string {
+  const next = reopensAt(h, o, t)
   if (next === null) return CLOSED[lang]
   const a = almaty(t), b = almaty(next)
   const days = Math.round((Date.UTC(b.y, b.m - 1, b.day) - Date.UTC(a.y, a.m - 1, a.day)) / 86400000)

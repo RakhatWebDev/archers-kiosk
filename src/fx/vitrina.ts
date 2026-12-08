@@ -28,11 +28,12 @@ export const liveChapters = () => CHAPTERS.filter((c) => productById[c.pid] && !
 
 const tickerNames = () => PRODUCTS.filter((p) => !p.off).slice(0, 12).map((p) => p.name.ru)
 /** What the splash shows from the menu: the splash rebuilds vitrina when this changes (a stop-list, a re-read). */
-export const vitrinaSig = () => liveChapters().map((c) => c.pid).join() + '|' + tickerNames().join()
+export const vitrinaSig = () => liveChapters().map((c) => c.pid + (productById[c.pid].photo ?? '')).join() + '|' + tickerNames().join()
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
 
-export function vitrina(root: HTMLElement, o: { photo: (name: string) => string; onTap: (x: number, y: number) => void }) {
+/** photo(p, big): the drink's photo URL; big = the arch's large file, else the small one it falls back to. */
+export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean) => string; onTap: (x: number, y: number) => void }) {
   const chapters = liveChapters()
   const names = tickerNames()
   const ticker = esc(names.join(' · ') + ' · ')
@@ -53,7 +54,7 @@ export function vitrina(root: HTMLElement, o: { photo: (name: string) => string;
   let cur: { card: Card; copy: HTMLElement } | null = null
   if (!chapters.length) ring.hidden = true
   // decode the chapter photos early, so a chapter never enters half-loaded
-  for (const c of chapters) new Image().src = o.photo(`${c.pid}-big`)
+  for (const c of chapters) new Image().src = o.photo(productById[c.pid], true)
 
   function schedule(ms = CHAPTER_MS) {
     clearTimeout(timer)
@@ -95,10 +96,10 @@ export function vitrina(root: HTMLElement, o: { photo: (name: string) => string;
     const card = document.createElement('div') as Card
     card.className = 'm1-card'
     const a = ANCHORS[p.id]
-    card.innerHTML = `<img src="${o.photo(`${p.id}-big`)}" alt="" draggable="false" style="background-image:url(${o.photo(p.id)})">
+    card.innerHTML = `<img src="${esc(o.photo(p, true))}" alt="" draggable="false" style="background-image:url(&quot;${esc(o.photo(p, false))}&quot;)">
       ${a ? `<canvas class="m1-fx${'rim' in a ? ' is-steam' : ''}" aria-hidden="true"></canvas>` : ''}<div class="m1-gloss"></div>`
     const img = card.querySelector('img')!
-    img.onerror = () => { img.onerror = null; img.src = o.photo(p.id) }
+    img.onerror = () => { img.onerror = null; img.src = o.photo(p, false) }
     stage.append(card)
     const cv = card.querySelector('canvas')
     card.fx = a && cv ? ('rim' in a ? steam(cv, a.rim, a.tone) : cold(cv, a.glass)) : null

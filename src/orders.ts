@@ -76,8 +76,9 @@ function write(next: Entry[]) {
 }
 
 /** The barista card's content, status 'shown'. lines must all be orderable (the Show is only reachable so). */
-export function snapshot(o: { id: string; name: string; here: boolean; note: string; lines: CartLine[] }, now = serverNow()): Entry {
+export function snapshot(o: { id: string; name: string; here: boolean; note: string; lines: CartLine[]; no?: number }, now = serverNow()): Entry {
   return {
+    ...(o.no === undefined ? {} : { no: o.no }),
     id: o.id,
     at: now,
     day: bizDay(now),
@@ -144,7 +145,20 @@ export function nextKioskNo(day: string): number {
   return lastNo.last
 }
 
-/** What the full price would have been: «Без скидки» on the card. */
+/**
+ * A stored order's cart against today's menu: a line whose size the editor moved since the card follows it by its id,
+ * as pruneCart does for the guest's cart. Nothing is dropped (a line that cannot be sent is acceptBlock's to refuse),
+ * and a line that needs no change is the same object.
+ */
+export function acceptCart(cart: CartLine[]): CartLine[] {
+  return cart.map((l) => {
+    const sizes = productById[l.pid]?.sizes
+    if (l.sid === undefined || !Array.isArray(sizes) || sizes[l.size]?.id === l.sid) return l
+    const size = sizes.findIndex((s) => s.id === l.sid)
+    return size < 0 ? l : { ...l, size }
+  })
+}
+
 /**
  * Why «Принять» cannot send a stored order now (null: it can). The kiosk checks the menu before the barista card and
  * place_order keeps whatever it is sent, so a drink archived or stop-listed since the card is refused here; the entry
@@ -156,4 +170,5 @@ export function acceptBlock(cart: CartLine[]): string | null {
   return null
 }
 
+/** What the full price would have been: «Без скидки» on the card. */
 export const fullTotal = (e: Pick<Entry, 'total' | 'saving'>) => e.total + e.saving

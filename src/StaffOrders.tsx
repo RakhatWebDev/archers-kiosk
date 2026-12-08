@@ -1,5 +1,5 @@
-// «Последние заказы»: the hidden staff screen (Russian), opened by holding the logo 1.5 s. It lists today's orders on
-// this iPad with their status, shows each one as the barista card, and «Принять» sends a missed one down the real
+// «Последние заказы»: the first tab of the staff screen (Staff.tsx, behind the PIN). It lists today's orders on this
+// iPad with their status and number, shows each one as the barista card, and «Принять» sends a missed one down the real
 // accept path. Also the barista card itself (<Receipt>), shared with the Show. Port of prototype/motion/core/orders.js.
 import { useState, type ReactNode } from 'react'
 import { almaty } from './discount'
@@ -7,10 +7,16 @@ import { tenge } from './data'
 import { ORDERS_MAX, STATUS_RU, fullTotal, list, type Entry, type OrderLine, type Status } from './orders'
 
 /** The barista card: Russian, big enough to read with the tablet turned at arm's length. children: under the total. */
-export function Receipt({ e, children, className = '' }: { e: Pick<Entry, 'name' | 'here' | 'note' | 'total' | 'saving'> & { lines: OrderLine[] }; children?: ReactNode; className?: string }) {
+export function Receipt({ e, children, className = '' }: { e: Pick<Entry, 'name' | 'here' | 'note' | 'total' | 'saving' | 'no'> & { lines: OrderLine[] }; children?: ReactNode; className?: string }) {
   return (
     <div lang="ru" className={`receipt text-xl md:text-2xl ${className}`}>
-      {e.name && <p className="font-display text-[clamp(26px,4.8vw,38px)] leading-tight mb-2">{e.name}</p>}
+      {(e.name || e.no) && (
+        // the number calls a guest who gave no name; it stays on the right whatever the name's length
+        <p className="flex items-baseline justify-between gap-3 font-display text-[clamp(26px,4.8vw,38px)] leading-tight mb-2">
+          <span className="min-w-0 break-words">{e.name}</span>
+          {e.no && <span className="rc-no">№{'\u00a0'}{e.no}</span>}
+        </p>
+      )}
       <span className={e.here ? 'pill' : 'pill pill-togo'}>{e.here ? 'Здесь' : 'С собой'}</span>
       <ul className="mt-4 space-y-3">
         {e.lines.map((l, i) => (
@@ -46,11 +52,12 @@ const NOTE: Record<Status, string> = {
   changed: 'Гость вернулся и изменил этот заказ. Изменённый заказ — отдельной строкой.',
 }
 const what = (o: Entry) => o.lines.slice(0, 2).map((l) => l.name).join(', ') + (o.lines.length > 2 ? ` +${o.lines.length - 2}` : '')
+const who = (o: Entry) => [o.no ? `№\u00a0${o.no}` : '', o.name || (o.no ? '' : 'Без имени')].filter(Boolean).join(' · ')
 const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STATUS_RU[s]}</span>
 
 /**
- * The staff screen. onAccept(entry) sends the order and returns null, or an error text when it could not be sent
- * (the entry then stays as it was).
+ * The tab's body inside the staff screen (its .ord column). onAccept(entry) sends the order and returns null, or an
+ * error text when it could not be sent (the entry then stays as it was). An open order covers the whole screen.
  */
 export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (e: Entry) => string | null }) {
   const [, redraw] = useState(0)
@@ -61,22 +68,16 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
   const o = openId ? all.find((x) => x.id === openId) : undefined
   const show = (id: string | null) => { setOpenId(id); setError(null) }
   return (
-    <div role="dialog" aria-modal="true" aria-label="Последние заказы" lang="ru" className="ord safe fade-in">
-      <header className="ord-head">
-        <div>
-          <h1 className="t-title text-primary">Последние заказы</h1>
-          <p className="ord-sub">
-            Сегодня на этом киоске · {all.length}{all.length === ORDERS_MAX ? ' последних' : ''}{missed ? ` · не принято: ${missed}` : ''}
-          </p>
-        </div>
-        <button className="btn-outline" onClick={onClose}>Закрыть</button>
-      </header>
+    <>
+      <p className="ord-sub stf-pad">
+        Сегодня на этом киоске · {all.length}{all.length === ORDERS_MAX ? ' последних' : ''}{missed ? ` · не принято: ${missed}` : ''}
+      </p>
       <ul className="ord-list">
         {all.length ? all.map((x) => (
           <li key={x.id}>
             <button className="ord-row" onClick={() => show(x.id)}>
               <span className="ord-time">{almaty(x.at).hm}</span>
-              <span className="ord-who"><b>{x.name || 'Без имени'}</b><span>{what(x)}</span></span>
+              <span className="ord-who"><b>{who(x)}</b><span>{what(x)}</span></span>
               <span className="ord-sum">{tenge(x.total)}</span>
               <Chip s={x.status} />
             </button>
@@ -84,7 +85,7 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
         )) : <li className="ord-empty">Сегодня заказов ещё не было.</li>}
       </ul>
       {o && (
-        <section className="ord-detail panel-in">
+        <section className="ord-detail panel-in" aria-label={`Заказ ${who(o)}`}>
           <div className="ord-top">
             <button className="btn-outline btn-back" onClick={() => show(null)}>
               <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -108,6 +109,6 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
           </div>
         </section>
       )}
-    </div>
+    </>
   )
 }

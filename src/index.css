@@ -514,6 +514,79 @@ h1, h2 { text-wrap: balance; }
   .ord-top { flex-wrap: wrap; }
 }
 
+/* the guest's number on the barista card: wine, beside the name */
+.rc-no { flex-shrink: 0; color: var(--color-primary); font-variant-numeric: tabular-nums; }
+
+/* the staff screen (src/Staff.tsx): the «Последние заказы» shell with three tabs */
+.stf-head { align-items: center; padding-top: 20px; padding-bottom: 14px; }
+.stf-tabs { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.stf-tabs::-webkit-scrollbar { display: none; }
+.stf-pad { padding: 14px 32px 0; margin: 0; }
+.stf-msg { margin: 12px 32px 0; padding: 12px 16px; border-radius: var(--r-sm); font-weight: 600; font-size: 1.125rem; background: color-mix(in oklab, var(--color-ink) 7%, transparent); }
+.stf-msg.is-alert { background: var(--color-primary); color: var(--color-on-primary); }
+.stf-hint { color: var(--color-muted); font-size: 1rem; line-height: 1.4; }
+.stf-h { font: 400 24px/1.2 var(--font-display); font-synthesis: none; margin: 18px 0 10px; }
+.stf-stop section:first-of-type .stf-h { margin-top: 8px; }
+.stf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 10px; }
+.stf-row {
+  width: 100%; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px 10px 18px; border-radius: var(--r-md); text-align: left;
+  background: var(--color-receipt); border: 1px solid var(--color-receipt-line);
+  transition: transform var(--m-out) var(--ease-out), background-color var(--m-out) var(--ease-out), opacity var(--m-out) var(--ease-out);
+}
+.stf-row:active:not(:disabled) { transform: scale(var(--press-scale)); transition-duration: var(--m-in); }
+.stf-row:disabled { opacity: .5; }
+.stf-row[aria-busy="true"] { opacity: .6; }
+.stf-name { min-width: 0; font-weight: 600; font-size: 1.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stf-state {
+  flex-shrink: 0; padding: .35rem .85rem; border-radius: var(--r-pill); font-size: .9375rem; font-weight: 600; white-space: nowrap;
+  background: color-mix(in oklab, var(--color-ink) 8%, transparent); color: var(--color-muted);
+  transition: background-color var(--m-out) var(--ease-out), color var(--m-out) var(--ease-out);
+}
+.stf-row.is-off { background: color-mix(in oklab, var(--color-receipt) 70%, var(--color-paper)); }
+.stf-row.is-off .stf-name { color: var(--color-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: var(--color-primary); }
+.stf-row.is-off .stf-state { background: var(--color-primary); color: var(--color-on-primary); }
+.stf-hours { gap: 14px; }
+.stf-hours > * { width: 100%; max-width: 720px; }
+.stf-now { display: flex; align-items: center; gap: 12px; font: 400 28px/1.25 var(--font-display); font-synthesis: none; margin-top: 6px; }
+.stf-now i { flex-shrink: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--color-primary); }
+.stf-now.is-open i { background: #3F7A3A; }
+.stf-card { display: grid; gap: 10px; justify-items: start; padding: 18px 20px 20px; border-radius: var(--r-md); background: var(--color-receipt); border: 1px solid var(--color-receipt-line); }
+.stf-card .stf-h { margin: 0; }
+.stf-until { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.stf-until .stepper { --line-ctl: var(--color-receipt-line); }
+.stf-time { min-width: 9.5rem; text-align: center; font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 639.98px) {
+  .stf-head { flex-wrap: wrap; }
+  .stf-pad { padding-left: 16px; padding-right: 16px; }
+  .stf-msg { margin-left: 16px; margin-right: 16px; }
+}
+
+/* the staff PIN pad: the night ground and the keys of the kiosk's own keyboard, three columns of digits */
+.pin { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--color-night); color: var(--color-on-dark); outline: none; }
+.pin-top { display: flex; justify-content: flex-end; padding: 24px 32px 0; }
+.pin-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 0 24px 48px; }
+.pin-dots { display: flex; gap: 18px; min-height: 22px; }
+.pin-dots i { width: 20px; height: 20px; border-radius: 50%; border: 2px solid rgb(246 238 226 / .55); transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), transform 120ms var(--ease-out); }
+.pin-dots i.is-on { background: var(--color-cream); border-color: var(--color-cream); transform: scale(1.08); }
+.pin-msg { min-height: 1.5em; font-size: 1.125rem; color: var(--color-on-dark-2); text-align: center; }
+.pin-msg.is-alert { color: var(--color-cream); font-weight: 600; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: min(100%, 25rem); margin-top: 6px; }
+.pin-key {
+  height: 84px; border-radius: var(--r-md); background: rgb(246 238 226 / .13); color: var(--color-on-dark);
+  font: 600 34px/1 var(--font-ui); font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; justify-content: center;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
+}
+/* in at once, out soft: the keyboard's press */
+.pin-key:active:not(:disabled) { background-color: rgb(246 238 226 / .36); transform: scale(.96); transition-duration: 0s; }
+.pin-key:disabled { opacity: .35; }
+.pin-fn { background: rgb(246 238 226 / .07); }
+.pin-fn svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.pin-ok { background: var(--color-cream); color: var(--color-primary); font-size: 1.25rem; }
+.pin-ok:active:not(:disabled) { background-color: var(--color-cream); }
+@media (max-width: 639.98px) { .pin-key { height: 68px; font-size: 28px; } .pin-top { padding: 16px 16px 0; } }
+
 /* hold to open: the logo never scrolls, selects or shows a callout; the ring under the finger is a cream track with a
    wine fill from 12 o'clock (two half-rings in two half windows, CSS only). It shows after 120 ms: a tap draws nothing. */
 .hold-target { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }

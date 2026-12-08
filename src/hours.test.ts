@@ -122,3 +122,49 @@ describe('Текст «закрыто»', () => {
     expect(H.closedText(H.ALWAYS_OPEN, MON(12), 'en')).toBe('We are closed')
   })
 })
+
+describe('«Закрыть сейчас» и «Работать дольше» (экран персонала, админка)', () => {
+  const week = { days: [...Array.from({ length: 5 }, () => open(480, 1440)), open(720, 180), closed] }
+  it('следующее наступление времени: сегодня, если ещё впереди, иначе завтра', () => {
+    expect(H.nextTime(MON(15), 23 * 60)).toBe(MON(23))
+    expect(H.nextTime(MON(15), 0)).toBe(TUE(0))
+    expect(H.nextTime(MON(15), 14 * 60)).toBe(TUE(14))
+    expect(H.nextTime(MON(15), 15 * 60)).toBe(TUE(15))
+    // seconds of «now» do not shift the answer off the minute
+    expect(H.nextTime(MON(15) + 42_000, 16 * 60)).toBe(MON(16))
+    // after midnight: 02:00 is still ahead today (the calendar day), not tomorrow
+    expect(H.nextTime(TUE(1), 2 * 60)).toBe(TUE(2))
+  })
+  it('«Закрыть сейчас» — до следующего открытия по графику', () => {
+    expect(H.closeNow(week, MON(10))).toEqual({ kind: 'closed', until: new Date(TUE(8)).toISOString() })
+    expect(H.closeNow(week, SAT(23))).toEqual({ kind: 'closed', until: new Date(at(2026, 12, 14, 8, 0)).toISOString() })
+  })
+  it('«Закрыть сейчас» при круглосуточном графике — до отмены', () => {
+    expect(H.closeNow(H.ALWAYS_OPEN, MON(10))).toEqual({ kind: 'closed', until: null })
+    expect(H.closeNow(null, MON(10))).toEqual({ kind: 'closed', until: null })
+  })
+  it('«Работать дольше: до …» — до ближайшего наступления этого времени', () => {
+    expect(H.workLonger(MON(23), 60)).toEqual({ kind: 'open_until', until: new Date(TUE(1)).toISOString() })
+    expect(H.workLonger(MON(23), 23 * 60 + 30)).toEqual({ kind: 'open_until', until: new Date(MON(23, 30)).toISOString() })
+  })
+})
+
+describe('Текст «закрыто» с ручной кнопкой', () => {
+  const week = { days: [...Array.from({ length: 5 }, () => open(480, 1440)), open(720, 180), closed] }
+  it('«Закрыть сейчас» без срока — просто «Мы закрыты»', () => {
+    const o: H.Override = { kind: 'closed', until: null }
+    expect(H.closedText(week, MON(10), 'ru', o)).toBe('Мы закрыты')
+    expect(H.closedText(week, MON(10), 'en', o)).toBe('We are closed')
+  })
+  it('«Закрыть сейчас» до срока — откроемся в срок', () => {
+    expect(H.closedText(week, MON(10), 'ru', H.closeNow(week, MON(10)))).toBe('Мы закрыты. Откроемся завтра в 08:00')
+  })
+  it('срок, когда по графику закрыто, — следующее открытие после срока', () => {
+    const o: H.Override = { kind: 'closed', until: new Date(SUN(12)).toISOString() }
+    expect(H.closedText(week, SAT(13), 'ru', o)).toBe('Мы закрыты. Откроемся в понедельник в 08:00')
+  })
+  it('прошедший срок — решает график', () => {
+    const o: H.Override = { kind: 'closed', until: new Date(MON(6)).toISOString() }
+    expect(H.closedText(week, MON(7), 'ru', o)).toBe('Мы закрыты. Откроемся сегодня в 08:00')
+  })
+})

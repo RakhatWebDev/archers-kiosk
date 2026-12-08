@@ -1,0 +1,281 @@
+// The staff screen on the kiosk (Russian), opened by holding the logo: a PIN pad first, then three tabs —
+// «Последние заказы», «Сегодня нет» (the stop-list of drinks and add-ons) and «Режим работы» («Закрыть сейчас»,
+// «Работать дольше», «Отменить»). The pad checks the PIN against the cached PBKDF2 record (pin.ts), so it opens offline;
+// every write sends the PIN again and the server checks it (staff_* RPCs). The PIN lives in this component's state
+// only: closing the screen, or the idle reset, forgets it.
+import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
+import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
+import { almaty, bizDay, fmtTime } from './discount'
+import { closeNow, closedText, isOpen, nextTime, overrideActive, workLonger, type Override } from './hours'
+import { checkPin, clearFails, lockLeft, noteFail } from './pin'
+import { Orders } from './StaffOrders'
+import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
+import { reduced } from './fx/loop'
+import type { Entry } from './orders'
+
+const PIN_MIN = 4
+const PIN_MAX = 6
+const STEP = 30 // «Работать дольше»: the time moves in half hours
+
+type Tab = 'orders' | 'stop' | 'hours'
+const TABS: [Tab, string][] = [['orders', 'Последние заказы'], ['stop', 'Сегодня нет'], ['hours', 'Режим работы']]
+
+// What a staff write that did not go through says. 'pin' never shows here: it sends the barista back to the pad.
+const FAILED: Record<Exclude<StaffAnswer, 'ok' | 'pin'>, string> = {
+  offline: 'Нет сети — не сохранено',
+  pin_locked: 'Слишком много неверных PIN. Подождите минуту — не сохранено',
+  error: 'Не сохранено. Попробуйте ещё раз',
+}
+
+export function Staff({ status, onClose, onAccept }: { status: KioskStatus; onClose: () => void; onAccept: (e: Entry) => string | null }) {
+  const [pin, setPin] = useState<string | null>(null)
+  const [why, setWhy] = useState<string | null>(null)
+  if (pin === null) return <PinPad note={why} onClose={onClose} onOpen={(p) => { setWhy(null); setPin(p) }} />
+  // the server knows another PIN (changed in the admin since this iPad cached it): back to the pad with the new one
+  const rejected = () => {
+    setWhy('PIN сменили в админке. Введите новый')
+    setPin(null)
+    sync()
+  }
+  return <StaffTabs pin={pin} status={status} onClose={onClose} onAccept={onAccept} onRejected={rejected} />
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The kiosk's own digit pad, on the night ground like its keyboard. note: why the pad is back (a changed PIN). */
+function PinPad({ note, onClose, onOpen }: { note: string | null; onClose: () => void; onOpen: (pin: string) => void }) {
+  const [digits, setDigits] = useState('')
+  const [msg, setMsg] = useState<string | null>(note)
+  const [busy, setBusy] = useState(false)
+  const [now, setNow] = useState(Date.now)
+  const dots = useRef<HTMLDivElement>(null)
+  const locked = lockLeft(now)
+  const none = getPinLocal() === null
+  // a lock counts down by the second; a just-set PIN may still be on its way: one re-read when the pad opens
+  useEffect(() => {
+    if (!locked) return
+    const iv = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(iv)
+  }, [locked])
+  useEffect(() => sync(), [])
+
+  const off = busy || locked > 0
+  const type = (d: string) => {
+    if (off) return
+    setMsg(null)
+    setDigits((s) => (s.length < PIN_MAX ? s + d : s))
+  }
+  const erase = () => !off && setDigits((s) => s.slice(0, -1))
+  async function submit() {
+    if (off || digits.length < PIN_MIN) return
+    const local = getPinLocal()
+    if (!local) return setMsg('PIN не задан. Задайте его в админке')
+    setBusy(true)
+    const ok = await checkPin(digits, local)
+    setBusy(false)
+    if (ok) {
+      clearFails()
+      return onOpen(digits)
+    }
+    noteFail(Date.now())
+    setNow(Date.now())
+    setDigits('')
+    setMsg('Неверный PIN')
+    const shake = reduced() ? { opacity: [1, 0.4, 1] } : { transform: ['none', 'translateX(-10px)', 'translateX(8px)', 'translateX(-4px)', 'none'] }
+    dots.current?.animate(shake, { duration: 360, easing: 'ease-out' })
+  }
+  // a laptop or a hardware keyboard: digits, ⌫ and Enter
+  const onKey = (e: KE) => {
+    if (/^\d$/.test(e.key)) type(e.key)
+    else if (e.key === 'Backspace') erase()
+    else if (e.key === 'Enter') void submit()
+    else return
+    e.preventDefault()
+  }
+
+  const line = locked ? `Слишком много попыток. Попробуйте через ${Math.ceil(locked / 1000)} с`
+    : busy ? 'Проверяем…'
+    : msg ?? (none ? 'PIN не задан. Задайте его в админке' : 'Для бариста и старшего смены')
+  const alert = !!locked || !!msg || none
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Вход для персонала" lang="ru" data-theme="c" className="pin safe fade-in"
+      tabIndex={-1} autoFocus onKeyDown={onKey}>
+      <div className="pin-top">
+        <button className="btn-outline" onClick={onClose}>Закрыть</button>
+      </div>
+      <div className="pin-main">
+        <h1 className="t-title">Введите PIN</h1>
+        <div ref={dots} className="pin-dots" aria-label={`Введено цифр: ${digits.length}`} role="img">
+          {Array.from({ length: Math.max(PIN_MIN, digits.length) }, (_, i) => <i key={i} className={i < digits.length ? 'is-on' : ''} />)}
+        </div>
+        <p className={`pin-msg${alert ? ' is-alert' : ''}`} role={alert ? 'alert' : undefined}>{line}</p>
+        <div className="pin-pad" role="group" aria-label="Цифры">
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
+            <button key={d} type="button" className="pin-key" disabled={off} onClick={() => type(d)}>{d}</button>
+          ))}
+          <button type="button" className="pin-key pin-fn" disabled={off || !digits} onClick={erase} aria-label="Стереть">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5h11v14H9l-6-7z" />
+              <path d="M12.5 9.5l5 5M17.5 9.5l-5 5" />
+            </svg>
+          </button>
+          <button type="button" className="pin-key" disabled={off} onClick={() => type('0')}>0</button>
+          <button type="button" className="pin-key pin-ok" disabled={off || digits.length < PIN_MIN} onClick={() => void submit()}>Войти</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+type TabsProps = { pin: string; status: KioskStatus; onClose: () => void; onAccept: (e: Entry) => string | null; onRejected: () => void }
+
+function StaffTabs({ pin, status, onClose, onAccept, onRejected }: TabsProps) {
+  const [tab, setTab] = useState<Tab>('orders')
+  const [msg, setMsg] = useState<{ text: string; ok: boolean; n: number } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null) // what is being saved: one write at a time
+  /** One staff write: busy while it runs, then its outcome on the message line. True when it was saved. */
+  async function save(what: string, fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>, done: string) {
+    if (busy) return false
+    setBusy(what)
+    const r = await staffCall(fn, { p_pin: pin, ...args })
+    setBusy(null)
+    if (r === 'pin') {
+      onRejected()
+      return false
+    }
+    // n: the same text again (a second «Нет сети») still reads as new
+    setMsg((m) => ({ text: r === 'ok' ? done : FAILED[r], ok: r === 'ok', n: (m?.n ?? 0) + 1 }))
+    return r === 'ok'
+  }
+  const pick = (t: Tab) => { setTab(t); setMsg(null) }
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Экран персонала" lang="ru" className="ord safe fade-in">
+      <header className="ord-head stf-head">
+        <nav className="seg stf-tabs" aria-label="Разделы">
+          {TABS.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => pick(id)}>{label}</button>)}
+        </nav>
+        <button className="btn-outline" onClick={onClose}>Закрыть</button>
+      </header>
+      {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
+      {tab === 'orders' && <Orders onClose={onClose} onAccept={onAccept} />}
+      {tab === 'stop' && <StopList busy={busy} save={save} />}
+      {tab === 'hours' && <HoursTab status={status} busy={busy} save={save} />}
+    </div>
+  )
+}
+
+type Save = (what: string, fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>, done: string) => Promise<boolean>
+
+/** «Сегодня нет»: a switch per drink (by category) and per add-on (by group). The menu re-read after a save confirms it. */
+function StopList({ busy, save }: { busy: string | null; save: Save }) {
+  // saved but not yet re-read: what the switch shows meanwhile
+  const [mine, setMine] = useState<Record<string, boolean>>({})
+  const flip = async (kind: 'product' | 'modifier', id: string, name: string, off: boolean) => {
+    const key = `${kind}:${id}`
+    const ok = await save(key, 'staff_set_available', { p_kind: kind, p_id: id, p_available: off }, off ? `«${name}» снова есть` : `«${name}» — сегодня нет`)
+    if (ok) setMine((m) => ({ ...m, [key]: !off }))
+  }
+  const row = (kind: 'product' | 'modifier', id: string, name: string, menuOff: boolean) => {
+    const key = `${kind}:${id}`
+    const off = mine[key] ?? menuOff
+    return (
+      <li key={key}>
+        <button role="switch" aria-checked={!off} aria-busy={busy === key || undefined} disabled={!!busy && busy !== key}
+          className={`stf-row${off ? ' is-off' : ''}`} onClick={() => void flip(kind, id, name, off)}>
+          <span className="stf-name">{name}</span>
+          <span className="stf-state">{off ? 'Сегодня нет' : 'Есть'}</span>
+        </button>
+      </li>
+    )
+  }
+  const groups = Object.keys(GROUPS) as GroupId[]
+  return (
+    <div className="ord-list stf-stop">
+      <p className="stf-hint">Нажмите на позицию, чтобы убрать её из меню на сегодня или вернуть.</p>
+      {CATS.map((c) => {
+        const ps = PRODUCTS.filter((p) => p.cat === c.id)
+        return ps.length ? (
+          <section key={c.id} aria-label={c.name.ru}>
+            <h2 className="stf-h">{c.name.ru}</h2>
+            <ul className="stf-grid">{ps.map((p) => row('product', p.id, p.name.ru, !!p.off))}</ul>
+          </section>
+        ) : null
+      })}
+      {groups.map((g) => {
+        const ms = MODS.filter((m) => m.group === g)
+        return ms.length ? (
+          <section key={g} aria-label={`Добавки: ${GROUPS[g].name.ru}`}>
+            <h2 className="stf-h">Добавки · {GROUPS[g].name.ru}</h2>
+            <ul className="stf-grid">{ms.map((m) => row('modifier', m.id, m.name.ru, !!m.off))}</ul>
+          </section>
+        ) : null
+      })}
+    </div>
+  )
+}
+
+const untilHm = (o: Override) => (o?.until ? almaty(Date.parse(o.until)).hm : '')
+/** The next half hour at least an hour away: a first guess for «Работать дольше». */
+const firstGuess = (t: number) => (Math.ceil((almaty(t).min + 60) / STEP) * STEP) % 1440
+
+/** «Режим работы»: where the kiosk is now, and the three buttons of the day. */
+function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | null; save: Save }) {
+  const now = serverNow()
+  const { hours, override } = status
+  const [until, setUntil] = useState(() => firstGuess(now))
+  const manual = overrideActive(override, now)
+  // the old admin «Пауза» (kiosk_paused): only the admin lifts it
+  const pausedOld = status.paused && !(manual && override?.kind === 'closed')
+  const open = !status.paused && isOpen(hours, override, now)
+  const state = pausedOld ? 'Закрыто в админке («Пауза»). Снять паузу можно только в админке'
+    : open ? (manual ? `Открыто: работаем дольше, до ${untilHm(override)}` : 'Сейчас открыто, по графику')
+    : `${closedText(hours, now, 'ru', override)}${manual ? ' (закрыто кнопкой)' : ''}`
+  const step = (d: number) => setUntil((m) => (m + d * STEP + 1440) % 1440)
+  const later = nextTime(now, until)
+  return (
+    <div className="ord-list stf-hours">
+      <p className={`stf-now${open ? ' is-open' : ''}`}><i aria-hidden="true" />{state}</p>
+      {!open && !pausedOld && <p className="stf-hint">Гость видит на заставке: «{closedText(hours, now, 'ru', override)}». Начатый заказ гость заканчивает.</p>}
+
+      {open && !pausedOld && (
+        <section className="stf-card">
+          <h2 className="stf-h">Закрыть сейчас</h2>
+          <p className="stf-hint">Киоск перестанет принимать новые заказы до следующего открытия по графику. Начатый заказ гость заканчивает.</p>
+          <button className="btn-primary" aria-busy={busy === 'close' || undefined} disabled={!!busy}
+            onClick={() => void save('close', 'staff_set_override', { p_override: closeNow(hours, serverNow()) }, 'Киоск закрыт')}>
+            Закрыть сейчас
+          </button>
+        </section>
+      )}
+
+      <section className="stf-card">
+        <h2 className="stf-h">Работать дольше</h2>
+        <p className="stf-hint">Киоск принимает заказы до этого времени, потом снова работает по графику.</p>
+        <div className="stf-until">
+          <div className="stepper" role="group" aria-label="До какого времени">
+            <button aria-label="На полчаса раньше" onClick={() => step(-1)} disabled={!!busy}>−</button>
+            <output className="stf-time" aria-live="polite">до {fmtTime(until)}{bizDay(later) !== bizDay(now) ? ' завтра' : ''}</output>
+            <button aria-label="На полчаса позже" onClick={() => step(1)} disabled={!!busy}>+</button>
+          </div>
+          <button className="btn-primary" aria-busy={busy === 'longer' || undefined} disabled={!!busy || pausedOld}
+            onClick={() => void save('longer', 'staff_set_override', { p_override: workLonger(serverNow(), until) }, `Работаем до ${fmtTime(until)}`)}>
+            Работать дольше
+          </button>
+        </div>
+      </section>
+
+      {manual && (
+        <section className="stf-card">
+          <h2 className="stf-h">Отменить</h2>
+          <p className="stf-hint">Снять ручную кнопку и работать по графику.</p>
+          <button className="btn-outline" aria-busy={busy === 'cancel' || undefined} disabled={!!busy}
+            onClick={() => void save('cancel', 'staff_set_override', { p_override: null }, 'Работаем по графику')}>
+            Отменить
+          </button>
+        </section>
+      )}
+    </div>
+  )
+}

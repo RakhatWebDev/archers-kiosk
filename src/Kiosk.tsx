@@ -5,15 +5,17 @@ import {
   unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, lineSize, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
-import { fmtTime } from './discount'
+import { bizDay, fmtTime } from './discount'
+import { closedText, isOpen, overrideActive, type Override } from './hours'
 import { rpcArgs, uuid } from './outbox'
-import { acceptBlock, list, mark, record, settle, snapshot, type Entry } from './orders'
-import { Orders, Receipt } from './StaffOrders'
+import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
+import { Receipt } from './StaffOrders'
+import { Staff } from './Staff'
 import { Keyboard, typeChar } from './Keyboard'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
-import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
+import { accept, getStatus, logEvent, start, subscribe, sync, type KioskStatus } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
@@ -39,7 +41,8 @@ const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
 const SHOW_MS = 120_000 // barista screen without «Принято» asks «Вы ещё здесь?», then returns to the splash
 const ARM_MS = 15_000 // «Бариста: принято» waits: the guest must not accept their own order by tapping on
-const HOLD_MS = 1500 // hold the logo this long for «Последние заказы»
+const HOLD_MS = 1500 // hold the logo this long for the staff PIN pad
+const OPEN_TICK_MS = 30_000 // how often the idle splash looks whether the coffee shop opened or closed
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
 const TOAST_MS = 4000 // quick-add toast with «Отменить»
 const UPDATE_MS = 5 * 60_000 // how often the idle splash looks for a new deploy
@@ -55,6 +58,26 @@ const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 
 
 // shortcut: stock photos (Unsplash/Pexels) stand in for a real shoot; a missing file falls back to the vector drink.
 const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.webp`
+/**
+ * A drink's photo files, best first. An uploaded photo (products.photo, a Storage URL) is one ~800 px file for the card
+ * and the sheet alike; a bundled one (products.photo = its name, or none: the drink's id) has a card file and a 1600
+ * px «-big» file. A file that fails to load gives way to the next, then to the vector drink.
+ */
+function photoFiles(p: Pick<Product, 'id' | 'photo'>, big?: boolean): string[] {
+  if (p.photo && /^https?:\/\//.test(p.photo)) return [p.photo]
+  const name = p.photo || p.id
+  return big ? [photoUrl(`${name}-big`), photoUrl(name)] : [photoUrl(name)]
+}
+
+/** The splash cannot take an order now: no menu read yet, paused, or closed by the hours or «Закрыть сейчас». */
+const closedNow = (s: KioskStatus, at = serverNow()) => !s.ready || s.paused || !isOpen(s.hours, s.override, at)
+/** What the closed splash says, per language: the menu not read yet sends the guest to the counter; closed says when it
+ *  opens. The old admin «Пауза» (paused with no «Закрыть сейчас» in force) has no end, like a «Закрыть сейчас» without one. */
+function closedLines(s: KioskStatus, at = serverNow()): Record<Lang, string> {
+  if (!s.ready) return UI.atCounter
+  const o: Override = s.paused && !(s.override?.kind === 'closed' && overrideActive(s.override, at)) ? { kind: 'closed', until: null } : s.override
+  return { kk: closedText(s.hours, at, 'kk', o), ru: closedText(s.hours, at, 'ru', o), en: closedText(s.hours, at, 'en', o) }
+}
 const clock = () => Date.now()
 const PRICE_SUFFIX = tenge(0).slice(1) // the narrow space and ₸ of tenge()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -93,7 +116,12 @@ export default function Kiosk() {
   const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
   const [showRound, setShowRound] = useState(0) // «Продолжить» on the Show: its timer and countdown start again
   const [askNew, setAskNew] = useState(false) // «Новый заказ» on the Show: «Начать заново?»
-  const [staff, setStaff] = useState(false) // «Последние заказы» is open
+  const [staff, setStaff] = useState(false) // the staff PIN pad or the staff screen is open
+  // the guest's number for this order: taken when its Show first opens, kept through «Изменить заказ», gone on reset.
+  // The ref is the truth (shotDone may run from an older render); the state draws it on the card.
+  const orderNo = useRef<number | null>(null)
+  const [shownNo, setShownNo] = useState<number | null>(null)
+  const [, setClosedSeen] = useState(false) // re-renders the idle splash when the coffee shop opens or closes
   const [, setPriceSig] = useState(pctSignature) // re-renders the prices when a discount window opens or closes
   // the Show's entry in «Последние заказы» (= the place_order p_id), when it appeared, and why it is being left
   const entryId = useRef<string | null>(null)
@@ -211,8 +239,10 @@ export default function Kiosk() {
   function shotDone(h: Hit) {
     if (screenNow.current !== 'details') return
     const em = still(h.world) // read the world as drawn BEFORE the Show renders
+    orderNo.current ??= nextKioskNo(bizDay(serverNow()))
     flushSync(() => {
       setDetailsHeld(true)
+      setShownNo(orderNo.current)
       setScreen('show')
     })
     h.world.style.visibility = 'hidden'
@@ -241,6 +271,8 @@ export default function Kiosk() {
     setThanking(false)
     setClosing(false)
     setStaff(false)
+    orderNo.current = null
+    setShownNo(null)
     setAskNew(false)
     setScreen('splash')
     setCart([])
@@ -266,6 +298,13 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
+  // Opening and closing act on the idle splash only (a guest mid-order finishes): it looks again every OPEN_TICK_MS,
+  // and the state bails out of the render while nothing changed.
+  useEffect(() => {
+    if (screen !== 'splash') return
+    const iv = setInterval(() => setClosedSeen(closedNow(getStatus())), OPEN_TICK_MS)
+    return () => clearInterval(iv)
+  }, [screen])
   // a reload in the middle of a Show leaves no order «на экране», and counts as not accepted
   useEffect(() => {
     for (const id of settle()) logEvent('not_accepted', id, { reason: 'reload' })
@@ -378,7 +417,7 @@ export default function Kiosk() {
     prevScreen.current = screen
     if (screen === 'show' && prev !== 'show') {
       const id = uuid()
-      entryId.current = record(snapshot({ id, name, here: !!here, note, lines }))
+      entryId.current = record(snapshot({ id, name, here: !!here, note, lines, no: orderNo.current ?? undefined }))
       shownAt.current = clock()
       exitWhy.current = 'timeout'
     } else if (prev === 'show' && screen !== 'show') {
@@ -439,6 +478,8 @@ export default function Kiosk() {
 
   /** m2: a language (or the arch: Russian) opens the menu as a circle from the finger over the held splash. */
   function chooseLang(l: Lang, x: number, y: number) {
+    // the splash may be up to OPEN_TICK_MS behind the clock: the moment of the tap decides
+    if (closedNow(getStatus())) return setClosedSeen(true)
     flushSync(() => {
       setLang(l)
       setHeld(true)
@@ -620,7 +661,7 @@ export default function Kiosk() {
     armedNow.current = false
     const id = entryId.current ?? uuid()
     mark(id, 'accepted')
-    accept({ id, lines, name, here: here!, note }) // here is set: «Показать бариста» needs it
+    accept({ id, lines, name, here: here!, note, no: orderNo.current ?? undefined }) // here is set: «Показать бариста» needs it
     accepting.current = true
     setIdle(null)
     setThanking(true)
@@ -635,13 +676,14 @@ export default function Kiosk() {
     })
   }
 
-  // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id).
-  // A drink gone from the menu fails before anything is marked, so the entry can still be accepted later.
+  // «Принять» in «Последние заказы»: the same path, exactly once (the local final state, then the server's p_id), with
+  // the guest's number. A drink gone from the menu fails before anything is marked, so the entry can still be accepted
+  // later; a size the editor moved since is followed by its id.
   // It sends the total the barista card showed (e.total): if the menu's price changed since, the server keeps that
   // figure and flags price_mismatch (an old server answers price_changed, which the outbox logs).
   function staffAccept(e: Entry): string | null {
-    const o = { id: e.id, lines: e.cart, name: e.name, here: e.here, note: e.note, total: e.total }
-    const block = acceptBlock(e.cart)
+    const o = { id: e.id, lines: acceptCart(e.cart), name: e.name, here: e.here, note: e.note, total: e.total, no: e.no }
+    const block = acceptBlock(o.lines)
     if (block) return block
     try {
       rpcArgs(o)
@@ -667,7 +709,7 @@ export default function Kiosk() {
     >
       {(screen === 'splash' || held) && (
         <div className={held ? 'absolute inset-0' : 'h-full'} inert={held || undefined}>
-          <Splash closed={!status.ready || status.paused} live={!staff} onLang={chooseLang} hold={hold} />
+          <Splash closed={closedNow(status) ? closedLines(status) : null} live={!staff} onLang={chooseLang} hold={hold} />
         </div>
       )}
 
@@ -677,7 +719,7 @@ export default function Kiosk() {
           <div ref={warm} aria-hidden="true" className="m2-tint m2-warm" style={{ opacity: TONE[curCat.id]?.[0] ?? 0 }} />
           <div ref={cool} aria-hidden="true" className="m2-tint m2-cool" style={{ opacity: TONE[curCat.id]?.[1] ?? 0 }} />
           <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
-            {/* held 1.5 s: «Последние заказы» for the barista */}
+            {/* held 1.5 s: the staff PIN pad */}
             <div {...hold} className={`${hold.className} flex items-center gap-2 text-primary`}>
               <Mark className="w-10 md:w-12" />
               {/* on a phone the name gives way to «Начать заново», so the header stays one line */}
@@ -858,7 +900,7 @@ export default function Kiosk() {
               <div ref={printer} className="prn mt-5">
                 <div className="prn-slot" aria-hidden="true" />
                 <div className="prn-feed">
-                  <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines }), saving, total }}>
+                  <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines, no: shownNo ?? undefined }), saving, total }}>
                     {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
                     <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
                     {/* never disabled: a locked tap must reach accepted() to nudge the line above. The fill shows ARM_MS. */}
@@ -886,7 +928,7 @@ export default function Kiosk() {
 
       <div ref={fxLayer} className="fx-layer" aria-hidden="true" />
 
-      {staff && <Orders onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
+      {staff && <Staff status={status} onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
 
       {askNew && (
         <Dialog title={t('restartAsk')}>
@@ -1021,11 +1063,14 @@ function Was({ n, dot }: { n: number; dot?: boolean }) {
   )
 }
 
-/** Product photo. `big` (the drink sheet) takes the 1600 file over the cached card file, so the morph never shows a blank frame;
- *  a missing file falls back to the next one, then to the vector drink. */
+/** Product photo (photoFiles). `big` (the drink sheet) takes the large file over the cached card file, painted under it,
+ *  so the morph never shows a blank frame; a missing file falls back to the next one, then to the vector drink. A new
+ *  photo from the editor starts over. */
 function Photo({ p, className = '', big }: { p: Product; className?: string; big?: boolean }) {
-  const files = big ? [`${p.id}-big`, p.id] : [p.id]
-  const [step, setStep] = useState(0)
+  const files = photoFiles(p, big)
+  const key = files.join()
+  const [failed, setFailed] = useState({ key, n: 0 })
+  const step = failed.key === key ? failed.n : 0
   if (step >= files.length)
     return (
       <div className={`grid place-items-center bg-sheet ${className}`}>
@@ -1034,30 +1079,31 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
     )
   return (
     <img
-      src={photoUrl(files[step])}
+      src={files[step]}
       alt=""
       loading={big ? 'eager' : 'lazy'}
       decoding="async"
       draggable={false}
-      onError={() => setStep((s) => s + 1)}
+      onError={() => setFailed({ key, n: step + 1 })}
       className={`object-cover ${className}`}
-      style={big ? { backgroundImage: `url(${photoUrl(p.id)})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+      style={big ? { backgroundImage: `url("${photoFiles(p)[0]}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     />
   )
 }
 
-/** `closed`: no menu read yet, or paused in the admin — the guest is sent to the counter instead of choosing a language.
- *  m1 «Витрина» fills the React-empty layer while `live` (not under «Последние заказы»). */
-function Splash({ closed, live, onLang, hold }: { closed: boolean; live: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
+/** `closed`: what to say instead of the language buttons (no menu read yet: «order at the counter»; closed by the hours,
+ *  «Закрыть сейчас» or the admin: «Мы закрыты. Откроемся…»), per language; null = open. m1 «Витрина» fills the
+ *  React-empty layer while `live` (not under the staff screen). */
+function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> | null; live: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
   const layer = useRef<HTMLDivElement>(null)
-  const cb = useRef({ closed, onLang })
-  useEffect(() => void (cb.current = { closed, onLang }))
+  const cb = useRef({ closed: !!closed, onLang })
+  useEffect(() => void (cb.current = { closed: !!closed, onLang }))
   // rebuilt when the menu it shows changes (Splash re-renders on every sync); an unchanged menu never restarts it
   const sig = vitrinaSig()
   useEffect(() => {
     if (!live || !layer.current) return
     // a tap on the arch orders in Russian, from the finger; closed, it re-reads the menu instead
-    const v = vitrina(layer.current, { photo: photoUrl, onTap: (x, y) => (cb.current.closed ? sync() : cb.current.onLang('ru', x, y)) })
+    const v = vitrina(layer.current, { photo: (p, big) => photoFiles(p, big)[0], onTap: (x, y) => (cb.current.closed ? sync() : cb.current.onLang('ru', x, y)) })
     return v.dispose
   }, [live, sig])
   const from = (e: ME<HTMLElement>) => {
@@ -1069,7 +1115,7 @@ function Splash({ closed, live, onLang, hold }: { closed: boolean; live: boolean
       <div ref={layer} className="m1-layer" />
       <div className="relative h-full flex flex-col items-center px-6 pt-5 pb-8 md:pt-10 md:pb-14 text-center pointer-events-none">
         {/* the roundel carries the name and the Kazakh tagline, so no separate heading text */}
-        {/* held 1.5 s: «Последние заказы» for the barista */}
+        {/* held 1.5 s: the staff PIN pad */}
         <h1 {...hold} className={`${hold.className} pointer-events-auto`}>
           <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} className="m1-logo" />
         </h1>
@@ -1079,7 +1125,7 @@ function Splash({ closed, live, onLang, hold }: { closed: boolean; live: boolean
           <button type="button" onClick={sync} className="w-full max-w-xl grid gap-3 cursor-default pointer-events-auto">
             {LANGS.map(([code]) => (
               <span key={code} lang={code} className="t-section text-on-dark">
-                {UI.atCounter[code]}
+                {closed[code]}
               </span>
             ))}
           </button>
