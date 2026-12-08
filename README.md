@@ -21,6 +21,7 @@ hours from the admin; failures reach a Telegram group.
 | `npm run db:clean` | Removes what `db:check` leaves in the database (test-kiosk orders and events, test journal rows). |
 | `npm run db:users` | Creates or updates the kiosk / barista / admin users; `-- --sync` pushes edited passwords. |
 | `npm run deploy` | Builds and deploys to Cloudflare Workers. |
+| `npm run rollback` | Puts the previous client version back, only while the kiosk is online with no unsent orders (see Rollback). |
 
 Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github/workflows/ci.yml`) runs
 `tsc -b`, oxlint and Vitest on every push and pull request to `app`.
@@ -32,6 +33,20 @@ Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github
 3. `npm run deploy`. The iPad picks the new build up by itself on the idle splash within 5 minutes.
 
 A new client needs the new database columns, so migrations always go before the deploy.
+
+## Rollback (Откат)
+
+When a fresh deploy breaks the kiosk, admin or barista screen: `npm run rollback` puts the previous Worker version
+back (`wrangler rollback`). The iPad picks it up the same way as a deploy.
+
+- It rolls back **only the client**. Migrations stay applied: the previous client must work against the new database,
+  so a broken migration needs a new migration, not a rollback.
+- **The pending = 0 rule.** An older build may not know the kiosk's outbox and could drop orders that are still unsent.
+  The script reads `devices` and refuses while the kiosk reports unsent orders (`pending > 0`), has not sent a
+  heartbeat for more than 15 minutes, never reported its outbox, or cannot be read (no kiosk row, Supabase
+  unreachable). It says why; wait until the iPad is online and the orders are sent, then run it again.
+- If the kiosk cannot come online at all, the script will keep refusing. Then roll back by hand with
+  `npx wrangler@4 rollback` only after checking on the iPad that every order reached the barista.
 
 ## Guides (Russian)
 
