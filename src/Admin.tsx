@@ -793,7 +793,7 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
                 {r.top.map((t, i) => <li key={i}>{t.title} — {t.qty}</li>)}
               </ol>
             </>
-          ) : <p className="a-empty">Заказов пока нет</p>}
+          ) : <p className="a-empty">{day < bizDay(serverNow()) ? 'Заказов не было' : 'Заказов пока нет'}</p>}
         </>
       )}
       <p className="a-muted a-small">Это заказы, собранные на планшете; «Сумма» — по ценам киоска. Точные продажи — в Quick Resto.</p>

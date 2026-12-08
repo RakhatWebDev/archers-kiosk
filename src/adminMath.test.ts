@@ -220,6 +220,9 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
   // more than a day away: with its weekday
   const allWeek = { days: [...Array.from({ length: 6 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day), week.days[6]] }
   expect(openStatus(allWeek, null, false, AT(7, 10))).toMatchObject({ open: true, text: 'Открыто до вс 05:00' })
+  // more than a day away and at midnight: the weekday that ends then («сб 24:00», not «вс 24:00»)
+  const toSatNight = { days: [...Array.from({ length: 5 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day), open(300, 0), week.days[6]] }
+  expect(openStatus(toSatNight, null, false, AT(7, 10))).toMatchObject({ open: true, text: 'Открыто до сб 24:00' })
   expect(openStatus(null, { kind: 'closed', until: null }, false, AT(7, 10))).toEqual({ open: false, text: 'Закрыто до отмены', manual: 'closed' })
   expect(openStatus(week, { kind: 'closed', until: isoAt(8, 8) }, false, AT(7, 10)))
     .toEqual({ open: false, text: 'Закрыто вручную. Откроемся завтра в 08:00', manual: 'closed' })
@@ -318,6 +321,11 @@ it('journal: opening hours and «Закрыть сейчас» / «Работа�
   const longer = { kind: 'open_until', until: isoAt(8, 1) }
   expect(eventText(ev('hours', 'override', null, longer), menu, rows)).toBe('Режим работы: работать дольше до 01:00 08.12')
   expect(eventText(ev('hours', 'override', longer, null), menu, rows)).toBe('Режим работы: отменили ручное переключение')
+  // «Работать дольше» to midnight on 07.12 ends at 24:00 of 07.12; a «Закрыть сейчас» until midnight is an opening: 00:00
+  expect(eventText(ev('hours', 'override', null, { kind: 'open_until', until: isoAt(8, 0) }), menu, rows))
+    .toBe('Режим работы: работать дольше до 24:00 07.12')
+  expect(eventText(ev('hours', 'override', null, { kind: 'closed', until: isoAt(8, 0) }), menu, rows))
+    .toBe('Режим работы: закрыли до 00:00 08.12')
   // a closing at midnight is «24:00», stored as 1440 (the form) or 0 (the SQL takes both); an opening stays «00:00»
   const night = { days: [...week.days.slice(0, 6), open(600, 0)] }
   expect(eventText(ev('hours', 'hours', was, night), menu, rows)).toBe('Режим работы: Вс 10:00–20:00 → 10:00–24:00')

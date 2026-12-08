@@ -67,10 +67,11 @@ export function draftHours(d: HoursDraft): Hours {
   }
 }
 
-/** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away. */
+/** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away (the day
+ *  that ends then: a closing at Monday 00:00 is «вс 24:00»). */
 function closeTime(end: number, now: number) {
   const hm = endHm(end)
-  return end - now > 86_400_000 ? `${DAYS[almaty(end).dow].toLowerCase()} ${hm}` : hm
+  return end - now > 86_400_000 ? `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}` : hm
 }
 
 /**
@@ -355,10 +356,13 @@ const dayText = (d: unknown) => {
   return typeof d.from === 'number' && typeof d.to === 'number' ? `${fmtTime(d.from)}–${fmtEnd(d.to)}` : '—'
 }
 const nDays = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дня' : 'дней'}`
-const untilText = (u: unknown) => {
+/** «до 08:00 09.12». end: the until is a closing («Работать дольше»), so midnight is «24:00» of the day before;
+ *  a «Закрыть сейчас» until is an opening and keeps «00:00». */
+const untilText = (u: unknown, end: boolean) => {
   if (typeof u !== 'string' || !Number.isFinite(Date.parse(u))) return 'до отмены'
-  const a = almaty(Date.parse(u))
-  return `до ${a.hm} ${String(a.day).padStart(2, '0')}.${String(a.m).padStart(2, '0')}`
+  const t = Date.parse(u)
+  const a = almaty(end ? t - 1 : t)
+  return `до ${end ? endHm(t) : a.hm} ${String(a.day).padStart(2, '0')}.${String(a.m).padStart(2, '0')}`
 }
 
 /**
@@ -404,7 +408,7 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
     case 'hours': {
       if (e.ref === 'override') {
         const o = after && (after.kind === 'closed' || after.kind === 'open_until') ? after : null
-        const t = !o ? 'отменили ручное переключение' : o.kind === 'closed' ? `закрыли ${untilText(o.until)}` : `работать дольше ${untilText(o.until)}`
+        const t = !o ? 'отменили ручное переключение' : o.kind === 'closed' ? `закрыли ${untilText(o.until, false)}` : `работать дольше ${untilText(o.until, true)}`
         return `Режим работы: ${t}${via}`
       }
       const b = before && Array.isArray(before.days) ? before.days : null
