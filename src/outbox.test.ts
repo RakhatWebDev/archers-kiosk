@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { lineKey, SEED, setMenu, type CartLine, type Menu } from './data'
 import {
-  DETAIL_MAX, MAX_ATTEMPTS, drain, jsonbBytes, orderFailed, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type Job,
-  type PlaceArgs,
+  DETAIL_MAX, MAX_ATTEMPTS, drain, jsonbBytes, orderFailed, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type EventArgs,
+  type Job, type PlaceArgs,
 } from './outbox'
 
 afterEach(() => setMenu(SEED))
@@ -83,11 +83,41 @@ it('a stored mismatch (the server kept the kiosk\'s total) leaves the outbox', (
     .toEqual({ keep: null, log: [], stop: false })
 })
 
-it('keeps the newest 200 jobs', () => {
-  const jobs = Array.from({ length: 201 }, (): Job => ({ ...job, id: uuid() }))
-  const list = jobs.reduce<Job[]>((l, j) => pushJob(l, j), [])
+const event = (p_kind: EventArgs['p_kind'] = 'unavailable', p_detail: Record<string, unknown> = {}): Job =>
+  ({ id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order: A, p_detail } })
+const order = (): Job => { const id = uuid(); return { ...job, id, args: { ...job.args, p_id: id } } }
+const fill = (jobs: Job[]) => jobs.reduce<Job[]>((l, j) => pushJob(l, j), [])
+
+it('past 200 jobs the oldest event goes, never an order', () => {
+  const events = Array.from({ length: 200 }, () => event())
+  const o = order()
+  const list = pushJob(fill(events), o)
   expect(list).toHaveLength(200)
-  expect(list[0]).toBe(jobs[1])
+  expect(list).toEqual([...events.slice(1), o])
+  // plain events alone keep the newest 200
+  const more = Array.from({ length: 201 }, () => event())
+  expect(fill(more)).toEqual(more.slice(1))
+})
+
+it('keeps every order however many queue up; an event beyond the cap goes', () => {
+  const orders = Array.from({ length: 250 }, order)
+  const list = pushJob(fill(orders), event())
+  expect(list).toEqual(orders)
+  // events mixed between orders: only the oldest events leave
+  const e1 = event(), e2 = event(), o1 = order()
+  expect(pushJob([e1, o1, e2], order(), 3)).toEqual([o1, e2, expect.objectContaining({ fn: 'place_order' })])
+})
+
+it('never evicts a send_failed holding a refused order; one without the order can go', () => {
+  const whole = event('send_failed', { reason: '22023 x', order: job.args })
+  const sliced = event('send_failed', { reason: '22023 x', part: 1, parts: 2, order_json: '{' })
+  const bare = event('send_failed', { reason: '42501 forbidden' })
+  const later = Array.from({ length: 200 }, () => event())
+  const list = fill([whole, sliced, bare, ...later])
+  expect(list).toHaveLength(200)
+  expect(list.slice(0, 2)).toEqual([whole, sliced])
+  expect(list).not.toContain(bare)
+  expect(list.at(-1)).toBe(later.at(-1))
 })
 
 it('a recorded order leaves the outbox', () => {

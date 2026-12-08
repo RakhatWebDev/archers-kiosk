@@ -2,7 +2,10 @@
 import { cartTotal, productById, type CartLine } from './data'
 
 export const OUTBOX_KEY = 'ak.outbox.v1'
-export const OUTBOX_MAX = 200   // shortcut: days offline evict the oldest jobs; raise if the pilot ever gets near it
+// shortcut: past this many jobs the oldest plain events go; an order (or a send_failed holding one) is never evicted, so
+// days offline can grow the list beyond it: ~1-2 KB a job, far under localStorage's ~5 MB, and a write that fails
+// surfaces (sync.ts accept returns null) instead of dropping anything
+export const OUTBOX_MAX = 200
 export const REQUEST_MS = 10_000   // one Supabase call, auth step included (sync.ts and the session gate)
 
 // priced_at (ISO): the moment the line's price was fixed (CartLine.at); place_order applies the discount of that moment.
@@ -81,8 +84,16 @@ export function parseOutbox(json: string | null): Job[] {
   }
 }
 
-/** Keeps the newest `max`. */
-export const pushJob = (list: Job[], job: Job, max = OUTBOX_MAX): Job[] => [...list, job].slice(-max)
+// a send_failed holding a refused order: nothing else has it, so only the server taking it removes it
+const holdsOrder = (a: EventArgs) => a.p_kind === 'send_failed' && ('order' in a.p_detail || 'order_json' in a.p_detail)
+const pinned = (j: Job) => j.fn === 'place_order' || holdsOrder(j.args)
+
+/** Appends; past `max` jobs drops the oldest events that hold no order. Orders are never dropped, whatever the count. */
+export function pushJob(list: Job[], job: Job, max = OUTBOX_MAX): Job[] {
+  const all = [...list, job]
+  let extra = all.length - max
+  return extra <= 0 ? all : all.filter((j) => pinned(j) || extra-- <= 0)
+}
 
 /**
  * A job the server answered but did not take this many times logs send_failed (an order stays; an event goes, unless it
@@ -129,9 +140,6 @@ export function orderFailed(args: PlaceArgs, why: string): EventArgs[] {
   return slices.map((order_json, i) =>
     ({ p_kind: 'send_failed', p_order: args.p_id, p_detail: { reason, part: i + 1, parts: slices.length, order_json } }))
 }
-
-// a send_failed holding a refused order: nothing else has it, so only the server taking it removes it
-const holdsOrder = (a: EventArgs) => a.p_kind === 'send_failed' && ('order' in a.p_detail || 'order_json' in a.p_detail)
 
 /**
  * What to do with a job after its call: leave it (`keep`), log events, end this flush (`stop`). An accepted order
