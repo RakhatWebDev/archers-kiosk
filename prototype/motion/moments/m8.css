@@ -1,8 +1,0 @@
-/* m8 · styles of this moment only (owner: see m8.js). Loaded after styles.css. */
-
-/* the 120 s countdown line stays hidden (its timeout still runs): «Бариста: принято»'s 15 s fill is the one bar here */
-.show.m8 .countdown { visibility: hidden; }
-/* the emblem: a still copy of the bow's world (an .aim-world: inset 0 in stage px, transform-origin on the target) */
-.show > .m8-emblem { pointer-events: none; }
-/* the paper opening from the bullseye, under the ending's words */
-.m8-paper { position: absolute; z-index: -1; border-radius: 50%; background: var(--color-paper); pointer-events: none; }

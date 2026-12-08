@@ -8,7 +8,7 @@ import {
 import { fmtTime } from './discount'
 import { rpcArgs, uuid } from './outbox'
 import { list, mark, record, settle, snapshot, type Entry } from './orders'
-import { Orders, Receipt } from './Orders'
+import { Orders, Receipt } from './StaffOrders'
 import { Keyboard, typeChar } from './Keyboard'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
