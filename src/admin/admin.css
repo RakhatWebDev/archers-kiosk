@@ -382,7 +382,7 @@
 .adm .a-top5 li:first-child { border-top: 0; }
 
 /* ---- confirm (a <dialog> in the top layer) ---- */
-.adm .a-ask { border: 0; border-radius: var(--a-r-lg); padding: 22px; width: min(440px, calc(100vw - 32px)); background: var(--color-sheet); color: var(--color-ink); box-shadow: var(--shadow-float); }
+.adm .a-ask { margin: auto; border: 0; border-radius: var(--a-r-lg); padding: 22px; width: min(440px, calc(100vw - 32px)); background: var(--color-sheet); color: var(--color-ink); box-shadow: var(--shadow-float); }
 .adm .a-ask::backdrop { background: rgb(26 15 18 / .4); }
 .adm .a-ask-title { font: 400 22px/1.2 var(--font-display); color: var(--color-primary); margin-bottom: 8px; }
 .adm .a-ask-text { color: var(--color-muted); }
