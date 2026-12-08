@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:sql": "node scripts/sql-test.ts",
     "sb": "node scripts/with-env.mjs npx supabase",
     "db:seed": "node scripts/gen-menu-seed.ts supabase/migrations/20261201120338_menu_seed.sql",
     "db:users": "node scripts/create-users.ts",

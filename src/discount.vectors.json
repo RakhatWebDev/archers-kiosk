@@ -1,5 +1,5 @@
 {
-  "_": "Shared by src/discount.test.ts (TS rule) and scripts/db-check.ts (SQL public.discounted / public.discount_pct / public.biz_day). Rules use the set_discount shape: from/to in minutes since Almaty midnight, days 0 = Monday. at is UTC; Almaty = UTC+5.",
+  "_": "Shared by src/discount.test.ts (TS rule), supabase/tests/discounts.sql (npm run test:sql) and scripts/db-check.ts (SQL public.discounted / public.discount_pct / public.biz_day). Rules use the set_discount shape: from/to in minutes since Almaty midnight, days 0 = Monday. at is UTC; Almaty = UTC+5.",
   "discounted": [
     [1290, 20, 1030], [1390, 20, 1110], [1190, 15, 1010], [1295, 10, 1160], [1000, 10, 900], [650, 33, 430],
     [1290, 1, 1270], [0, 20, 0], [1295, 0, 1295], [1290, 90, 120], [1590, 15, 1350], [1390, 15, 1180],

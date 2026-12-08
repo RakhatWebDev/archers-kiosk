@@ -3,11 +3,19 @@ import { readFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { cleanTestData } from './clean-test-data.ts'
 import { loadEnv } from './env.ts'
+import { readOnlyFetch } from './read-only-fetch.ts'
 
 loadEnv()
 const url = process.env.VITE_SUPABASE_URL ?? ''
 const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? ''
 const STARTED = new Date(Date.now() - 60_000).toISOString() // a minute of slack for clock skew with the server
+
+// `npm run db:check`: read-only. It signs in as nobody and changes nothing: env, anon refusals, reads with the service
+// role, the pure SQL functions against the shared vectors, settings sane. Every client goes through readOnlyFetch,
+// which refuses any request that could write before it is sent.
+// `npm run db:check -- --write`: the full suite as before. It signs in as each role, places test orders, round-trips
+// settings and cleans up after itself. The same writing scenarios run on a throwaway database in CI (npm run test:sql).
+const WRITE = process.argv.slice(2).includes('--write')
 
 type Fn = () => Promise<void>
 const checks: [string, Fn][] = []
@@ -16,8 +24,11 @@ const finals: [string, Fn][] = []
 export const check = (name: string, fn: Fn): void => void checks.push([name, fn])
 // Runs after every check(), whatever order later tasks register them in.
 export const finalCheck = (name: string, fn: Fn): void => void finals.push([name, fn])
+// Checks that sign in or write: only with --write.
+const writeCheck = (name: string, fn: Fn): void => void (WRITE && checks.push([name, fn]))
+const writeFinalCheck = (name: string, fn: Fn): void => void (WRITE && finals.push([name, fn]))
 
-const opts = { auth: { persistSession: false, autoRefreshToken: false } }
+const opts = { auth: { persistSession: false, autoRefreshToken: false }, ...(WRITE ? {} : { global: { fetch: readOnlyFetch } }) }
 
 export function service(): SupabaseClient {
   return createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY ?? '', opts)
@@ -35,6 +46,8 @@ export function as(role: Role): Promise<SupabaseClient> {
 async function signIn(role: Role): Promise<SupabaseClient> {
   const sb = createClient(url, anonKey, opts)
   if (role === 'anon') return sb
+  // a sign-in creates an Auth session row
+  if (!WRITE) throw new Error(`read-only run: no sign-in as ${role}`)
   const R = role.toUpperCase()
   const { error } = await sb.auth.signInWithPassword({
     email: process.env[`${R}_EMAIL`] ?? '',
@@ -61,9 +74,17 @@ export async function expectError(
     throw new Error(`expected error ${code}, got ${error.code}: ${error.message}`)
 }
 
+// The menu and the pure functions: as the role with --write (its read access is part of the check), with the service
+// role in a read-only run.
+const readAs = (role: Role): Promise<SupabaseClient> => (WRITE ? as(role) : Promise.resolve(service()))
+
 async function run(): Promise<void> {
-  // cleanTestData(STARTED) deletes every drink and add-on the admin account creates during the run
-  console.log('Не добавляйте напитки и добавки в админке, пока идёт проверка: она удалит их вместе со своими.')
+  if (WRITE) {
+    // cleanTestData(STARTED) deletes every drink and add-on the admin account creates during the run
+    console.log('Не добавляйте напитки и добавки в админке, пока идёт проверка: она удалит их вместе со своими.')
+  } else {
+    console.log('Только чтение: база не меняется. Полная проверка с тестовыми заказами: npm run db:check -- --write')
+  }
   let failed = 0
   for (const [name, fn] of [...checks, ...finals]) {
     try {
@@ -125,21 +146,69 @@ async function readSentinel(role: 'testkiosk' | 'barista'): Promise<unknown> {
   return data
 }
 
-check('kiosk cannot read orders', () => withSentinelOrder(async () => {
+writeCheck('kiosk cannot read orders', () => withSentinelOrder(async () => {
   expectEq(await readSentinel('testkiosk'), [], 'orders visible to kiosk')
 }))
 
-check('barista can read orders table', () => withSentinelOrder(async () => {
+writeCheck('barista can read orders table', () => withSentinelOrder(async () => {
   expectEq(await readSentinel('barista'), [{ id: SENTINEL }], 'orders visible to barista')
 }))
 
 check('anon reads nothing', async () => {
-  const { data, error } = await (await as('anon')).from('settings').select()
-  if (error) throw new Error(error.message)
-  expectEq(data, [], 'settings visible to anon')
+  const anon = await as('anon')
+  for (const table of ['settings', 'products', 'orders', 'kiosk_events', 'admin_events', 'devices']) {
+    const { data, error } = await anon.from(table).select().limit(1)
+    if (error) throw new Error(`${table}: ${error.message}`)
+    expectEq(data, [], `${table} visible to anon`)
+  }
+  // no grant at all: the PIN hashes
+  await expectError(anon.from('staff_pin').select('bcrypt'), '42501')
 })
 
-check('nobody can write tables directly', async () => {
+// The privilege error itself, so a missing revoke cannot hide behind a role check. Only functions that read: the
+// writing RPCs are refused to anon in the SQL suite and in --write.
+check('anon cannot call RPCs', async () => {
+  const anon = await as('anon')
+  const calls: [string, object][] = [
+    ['server_now', {}],
+    ['staff_pin_local', {}],
+    ['biz_day', { ts: '2026-12-01T05:00:00+05:00', cutoff_hour: 5 }],
+    ['discounted', { p_price: 1290, p_pct: 20 }],
+    ['hours_open', { p_hours: null, p_override: null, p_at: '2026-12-01T12:00:00+05:00' }],
+  ]
+  for (const [fn, args] of calls) {
+    const { error } = await anon.rpc(fn, args)
+    expectEq([error?.code, error?.message], ['42501', `permission denied for function ${fn}`], fn)
+  }
+})
+
+// The owner's settings, as the kiosk will read them: valid hours (else the kiosk falls back to «always open»), an
+// override it understands, a chat id the bot can use.
+check('owner settings sane', async () => {
+  const all = await readSettings()
+  expectEq(await call(service(), 'hours_valid', { p_hours: all.hours }), true, 'hours valid')
+  const o = all.hours_override as { kind?: unknown; until?: unknown } | null
+  if (o !== null && !(typeof o === 'object' && ['closed', 'open_until'].includes(String(o.kind))
+    && (o.until === null || (typeof o.until === 'string' && !Number.isNaN(Date.parse(o.until))))))
+    throw new Error(`hours_override: ${JSON.stringify(o)}`)
+  const chat = all.telegram_chat_id
+  if (!(chat === null || (typeof chat === 'string' && /^-?\d{5,20}$/.test(chat)))) throw new Error(`telegram_chat_id: ${JSON.stringify(chat)}`)
+})
+
+// Storage: a public bucket with the size and type limits (only the admin uploads: the SQL suite and --write).
+check('menu-photos bucket', async () => {
+  const { data: bucket, error } = await service().storage.getBucket('menu-photos')
+  if (error) throw new Error(`menu-photos bucket: ${error.message}`)
+  expectEq([bucket.public, bucket.file_size_limit, bucket.allowed_mime_types], [true, 2097152, ['image/webp', 'image/jpeg']], 'bucket')
+})
+
+check('migration D: Telegram messages closed to anon', async () => {
+  const { error } = await service().from('tg_messages').select('id').limit(1)
+  if (error) throw new Error(`tg_messages (migration D applied?): ${error.code} ${error.message}`)
+  await expectError((await as('anon')).from('tg_messages').select('id'), '42501')
+})
+
+writeCheck('nobody can write tables directly', async () => {
   const svc = service()
   const { data: orig, error: readError } = await svc.from('settings').select('value').eq('key', 'kiosk_paused').single()
   if (readError) throw new Error(`read kiosk_paused: ${readError.message}`)
@@ -158,7 +227,7 @@ check('nobody can write tables directly', async () => {
 // --- Task 6: menu seed ---
 
 check('menu is seeded', async () => {
-  const sb = await as('kiosk')
+  const sb = await readAs('kiosk')
   const [products, categories, modifiers, sizes, groups, extra] = await Promise.all([
     sb.from('products').select('id, ticket_name, available'),
     sb.from('categories').select('id'),
@@ -211,7 +280,7 @@ async function withSetting(key: string, value: unknown, fn: Fn): Promise<void> {
 
 // Checks that place orders lift the per-minute limit; 'rate limit' runs last with the real one.
 const orderCheck = (name: string, fn: Fn): void =>
-  check(name, () => withSetting('max_orders_per_min', 1000, fn))
+  writeCheck(name, () => withSetting('max_orders_per_min', 1000, fn))
 
 // Real size ids, read with the service role so the checks follow the seed.
 async function line(product_id: string, ml: number, modifier_ids: string[] = [], qty = 1): Promise<Line> {
@@ -255,7 +324,7 @@ async function expectInvalid(lines: Line[], what: string): Promise<void> {
 }
 
 check('biz_day switches at 05:00 Almaty', async () => {
-  const sb = await as('testkiosk')
+  const sb = await readAs('testkiosk')
   for (const [ts, day] of [['2026-12-01T04:59:00+05:00', '2026-11-30'], ['2026-12-01T05:00:00+05:00', '2026-12-01']]) {
     const { data, error } = await sb.rpc('biz_day', { ts, cutoff_hour: 5 })
     if (error) throw new Error(`biz_day: ${error.code} ${error.message}`)
@@ -310,7 +379,7 @@ orderCheck('rejects unknown or repeated modifier', async () => {
   await expectInvalid([await line('latte', 450, ['s-caramel', 's-caramel'])], 'modifier')
 })
 
-check('kiosk role required', async () => {
+writeCheck('kiosk role required', async () => {
   const lines = [await latte()]
   await expectError((await as('barista')).rpc('place_order', orderArgs(lines, LATTE_TOTAL)), '42501')
   // The privilege error itself: without the revoke, anon would reach the body and get 42501 'forbidden'.
@@ -338,7 +407,7 @@ orderCheck('concurrent same id returns one order', async () => {
 
 // Last, with the real limit, sent all at once: the limit must hold for overlapping calls (a looping client,
 // a lifted kiosk token), not only for calls that arrive one by one.
-finalCheck('rate limit', async () => {
+writeFinalCheck('rate limit', async () => {
   const sb = await as('testkiosk')
   const lines = [await latte()]
   let accepted = ''
@@ -378,7 +447,7 @@ async function rows(table: string, match: Record<string, string> = {}): Promise<
 }
 
 // The role check itself ('forbidden'), not a missing grant; the arguments change nothing if a role slips through.
-check('kiosk cannot call barista or admin RPCs', async () => {
+writeCheck('kiosk cannot call barista or admin RPCs', async () => {
   const kiosk = await as('testkiosk')
   const calls: [string, object][] = [
     ['set_available', { p_kind: 'modifier', p_id: 'm-oat', p_available: true }],
@@ -391,14 +460,14 @@ check('kiosk cannot call barista or admin RPCs', async () => {
   }
 })
 
-check('barista cannot change prices', async () => {
+writeCheck('barista cannot change prices', async () => {
   const { size_id } = await line('latte', 350)
   await expectError((await as('barista'))
     .rpc('set_price', { p_kind: 'size', p_id: String(size_id), p_price: 1290 }), '42501')
 })
 
 // The privilege error itself, so a missing revoke cannot hide behind the functions' own role checks.
-check('anon cannot call operations RPCs', async () => {
+writeCheck('anon cannot call operations RPCs', async () => {
   const anon = await as('anon')
   const calls: [string, object][] = [
     ['set_available', { p_kind: 'product', p_id: 'latte', p_available: true }],
@@ -448,7 +517,7 @@ orderCheck('stop-list, price, pause round-trip', async () => {
   expectEq(await rows('admin_events') - events, 6, 'admin_events rows')
 })
 
-check('heartbeat and server time', async () => {
+writeCheck('heartbeat and server time', async () => {
   const barista = await as('barista')
   try {
     await call(await as('testkiosk'), 'heartbeat', { p_device: 'test-kiosk', p_version: 'dev' })
@@ -466,7 +535,7 @@ check('heartbeat and server time', async () => {
   }
 })
 
-check('kiosk event', async () => {
+writeCheck('kiosk event', async () => {
   const kiosk = await as('testkiosk')
   await call(kiosk, 'log_kiosk_event', { p_kind: 'send_failed', p_order: null, p_detail: {} })
   await expectError(kiosk.rpc('log_kiosk_event', { p_kind: 'hacked', p_order: null, p_detail: {} }), '22023')
@@ -499,12 +568,12 @@ const setLatte = async (rule: DiscRule | Record<string, unknown> | null) =>
 const ALWAYS_20: DiscRule = { on: true, pct: 20, mode: 'always', days: [], from: 1200, to: 1320 }
 
 check('discount: discounted() and biz_day() match the vectors', async () => {
-  const sb = await as('testkiosk')
+  const sb = await readAs('testkiosk')
   for (const [p_price, p_pct, want] of V.discounted) expectEq(await call(sb, 'discounted', { p_price, p_pct }), want, `discounted(${p_price}, ${p_pct})`)
   for (const b of V.bizDay) expectEq(await call(sb, 'biz_day', { ts: b.at, cutoff_hour: 5 }), b.day, `biz_day(${b.at})`)
 })
 
-check('discount: discount_pct() windows match the vectors', () => withLatteDiscount(async () => {
+writeCheck('discount: discount_pct() windows match the vectors', () => withLatteDiscount(async () => {
   const sb = await as('testkiosk')
   for (const w of V.windows) {
     await setLatte(w.rule)
@@ -512,7 +581,7 @@ check('discount: discount_pct() windows match the vectors', () => withLatteDisco
   }
 }))
 
-check('discount: set_discount validates, logs admin_events, and only for the admin', () => withLatteDiscount(async () => {
+writeCheck('discount: set_discount validates, logs admin_events, and only for the admin', () => withLatteDiscount(async () => {
   const admin = await as('admin')
   const bad: [Record<string, unknown> | unknown[], string][] = [
     [{ ...ALWAYS_20, pct: 0 }, 'pct'], [{ ...ALWAYS_20, pct: 91 }, 'pct'], [{ ...ALWAYS_20, pct: '20' }, 'pct'], [{ ...ALWAYS_20, pct: 20.5 }, 'pct'],
@@ -565,7 +634,7 @@ orderCheck('discount: a mismatch from a new kiosk is stored with its total and p
   expectEq(ev, { kind: 'price_changed', detail: { kept: true, kiosk: LATTE_TOTAL - 100, server: LATTE_TOTAL } }, 'kiosk event')
 }))
 
-check('discount: the kiosk logs not_accepted', async () => {
+writeCheck('discount: the kiosk logs not_accepted', async () => {
   await call(await as('testkiosk'), 'log_kiosk_event', { p_kind: 'not_accepted', p_order: randomUUID(), p_detail: { reason: 'db-check' } })
 })
 
@@ -608,7 +677,7 @@ async function journalSince(since: string, kind: string): Promise<{ ref: string;
   return data
 }
 
-check('menu editor: save, archive, move, modifiers, group max', async () => {
+writeCheck('menu editor: save, archive, move, modifiers, group max', async () => {
   const admin = await as('admin')
   const svc = service()
   const since = new Date(Date.parse(await call<string>(admin, 'server_now')) - 1000).toISOString()
@@ -692,7 +761,7 @@ check('menu editor: save, archive, move, modifiers, group max', async () => {
   expectEq((await journalSince(since, 'group')).map((r) => [r.ref, r.after]), [['group:extra', 3], ['group:extra', extra?.max_select]], 'group journal')
 })
 
-check('menu editor: non-admin refused', async () => {
+writeCheck('menu editor: non-admin refused', async () => {
   const calls: [string, object][] = [
     ['save_product', { p: TEST_DRINK }],
     ['set_archived', { p_kind: 'product', p_id: 'latte', p_archived: false }],
@@ -712,10 +781,7 @@ check('menu editor: non-admin refused', async () => {
     const { error } = await anon.rpc(fn, args)
     expectEq([error?.code, error?.message], ['42501', `permission denied for function ${fn}`], `anon ${fn}`)
   }
-  // Storage: a public bucket with the size and type limits, and only the admin uploads menu photos
-  const { data: bucket, error: bucketError } = await service().storage.getBucket('menu-photos')
-  if (bucketError) throw new Error(`menu-photos bucket: ${bucketError.message}`)
-  expectEq([bucket.public, bucket.file_size_limit, bucket.allowed_mime_types], [true, 2097152, ['image/webp', 'image/jpeg']], 'bucket')
+  // Storage: only the admin uploads menu photos (the bucket's limits: 'menu-photos bucket')
   const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
   const { error } = await (await as('barista')).storage.from('menu-photos').upload(`db-check-${randomUUID()}.jpg`, jpeg)
   if (!error) throw new Error('barista uploaded a menu photo')
@@ -831,14 +897,14 @@ const redArrow = async (p_available: boolean) => {
 const redArrowBack = () => redArrow(redArrowFound ?? true)
 
 check('hours: hours_open() and next_opening() match the vectors', async () => {
-  const sb = await as('testkiosk')
+  const sb = await readAs('testkiosk')
   for (const v of HV.open)
     expectEq(await call(sb, 'hours_open', { p_hours: v.hours, p_override: v.override, p_at: v.at }), v.open, v.name)
   for (const v of HV.next)
     expectEq(ms(await call<string | null>(sb, 'next_opening', { p_hours: v.hours, p_at: v.at })), ms(v.next), v.name)
 })
 
-check('hours: set_hours validates and is admin-only', () => withOwnerSetting('hours_override', keep, async () => {
+writeCheck('hours: set_hours validates and is admin-only', () => withOwnerSetting('hours_override', keep, async () => {
   const admin = await as('admin')
   const since = new Date(Date.parse(await call<string>(admin, 'server_now')) - 1000).toISOString()
   const open = (from: number, to: number) => ({ mode: 'open', from, to })
@@ -882,7 +948,7 @@ check('hours: set_hours validates and is admin-only', () => withOwnerSetting('ho
 }))
 
 // No valid chat id is written and no test message is sent: the group belongs to the owner.
-check('telegram: set_telegram_chat validates, Telegram RPCs are admin-only', async () => {
+writeCheck('telegram: set_telegram_chat validates, Telegram RPCs are admin-only', async () => {
   const admin = await as('admin')
   for (const p_chat of ['abc', '123', '-100123456789012345678']) await expectError(admin.rpc('set_telegram_chat', { p_chat }), 'invalid_input: chat')
   const barista = await as('barista')
@@ -893,7 +959,7 @@ check('telegram: set_telegram_chat validates, Telegram RPCs are admin-only', asy
   for (const fn of ['ops_tick', 'tg_send']) await expectError(admin.rpc(fn, fn === 'tg_send' ? { p_text: 'db-check' } : { p_dry: true }), 'permission denied')
 })
 
-check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
+writeCheck('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
   const svc = service()
   const [admin, kiosk] = await Promise.all([as('admin'), as('testkiosk')])
   const { data: { user } } = await kiosk.auth.getUser()
@@ -965,7 +1031,7 @@ check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
 // Dry runs on a Monday in 2030: no ops_state row is about that day yet, no order is on it, and the run's own
 // device is watched instead of the real kiosk's. The run goes by Mon–Sun 08:00–22:00 given as p_hours: the owner's
 // hours stay as they are under the real cron tick.
-check('ops_tick dry run: offline, pending, opening, summary', async () => {
+writeCheck('ops_tick dry run: offline, pending, opening, summary', async () => {
   const svc = service()
   const tick = async (p_now: string) => {
     const { data, error } = await svc.rpc('ops_tick', { p_now, p_dry: true, p_device: 'db-check-kiosk',
@@ -1011,7 +1077,7 @@ check('ops_tick dry run: offline, pending, opening, summary', async () => {
 
 // --- Migration D (20261209000300_quality.sql) ---
 
-check('migration D: barista RPCs gone, Telegram messages closed to the API roles', async () => {
+writeCheck('migration D: barista RPCs gone, Telegram messages closed to the API roles', async () => {
   const admin = await as('admin')
   for (const [fn, args] of [['set_status', { p_order: randomUUID(), p_to: 'preparing' }], ['mark_seen', { p_ids: [] }],
     ['expire_unpaid', {}]] as const) await expectError(admin.rpc(fn, args), 'PGRST202')
@@ -1020,8 +1086,8 @@ check('migration D: barista RPCs gone, Telegram messages closed to the API roles
 })
 
 // Registered last, so it runs after 'rate limit'.
-finalCheck('settings back at launch values', expectLaunchSettings)
+writeFinalCheck('settings back at launch values', expectLaunchSettings)
 // The working database is shared with the real kiosk: leave no test orders, events or journal rows behind.
-finalCheck('test data removed', async () => console.log(`  removed: ${await cleanTestData(STARTED)}`))
+writeFinalCheck('test data removed', async () => console.log(`  removed: ${await cleanTestData(STARTED)}`))
 
 setTimeout(run) // deferred so checks appended anywhere in this file still register

@@ -1,4 +1,4 @@
-// The opening-hours rules plus the shared vectors that db-check runs against the SQL twins (public.hours_open,
+// The opening-hours rules plus the shared vectors that the SQL suite and db-check run against the SQL twins (public.hours_open,
 // public.next_opening). Times are built in UTC: the answers must not depend on the machine's time zone.
 import { describe, expect, it } from 'vitest'
 import * as H from './hours'

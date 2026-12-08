@@ -2,7 +2,7 @@
 // A port of prototype/admin/discount.js. Pure: no DOM, no storage, no clock of its own. Every time question is asked
 // about a moment (ms) given by the caller and answered in Almaty time (fixed UTC+5) through the UTC getters, so the
 // device's own time zone never matters. public.discounted() and public.discount_pct() in SQL are the same rule:
-// change both together (see discount.vectors.json, which the tests and db-check share).
+// change both together (see discount.vectors.json, which the tests, the SQL suite (npm run test:sql) and db-check share).
 
 export const ALMATY_OFFSET_MIN = 5 * 60
 export const ROUND_STEP = 10 // a discounted cup price is rounded DOWN to 10 ₸ (in the guest's favour)

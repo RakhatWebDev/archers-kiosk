@@ -1,7 +1,7 @@
 // Opening hours: the one place the kiosk and the admin decide whether the coffee shop is open and when it opens next.
 // Pure, like discount.ts: every question is about a moment (ms) the caller gives, answered in Almaty time (fixed UTC+5).
 // public.hours_open() and public.next_opening() in SQL are the same rules: change both together (see
-// hours.vectors.json, which the tests and db-check share).
+// hours.vectors.json, which the tests, the SQL suite (npm run test:sql) and db-check share).
 //
 // - Day attribution. Local time L in minutes. Before 05:00 (L < 300) the moment belongs to the previous weekday's
 //   rule, with L += 1440: «Сб 12:00–03:00» is still Saturday at Sunday 02:59.

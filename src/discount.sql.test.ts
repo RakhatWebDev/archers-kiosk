@@ -1,6 +1,7 @@
 // The review's mirror of the SQL side of the rule (supabase/migrations/20261208000000_discounts.sql), written the way
 // Postgres computes it, checked against src/discount.ts over a table of rules and moments. It cannot run the SQL itself
-// (no database here); scripts/db-check.ts does that against discount.vectors.json on the owner's machine.
+// (no database here); the SQL suite (supabase/tests/discounts.sql, npm run test:sql, CI) and scripts/db-check.ts do that
+// against discount.vectors.json.
 import { describe, expect, it } from 'vitest'
 import * as D from './discount'
 

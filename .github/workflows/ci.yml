@@ -25,3 +25,30 @@ jobs:
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:9
           VITE_SUPABASE_ANON_KEY: ci-placeholder
+
+  # The SQL suite (npm run test:sql): a fresh database on a throwaway PostgreSQL 16, Supabase's stand-ins
+  # (supabase/tests/stubs.sql), every migration in order, then supabase/tests/*.sql. No Supabase project is touched.
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - run: npm run test:sql
+        env:
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
