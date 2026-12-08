@@ -307,12 +307,12 @@ it('log_kiosk_event takes client_error', async () => {
 
 // The report's reads as Admin.tsx makes them: the day's orders, its Shows nobody accepted, its refused orders and
 // which of those the server stored after all (on any day).
-async function dayReport(day: string) {
+async function dayReport(day: string, d: FakeDb = db) {
   const [from, to] = dayRange(day)
-  const rows = (await db.from('orders').select('*, order_items(*)').eq('biz_day', day)).data as ReportRow[]
-  const missed = (await db.from('kiosk_events').select('order_id, at').eq('kind', 'not_accepted').gte('at', from).lt('at', to)).data as NotAccepted[]
-  const failed = (await db.from('kiosk_events').select('order_id').eq('kind', 'send_failed').gte('at', from).lt('at', to)).data as SendFailed[]
-  const stored = (await db.from('orders').select('id').in('id', refusedToCheck(rows, failed))).data as { id: string }[]
+  const rows = (await d.from('orders').select('*, order_items(*)').eq('biz_day', day)).data as ReportRow[]
+  const missed = (await d.from('kiosk_events').select('order_id, at').eq('kind', 'not_accepted').gte('at', from).lt('at', to)).data as NotAccepted[]
+  const failed = (await d.from('kiosk_events').select('order_id').eq('kind', 'send_failed').gte('at', from).lt('at', to)).data as SendFailed[]
+  const stored = (await d.from('orders').select('id').in('id', refusedToCheck(rows, failed))).data as { id: string }[]
   return report(rows, missed, failed, stored.map((x) => x.id))
 }
 
@@ -329,6 +329,24 @@ it('the seed has one refused order; the report counts refused orders by id, less
   now = T0 + 86_400_000
   await ok('place_order', late)
   expect(await dayReport(day)).toMatchObject({ count: 3, notSaved: 1 })
+})
+
+it('a Show left unaccepted counts in «Не приняты»: once per order, and not once the order is placed', async () => {
+  const day = bizDay(T0)
+  const shown = '00000000-0000-4000-8000-0000000000cc'
+  await ok('log_kiosk_event', { p_kind: 'not_accepted', p_order: shown, p_detail: { reason: 'new_order', total: 1290, cups: 1, shown_s: 5 } })
+  expect((await dayReport(day)).notAccepted).toBe(2)   // the seed's one + this one
+  // a reload in the middle of the same Show logs it again: still one order
+  await ok('log_kiosk_event', { p_kind: 'not_accepted', p_order: shown, p_detail: { reason: 'reload', total: 1290, cups: 1 } })
+  expect((await dayReport(day)).notAccepted).toBe(2)
+  await ok('place_order', place({ p_id: shown, p_lines: [line('latte')], p_expected_total: price('latte'), p_kiosk_no: 9 }))
+  expect((await dayReport(day)).notAccepted).toBe(1)   // accepted later from «Последние заказы»
+})
+
+it('the seed lies on the clock\'s business day, so a dev clock set to another day still shows it', async () => {
+  const later = T0 + 3 * 86_400_000
+  const moved = createFakeDb({ delay: 0, clock: () => later })
+  expect(await dayReport(bizDay(later), moved)).toMatchObject({ count: 3, notAccepted: 1, notSaved: 1 })
 })
 
 it('storage: an uploaded photo gets a public URL that save_product takes', async () => {

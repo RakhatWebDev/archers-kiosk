@@ -1,7 +1,7 @@
 // The closed splash decides at the moment asked, from what the last menu read left (never from a flag it froze).
 import { expect, it } from 'vitest'
 import { UI } from './data'
-import { closedLines, closedNow } from './closed'
+import { closedLines, closedNow, REST_MS, restIn } from './closed'
 import { rowsToMenu } from './menuRows'
 import { seedRows } from './dev/seedRows'
 import { ALWAYS_OPEN, type Hours, type Override } from './hours'
@@ -52,4 +52,14 @@ it('no menu read yet sends the guest to the counter, whatever the rest says', ()
   const s = { ready: false, oldPause: false, hours: null, override: null }
   expect(closedNow(s, T(12))).toBe(true)
   expect(closedLines(s, T(12))).toBe(UI.atCounter)
+})
+
+it('the closed splash rests 10 minutes after it closed or was last touched; open, it never rests', () => {
+  expect(REST_MS).toBe(600_000)
+  expect(restIn(false, 0, 10 * REST_MS)).toBeNull()
+  expect(restIn(true, 1000, 1000)).toBe(REST_MS)                  // just closed (or touched): the full wait
+  expect(restIn(true, 1000, 1000 + REST_MS - 1)).toBe(1)
+  expect(restIn(true, 1000, 1000 + REST_MS)).toBe(0)              // exactly 10 minutes: rest now
+  expect(restIn(true, 1000, 1000 + 3 * REST_MS)).toBe(0)
+  expect(restIn(true, 5000, 1000)).toBe(REST_MS)                  // a clock behind `since` never waits longer
 })

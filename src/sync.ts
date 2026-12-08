@@ -185,8 +185,9 @@ async function beat() {
 }
 
 const flush = singleFlight(async () => {
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return console.info('dev-kiosk: outbox not sent', readOutbox())
-  await drain({ read: readOutbox, write: writeOutbox, call: (job) => guarded(() => supabase.rpc(job.fn, job.args)) })
+  // the offline #/dev-kiosk sends into the shared fake, so its orders and events reach #/dev-admin's report
+  const fake = import.meta.env.DEV && location.hash === '#/dev-kiosk' ? (await import('./dev/fakeDb')).devDb() : null
+  await drain({ read: readOutbox, write: writeOutbox, call: async (job) => (fake ? await fake.rpc(job.fn, job.args) : guarded(() => supabase.rpc(job.fn, job.args))) })
 })
 
 /** Re-read the menu and flush the outbox. */

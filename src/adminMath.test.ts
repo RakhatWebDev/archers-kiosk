@@ -208,6 +208,11 @@ it('hoursDraft / draftHours: the form rows and back; «00:00» as a closing time
 it('openStatus: the admin\'s line «Открыто до …» / «Закрыто …»', () => {
   expect(openStatus(week, null, false, AT(7, 10))).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
   expect(openStatus(week, null, false, AT(12, 23))).toMatchObject({ open: true, text: 'Открыто до 03:00' })
+  // to: 0 (as the SQL may store it) reads the same as 1440
+  expect(openStatus({ days: week.days.map((d) => (d.mode === 'open' && d.to === 1440 ? { ...d, to: 0 } : d)) }, null, false, AT(7, 10)))
+    .toMatchObject({ open: true, text: 'Открыто до 24:00' })
+  expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 0) }, false, AT(7, 23)))
+    .toMatchObject({ open: true, text: 'Работаем дольше: до 24:00', manual: 'open_until' })
   expect(openStatus(week, null, false, AT(7, 7))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
   expect(openStatus(week, null, false, AT(13, 12))).toMatchObject({ open: false, text: 'Закрыто. Откроемся завтра в 08:00' })
   expect(openStatus({ days: Array.from({ length: 7 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day) }, null, false, AT(7, 10)))
@@ -313,6 +318,10 @@ it('journal: opening hours and «Закрыть сейчас» / «Работа�
   const longer = { kind: 'open_until', until: isoAt(8, 1) }
   expect(eventText(ev('hours', 'override', null, longer), menu, rows)).toBe('Режим работы: работать дольше до 01:00 08.12')
   expect(eventText(ev('hours', 'override', longer, null), menu, rows)).toBe('Режим работы: отменили ручное переключение')
+  // a closing at midnight is «24:00», stored as 1440 (the form) or 0 (the SQL takes both); an opening stays «00:00»
+  const night = { days: [...week.days.slice(0, 6), open(600, 0)] }
+  expect(eventText(ev('hours', 'hours', was, night), menu, rows)).toBe('Режим работы: Вс 10:00–20:00 → 10:00–24:00')
+  expect(eventText(ev('hours', 'hours', night, week), menu, rows)).toBe('Режим работы: Вс 10:00–24:00 → выходной')
   // back to an override that is still in force; one that has run out is «nothing»
   expect(plan(ev('hours', 'override', longer, { kind: 'closed', until: isoAt(8, 8) })))
     .toEqual({ fn: 'set_override', args: { p_override: longer }, needsConfirm: false })

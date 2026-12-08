@@ -129,7 +129,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
   menu.settings.push({ key: 'telegram_chat_id', value: null })
-  const seedAt = o.now ?? Date.now()
+  const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
   const size = (pid: string, i = 0) => menu.products.find((p) => p.id === pid)!.product_sizes[i]
@@ -435,7 +435,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       event(a.p_kind as string, a.p_order ?? null, a.p_detail ?? null)
     },
     // Stores every accepted order: stop-listed, archived, or over a group's max only leave an 'unavailable' note.
-    // shortcut: no rate limit (max_orders_per_min); the dev kiosk never sends, only tests call this.
+    // shortcut: no rate limit (max_orders_per_min).
     place_order(a) {
       if (typeof a.p_id !== 'string') bad('id')
       // idempotency first: a retry of an accepted order gets the same answer

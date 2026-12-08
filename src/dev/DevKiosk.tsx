@@ -16,6 +16,7 @@ const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 export default function DevKiosk() {
   const [, redraw] = useReducer((x: number) => x + 1, 0)
   useEffect(() => {
+    setClockOffset(devOffset())   // before the shared fake is made: it seeds its orders on the dev clock's day
     apply()
     return subscribe(() => { apply(); redraw() })
   }, [])

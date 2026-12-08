@@ -5,8 +5,8 @@ import {
   unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, lineSize, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
-import { bizDay, fmtTime } from './discount'
-import { closedLines, closedNow } from './closed'
+import { bizDay, fmtEnd } from './discount'
+import { closedLines, closedNow, restIn } from './closed'
 import { photoFiles } from './photos'
 import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
@@ -1109,25 +1109,58 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
 
 /** `closed`: what to say instead of the language buttons (no menu read yet: «order at the counter»; closed by the hours,
  *  «Закрыть сейчас» or the admin: «Мы закрыты. Откроемся…»), per language; null = open. m1 «Витрина» fills the
- *  React-empty layer while `live` (not under the staff screen). */
+ *  React-empty layer while `live` (not under the staff screen); closed and untouched for REST_MS, it rests on a still
+ *  frame until it opens or a finger touches the screen. */
 function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> | null; live: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
   const layer = useRef<HTMLDivElement>(null)
   const cb = useRef({ closed: !!closed, onLang })
   useEffect(() => void (cb.current = { closed: !!closed, onLang }))
+  const isClosed = !!closed
+  // rest: `since` is when it closed or was last touched (performance.now()); opening or a touch wakes it
+  const since = useRef(0)
+  const [resting, setResting] = useState(false)
+  useEffect(() => {
+    since.current = performance.now()
+    return () => setResting(false)
+  }, [isClosed])
+  useEffect(() => {
+    const first = restIn(isClosed, since.current, performance.now())
+    if (resting || first === null) return
+    // a touch only moves `since`: the timer looks again when it fires
+    const check = () => {
+      const wait = restIn(isClosed, since.current, performance.now())
+      if (wait === 0) setResting(true)
+      else if (wait !== null) tm = window.setTimeout(check, wait)
+    }
+    let tm = window.setTimeout(check, first)
+    return () => clearTimeout(tm)
+  }, [isClosed, resting])
+  const wake = () => {
+    since.current = performance.now()
+    setResting(false)
+  }
   // rebuilt when the menu it shows changes (Splash re-renders on every sync); an unchanged menu never restarts it
   const sig = vitrinaSig()
+  const show = useRef<ReturnType<typeof vitrina> | null>(null)
   useEffect(() => {
     if (!live || !layer.current) return
     // a tap on the arch orders in Russian, from the finger; closed, it re-reads the menu instead
     const v = vitrina(layer.current, { photo: (p, big) => photoFiles(p, big)[0], onTap: (x, y) => (cb.current.closed ? sync() : cb.current.onLang('ru', x, y)) })
-    return v.dispose
+    show.current = v
+    return () => {
+      show.current = null
+      v.dispose()
+    }
   }, [live, sig])
+  // after the build above (same keys), so a rebuilt vitrina starts at rest too
+  const still = resting && isClosed
+  useEffect(() => show.current?.rest(still), [still, live, sig])
   const from = (e: ME<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     return e.detail === 0 ? [r.left + r.width / 2, r.top + r.height / 2] : [e.clientX, e.clientY]
   }
   return (
-    <div data-theme="c" className="relative h-full overflow-hidden bg-night text-ink">
+    <div data-theme="c" className="relative h-full overflow-hidden bg-night text-ink" onPointerDownCapture={wake}>
       {/* closed: the arch stays as a picture, without the «Коснитесь» ring that would promise an order */}
       <div ref={layer} className={`m1-layer${closed ? ' is-closed' : ''}`} />
       <div className="relative h-full flex flex-col items-center px-6 pt-5 pb-8 md:pt-10 md:pb-14 text-center pointer-events-none">
@@ -1515,7 +1548,7 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
       <button onClick={go} aria-disabled={off || undefined} className="card-name text-left mt-2.5">
         <h3 className="t-card">{p.name[lang]}</h3>
         <p className="text-base text-ink/80 line-clamp-3 mt-1">{p.desc[lang]}</p>
-        {pct > 0 && rule?.mode === 'schedule' && <span className="until">{fill(UI.until[lang], { t: fmtTime(rule.to) })}</span>}
+        {pct > 0 && rule?.mode === 'schedule' && <span className="until">{fill(UI.until[lang], { t: fmtEnd(rule.to) })}</span>}
       </button>
       <div className="card-sizes mt-auto pt-2.5 flex items-center gap-2">
         {p.sizes.map((_, i) => (
@@ -1978,7 +2011,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           {/* the only % on the guest's screens */}
           {pct > 0 && p.disc && (
             <p className="sheet-pct">
-              {p.disc.mode === 'schedule' ? fill(UI.pctUntil[lang], { p: pct, t: fmtTime(p.disc.to) }) : fill(UI.pctToday[lang], { p: pct })}
+              {p.disc.mode === 'schedule' ? fill(UI.pctUntil[lang], { p: pct, t: fmtEnd(p.disc.to) }) : fill(UI.pctToday[lang], { p: pct })}
             </p>
           )}
         </div>

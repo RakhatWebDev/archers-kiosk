@@ -2,7 +2,7 @@
 // group. Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
-import { almaty, DAYS, fmtTime, parseTime } from '../discount'
+import { almaty, DAYS, fmtEnd, fmtTime, parseTime } from '../discount'
 import { longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
 import { draftHours, errText, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
@@ -58,11 +58,11 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
     if (min === null) return
     if (longerOvernight(serverNow(), min) && !(await ask({
       title: 'Работать всю ночь?',
-      text: `Киоск будет принимать заказы всю ночь, до завтра ${until}. Если имели в виду сегодня, исправьте время.`,
-      yes: `Продлить до завтра ${until}`,
+      text: `Киоск будет принимать заказы всю ночь, до завтра ${fmtEnd(min)}. Если имели в виду сегодня, исправьте время.`,
+      yes: `Продлить до завтра ${fmtEnd(min)}`,
     }))) return
     const o = workLonger(serverNow(), min)
-    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${longerOvernight(serverNow(), min) ? 'завтра ' : ''}${until}`,
+    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${longerOvernight(serverNow(), min) ? 'завтра ' : ''}${fmtEnd(min)}`,
       [{ fn: 'set_override', args: { p_override: prev } }])
   }
   return (
@@ -91,7 +91,8 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
               <input type="time" step={300} value={until} aria-invalid={bad || undefined} aria-describedby={`${id}-l`}
                 onChange={(e) => { setUntil(e.target.value); setBad(false) }} />
             </label>
-            {overnight && <span className="a-hint a-tomorrow">завтра</span>}
+            {/* a time input cannot hold 24:00: midnight stays «00:00» in the field, and this says what it means */}
+            {overnight ? <span className="a-hint a-tomorrow">завтра</span> : typed === 0 && <span className="a-hint a-tomorrow">это 24:00</span>}
             <button type="submit" className="a-btn a-btn-outline" disabled={busy}>Продлить</button>
           </form>
           <p className="a-err" id={`${id}-l`} role="alert">{bad ? 'Время в формате ЧЧ:ММ, например 23:00' : ''}</p>
@@ -143,6 +144,7 @@ function HoursForm({ hours, broken, busy, run }: { hours: Hours | null; broken: 
                     aria-describedby={`${id}-e${i}`} onChange={(e) => set(i, { to: e.target.value })} /></label>
                 </div>
               )}
+              {row.mode === 'open' && parseTime(row.to) === 0 && <p className="a-hours-note">До 00:00 — это 24:00, до полуночи</p>}
               <p className="a-err a-hours-err" id={`${id}-e${i}`} role="alert">{err(i)}</p>
             </li>
           ))}

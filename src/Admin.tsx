@@ -786,12 +786,14 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
             {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не нажал «Принято»')}
             {tile('Не сохранены сервером', unsaved ? String(r.notSaved) : '—', 'сервер не принял заказ')}
           </div>
-          <h2 className="a-h2">Топ-5 напитков</h2>
-          {r.top.length > 0 && (
-            <ol className="a-top5">
-              {r.top.map((t, i) => <li key={i}>{t.title} — {t.qty}</li>)}
-            </ol>
-          )}
+          {r.top.length > 0 ? (
+            <>
+              <h2 className="a-h2">Топ-5 напитков</h2>
+              <ol className="a-top5">
+                {r.top.map((t, i) => <li key={i}>{t.title} — {t.qty}</li>)}
+              </ol>
+            </>
+          ) : <p className="a-empty">Заказов пока нет</p>}
         </>
       )}
       <p className="a-muted a-small">Это заказы, собранные на планшете; «Сумма» — по ценам киоска. Точные продажи — в Quick Resto.</p>

@@ -237,11 +237,12 @@ export function cold(canvas: HTMLCanvasElement, glass: Glass) {
   resize()
 
   return {
-    start() {
+    /** The drops, then the loop; reduced motion or `still` (m1 at rest): one settled static frame. */
+    start(still = false) {
       if (running) return
       running = true
       sim.fill(b)
-      if (reduced()) return settle()
+      if (still || reduced()) return settle()
       draw()
       lp = loop(canvas, (dt) => {
         if (sim.step(dt, b)) lp?.boost(250) // a sliding drop is crisp and quick: it gets every frame

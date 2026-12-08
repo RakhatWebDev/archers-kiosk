@@ -4,6 +4,7 @@
 // underneath, a trilingual «Коснитесь» ring breathes on the arch's corner; a tap on the arch → onTap(x, y). A finger tilts the arch
 // (max 8°) on «посадка» with a gloss, parts the steam and pushes the drops. The drink never changes under a finger.
 // Reduced motion: opacity crossfades, a still list, no tilt, the steam frozen (steam/cold start() draw one frame).
+// rest(true) (the closed splash at night): that same still frame, held: no chapters, no ticker, no steam loop.
 import { productById, PRODUCTS, UI, type Product } from '../data'
 import { ANCHORS } from './anchors'
 import { steam } from './steam'
@@ -20,7 +21,7 @@ export const CHAPTERS: { pid: string; ground: 'coffee' | 'cool' | 'wine' }[] = [
   { pid: 'matchalatte', ground: 'coffee' },
 ]
 
-type Fx = { start(): void; destroy(): void; touch?(x: number | null, y?: number): void; push?(x: number, y: number, vx: number): void }
+type Fx = { start(still?: boolean): void; destroy(): void; touch?(x: number | null, y?: number): void; push?(x: number, y: number, vx: number): void }
 type Card = HTMLDivElement & { fx?: Fx | null }
 
 /** The chapters the live menu can show now: in the menu and not stop-listed. */
@@ -53,6 +54,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
   let touching = false
   let hoverUntil = 0
   let dead = false
+  let still = false   // rest(): the motion stops on a static frame
   let cur: { card: Card; copy: HTMLElement } | null = null
   if (!chapters.length) ring.hidden = true
   // decode the chapter photos early, so a chapter never enters half-loaded
@@ -60,7 +62,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
 
   function schedule(ms = CHAPTER_MS) {
     clearTimeout(timer)
-    if (dead || chapters.length < 2) return
+    if (dead || still || chapters.length < 2) return
     timer = window.setTimeout(() => {
       // never change the drink under a finger (a resting mouse holds it 2.5 s)
       if (document.hidden || touching || performance.now() < hoverUntil) return schedule(1500)
@@ -103,9 +105,8 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
     const img = card.querySelector('img')!
     img.onerror = () => { img.onerror = null; img.src = o.photo(p, false) }
     stage.append(card)
-    const cv = card.querySelector('canvas')
-    card.fx = a && cv ? ('rim' in a ? steam(cv, a.rim, a.tone) : cold(cv, a.glass)) : null
-    card.fx?.start()
+    card.dataset.pid = p.id
+    mountFx(card)
     if (rm) play(card, [{ opacity: 0 }, { opacity: 1 }], { duration: first ? 600 : 900, easing: ease.inOut, fill: 'backwards' })
     else play(card, [{ opacity: 0, translate: '0 24px', scale: '.96' }, { opacity: 1, translate: '0 0', scale: '1' }], { duration: 700, delay: first ? 60 : 120, fill: 'backwards' })
 
@@ -123,6 +124,15 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
       play(copy.querySelector('.m1-desc')!, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: t0 + 140 + ws.length * 60, fill: 'backwards' })
     }
     cur = { card, copy }
+  }
+
+  /** The card's steam or drops, live or (at rest) one still frame; a running one is replaced. */
+  function mountFx(card: Card) {
+    card.fx?.destroy()
+    const a = ANCHORS[card.dataset.pid ?? '']
+    const cv = card.querySelector('canvas')
+    card.fx = a && cv ? ('rim' in a ? steam(cv, a.rim, a.tone) : cold(cv, a.glass)) : null
+    card.fx?.start(still)
   }
 
   // ---- the finger: tilt + gloss on «посадка», steam parts, drops are pushed ----
@@ -225,6 +235,23 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
       if (!chapters.length) return
       show((i + 1) % chapters.length)
       schedule()
+    },
+    /**
+     * rest(true): the motion stops on a static frame, as with reduced motion: running moves jump to their end, the
+     * ticker gives way to the still list, the steam or drops draw one frame, no next chapter. rest(false) resumes.
+     */
+    rest(on: boolean) {
+      if (dead || on === still) return
+      still = on
+      root.classList.toggle('is-still', on)
+      if (on) {
+        clearTimeout(timer)
+        // the CSS loops are gone with the class; what is left is a chapter change in flight
+        for (const a of root.getAnimations({ subtree: true })) {
+          try { a.finish() } catch { a.pause() }
+        }
+      } else schedule()
+      for (const c of stage.querySelectorAll<Card>('.m1-card:not(.is-leaving)')) mountFx(c)
     },
     dispose() {
       dead = true

@@ -94,6 +94,17 @@ describe('Ручная кнопка', () => {
   })
 })
 
+describe('Время закрытия: полночь — «24:00»', () => {
+  it('endHm: полночь → «24:00», остальное — часы Алматы', () => {
+    expect(H.endHm(TUE(0))).toBe('24:00')
+    expect(H.endHm(TUE(2, 30))).toBe('02:30')
+    expect(H.endHm(MON(23, 59))).toBe('23:59')
+  })
+  it('closesAt дня «08:00–24:00» показывается как 24:00, хоть to = 0, хоть 1440', () => {
+    for (const to of [0, 1440]) expect(H.endHm(H.closesAt(allDays(open(480, to)), null, MON(12))!)).toBe('24:00')
+  })
+})
+
 describe('Текст «закрыто»', () => {
   // Mon–Fri 08:00–24:00, Sat 12:00–03:00, Sun closed
   const week = { days: [...Array.from({ length: 5 }, () => open(480, 1440)), open(720, 180), closed] }
@@ -101,6 +112,12 @@ describe('Текст «закрыто»', () => {
     expect(H.closedText(week, MON(7), 'ru')).toBe('Мы закрыты. Откроемся сегодня в 08:00')
     expect(H.closedText(week, MON(7), 'kk')).toContain('бүгін 08:00')
     expect(H.closedText(week, MON(7), 'en')).toBe('We are closed. We open today at 08:00')
+  })
+  it('открытие в полночь остаётся «00:00» (закрыли вручную до 00:00, по графику уже открыто)', () => {
+    const late = allDays(open(480, 120))   // 08:00–02:00
+    const o: H.Override = { kind: 'closed', until: new Date(TUE(0)).toISOString() }
+    expect(H.closedText(late, MON(23), 'ru', o)).toBe('Мы закрыты. Откроемся завтра в 00:00')
+    expect(H.closedText(late, MON(23), 'en', o)).toBe('We are closed. We open tomorrow at 00:00')
   })
   it('после полуночи «сегодня» — по календарю', () => expect(H.closedText(week, TUE(1), 'ru')).toBe('Мы закрыты. Откроемся сегодня в 08:00'))
   it('завтра', () => {

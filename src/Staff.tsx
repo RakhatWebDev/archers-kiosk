@@ -5,8 +5,8 @@
 // only: closing the screen, or the idle reset, forgets it.
 import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
-import { almaty, fmtTime } from './discount'
-import { closeNow, closedText, isOpen, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
+import { fmtEnd } from './discount'
+import { closeNow, closedText, endHm, isOpen, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
 import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
@@ -239,7 +239,7 @@ function StopList({ busy, save }: { busy: string | null; save: Save }) {
   )
 }
 
-const untilHm = (o: Override) => (o?.until ? almaty(Date.parse(o.until)).hm : '')
+const untilHm = (o: Override) => (o?.until ? endHm(Date.parse(o.until)) : '')
 
 /** «Режим работы»: where the kiosk is now, and the three buttons of the day. */
 function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | null; save: Save }) {
@@ -275,7 +275,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
     if (longerOvernight(serverNow(), until) && sure !== 'longer') return setSure('longer')
     setSure(null)
     await save('longer', 'staff_set_override', { p_override: workLonger(serverNow(), until) },
-      `Работаем до ${fmtTime(until)}${overnight ? ' завтра' : ''}`)
+      `Работаем до ${fmtEnd(until)}${overnight ? ' завтра' : ''}`)
   }
   return (
     <div className="ord-list stf-hours">
@@ -304,7 +304,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
         <div className="stf-until">
           <div className="stepper" role="group" aria-label="До какого времени">
             <button aria-label="На полчаса раньше" onClick={() => step(-1)} disabled={!!busy}>−</button>
-            <output className="stf-time" aria-live="polite">до {fmtTime(until)}{overnight ? ' завтра' : ''}</output>
+            <output className="stf-time" aria-live="polite">до {fmtEnd(until)}{overnight ? ' завтра' : ''}</output>
             <button aria-label="На полчаса позже" onClick={() => step(1)} disabled={!!busy}>+</button>
           </div>
           <button className="btn-primary" aria-busy={busy === 'longer' || undefined} disabled={!!busy || pausedOld || !status.ready}
@@ -314,7 +314,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
         </div>
         {sure === 'longer' && (
           <div className="stf-acts">
-            <p className="stf-warn" role="alert">Киоск будет открыт всю ночь, до завтра {fmtTime(until)}. Продлить?</p>
+            <p className="stf-warn" role="alert">Киоск будет открыт всю ночь, до завтра {fmtEnd(until)}. Продлить?</p>
             <button className="btn-outline" onClick={() => setSure(null)}>Не продлевать</button>
           </div>
         )}

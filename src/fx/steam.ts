@@ -232,11 +232,11 @@ export function steam(canvas: HTMLCanvasElement, rim: Rim, tone?: 'light') {
   resize()
 
   return {
-    /** A formed plume at once (pre-simulated), then the loop; reduced motion: one static frame. */
-    start() {
+    /** A formed plume at once (pre-simulated), then the loop; reduced motion or `still` (m1 at rest): one static frame. */
+    start(still = false) {
       if (running) return
       running = true
-      if (reduced()) {
+      if (still || reduced()) {
         sim.sim(9, g)
         draw()
         return

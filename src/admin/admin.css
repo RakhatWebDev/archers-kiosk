@@ -413,6 +413,8 @@
 .adm .a-hours-times label { grid-template-columns: auto 1fr; align-items: center; gap: 6px; font-size: 13px; }
 .adm .a-hours-times input { min-width: 112px; width: auto; } /* auto: a 12-hour locale's «08:00 AM» is wider */
 .adm .a-hours-err { grid-column: 2 / -1; margin-top: 0; }
+/* a closing at «00:00» (a time input has no 24:00): what it means, under the times */
+.adm .a-hours-note { grid-column: 2 / -1; margin: 0; font-size: 13px; color: var(--color-muted); }
 .adm .a-set-pin, .adm .a-set-tg { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .adm .a-set-pin .a-field { width: 140px; }
 .adm .a-set-tg .a-field { flex: 1 1 220px; max-width: 280px; }

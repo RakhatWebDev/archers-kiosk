@@ -12,7 +12,7 @@
 //   until null = until cancelled.
 // - No hours (an old database) or broken hours = always open: a bad setting must not shut the kiosk.
 
-import { DAY_CUTOFF_HOUR, almaty, bizDay, fmtTime } from './discount'
+import { DAY_CUTOFF_HOUR, almaty, bizDay, fmtEnd, fmtTime } from './discount'
 import type { Lang } from './data'
 
 export type DayMode = 'closed' | 'open' | '24h'
@@ -152,6 +152,10 @@ export function nextTime(t: number | Date, min: number): number {
   const at = v - (((v % MIN_MS) + MIN_MS) % MIN_MS) + (min - a.min) * MIN_MS
   return at > v ? at : at + 1440 * MIN_MS
 }
+
+/** The Almaty clock time of a moment something ends or closes: midnight is «24:00» (fmtEnd); an opening keeps
+ *  almaty(t).hm («00:00»). */
+export const endHm = (t: number | Date) => fmtEnd(almaty(t).min)
 
 const iso = (v: number) => new Date(v).toISOString()
 /** «Закрыть сейчас»: closed until the schedule's next opening; until cancelled when it never opens (every day 24h). */

@@ -72,6 +72,9 @@ export function parseTime(s: unknown): number | null {
   return h <= 23 && mi <= 59 ? h * 60 + mi : null
 }
 export const fmtTime = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`
+/** An end time («до …», a closing, a discount's last minute): midnight reads «24:00» (stored as 0 or 1440), never
+ *  «00:00»; any other minute as fmtTime. Start times and time inputs keep fmtTime («00:00»). */
+export const fmtEnd = (min: number) => (min % 1440 === 0 ? '24:00' : fmtTime(min % 1440))
 
 // ---- money ----
 
@@ -140,7 +143,7 @@ export function describeWhen(rule: Rule | null | undefined): string {
   else if (d.join() === '5,6') days = 'по выходным'
   else if (d.length === 1) days = `в ${DAYS_ACC[d[0]]}`
   else days = d.map((x) => DAYS_LOWER[x]).join(', ')
-  const time = isMin(rule.from) && isMin(rule.to) ? `${fmtTime(rule.from)}–${fmtTime(rule.to)}` : ''
+  const time = isMin(rule.from) && isMin(rule.to) ? `${fmtTime(rule.from)}–${fmtEnd(rule.to)}` : ''
   return `${days} ${time}`
 }
 export const describeRule = (rule: Rule | null | undefined) => (rule ? `−${Number(rule.pct)}% · ${describeWhen(rule)}` : '')
@@ -155,7 +158,7 @@ export function ruleStatus(rule: Rule | null | undefined, t: number | Date): Sta
   if (rule.mode === 'always') return { kind: 'now', text: 'Действует сейчас', sub: 'всегда' }
   const a = almaty(t)
   const from = fmtTime(rule.from)
-  if (isActive(rule, t)) return { kind: 'now', text: 'Действует сейчас', sub: `до ${fmtTime(rule.to)}` }
+  if (isActive(rule, t)) return { kind: 'now', text: 'Действует сейчас', sub: `до ${fmtEnd(rule.to)}` }
   if (rule.days.includes(a.dow) && a.min < rule.from) return { kind: 'today', text: `Сегодня с ${from}` }
   for (let k = 1; k <= 7; k++) {
     const d = (a.dow + k) % 7

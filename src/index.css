@@ -666,6 +666,12 @@ h1, h2 { text-wrap: balance; }
 @keyframes m1-tick { to { transform: translateX(-50%); } }
 .m1-list { display: none; position: absolute; left: 0; right: 0; top: calc(var(--at) + var(--aw) * 1.25 + 152px); text-align: center; pointer-events: none; white-space: normal; }
 @media (max-width: 639.98px) { .m1-copy { height: 104px; } .m1-ticker, .m1-list { top: calc(var(--at) + var(--aw) * 1.25 + 124px); } }
+/* the closed splash at rest (vitrina rest(), after 10 minutes closed): the reduced-motion still frame, nothing loops */
+.m1-layer.is-still .m1-ticker { display: none; }
+.m1-layer.is-still .m1-list { display: block; }
+.m1-layer.is-still .m1-ring-pulse { animation: none; }
+.m1-layer.is-still .m1-ring-disc { align-content: center; gap: 2px; font-size: clamp(10px, 1.4vw, 12px); }
+.m1-layer.is-still .m1-ring-w { grid-area: auto; opacity: 1; animation: none; }
 .m1-logo { width: clamp(96px, 12.5dvh, 150px); filter: drop-shadow(0 10px 28px rgb(0 0 0 / .45)); }
 
 /* S4m · m2: one wine pill for the tabs, and the ground that warms or cools with the category */

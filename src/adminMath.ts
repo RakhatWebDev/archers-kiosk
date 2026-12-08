@@ -1,8 +1,8 @@
 // Admin decisions, pure: price input checks, the business-day report, the journal's words and its «Вернуть», plain
 // error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
 import { serverNow, tenge, type L, type Menu } from './data'
-import { DAYS, almaty, describeRule, discounted, fmtTime, parseTime, type Rule } from './discount'
-import { closedText, closesAt, isOpen, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
+import { DAYS, almaty, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
+import { closedText, closesAt, endHm, isOpen, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
@@ -69,9 +69,8 @@ export function draftHours(d: HoursDraft): Hours {
 
 /** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away. */
 function closeTime(end: number, now: number) {
-  const a = almaty(end)
-  const hm = a.hm === '00:00' ? '24:00' : a.hm
-  return end - now > 86_400_000 ? `${DAYS[a.dow].toLowerCase()} ${hm}` : hm
+  const hm = endHm(end)
+  return end - now > 86_400_000 ? `${DAYS[almaty(end).dow].toLowerCase()} ${hm}` : hm
 }
 
 /**
@@ -353,7 +352,7 @@ const dayText = (d: unknown) => {
   if (!isObj(d)) return '—'
   if (d.mode === 'closed') return 'выходной'
   if (d.mode === '24h') return 'круглосуточно'
-  return typeof d.from === 'number' && typeof d.to === 'number' ? `${fmtTime(d.from)}–${fmtTime(d.to)}` : '—'
+  return typeof d.from === 'number' && typeof d.to === 'number' ? `${fmtTime(d.from)}–${fmtEnd(d.to)}` : '—'
 }
 const nDays = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дня' : 'дней'}`
 const untilText = (u: unknown) => {

@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { tenge, type Product } from '../data'
 import {
-  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtTime, isActive, overMidnight, parsePct,
+  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtEnd, fmtTime, isActive, overMidnight, parsePct,
   parseTime, ruleStatus, validateRule, type Rule,
 } from '../discount'
 import { GuestCard } from './GuestView'
@@ -201,7 +201,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
           <div className="a-p-sec">
             <h3>Как видит гость</h3>
             <div className="a-p-guest">
-              <ul><GuestCard p={products[0]} pct={showPct} until={rule?.mode === 'schedule' ? `до ${fmtTime(rule.to)}` : undefined} /></ul>
+              <ul><GuestCard p={products[0]} pct={showPct} until={rule?.mode === 'schedule' ? `до ${fmtEnd(rule.to)}` : undefined} /></ul>
               <p className="a-cap">
                 {!on ? 'Скидка выключена: гость видит обычную цену.'
                   : !p.ok ? 'Введите процент, чтобы увидеть карточку со скидкой.'
