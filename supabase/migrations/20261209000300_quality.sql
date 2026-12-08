@@ -5,7 +5,7 @@
 --    the order's id (src/outbox.ts: the order itself in detail.order, or its JSON text in detail.order_json slices
 --    numbered part/parts; after 5 other refusals only {reason}, while the order stays in the outbox). Counted per
 --    order id, less those the server has stored since: in the day summary (only when there are any) and alerted once
---    per order by ops_tick, any time of day.
+--    per order by ops_tick, any time of day (at most 5 a tick and 20 a business day; the rest in one «И ещё N» line).
 -- 2. Telegram: tg_send records every message in tg_messages; each ops_tick reads pg_net's answer and sends again what
 --    Telegram did not take (non-2xx, timed out, error, or lost), at most 3 tries in all. A 2xx is never sent again.
 --    The record holds the chat and the text, never the request URL (it holds the bot token): a retry builds the
@@ -91,6 +91,7 @@ $$;
 
 -- Run by ops_tick (not in a dry run): judges each message still sending by pg_net's answer, sends again what did
 -- not get through, and forgets messages older than 24 hours.
+--   (an answer only counts when stored after the try was made: pg_net's ids may be reused)
 --   2xx (no error, not timed out)          sent, never again;
 --   any other answer (429, 5xx, timeout)   again, unless it had 3 tries: then failed;
 --   no answer while still queued, or for less than 10 minutes: wait;
@@ -110,8 +111,12 @@ declare
   v_id    bigint;
 begin
   for v_msg in select * from public.tg_messages where state = 'sending' order by id for update loop
+    -- pg_net's ids start again after its tables are reset (a crash, a reinstall): an answer stored before this try
+    -- was made belongs to another request (a minute's leeway for clock skew between the tick and pg_net's worker)
     select status_code, timed_out, error_msg into v_code, v_out, v_error
-      from net._http_response where id = v_msg.request_id;
+      from net._http_response
+     where id = v_msg.request_id and created >= v_msg.sent_at - interval '1 minute'
+     order by created desc limit 1;
     if found then
       if v_code between 200 and 299 and v_error is null and v_out is not true then
         update public.tg_messages set state = 'sent' where id = v_msg.id;
@@ -197,6 +202,11 @@ as $$
          then public.tenge_text((p_order ->> 'p_expected_total')::bigint) end), ''), '')
 $$;
 
+-- The per-tick queries of ops_tick and day_summary: send_failed events of the last day, and events of one order.
+-- kiosk_events had no index but its primary key.
+create index if not exists kiosk_events_kind_at_idx on public.kiosk_events (kind, at);
+create index if not exists kiosk_events_order_id_idx on public.kiosk_events (order_id) where order_id is not null;
+
 -- Orders refused by migration time were never alerted: they stay in the day summary, without a late alert.
 insert into public.ops_state (key, value, at)
 select distinct 'refused:' || e.order_id, '{"before_migration": true}'::jsonb, now()
@@ -253,6 +263,11 @@ $$;
 --   refused  an order the server did not store (send_failed with its id, in the last day, not in orders): once per
 --            order, any time of day; state 'refused:<id>', forgotten after 2 days. An event whose order does not read
 --            yet (slices still arriving, or only a reason) waits 15 minutes, then goes without the number and sum.
+--            At most 5 such alerts a tick and 20 a business day (from 05:00 Almaty), oldest first: Telegram takes
+--            about 20 messages a minute in a group, and a kiosk login can log send_failed events at will. The rest
+--            of the tick go as one line «⚠️ И ещё N заказов не сохранены сервером» and count as alerted (they are
+--            in the day summary). State {"at": first event, "alerted": true} for an alert of its own, {"at": …} for
+--            one counted in that line.
 --   and, when not a dry run, tg_retry first; a failing retry never stops the alerts.
 create or replace function public.ops_tick(
   p_now timestamptz default now(),
@@ -288,6 +303,11 @@ declare
   v_total    bigint;
   v_ref      record;
   v_order    jsonb;
+  -- refused-order alerts this tick may still send: 5 a tick, 20 a business day
+  v_room     int := greatest(0, least(5, 20 - (select count(*) from public.ops_state
+                                                 where key like 'refused:%' and value @> '{"alerted": true}'
+                                                   and at >= v_day::timestamp at time zone 'UTC')));
+  v_more     int := 0;
 begin
   -- a manual run and the cron run do not both send
   perform pg_advisory_xact_lock(hashtextextended('ops_tick', 0));
@@ -330,11 +350,26 @@ begin
      group by e.order_id
      order by min(e.at), e.order_id
   loop
-    v_order := public.refused_order(v_ref.order_id);
+    v_order := case when v_room > 0 or v_ref.first_at > p_now - interval '15 minutes'
+                    then public.refused_order(v_ref.order_id) end;
     continue when v_order is null and v_ref.first_at > p_now - interval '15 minutes';
-    v_msgs := v_msgs || jsonb_build_object('key', 'refused', 'text', public.refused_text(v_order));
-    v_set := v_set || jsonb_build_object('refused:' || v_ref.order_id, jsonb_build_object('at', v_ref.first_at));
+    if v_room > 0 then
+      v_msgs := v_msgs || jsonb_build_object('key', 'refused', 'text', public.refused_text(v_order));
+      v_set := v_set || jsonb_build_object('refused:' || v_ref.order_id,
+                                           jsonb_build_object('at', v_ref.first_at, 'alerted', true));
+      v_room := v_room - 1;
+    else
+      v_more := v_more + 1;
+      v_set := v_set || jsonb_build_object('refused:' || v_ref.order_id, jsonb_build_object('at', v_ref.first_at));
+    end if;
   end loop;
+  if v_more > 0 then
+    v_msgs := v_msgs || jsonb_build_object('key', 'refused_more', 'text',
+      '⚠️ И ещё ' || v_more || case when v_more % 10 = 1 and v_more % 100 <> 11 then ' заказ не сохранён сервером'
+                                   when v_more % 10 between 2 and 4 and v_more % 100 not between 12 and 14
+                                     then ' заказа не сохранены сервером'
+                                   else ' заказов не сохранены сервером' end);
+  end if;
 
   -- opening
   v_last_day := (select (value ->> 'day')::date from public.ops_state where key = 'opening');

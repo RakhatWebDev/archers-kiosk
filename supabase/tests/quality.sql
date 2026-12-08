@@ -5,7 +5,8 @@
 --   1. the barista RPCs and their cron jobs are gone; order statuses stay
 --   2. calls an old cached kiosk or admin makes still work
 --   3. day_summary: «Не сохранены сервером: N» only when N > 0, per order, less orders stored since
---   4. ops_tick: one alert per refused order, any time of day; slices joined; dry runs record nothing; pruning
+--   4. ops_tick: one alert per refused order, any time of day; slices joined; dry runs record nothing; pruning;
+--      at most 5 a tick and 20 a business day, the rest in one «И ещё N» line
 --   5. Telegram retry: 2xx never again, 429/5xx/timeout/error/lost again, 3 tries at most, no token stored, pruning
 --   6. privileges: tg_messages and the new helpers are closed to the API roles
 
@@ -38,6 +39,23 @@ create function pg_temp.refused(p_tick jsonb) returns text[]
 language sql
 as $$ select coalesce(array_agg(m ->> 'text' order by n), '{}') from jsonb_array_elements(p_tick -> 'messages')
         with ordinality as t(m, n) where m ->> 'key' = 'refused' $$;
+
+-- the «И ещё N» line of one tick, or null
+create function pg_temp.more(p_tick jsonb) returns text
+language sql
+as $$ select string_agg(m ->> 'text', ' | ') from jsonb_array_elements(p_tick -> 'messages') as t(m)
+        where m ->> 'key' = 'refused_more' $$;
+
+-- n refused orders (№p_from..), one second apart, the first the oldest
+create function pg_temp.refuse(p_from int, p_n int) returns void
+language sql
+as $$
+  insert into public.kiosk_events (kind, order_id, detail, at)
+  select 'send_failed', ('00000000-0000-4000-8001-' || lpad(i::text, 12, '0'))::uuid,
+         jsonb_build_object('reason', '22023 x', 'order', jsonb_build_object('p_kiosk_no', i)),
+         now() - interval '1 hour' + i * interval '1 second'
+    from generate_series(p_from, p_from + p_n - 1) as i
+$$;
 
 create function pg_temp.msg(p_text text) returns public.tg_messages
 language sql
@@ -200,6 +218,54 @@ begin
 end;
 $$;
 
+-- a flood: 40 refused in one tick (C, D and E were alerted today: 3 of the day's 20)
+do $$
+declare
+  v_tick jsonb;
+begin
+  perform pg_temp.refuse(1, 40);
+  v_tick := public.ops_tick(p_now := now(), p_dry := true);
+  perform pg_temp.eq((cardinality(pg_temp.refused(v_tick)), pg_temp.more(v_tick)),
+                     (5, '⚠️ И ещё 35 заказов не сохранены сервером'::text), 'flood dry run');
+  perform pg_temp.eq((select count(*) from public.ops_state where key like 'refused:%'), 3::bigint, 'flood dry run state');
+
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq(pg_temp.refused(v_tick), array['⚠️ Заказ не сохранён сервером: №1', '⚠️ Заказ не сохранён сервером: №2',
+                     '⚠️ Заказ не сохранён сервером: №3', '⚠️ Заказ не сохранён сервером: №4',
+                     '⚠️ Заказ не сохранён сервером: №5'], 'flood: the 5 oldest');
+  perform pg_temp.eq(pg_temp.more(v_tick), '⚠️ И ещё 35 заказов не сохранены сервером', 'flood: one line for the rest');
+  perform pg_temp.eq((select count(*) from public.tg_messages where text like '⚠️ И ещё%'), 1::bigint, 'flood line sent');
+  perform pg_temp.eq((select count(*) filter (where value @> '{"alerted": true}') || '/' || count(*) from public.ops_state
+                       where key like 'refused:00000000-0000-4000-8001-%'), '5/40', 'flood: all 40 marked, 5 alerted');
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq((pg_temp.refused(v_tick), pg_temp.more(v_tick)), ('{}'::text[], null::text), 'flood: next tick none');
+
+  -- 8 of the day's 20 used: 5, 5, then the last 2; then only the line
+  perform pg_temp.refuse(101, 6);
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq((cardinality(pg_temp.refused(v_tick)), pg_temp.more(v_tick)),
+                     (5, '⚠️ И ещё 1 заказ не сохранён сервером'::text), 'day: 13');
+  perform pg_temp.refuse(201, 6);
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq((cardinality(pg_temp.refused(v_tick)), pg_temp.more(v_tick)),
+                     (5, '⚠️ И ещё 1 заказ не сохранён сервером'::text), 'day: 18');
+  perform pg_temp.refuse(301, 6);
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq((pg_temp.refused(v_tick), pg_temp.more(v_tick)),
+                     (array['⚠️ Заказ не сохранён сервером: №301', '⚠️ Заказ не сохранён сервером: №302'],
+                      '⚠️ И ещё 4 заказа не сохранены сервером'::text), 'day: 20');
+  perform pg_temp.refuse(401, 2);
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq((cardinality(pg_temp.refused(v_tick)), pg_temp.more(v_tick)),
+                     (0, '⚠️ И ещё 2 заказа не сохранены сервером'::text), 'day cap: only the line');
+  -- the next business day starts again
+  update public.ops_state set at = at - interval '1 day' where key like 'refused:%' and value @> '{"alerted": true}';
+  perform pg_temp.refuse(501, 1);
+  perform pg_temp.eq(pg_temp.refused(public.ops_tick(p_now := now())), array['⚠️ Заказ не сохранён сервером: №501'],
+                     'next day: alerted again');
+end;
+$$;
+
 -- 5. Telegram retry ---------------------------------------------------------------------------------
 
 do $$
@@ -290,6 +356,16 @@ begin
   perform pg_temp.eq(public.tg_send('m-nochat'), false, 'tg_send without chat');
   perform pg_temp.eq((select count(*) from public.tg_messages where text = 'm-nochat'), 0::bigint, 'nothing recorded without chat');
   update public.settings set value = '"-1001234567890"' where key = 'telegram_chat_id';
+
+  -- an answer stored before the try was made is another request's (pg_net's ids reused after a reset)
+  perform public.tg_send('m-reused');
+  delete from net.http_request_queue where id = (pg_temp.msg('m-reused')).request_id;
+  insert into net._http_response (id, status_code, created) values ((pg_temp.msg('m-reused')).request_id, 200, now() - interval '1 hour');
+  perform public.ops_tick(p_now := now());
+  perform pg_temp.eq(((pg_temp.msg('m-reused')).state, (pg_temp.msg('m-reused')).tries), ('sending'::text, 1), 'm-reused: old answer ignored');
+  update public.tg_messages set sent_at = now() - interval '20 minutes' where text = 'm-reused';
+  perform public.ops_tick(p_now := now());
+  perform pg_temp.eq(((pg_temp.msg('m-reused')).state, (pg_temp.msg('m-reused')).tries), ('sending'::text, 2), 'm-reused: lost, again');
 
   -- a broken retry never stops the alerts
   alter table net._http_response rename to _http_response_away;
