@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import { tenge, type Product } from '../data'
 import {
-  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtEnd, fmtTime, isActive, overMidnight, parsePct,
+  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtEnd, fmtTime, isActive, parsePct, runsPastMidnight,
   parseTime, ruleStatus, validateRule, type Rule,
 } from '../discount'
 import { GuestCard } from './GuestView'
@@ -178,7 +178,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
                   <span className="a-tz">время Алматы</span>
                 </div>
                 <p className="a-err" role="alert">{v.errors.time ?? ''}</p>
-                {!v.errors.time && overMidnight(draft) && (
+                {!v.errors.time && runsPastMidnight(draft) && (
                   <p className="a-hint">Через полночь: начинается в выбранный день в {from} и идёт до {to} следующего дня.</p>
                 )}
               </div>

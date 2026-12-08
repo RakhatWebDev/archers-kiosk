@@ -116,6 +116,8 @@ export function validateRule(rule: unknown): { ok: boolean; errors: Record<strin
 }
 
 export const overMidnight = (rule: Rule | null | undefined) => rule?.mode === 'schedule' && rule.from > rule.to
+/** The admin's «Через полночь» hint: a window that runs into the next day. One that ends at 00:00 ends at 24:00 the same day. */
+export const runsPastMidnight = (rule: Rule | null | undefined) => overMidnight(rule) && rule?.mode === 'schedule' && rule.to !== 0
 
 /** Is the rule giving its discount at this moment? Off or broken rules never are. */
 export function isActive(rule: Rule | null | undefined, t: number | Date): boolean {
