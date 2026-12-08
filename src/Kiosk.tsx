@@ -126,7 +126,8 @@ export default function Kiosk() {
   // A ref, so «Принято» records once: two clicks in one task both see the old render, the ref flips at once.
   const accepting = useRef(false)
   // «Бариста: принято» could not queue the order: the Show stays and says so (orderFlow.ts acceptOrder)
-  const [saveFailed, setSaveFailed] = useState(false)
+  // failed «Бариста: принято» taps (0 = none): each one re-mounts the alert, so a repeated failure is announced again
+  const [saveFailed, setSaveFailed] = useState(0)
   const prevScreen = useRef<Screen>('splash')
   const onlyBarista = useRef<HTMLParagraphElement>(null)
   const lastTouch = useRef(0) // set when the idle countdown starts watching, before it is ever read
@@ -265,7 +266,7 @@ export default function Kiosk() {
     stopEnding()
     setDetailsHeld(false)
     setThanking(false)
-    setSaveFailed(false)
+    setSaveFailed(0)
     setClosing(false)
     setStaff(false)
     orderNo.current = null
@@ -416,7 +417,7 @@ export default function Kiosk() {
       const id = entryId.current
       entryId.current = null
       accepting.current = false
-      setSaveFailed(false)
+      setSaveFailed(0)
       const leave = leaveShow(screen, exitWhy.current)
       // the numbers come from the entry: reset() has already emptied the cart
       if (mark(id, leave.status) && leave.status === 'missed') {
@@ -670,9 +671,9 @@ export default function Kiosk() {
     const r = acceptOrder({ id: acceptId(entryId.current, uuid), lines, name, here: here!, note, no: orderNo.current ?? undefined }, acceptDeps) // here is set: «Показать бариста» needs it
     if (!r.ok) {
       accepting.current = false
-      return setSaveFailed(true)
+      return setSaveFailed((n) => n + 1)
     }
-    setSaveFailed(false)
+    setSaveFailed(0)
     setIdle(null)
     setThanking(true)
     const b = e.currentTarget.getBoundingClientRect()
@@ -925,7 +926,7 @@ export default function Kiosk() {
                       Бариста: принято
                     </button>
                     {/* not queued (storage full): the barista takes the order from this screen */}
-                    {saveFailed && <p role="alert" lang={lang} className="text-primary font-semibold text-center mt-2">{t('saveFailed')}</p>}
+                    {saveFailed > 0 && <p key={saveFailed} role="alert" lang={lang} className="text-primary font-semibold text-center mt-2">{t('saveFailed')}</p>}
                   </Receipt>
                 </div>
               </div>

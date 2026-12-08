@@ -183,6 +183,19 @@ describe('«Закрыть сейчас» и «Работать дольше» (
     expect(H.longerOvernight(MON(23), 5 * 60 + 30)).toBe(true)
     expect(H.longerOvernight(MON(14), 23 * 60)).toBe(false)
   })
+  it('«завтра» — только когда продление кончается в следующий календарный день; полночь — «24:00» того дня, когда закрываемся', () => {
+    expect(H.longerEnd(MON(14), 13 * 60 + 30)).toEqual({ hm: '13:30', tomorrow: true })
+    expect(H.longerEnd(MON(22), 9 * 60)).toEqual({ hm: '09:00', tomorrow: true })
+    expect(H.longerEnd(MON(23), 0)).toEqual({ hm: '24:00', tomorrow: false }) // in an hour, not overnight
+    expect(H.longerEnd(MON(23), 60)).toEqual({ hm: '01:00', tomorrow: false })
+    // set after midnight: the end is later today, overnight or not
+    expect(H.longerEnd(TUE(0, 30), 0)).toEqual({ hm: '24:00', tomorrow: false })
+    expect(H.longerOvernight(TUE(0, 30), 0)).toBe(true) // still asks first: open through the night
+    expect(H.longerEnd(TUE(4, 10), 0)).toEqual({ hm: '24:00', tomorrow: false })
+    expect(H.longerEnd(TUE(0, 30), 6 * 60)).toEqual({ hm: '06:00', tomorrow: false })
+    expect(H.longerEnd(TUE(5, 30), 0)).toEqual({ hm: '24:00', tomorrow: false }) // a new business day: simply tonight
+    expect(H.longerEnd(TUE(4, 10), 4 * 60)).toEqual({ hm: '04:00', tomorrow: true }) // nearly a whole day ahead
+  })
   it('первое предложение «до» — через час после закрытия, на получасе; иначе через час от сейчас', () => {
     const late = { days: Array.from({ length: 7 }, () => open(480, 1320)) }
     expect(H.longerGuess(late, null, MON(14))).toBe(23 * 60)

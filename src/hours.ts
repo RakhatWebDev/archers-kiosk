@@ -172,6 +172,16 @@ export const workLonger = (t: number | Date, min: number): Override => ({ kind: 
 export const longerOvernight = (t: number | Date, min: number): boolean => bizDay(nextTime(t, min)) !== bizDay(t)
 
 /**
+ * «Работать дольше» to `min` as words: the end's clock time (midnight «24:00») and whether to say «завтра». Only an
+ * overnight extension says it, and only when it ends on a later calendar day than now, judged on the minute before the
+ * end: set at 00:30, «до 24:00» (or «до 06:00») closes today, not tomorrow.
+ */
+export function longerEnd(t: number | Date, min: number): { hm: string; tomorrow: boolean } {
+  const end = nextTime(t, min)
+  return { hm: fmtEnd(min), tomorrow: longerOvernight(t, min) && almaty(end - 1).ymd !== almaty(t).ymd }
+}
+
+/**
  * A first guess for «Работать дольше: до» (minutes since midnight): an hour past today's closing, on the half hour, so
  * the suggestion extends something. From now when the kiosk is closed, never closes, or the guess would be overnight.
  */

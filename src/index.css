@@ -181,7 +181,13 @@ h1, h2 { text-wrap: balance; }
   .chip-added {
     position: absolute; inset: -1.5px; display: grid; place-items: center; border-radius: inherit; font-weight: 600;
     background: var(--color-primary); color: var(--color-on-primary); animation: chip-added 160ms ease-out both;
+    /* «Больше нельзя», «Бұдан көп болмайды»: the words wrap inside the chip instead of being cut off (a word longer
+       than the chip, never seen at 820 px, breaks rather than spills) */
+    white-space: normal; text-wrap: balance; text-align: center; line-height: 1.1; padding: 0 .1rem; font-size: .875em;
+    overflow-wrap: anywhere;
   }
+  /* three sizes: a 74 px chip at 820 px, where «Добавлено» and «болмайды» need the smaller size to fit on a line */
+  .card-sizes:has(> .chip:nth-child(3)) .chip-added { font-size: .75em; }
   .card-photo {
     position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg);
     background: #E6D8C4;
@@ -644,6 +650,8 @@ h1, h2 { text-wrap: balance; }
 .m1-gloss { position: absolute; inset: -8% -60%; pointer-events: none; opacity: 0; background: linear-gradient(104deg, transparent 36%, rgb(255 248 236 / .38) 47%, rgb(255 248 236 / .07) 53%, transparent 62%); }
 .m1-ring { --rs: clamp(88px, 15vw, 124px); position: absolute; width: var(--rs); height: var(--rs); left: calc(50% + var(--aw) / 2 - var(--rs) * .58); top: calc(var(--at) + var(--aw) * 1.25 - var(--rs) * .92); pointer-events: none; transition: opacity 260ms var(--ease-out); }
 .m1-ring.is-hidden, .is-closed .m1-ring { opacity: 0; }
+/* closed: the ring is not seen, so its pulse and words stop instead of animating unseen */
+.is-closed .m1-ring :is(.m1-ring-pulse, .m1-ring-w) { animation-play-state: paused; }
 .m1-ring-disc { position: absolute; inset: 10%; display: grid; place-items: center; border-radius: 50%; background: rgb(26 15 18 / .72); border: 1px solid rgb(251 246 236 / .45); color: var(--color-on-dark); font: 600 clamp(12px, 1.7vw, 14px)/1 var(--font-ui); letter-spacing: .02em; }
 .m1-ring-pulse { position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid rgb(251 246 236 / .75); animation: m1-breathe 2.4s cubic-bezier(.77, 0, .175, 1) infinite alternate; }
 @keyframes m1-breathe { from { transform: scale(1); opacity: .85; } to { transform: scale(1.06); opacity: .3; } }

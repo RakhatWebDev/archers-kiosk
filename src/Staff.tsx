@@ -5,8 +5,7 @@
 // only: closing the screen, or the idle reset, forgets it.
 import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
-import { fmtEnd } from './discount'
-import { closeNow, closedText, endHm, isOpen, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
+import { closeNow, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
 import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
@@ -263,7 +262,9 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
     : open ? (manual ? `Открыто: работаем дольше, до ${untilHm(override)}` : 'Сейчас открыто, по графику')
     : `${closedText(hours, now, 'ru', override)}${manual ? ' (закрыто кнопкой)' : ''}`
   const step = (d: number) => { setUntil((m) => (m + d * STEP + 1440) % 1440); setSure(null) }
-  const overnight = longerOvernight(now, until)
+  // «до 24:00 завтра» only when it really is tomorrow: set after midnight, a 24:00 end is tonight (hours.ts longerEnd)
+  const end = longerEnd(now, until)
+  const endText = `${end.tomorrow ? 'завтра ' : ''}${end.hm}`
   // every day 24h: no next opening, so «Закрыть сейчас» lasts until someone presses «Отменить»
   const forever = closeNow(hours, now)?.until === null
   async function close() {
@@ -274,8 +275,9 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   async function longer() {
     if (longerOvernight(serverNow(), until) && sure !== 'longer') return setSure('longer')
     setSure(null)
+    const e = longerEnd(serverNow(), until)
     await save('longer', 'staff_set_override', { p_override: workLonger(serverNow(), until) },
-      `Работаем до ${fmtEnd(until)}${overnight ? ' завтра' : ''}`)
+      `Работаем до ${e.hm}${e.tomorrow ? ' завтра' : ''}`)
   }
   return (
     <div className="ord-list stf-hours">
@@ -304,17 +306,17 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
         <div className="stf-until">
           <div className="stepper" role="group" aria-label="До какого времени">
             <button aria-label="На полчаса раньше" onClick={() => step(-1)} disabled={!!busy}>−</button>
-            <output className="stf-time" aria-live="polite">до {fmtEnd(until)}{overnight ? ' завтра' : ''}</output>
+            <output className="stf-time" aria-live="polite">до {end.hm}{end.tomorrow ? ' завтра' : ''}</output>
             <button aria-label="На полчаса позже" onClick={() => step(1)} disabled={!!busy}>+</button>
           </div>
           <button className="btn-primary" aria-busy={busy === 'longer' || undefined} disabled={!!busy || pausedOld || !status.ready}
             onClick={() => void longer()}>
-            {sure === 'longer' ? 'Да, до завтра' : 'Работать дольше'}
+            {sure === 'longer' ? (end.tomorrow ? 'Да, до завтра' : 'Да, продлить') : 'Работать дольше'}
           </button>
         </div>
         {sure === 'longer' && (
           <div className="stf-acts">
-            <p className="stf-warn" role="alert">Киоск будет открыт всю ночь, до завтра {fmtEnd(until)}. Продлить?</p>
+            <p className="stf-warn" role="alert">Киоск будет открыт всю ночь, до {endText}. Продлить?</p>
             <button className="btn-outline" onClick={() => setSure(null)}>Не продлевать</button>
           </div>
         )}

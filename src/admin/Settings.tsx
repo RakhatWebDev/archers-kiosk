@@ -2,8 +2,8 @@
 // group. Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
-import { almaty, DAYS, fmtEnd, fmtTime, parseTime } from '../discount'
-import { longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { almaty, DAYS, fmtTime, parseTime } from '../discount'
+import { longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
 import { draftHours, errText, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
@@ -48,21 +48,25 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
   const id = useId()
   const prev = s.manual === 'closed' || s.manual === 'open_until' ? override : null
   const typed = parseTime(until)
-  // the next business day: the kiosk would stay open overnight, so the field says «завтра» and «Продлить» asks first
-  const overnight = typed !== null && longerOvernight(now, typed)
+  // the kiosk would stay open overnight: «Продлить» asks first, and the field says «завтра» when the end is a later
+  // calendar day (set after midnight, 00:00 is tonight's 24:00: hours.ts longerEnd)
+  const end = typed === null ? null : longerEnd(now, typed)
+  const note = end?.tomorrow ? 'завтра' : typed === 0 ? 'это 24:00' : ''
 
   async function longer(e: FormEvent) {
     e.preventDefault()
     const min = parseTime(until)
     setBad(min === null)
     if (min === null) return
+    const end = longerEnd(serverNow(), min)
+    const when = `${end.tomorrow ? 'завтра ' : ''}${end.hm}`
     if (longerOvernight(serverNow(), min) && !(await ask({
       title: 'Работать всю ночь?',
-      text: `Киоск будет принимать заказы всю ночь, до завтра ${fmtEnd(min)}. Если имели в виду сегодня, исправьте время.`,
-      yes: `Продлить до завтра ${fmtEnd(min)}`,
+      text: `Киоск будет принимать заказы всю ночь, до ${when}.${end.tomorrow ? ' Если имели в виду сегодня, исправьте время.' : ''}`,
+      yes: `Продлить до ${when}`,
     }))) return
     const o = workLonger(serverNow(), min)
-    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${longerOvernight(serverNow(), min) ? 'завтра ' : ''}${fmtEnd(min)}`,
+    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${when}`,
       [{ fn: 'set_override', args: { p_override: prev } }])
   }
   return (
@@ -88,11 +92,12 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
           </div>
           <form className="a-time-row a-set-longer" onSubmit={(e) => void longer(e)} noValidate>
             <label>Работать дольше: до
-              <input type="time" step={300} value={until} aria-invalid={bad || undefined} aria-describedby={`${id}-l`}
+              <input type="time" step={300} value={until} aria-invalid={bad || undefined}
+                aria-describedby={note ? `${id}-n ${id}-l` : `${id}-l`}
                 onChange={(e) => { setUntil(e.target.value); setBad(false) }} />
             </label>
             {/* a time input cannot hold 24:00: midnight stays «00:00» in the field, and this says what it means */}
-            {overnight ? <span className="a-hint a-tomorrow">завтра</span> : typed === 0 && <span className="a-hint a-tomorrow">это 24:00</span>}
+            {note && <span className="a-hint a-tomorrow" id={`${id}-n`}>{note}</span>}
             <button type="submit" className="a-btn a-btn-outline" disabled={busy}>Продлить</button>
           </form>
           <p className="a-err" id={`${id}-l`} role="alert">{bad ? 'Время в формате ЧЧ:ММ, например 23:00' : ''}</p>
@@ -263,7 +268,7 @@ function Telegram({ db, rev, busy, ask, run }: { db: Db; rev: number; busy: bool
   return (
     <section className="a-set" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`}>Telegram</h2>
-      <p className="a-hint a-set-lead">Сюда приходят сообщения: киоск не на связи, неотправленные заказы, «сегодня нет» при открытии и сводка дня.</p>
+      <p className="a-hint a-set-lead">Сюда приходят сообщения: киоск не на связи, неотправленные заказы, «⚠️ Заказ не сохранён сервером», «сегодня нет» при открытии и сводка дня.</p>
       <form className="a-set-tg" onSubmit={save} noValidate>
         <label className="a-field"><span>Chat id группы</span>
           <input inputMode="numeric" autoComplete="off" placeholder="-1001234567890" value={chat} disabled={saved === undefined}
