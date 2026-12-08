@@ -124,7 +124,7 @@
 .adm .a-row {
   display: grid; align-items: center; gap: 6px 16px; padding: 10px 16px 10px 8px; border-top: 1px solid var(--a-line);
   grid-template-columns: 28px 48px minmax(140px, 1fr) auto minmax(250px, 340px) 150px;
-  grid-template-areas: "sel ph name prices disc avail";
+  grid-template-areas: "sel ph name prices disc avail" "sel ph acts prices disc avail";
 }
 .adm .a-row:first-child, .adm .a-mrow:first-child { border-top: 0; }
 .adm .a-row.is-off, .adm .a-mrow.is-off { background: var(--a-off-bg); }
@@ -143,7 +143,7 @@
 .adm .a-mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-top: 1px solid var(--a-line); }
 .adm .a-mrow .a-name { flex: 1; min-width: 8rem; }
 /* a drink's own actions sit under its name: the row's columns are already prices, discount and stock */
-.adm .a-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px 0 -6px -12px; }
+.adm .a-row-acts { grid-area: acts; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: -4px 0 -6px -10px; }
 .adm .a-row-acts .a-btn { min-height: 32px; padding: 0 10px; font-size: 13px; }
 @media (pointer: coarse) { .adm .a-row-acts .a-btn { min-height: 44px; } }
 .adm .a-row-acts .a-icon { min-width: 36px; padding: 0; font-size: 16px; }
@@ -188,12 +188,13 @@
 .adm .a-add-disc:hover { border-style: solid; background: var(--color-bg); }
 
 @media (max-width: 1199px) {
-  .adm .a-row { grid-template-columns: 28px 48px minmax(0, 1fr) auto; grid-template-areas: "sel ph name avail" "sel ph prices disc"; align-items: start; }
+  .adm .a-row { grid-template-columns: 28px 48px minmax(0, 1fr) auto; grid-template-areas: "sel ph name avail" "sel ph acts acts" "sel ph prices disc"; align-items: start; }
   .adm .a-cell-disc { width: 250px; }
 }
 @media (max-width: 699px) {
   .adm .a-drinks, .adm .a-mods { padding-left: 8px; padding-right: 8px; }
-  .adm .a-row { grid-template-columns: 28px 44px minmax(0, 1fr) auto; grid-template-areas: "sel ph name avail" "prices prices prices prices" "disc disc disc disc"; gap: 8px 10px; padding: 10px 12px 12px 6px; }
+  .adm .a-row { grid-template-columns: 28px 44px minmax(0, 1fr) auto; grid-template-areas: "sel ph name avail" "prices prices prices prices" "disc disc disc disc" "acts acts acts acts"; gap: 8px 10px; padding: 10px 12px 12px 6px; }
+  .adm .a-row-acts { padding-left: 34px; margin: 0 0 -4px; }
   .adm .a-thumb { width: 44px; height: 55px; }
   .adm .a-cell-prices, .adm .a-cell-disc { padding-left: 34px; }
   .adm .a-cell-disc { width: auto; }

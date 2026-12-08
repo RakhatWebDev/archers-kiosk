@@ -339,19 +339,19 @@ function DrinkRow({ p, can, now, busy, selected, ask, run, order, onSel, onAvail
       <div className="a-cell-name">
         <p className="a-name">{p.name.ru}</p>
         <p className="a-sub">{p.off ? 'В стоп-листе: гости видят «Сегодня нет»' : p.desc.ru}</p>
-        <div className="a-row-acts">
-          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={onEdit} aria-label={`Изменить: ${p.name.ru}`}>Изменить</button>
-          {order && (
-            <>
-              <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.first} onClick={() => onMove(-1)}
-                aria-label={`Выше: ${p.name.ru}`}>↑</button>
-              <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.last} onClick={() => onMove(1)}
-                aria-label={`Ниже: ${p.name.ru}`}>↓</button>
-            </>
-          )}
-          <button type="button" className="a-btn a-btn-ghost a-btn-sm a-muted-btn" disabled={busy} onClick={onArchive}
-            aria-label={`В архив: ${p.name.ru}`}>В архив</button>
-        </div>
+      </div>
+      <div className="a-row-acts">
+        <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={onEdit} aria-label={`Изменить: ${p.name.ru}`}>Изменить</button>
+        {order && (
+          <>
+            <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.first} onClick={() => onMove(-1)}
+              aria-label={`Выше: ${p.name.ru}`}>↑</button>
+            <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.last} onClick={() => onMove(1)}
+              aria-label={`Ниже: ${p.name.ru}`}>↓</button>
+          </>
+        )}
+        <button type="button" className="a-btn a-btn-ghost a-btn-sm a-muted-btn" disabled={busy} onClick={onArchive}
+          aria-label={`В архив: ${p.name.ru}`}>В архив</button>
       </div>
       <div className="a-cell-prices">
         {p.sizes.map((s, i) => (

@@ -217,7 +217,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
               {LANGS.map(([k, t]) => (
                 <label key={k} className="a-field">
                   <span>{t}{k === 'ru' ? ' *' : ''}</span>
-                  <input value={name[k]} maxLength={40} autoComplete="off" autoFocus={!raw && k === 'ru'}
+                  <input aria-label={`Название, ${t}`} value={name[k]} maxLength={40} autoComplete="off" autoFocus={!raw && k === 'ru'}
                     placeholder={k === 'ru' ? '' : name.ru || 'Как по-русски'}
                     aria-invalid={k === 'ru' ? inv('name') : undefined} aria-describedby={`${id}-name`}
                     onChange={(e) => setL(setName, k, e.target.value)} />
@@ -233,7 +233,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
               {LANGS.map(([k, t]) => (
                 <label key={k} className="a-field">
                   <span>{t}{k === 'ru' ? ' *' : ''}</span>
-                  <textarea value={desc[k]} maxLength={200} rows={2} placeholder={k === 'ru' ? '' : 'Пусто — покажем русское'}
+                  <textarea aria-label={`Описание, ${t}`} value={desc[k]} maxLength={200} rows={2} placeholder={k === 'ru' ? '' : 'Пусто — покажем русское'}
                     aria-invalid={k === 'ru' ? inv('description') : undefined} aria-describedby={`${id}-description`}
                     onChange={(e) => setL(setDesc, k, e.target.value)} />
                 </label>
