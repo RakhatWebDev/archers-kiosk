@@ -15,7 +15,7 @@ export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable
 export type Job = { id: string; fn: 'place_order'; args: PlaceArgs; repriced?: true; attempts?: number }
                 | { id: string; fn: 'log_kiosk_event'; args: EventArgs; attempts?: number }
 export type Answer = 'no_session' | 'timeout' | { data: unknown; error: { code?: string; message: string } | null }
-export type Settled = { keep: Job | null; log: EventArgs | null; stop: boolean }
+export type Settled = { keep: Job | null; log: EventArgs[]; stop: boolean }
 
 /** v4 from crypto.getRandomValues: randomUUID needs https. */
 export function uuid(): string {
@@ -83,31 +83,80 @@ export function parseOutbox(json: string | null): Job[] {
 /** Keeps the newest `max`. */
 export const pushJob = (list: Job[], job: Job, max = OUTBOX_MAX): Job[] => [...list, job].slice(-max)
 
-/** A job the server answered but did not take this many times logs send_failed (an order stays; an event goes). */
+/**
+ * A job the server answered but did not take this many times logs send_failed (an order stays; an event goes, unless it
+ * holds a refused order).
+ */
 export const MAX_ATTEMPTS = 5
 
+// Codes where the server never looked at the job: connection (08, PGRST000-003), rollback (40), resources (53),
+// cancel or shutdown (57), system (58), JWT (PGRST30x). They neither count as attempts nor drop anything.
+const TRANSIENT = /^(08|40|53|57|58)|^PGRST(00[0-3]|30\d)$/
+
+// log_kiosk_event refuses a p_detail whose jsonb text is longer than this (22023)
+export const DETAIL_MAX = 2000
+const utf8 = new TextEncoder()
+
+/** Bytes of v as Postgres prints jsonb (`, ` and `: ` separators): what log_kiosk_event measures. */
+export function jsonbBytes(v: unknown): number {
+  if (Array.isArray(v)) return v.reduce((n: number, e) => n + jsonbBytes(e), 2 + 2 * Math.max(0, v.length - 1))
+  if (typeof v === 'object' && v !== null) {
+    const kv = Object.entries(v).filter(([, e]) => e !== undefined)
+    return kv.reduce((n, [k, e]) => n + jsonbBytes(k) + 2 + jsonbBytes(e), 2 + 2 * Math.max(0, kv.length - 1))
+  }
+  return utf8.encode(JSON.stringify(v)).length
+}
+
 /**
- * What to do with a job after its call: leave it (`keep`), log an event, end this flush (`stop`). An accepted order
+ * send_failed for a refused order: the only copy left of it. One event with the order when it fits DETAIL_MAX;
+ * otherwise its JSON text in numbered slices (`order_json`, join them by `part`), each event under the limit.
+ */
+export function orderFailed(args: PlaceArgs, why: string): EventArgs[] {
+  const reason = why.slice(0, 100)
+  const one = { reason, order: args }
+  if (jsonbBytes(one) <= DETAIL_MAX) return [{ p_kind: 'send_failed', p_order: args.p_id, p_detail: one }]
+  const room = DETAIL_MAX - jsonbBytes({ reason, part: Number.MAX_SAFE_INTEGER, parts: Number.MAX_SAFE_INTEGER, order_json: '' })
+  const slices: string[] = []
+  let cur = '', used = 0
+  for (const ch of JSON.stringify(args)) {
+    const cost = jsonbBytes(ch) - 2
+    if (used + cost > room) { slices.push(cur); cur = ''; used = 0 }
+    cur += ch
+    used += cost
+  }
+  slices.push(cur)
+  return slices.map((order_json, i) =>
+    ({ p_kind: 'send_failed', p_order: args.p_id, p_detail: { reason, part: i + 1, parts: slices.length, order_json } }))
+}
+
+// a send_failed holding a refused order: nothing else has it, so only the server taking it removes it
+const holdsOrder = (a: EventArgs) => a.p_kind === 'send_failed' && ('order' in a.p_detail || 'order_json' in a.p_detail)
+
+/**
+ * What to do with a job after its call: leave it (`keep`), log events, end this flush (`stop`). An accepted order
  * leaves only when the server stored it or refused its input (22023): any other answer keeps it without holding back
  * the jobs behind it. Only the network (no answer at all) or rate_limited ends the run.
  */
 export function settle(job: Job, a: Answer): Settled {
-  const stay: Settled = { keep: job, log: null, stop: true }   // unchanged and stopping, so a flush never loops
-  const gone: Settled = { keep: null, log: null, stop: false }
+  const stay: Settled = { keep: job, log: [], stop: true }   // unchanged and stopping, so a flush never loops
+  const gone: Settled = { keep: null, log: [], stop: false }
   // a failed fetch comes back as an error with no code: no server answered
   if (a === 'no_session' || a === 'timeout' || (a.error && !a.error.code)) return stay
+  if (a.error && TRANSIENT.test(a.error.code ?? '')) return { keep: job, log: [], stop: false }
   const attempts = (job.attempts ?? 0) + 1
   if (job.fn === 'log_kiosk_event') {
-    if (!a.error || a.error.code === '22023') return gone
-    return attempts >= MAX_ATTEMPTS ? gone : { keep: { ...job, attempts }, log: null, stop: false }
+    if (!a.error) return gone
+    if (holdsOrder(job.args)) return { keep: { ...job, attempts }, log: [], stop: false }
+    if (a.error.code === '22023') return gone
+    return attempts >= MAX_ATTEMPTS ? gone : { keep: { ...job, attempts }, log: [], stop: false }
   }
   const { args } = job
   const event = (p_kind: EventArgs['p_kind'], p_detail: Record<string, unknown>): EventArgs => ({ p_kind, p_order: args.p_id, p_detail })
   const retry = (reason: string): Settled =>
-    ({ keep: { ...job, attempts }, log: attempts === MAX_ATTEMPTS ? event('send_failed', { reason }) : null, stop: false })
+    ({ keep: { ...job, attempts }, log: attempts === MAX_ATTEMPTS ? [event('send_failed', { reason })] : [], stop: false })
   if (a.error) {
     const reason = `${a.error.code} ${a.error.message}`
-    return a.error.code === '22023' ? { keep: null, log: event('send_failed', { reason, order: args }), stop: false } : retry(reason)
+    return a.error.code === '22023' ? { keep: null, log: orderFailed(args, reason), stop: false } : retry(reason)
   }
   const d = a.data as { status?: unknown; total?: unknown } | null
   switch (d?.status) {
@@ -118,8 +167,12 @@ export function settle(job: Job, a: Answer): Settled {
       const now = d.total
       if (!Number.isInteger(now)) return retry('price_changed')
       const keep: Job = { ...job, repriced: true, args: { ...args, p_expected_total: now as number } }
-      if (job.repriced) keep.attempts = attempts   // a second disagreement: the prices moved again, the order stays
-      return { keep, log: event('price_changed', { was: args.p_expected_total, now }), stop: false }
+      const moved = event('price_changed', { was: args.p_expected_total, now })
+      if (!job.repriced) return { keep, log: [moved], stop: false }
+      // the prices moved again, the order stays; logged like any other refusal so it cannot add a row every flush
+      keep.attempts = attempts
+      const log = attempts < MAX_ATTEMPTS ? [moved] : attempts === MAX_ATTEMPTS ? [event('send_failed', { reason: 'price_changed' })] : []
+      return { keep, log, stop: false }
     }
     // paused and unavailable come only from a server before 20261209000000_menu_editor.sql: the order was accepted
     default: return retry(typeof d?.status === 'string' ? d.status.slice(0, 40) : 'unknown')
@@ -138,7 +191,7 @@ export async function drain(io: { read: () => Job[]; write: (list: Job[]) => voi
     const { keep, log, stop } = settle(job, await io.call(job))
     let list = io.read()
     list = keep ? list.map((j) => (j.id === job.id ? keep : j)) : list.filter((j) => j.id !== job.id)
-    if (log) list = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args: log })
+    for (const args of log) list = pushJob(list, { id: uuid(), fn: 'log_kiosk_event', args })
     io.write(list)
     if (stop) return
     const repriced = keep?.fn === 'place_order' && keep.repriced && job.fn === 'place_order' && !job.repriced

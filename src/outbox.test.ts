@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { lineKey, SEED, setMenu, type CartLine, type Menu } from './data'
-import { MAX_ATTEMPTS, drain, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type Job } from './outbox'
+import {
+  DETAIL_MAX, MAX_ATTEMPTS, drain, jsonbBytes, orderFailed, parseOutbox, pushJob, rpcArgs, settle, uuid, within, type Answer, type Job,
+  type PlaceArgs,
+} from './outbox'
 
 afterEach(() => setMenu(SEED))
 
@@ -72,12 +75,12 @@ it('a not_accepted event is well-formed and settles like any event', () => {
   const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'not_accepted', p_order: A, p_detail: { reason: 'show_timeout' } } }
   expect(parseOutbox(JSON.stringify([ev]))).toEqual([ev])
   // an old DB refuses the unknown kind with 22023: the event is dropped, not retried forever
-  expect(settle(ev, answer(null, { code: '22023', message: 'invalid_input: kind' }))).toEqual({ keep: null, log: null, stop: false })
+  expect(settle(ev, answer(null, { code: '22023', message: 'invalid_input: kind' }))).toEqual({ keep: null, log: [], stop: false })
 })
 
 it('a stored mismatch (the server kept the kiosk\'s total) leaves the outbox', () => {
   expect(settle(job, answer({ status: 'ok', id: A, number: 2, total: 2230, mismatch: true, biz_day: '2026-12-02' })))
-    .toEqual({ keep: null, log: null, stop: false })
+    .toEqual({ keep: null, log: [], stop: false })
 })
 
 it('keeps the newest 200 jobs', () => {
@@ -89,14 +92,14 @@ it('keeps the newest 200 jobs', () => {
 
 it('a recorded order leaves the outbox', () => {
   expect(settle(job, answer({ status: 'ok', id: A, number: 1, total: 2230, biz_day: '2026-12-02' })))
-    .toEqual({ keep: null, log: null, stop: false })
+    .toEqual({ keep: null, log: [], stop: false })
 })
 
 it('stops the run, job untouched, on network, session, timeout and rate-limit answers', () => {
   for (const a of ['no_session', 'timeout', fetchFailed, answer({ status: 'rate_limited' })] as Answer[]) {
     const s = settle(job, a)
     expect(s.keep, JSON.stringify(a)).toBe(job)
-    expect(s).toEqual({ keep: job, log: null, stop: true })
+    expect(s).toEqual({ keep: job, log: [], stop: true })
   }
 })
 
@@ -104,9 +107,9 @@ it('keeps an accepted order on paused, unavailable, auth, unknown and empty answ
   for (const a of [
     answer({ status: 'paused' }), answer({ status: 'unavailable', product_ids: ['latte'], modifier_ids: ['m-oat'] }),
     answer(null, { code: '42501', message: 'permission denied for function place_order' }),
-    answer(null, { code: 'PGRST301', message: 'JWT expired' }), answer({ status: 'weird' }), answer(null),
+    answer(null, { code: 'PGRST202', message: 'Could not find the function' }), answer({ status: 'weird' }), answer(null),
   ] as Answer[]) {
-    expect(settle(job, a), JSON.stringify(a)).toEqual({ keep: { ...job, attempts: 1 }, log: null, stop: false })
+    expect(settle(job, a), JSON.stringify(a)).toEqual({ keep: { ...job, attempts: 1 }, log: [], stop: false })
   }
   expect(settle({ ...job, attempts: 2 }, answer({ status: 'paused' })).keep).toEqual({ ...job, attempts: 3 })
 })
@@ -116,36 +119,36 @@ it('the fifth failed attempt logs send_failed once; the order stays', () => {
   const logs: unknown[] = []
   for (let i = 0; i < 8; i++) {
     const s = settle(j, answer(null, { code: '42501', message: 'forbidden' }))
-    if (s.log) logs.push(s.log)
+    logs.push(...s.log)
     j = s.keep!
   }
   expect(MAX_ATTEMPTS).toBe(5)
   expect(j).toEqual({ ...job, attempts: 8 })
   expect(logs).toEqual([{ p_kind: 'send_failed', p_order: A, p_detail: { reason: '42501 forbidden' } }])
   expect(settle({ ...job, attempts: 4 }, answer({ status: 'unavailable' })).log)
-    .toEqual({ p_kind: 'send_failed', p_order: A, p_detail: { reason: 'unavailable' } })
+    .toEqual([{ p_kind: 'send_failed', p_order: A, p_detail: { reason: 'unavailable' } }])
 })
 
 it('resends with the server total; a second disagreement keeps the order too', () => {
   const first = settle(job, answer({ status: 'price_changed', total: 2300, lines: [{ index: 0, unit_price: 2300 }] }))
   expect(first).toEqual({
     keep: { ...job, repriced: true, args: { ...job.args, p_expected_total: 2300 } },
-    log: { p_kind: 'price_changed', p_order: A, p_detail: { was: 2230, now: 2300 } },
+    log: [{ p_kind: 'price_changed', p_order: A, p_detail: { was: 2230, now: 2300 } }],
     stop: false,
   })
   expect(settle(first.keep!, answer({ status: 'price_changed', total: 2400, lines: [{ index: 0, unit_price: 2400 }] }))).toEqual({
     keep: { ...job, repriced: true, attempts: 1, args: { ...job.args, p_expected_total: 2400 } },
-    log: { p_kind: 'price_changed', p_order: A, p_detail: { was: 2300, now: 2400 } },
+    log: [{ p_kind: 'price_changed', p_order: A, p_detail: { was: 2300, now: 2400 } }],
     stop: false,
   })
   // a total that would make the job malformed (parseOutbox would drop it) is not taken
-  expect(settle(job, answer({ status: 'price_changed', total: 'x' }))).toEqual({ keep: { ...job, attempts: 1 }, log: null, stop: false })
+  expect(settle(job, answer({ status: 'price_changed', total: 'x' }))).toEqual({ keep: { ...job, attempts: 1 }, log: [], stop: false })
 })
 
 it('only bad input (22023) drops an order, logging the whole order', () => {
   expect(settle(job, answer(null, { code: '22023', message: 'invalid_input: name' }))).toEqual({
     keep: null,
-    log: { p_kind: 'send_failed', p_order: A, p_detail: { reason: '22023 invalid_input: name', order: job.args } },
+    log: [{ p_kind: 'send_failed', p_order: A, p_detail: { reason: '22023 invalid_input: name', order: job.args } }],
     stop: false,
   })
 })
@@ -153,17 +156,78 @@ it('only bad input (22023) drops an order, logging the whole order', () => {
 it('event jobs leave on success or bad input, stop on the network, retry other errors up to 5 times', () => {
   const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'send_failed', p_order: A, p_detail: { reason: 'paused' } } }
   for (const a of [answer(null), answer(null, { code: '22023', message: 'invalid_input: detail' })]) {
-    expect(settle(ev, a)).toEqual({ keep: null, log: null, stop: false })
+    expect(settle(ev, a)).toEqual({ keep: null, log: [], stop: false })
   }
   for (const a of ['no_session', fetchFailed] as Answer[]) {
     const s = settle(ev, a)
     expect(s.keep).toBe(ev)
-    expect(s).toEqual({ keep: ev, log: null, stop: true })
+    expect(s).toEqual({ keep: ev, log: [], stop: true })
   }
   const denied = answer(null, { code: '42501', message: 'forbidden' })
-  expect(settle(ev, denied)).toEqual({ keep: { ...ev, attempts: 1 }, log: null, stop: false })
+  expect(settle(ev, denied)).toEqual({ keep: { ...ev, attempts: 1 }, log: [], stop: false })
   // an event is not an order: after the fifth refusal it goes, without a send_failed about itself
-  expect(settle({ ...ev, attempts: 4 }, denied)).toEqual({ keep: null, log: null, stop: false })
+  expect(settle({ ...ev, attempts: 4 }, denied)).toEqual({ keep: null, log: [], stop: false })
+})
+
+it('a server that is down or restarting (transient codes) keeps every job as it was and counts nothing', () => {
+  const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'not_accepted', p_order: A, p_detail: { reason: 'timeout' } } }
+  for (const code of ['PGRST000', 'PGRST002', 'PGRST003', 'PGRST301', '57014', '57P01', '40001', '53300', '08006'])
+    for (const j of [job, ev, { ...ev, attempts: 4 }]) {
+      const s = settle(j, answer(null, { code, message: 'x' }))
+      expect(s.keep, code).toBe(j)
+      expect(s, code).toEqual({ keep: j, log: [], stop: false })
+    }
+})
+
+it('a send_failed that holds a refused order is never dropped, whatever the refusal', () => {
+  const [held] = orderFailed(job.args, '22023 invalid_input: name')
+  let ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: held }
+  for (const code of ['42501', '22023', 'PGRST202', '22P02', '42501', '42501', '42501']) {
+    const s = settle(ev, answer(null, { code, message: 'x' }))
+    expect(s.keep, code).not.toBeNull()
+    ev = s.keep!
+  }
+  expect(ev.attempts).toBe(7)
+  expect(settle(ev, answer(null))).toEqual({ keep: null, log: [], stop: false })
+})
+
+// what Postgres prints for these values as jsonb (checked with psql: select octet_length(v::jsonb::text))
+it('measures p_detail the way log_kiosk_event does', () => {
+  expect(jsonbBytes({ a: 1, b: [1, 'x'], c: { d: null }, e: [], f: {} })).toBe('{"a": 1, "b": [1, "x"], "c": {"d": null}, "e": [], "f": {}}'.length)
+  expect(jsonbBytes({ name: 'Әлия "Ә"\n' })).toBe(29)
+  expect(jsonbBytes({ a: undefined, b: true })).toBe('{"b": true}'.length)
+})
+
+it('a refused order too big for one event is logged in slices that each fit and join back to the order', () => {
+  const big: PlaceArgs = {
+    ...job.args, p_name: 'Әлия'.repeat(6), p_comment: 'без сахара, "погорячее"\n'.repeat(4), p_kiosk_no: 12,
+    p_lines: Array.from({ length: 30 }, (_, i) => ({
+      product_id: `p-${i}abcdef`, size_id: 100_000 + i, modifier_ids: ['m-1a2b3c4d', 'm-5e6f7a8b', 'm-9c0d1e2f'], qty: 20,
+      priced_at: new Date(AT).toISOString(),
+    })),
+  }
+  const reason = `22023 ${'invalid_input: lines '.repeat(20)}`
+  const events = orderFailed(big, reason)
+  expect(events.length).toBeGreaterThan(2)
+  for (const [i, e] of events.entries()) {
+    expect(e).toMatchObject({ p_kind: 'send_failed', p_order: A, p_detail: { reason: reason.slice(0, 100), part: i + 1, parts: events.length } })
+    expect(jsonbBytes(e.p_detail)).toBeLessThanOrEqual(DETAIL_MAX)
+  }
+  expect(JSON.parse(events.map((e) => e.p_detail.order_json).join(''))).toEqual(big)
+  // and settle logs all of them for a 22023 order
+  expect(settle({ ...job, args: big }, answer(null, { code: '22023', message: 'invalid_input: lines '.repeat(20) })).log).toEqual(events)
+})
+
+it('an old-build job whose price keeps moving logs price_changed only until the fifth time, then send_failed once', () => {
+  let j: Job = job
+  const logs: string[] = []
+  for (let i = 0; i < 9; i++) {
+    const s = settle(j, answer({ status: 'price_changed', total: 2300 + i }))
+    logs.push(...s.log.map((e) => e.p_kind))
+    j = s.keep!
+  }
+  expect(logs).toEqual(['price_changed', 'price_changed', 'price_changed', 'price_changed', 'price_changed', 'send_failed'])
+  expect(j).toMatchObject({ repriced: true, attempts: 8, args: { p_expected_total: 2308 } })
 })
 
 it('client_error events and the kiosk number are well-formed; attempts must be a count', () => {
