@@ -2,6 +2,7 @@
 // Russian counting words. Plain React; the look is in admin.css (every class there sits under .adm).
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { photoFiles } from '../photos'
 
 /** What the admin needs of a Supabase client: the real one, or the dev fake. storage: menu photos (bucket menu-photos). */
 export type Db = Pick<SupabaseClient, 'from' | 'rpc' | 'storage'>
@@ -16,8 +17,8 @@ export const nDrinks = (n: number) => `${n} ${plural(n, 'напиток', 'на�
 export const nGen = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'напитка' : 'напитков'}`
 /** «к 1 напитку», «к 4 напиткам». */
 export const nDat = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'напитку' : 'напиткам'}`
-/** A drink's photo, as the kiosk shows it. */
-export const photoUrl = (p: { id: string }) => `${import.meta.env.BASE_URL}photos/${p.id}.webp`
+/** A drink's photo, as the kiosk's card shows it: an upload, or the bundled file. */
+export const photoUrl = (p: { id: string; photo?: string | null }) => photoFiles({ id: p.id, photo: p.photo ?? undefined })[0]
 
 export const nPrices = (n: number) => `${n} ${plural(n, 'цена', 'цены', 'цен')}`
 

@@ -7,6 +7,9 @@ describe('photoFiles', () => {
     expect(photoFiles({ id: 'latte', photo: url })).toEqual([url])
     expect(photoFiles({ id: 'latte', photo: url }, true)).toEqual([url])
   })
+  it('an object URL (the dev fake\'s Storage) is an uploaded photo too', () => {
+    expect(photoFiles({ id: 'p-1', photo: 'blob:http://127.0.0.1/abc' }, true)).toEqual(['blob:http://127.0.0.1/abc'])
+  })
   it('a bundled photo by name, or by the drink id when none is set: the card file, and the big one first for the sheet', () => {
     expect(photoFiles({ id: 'latte' })).toEqual(['/photos/latte.webp'])
     expect(photoFiles({ id: 'latte' }, true)).toEqual(['/photos/latte-big.webp', '/photos/latte.webp'])

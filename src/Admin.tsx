@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { supabase } from './lib/supabase'
-import { serverNow, tenge, type Menu, type Product } from './data'
+import { serverNow, tenge, type CatId, type Menu, type Product } from './data'
 import { fetchMenuRows } from './sync'
-import { rowsToMenu } from './menuRows'
+import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
 import { bigChange, bizDay, dayRange, errText, num, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
+import DrinkPanel, { type RawProduct } from './admin/DrinkPanel'
 import GuestView from './admin/GuestView'
 import Journal from './admin/Journal'
 import { nDrinks, photoUrl, useConfirm, useToast, type AskFn, type Db } from './admin/ui'
 import './admin/admin.css'
 
-type Data = ReturnType<typeof rowsToMenu>
+// rows: the editor needs what the menu leaves out (archived drinks, empty kk/en, the barista's name as stored)
+type Data = ReturnType<typeof rowsToMenu> & { rows: MenuRows }
 type Filter = 'all' | 'now' | 'disc' | 'off'
 type Panel = { ids: string[]; kicker?: string }
+type Edit = { raw?: RawProduct; cat: CatId }   // raw undefined: a new drink in cat
+type Err = { code?: string; message?: string }
 
 const ruleText = (r: Rule) => `${describeRule(r)}${r.on ? '' : ' (выключена)'}`
 const sizeName = (p: Product, i: number) => (p.sizes[i].ml ? `${p.name.ru} ${p.sizes[i].ml} мл` : p.name.ru)
@@ -30,6 +34,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const [rev, setRev] = useState(0)
   const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [edit, setEdit] = useState<Edit | null>(null)
   const [journal, setJournal] = useState(false)
   const [guest, setGuest] = useState(false)
   const [toast, toastEl] = useToast()
@@ -48,7 +53,8 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const load = useCallback(async () => {
     const n = ++loads.current   // two quick saves: only the last re-read may set the screen
     try {
-      const next = rowsToMenu(await fetchMenuRows(db))
+      const rows = await fetchMenuRows(db)
+      const next = { ...rowsToMenu(rows), rows }
       if (n !== loads.current) return
       setData(next)
       setLoadError(null)
@@ -58,11 +64,14 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   }, [db])
   useEffect(() => void load(), [load])
 
-  /** The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls. */
-  async function run(calls: Call[], text: string, undo?: Call[]): Promise<boolean> {
+  /**
+   * The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls.
+   * onError: a form that shows the error itself returns true, and the page's error line stays empty.
+   */
+  async function run(calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
     setMsg(null)
     setSaving((n) => n + 1)
-    let error: { code?: string; message?: string } | null = null
+    let error: Err | null = null
     let done = 0   // calls the server took before an error (they stay applied)
     for (const c of calls) {
       try {
@@ -78,6 +87,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     setNow(serverNow())
     setRev((r) => r + 1)
     if (error) {
+      if (onError?.(error)) return false
       setMsg(done ? `Сохранено ${done} из ${calls.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
       return false
     }
@@ -133,7 +143,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
       {tab === 'report' ? <Report db={db} canDiscount={data?.canDiscount} /> : m && data && (
         tab === 'drinks'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
-              onPanel={setPanel} onGuest={() => setGuest(true)} />
+              onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
           : <Mods menu={m} busy={saving > 0} ask={ask} run={run} />
       )}
 
@@ -154,6 +164,10 @@ export default function Admin({ db = supabase }: { db?: Db }) {
             return run([{ fn: 'set_discount', args: { p_product_ids: ids, p_rule: rule } }], text, undo)
           }} />
       )}
+      {edit && m && (
+        <DrinkPanel key={edit.raw?.id ?? `new-${edit.cat}`} raw={edit.raw} cat={edit.cat} catName={m.cats.find((c) => c.id === edit.cat)?.name.ru ?? ''}
+          groups={m.groups} db={db} ask={ask} run={run} onClose={() => setEdit(null)} />
+      )}
       {journal && m && data && (
         <Journal db={db} menu={m} paused={data.paused} rev={rev} busy={saving > 0} ask={ask} onClose={() => setJournal(false)}
           run={(calls, text) => run(calls, text)} />
@@ -165,10 +179,10 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   )
 }
 
-type RunFn = (calls: Call[], text: string, undo?: Call[]) => Promise<boolean>
+type RunFn = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
 
-function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
-  data: Data; now: number; busy: boolean; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onGuest: () => void
+function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onGuest }: {
+  data: Data; now: number; busy: boolean; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onEdit: (e: Edit) => void; onGuest: () => void
 }) {
   const m = data.menu
   const can = data.canDiscount
@@ -209,6 +223,22 @@ function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
       `${p.name.ru}: скидка ${next.on ? 'включена' : 'выключена'} (${describeRule(next)})`,
       [{ fn: 'set_discount', args: { p_product_ids: [p.id], p_rule: r } }])
   }
+  const rawOf = (id: string) => data.rows.products.find((r) => r.id === id)
+  const archive = async (p: Product) => {
+    if (!(await ask({
+      title: `Убрать «${p.name.ru}» в архив?`,
+      text: 'Гости перестанут его видеть. Вернуть можно из «Архива» в конце списка: с ценами, фото и добавками.',
+      yes: 'В архив',
+    }))) return
+    pick([p.id], false)
+    const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: 'product', p_id: p.id, p_archived: a } })
+    void run([call(true)], `${p.name.ru}: в архиве`, [call(false)])
+  }
+  const move = (p: Product, dir: -1 | 1) => {
+    const call = (d: number): Call => ({ fn: 'move_product', args: { p_id: p.id, p_dir: d } })
+    void run([call(dir)], `${p.name.ru}: ${dir < 0 ? 'выше' : 'ниже'}`, [call(-dir)])
+  }
+  const archived = data.rows.products.filter((r) => r.archived)
   const filters: [Filter, string][] = can
     ? [['all', 'Все'], ['now', 'Скидка идёт сейчас'], ['disc', 'Со скидкой'], ['off', 'Сегодня нет']]
     : [['all', 'Все'], ['off', 'Сегодня нет']]
@@ -239,35 +269,46 @@ function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
         </div>
       ) : m.cats.map((c) => {
         const items = shown.filter((p) => p.cat === c.id)
-        if (!items.length) return null
-        const nSel = items.filter((p) => sel.has(p.id)).length
         const narrowed = f !== 'all' || !!needle
+        if (!items.length && narrowed) return null
+        const nSel = items.filter((p) => sel.has(p.id)).length
+        const add = () => onEdit({ cat: c.id })
         return (
           <section key={c.id} className="a-cat" aria-labelledby={`a-cat-${c.id}`}>
             <div className="a-cat-head">
               <label className="a-check">
-                <input type="checkbox" checked={nSel === items.length} aria-label={`Выбрать все: ${c.name.ru}`}
+                <input type="checkbox" checked={!!items.length && nSel === items.length} disabled={!items.length} aria-label={`Выбрать все: ${c.name.ru}`}
                   ref={(el) => { if (el) el.indeterminate = nSel > 0 && nSel < items.length }}
                   onChange={(e) => pick(items.map((p) => p.id), e.target.checked)} />
               </label>
               <h2 id={`a-cat-${c.id}`}>{c.name.ru}</h2>
               <span className="a-count">{items.length}</span>
-              {can && (
-                <button type="button" className="a-btn a-btn-ghost a-btn-sm a-cat-disc"
-                  onClick={() => onPanel({ ids: items.map((p) => p.id), kicker: `${c.name.ru}${narrowed ? ' · только показанные' : ''}` })}>
-                  Скидка на категорию
-                </button>
-              )}
+              <span className="a-cat-tools">
+                {can && items.length > 0 && (
+                  <button type="button" className="a-btn a-btn-ghost a-btn-sm"
+                    onClick={() => onPanel({ ids: items.map((p) => p.id), kicker: `${c.name.ru}${narrowed ? ' · только показанные' : ''}` })}>
+                    Скидка на категорию
+                  </button>
+                )}
+                <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={add}>+ Добавить напиток</button>
+              </span>
             </div>
-            <ul className="a-cat-list">
-              {items.map((p) => (
-                <DrinkRow key={p.id} p={p} can={can} now={now} busy={busy} selected={sel.has(p.id)} ask={ask} run={run}
-                  onSel={(on) => pick([p.id], on)} onAvail={() => avail(p)} onDisc={() => onPanel({ ids: [p.id] })} onDiscToggle={() => toggleDisc(p)} />
-              ))}
-            </ul>
+            {items.length ? (
+              <ul className="a-cat-list">
+                {items.map((p, i) => (
+                  // ↑ / ↓ only on the whole list: with a filter the neighbour the server swaps with may be hidden
+                  <DrinkRow key={p.id} p={p} can={can} now={now} busy={busy} selected={sel.has(p.id)} ask={ask} run={run}
+                    order={narrowed ? undefined : { first: i === 0, last: i === items.length - 1 }}
+                    onSel={(on) => pick([p.id], on)} onAvail={() => avail(p)} onDisc={() => onPanel({ ids: [p.id] })} onDiscToggle={() => toggleDisc(p)}
+                    onEdit={() => onEdit({ raw: rawOf(p.id), cat: p.cat })} onMove={(d) => move(p, d)} onArchive={() => void archive(p)} />
+                ))}
+              </ul>
+            ) : <p className="a-cat-empty">Здесь пока нет напитков.</p>}
           </section>
         )
       })}
+
+      {archived.length > 0 && <Archive rows={archived} cats={m.cats} busy={busy} run={run} />}
 
       {sel.size > 0 && (
         <div className="a-bulkbar" role="region" aria-label="Действия с выбранными">
@@ -282,9 +323,11 @@ function Drinks({ data, now, busy, ask, run, onPanel, onGuest }: {
   )
 }
 
-function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle }: {
+function DrinkRow({ p, can, now, busy, selected, ask, run, order, onSel, onAvail, onDisc, onDiscToggle, onEdit, onMove, onArchive }: {
   p: Product; can: boolean; now: number; busy: boolean; selected: boolean; ask: AskFn; run: RunFn
+  order?: { first: boolean; last: boolean }   // undefined: no ↑ / ↓
   onSel: (on: boolean) => void; onAvail: () => void; onDisc: () => void; onDiscToggle: () => void
+  onEdit: () => void; onMove: (dir: -1 | 1) => void; onArchive: () => void
 }) {
   const r = can ? p.disc : undefined
   const on = !!r?.on
@@ -296,6 +339,19 @@ function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDis
       <div className="a-cell-name">
         <p className="a-name">{p.name.ru}</p>
         <p className="a-sub">{p.off ? 'В стоп-листе: гости видят «Сегодня нет»' : p.desc.ru}</p>
+        <div className="a-row-acts">
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={onEdit} aria-label={`Изменить: ${p.name.ru}`}>Изменить</button>
+          {order && (
+            <>
+              <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.first} onClick={() => onMove(-1)}
+                aria-label={`Выше: ${p.name.ru}`}>↑</button>
+              <button type="button" className="a-btn a-btn-ghost a-btn-sm a-icon" disabled={busy || order.last} onClick={() => onMove(1)}
+                aria-label={`Ниже: ${p.name.ru}`}>↓</button>
+            </>
+          )}
+          <button type="button" className="a-btn a-btn-ghost a-btn-sm a-muted-btn" disabled={busy} onClick={onArchive}
+            aria-label={`В архив: ${p.name.ru}`}>В архив</button>
+        </div>
       </div>
       <div className="a-cell-prices">
         {p.sizes.map((s, i) => (
@@ -325,6 +381,38 @@ function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDis
         <Switch on={!p.off} disabled={busy} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} text={p.off ? 'Сегодня нет' : 'В наличии'} />
       </div>
     </li>
+  )
+}
+
+/** «Архив (N)» at the end of the drinks list, collapsed; each drink comes back with «Вернуть». */
+function Archive({ rows, cats, busy, run }: { rows: RawProduct[]; cats: Menu['cats']; busy: boolean; run: RunFn }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  return (
+    <section className="a-cat a-archive">
+      <div className="a-cat-head">
+        <button type="button" className="a-arch-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          <span aria-hidden="true" className="a-chev">›</span>
+          <h2>Архив</h2>
+          <span className="a-count">{rows.length}</span>
+        </button>
+      </div>
+      {open && (
+        <ul className="a-cat-list" id={id}>
+          {rows.map((r) => {
+            const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: 'product', p_id: r.id, p_archived: a } })
+            return (
+              <li key={r.id} className="a-mrow">
+                <img className="a-thumb" src={photoUrl(r)} alt="" width={48} height={60} loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+                <span className="a-name">{r.name.ru}<span className="a-sub"> · {cats.find((c) => c.id === r.category_id)?.name.ru ?? r.category_id}</span></span>
+                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={busy}
+                  onClick={() => void run([call(false)], `${r.name.ru}: вернули из архива`, [call(true)])}>Вернуть</button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
 

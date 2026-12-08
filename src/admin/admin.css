@@ -115,7 +115,8 @@
 .adm .a-cat-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 8px 8px; }
 .adm .a-cat-head h2 { font: 400 20px/1.2 var(--font-display); color: var(--color-primary); }
 .adm .a-cat-head .a-count { font-size: 13px; color: var(--color-muted); }
-.adm .a-cat-disc { margin-left: auto; }
+.adm .a-cat-tools { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.adm .a-cat-empty { padding: 14px 16px; border: 1px dashed var(--a-line-ctl); border-radius: var(--a-r-md); color: var(--color-muted); font-size: 14px; }
 .adm .a-cat-list { list-style: none; margin: 0; padding: 0; background: var(--color-sheet); border: 1px solid var(--a-line); border-radius: var(--a-r-md); overflow: hidden; }
 .adm .a-check { display: grid; place-items: center; width: 28px; height: var(--a-h-ctl); cursor: pointer; }
 .adm .a-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
@@ -141,6 +142,19 @@
 .adm .a-cell-avail { grid-area: avail; }
 .adm .a-mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-top: 1px solid var(--a-line); }
 .adm .a-mrow .a-name { flex: 1; min-width: 8rem; }
+/* a drink's own actions sit under its name: the row's columns are already prices, discount and stock */
+.adm .a-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px 0 -6px -12px; }
+.adm .a-row-acts .a-btn { min-height: 32px; padding: 0 10px; font-size: 13px; }
+@media (pointer: coarse) { .adm .a-row-acts .a-btn { min-height: 44px; } }
+.adm .a-row-acts .a-icon { min-width: 36px; padding: 0; font-size: 16px; }
+@media (pointer: coarse) { .adm .a-row-acts .a-icon { min-width: 44px; } }
+.adm .a-row-acts .a-muted-btn { color: var(--color-muted); }
+.adm .a-arch-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: var(--a-h-ctl); padding-right: 8px; }
+.adm .a-arch-toggle h2 { color: var(--color-muted); }
+.adm .a-chev { display: inline-block; width: 16px; font-size: 22px; line-height: 1; color: var(--color-muted); transition: transform .18s var(--ease-out); }
+.adm .a-arch-toggle[aria-expanded="true"] .a-chev { transform: rotate(90deg); }
+.adm .a-archive .a-mrow .a-thumb { width: 40px; height: 50px; filter: grayscale(1); opacity: .7; }
+.adm .a-archive .a-mrow .a-sub { display: inline; font-weight: 400; }
 
 /* price field: label, the field, then the discounted price under it */
 .adm .a-pf { position: relative; display: grid; gap: 2px; width: 116px; }
@@ -280,6 +294,35 @@
 .adm .a-p-guest ul { list-style: none; margin: 0; padding: 0; }
 .adm .a-cap { font-size: 13px; color: var(--color-muted); }
 @media (max-width: 420px) { .adm .a-p-guest { grid-template-columns: 150px 1fr; } }
+
+/* drink editor */
+.adm .a-photo { display: flex; align-items: flex-start; gap: 16px; }
+.adm .a-photo-box { flex: none; width: 112px; height: 140px; border-radius: var(--a-r-md); background: #E6D8C4; overflow: hidden; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 12px; color: var(--color-muted); }
+.adm .a-photo-box img { width: calc(100% + 16px); height: calc(100% + 16px); margin: -8px; object-fit: cover; }
+.adm .a-photo-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.adm .a-langs { display: grid; gap: 8px; }
+.adm .a-field { display: grid; gap: 4px; font-size: 12px; color: var(--color-muted); }
+.adm .a-langs .a-field { grid-template-columns: 2.6em 1fr; align-items: start; gap: 8px; }
+.adm .a-langs .a-field > span { padding-top: 11px; font-weight: 600; }
+.adm .a-field input, .adm .a-field textarea { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--a-r-sm); border: 1.5px solid var(--a-line-ctl); background: #fff; color: var(--color-ink); font-size: 16px; }
+.adm .a-field textarea { padding: 10px 12px; resize: vertical; line-height: 1.35; }
+.adm .a-field input:focus, .adm .a-field textarea:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px rgb(101 1 3 / .12); }
+.adm .a-field [aria-invalid="true"] { border-color: var(--a-danger); background: #FFF4F4; }
+.adm .a-field ::placeholder { color: color-mix(in oklab, var(--color-muted) 70%, #fff); }
+.adm .a-sizes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.adm .a-sizes li { display: flex; align-items: flex-end; gap: 10px; }
+.adm .a-sizes .a-ml { width: 110px; }
+.adm .a-sizes .a-price { width: 140px; }
+.adm .a-unit { position: relative; display: block; }
+.adm .a-unit input { padding-right: 34px; font-variant-numeric: tabular-nums; }
+.adm .a-unit > span { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--color-muted); font-size: 14px; pointer-events: none; }
+.adm .a-size-x { margin-left: 0; }
+.adm .a-add-size { margin-top: 10px; }
+.adm .a-mods-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm .a-tick { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--a-line-ctl); background: var(--color-sheet); font-weight: 600; cursor: pointer; }
+.adm .a-tick input { width: 18px; height: 18px; margin: 0; accent-color: var(--color-primary); }
+.adm .a-tick:has(input:checked) { border-color: var(--color-primary); background: var(--a-tint); }
+.adm .a-p-err { flex: 1 1 100%; margin: 0 0 4px; }
 
 /* journal */
 .adm .a-log { list-style: none; margin: 0; padding: 0; }

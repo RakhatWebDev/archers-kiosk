@@ -76,7 +76,7 @@ export function dayRange(day: string): [string, string] {
 // ---- journal (admin_events) ----
 
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
-export type Call = { fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount'; args: Record<string, unknown> }
+export type Call = { fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product'; args: Record<string, unknown> }
 /** What the journal entry's thing is now: a price, a boolean (available / paused) or a discount rule (null = none). */
 export type Current = number | boolean | Rule | null | undefined
 

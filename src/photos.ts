@@ -9,7 +9,7 @@ const photoUrl = (name: string) => `${import.meta.env.BASE_URL}photos/${name}.we
  * px «-big» file. A file that fails to load gives way to the next, then to the vector drink.
  */
 export function photoFiles(p: Pick<Product, 'id' | 'photo'>, big?: boolean): string[] {
-  if (p.photo && /^https?:\/\//.test(p.photo)) return [p.photo]
+  if (p.photo && /^(https?:\/\/|blob:)/.test(p.photo)) return [p.photo]   // blob: the dev fake's Storage
   const name = p.photo || p.id
   return big ? [photoUrl(`${name}-big`), photoUrl(name)] : [photoUrl(name)]
 }

@@ -305,7 +305,9 @@ export function toggleMod(selected: string[], id: string): string[] {
 // The barista reads Russian: «Казахский» alone does not say it is a tea. Also the seed's products.ticket_name and
 // save_product's default for it (the same prefixes in SQL).
 const TICKET_PREFIX: Partial<Record<CatId, string>> = { tea: 'Чай ', lemonade: 'Лимонад ', smoothie: 'Смузи ', shake: 'Милкшейк ' }
-export const ticketName = (p: Product) => p.ticket || (TICKET_PREFIX[p.cat] ?? '') + p.name.ru
+/** The barista's name for a drink nobody named: the category prefix + the ru name (save_product does the same). */
+export const defaultTicket = (cat: CatId, ru: string) => (TICKET_PREFIX[cat] ?? '') + ru
+export const ticketName = (p: Product) => p.ticket || defaultTicket(p.cat, p.name.ru)
 export const ticketMod = (m: Mod) => m.name.ru + (m.group === 'milk' ? ' молоко' : '')
 
 // Narrow no-break spaces: a price must never wrap onto two lines.
