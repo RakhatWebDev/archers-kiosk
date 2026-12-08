@@ -724,8 +724,9 @@ check('menu editor: save, archive, move, modifiers, group max', async () => {
   expectEq(await saveDrink({ ...TEST_DRINK, id, badge: null, ticket_name: 'Чай проверка',
     name: { ru: 'db-check', kk: null, en: null }, sizes: [{ id: s1.id, ml: 350, price: 950 }, { ml: 500, price: 1200 }] }), id, 'saved id')
   const after = await sizesOf(id)
-  expectEq(after.map((s) => [s.ml, s.price, s.archived]), [[350, 950, false], [450, 1100, true], [500, 1200, false]], 'sizes')
-  expectEq([after[0].id, after[1].id], [s1.id, s2.id], 'size ids kept')
+  // archived sizes are parked after the live ones (sort ≥ 100)
+  expectEq(after.map((s) => [s.ml, s.price, s.archived]), [[350, 950, false], [500, 1200, false], [450, 1100, true]], 'sizes')
+  expectEq([after[0].id, after[2].id], [s1.id, s2.id], 'size ids kept')
   const { data: saved } = await svc.from('products').select('ticket_name, badge, name').eq('id', id).single()
   expectEq(saved, { ticket_name: 'Чай проверка', badge: null, name: L('db-check') }, 'resaved drink')
   // a size of another drink cannot be taken over
@@ -885,7 +886,10 @@ async function withOwnerSetting(key: string, value: unknown, fn: Fn): Promise<vo
   const { data, error } = await svc.from('settings').select('value').eq('key', key).single()
   if (error) throw new Error(`read ${key}: ${error.message}`)
   const set = async (v: unknown): Promise<void> => {
-    const { error: e } = await svc.from('settings').update({ value: v }).eq('key', key)
+    // PostgREST sends a JSON null as SQL NULL (the column is not null): «no override» goes back through the RPC
+    const { error: e } = v === null && key === 'hours_override'
+      ? await (await as('admin')).rpc('set_override', { p_override: null })
+      : await svc.from('settings').update({ value: v }).eq('key', key)
     if (e) throw new Error(`set ${key}: ${e.message}`)
   }
   if (value !== keep) await set(value)
