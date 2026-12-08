@@ -9,15 +9,17 @@ loadEnv()
 const url = process.env.VITE_SUPABASE_URL ?? ''
 const ref = new URL(url).hostname.split('.')[0]
 
-function askHidden(q: string): Promise<string> {
+function ask(q: string, hidden = false): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true })
   process.stdout.write(q)
-  // @ts-expect-error -- readline's internal echo; muting it keeps the pasted token off the screen
-  rl._writeToOutput = () => {}
+  // readline's internal echo: a star per typed or pasted character keeps the token off the screen but shows it arrived
+  // @ts-expect-error -- private member
+  if (hidden) rl._writeToOutput = (s: string) => process.stdout.write(/[\r\n]/.test(s) ? '' : '*'.repeat(s.length))
+  rl.on('SIGINT', () => process.exit(130))
   return new Promise((done) => rl.question('', (a) => { rl.close(); process.stdout.write('\n'); done(a.trim()) }))
 }
 
-const token = await askHidden('Вставьте токен бота от @BotFather и нажмите Enter (на экране он не появится): ')
+const token = await ask('Вставьте токен бота от @BotFather (правый клик или Ctrl+V; вместо символов будут звёздочки) и нажмите Enter: ', true)
 // the token goes into an SQL literal below, so only its own alphabet passes
 if (!/^\d{5,15}:[\w-]{30,}$/.test(token)) throw new Error('Это не похоже на токен бота (вид 123456789:AA…). Скопируйте его из @BotFather целиком.')
 
@@ -34,17 +36,25 @@ console.log(`Бот: @${me.username}`)
 type Chat = { id: number; type: string; title?: string }
 type Update = { message?: { chat: Chat; migrate_to_chat_id?: number }; my_chat_member?: { chat: Chat } }
 let chat: Chat | undefined
+let offset = 0
 for (let i = 0; i < 8 && !chat; i++) {
-  if (i === 1) console.log(`Группа не найдена. Отправьте в группе /start@${me.username} — жду до 3 минут…`)
-  const ups = await tg<Update[]>('getUpdates', i === 0 ? '' : '?timeout=25')
+  if (i === 1) console.log(`Группа пока не видна. Отправьте в группе /start@${me.username} — жду до 3 минут…`)
+  const ups = await tg<(Update & { update_id: number })[]>('getUpdates', `?timeout=${i === 0 ? 0 : 25}&offset=${offset}`)
   for (const u of ups) {
+    offset = u.update_id + 1
     const c = u.message?.chat ?? u.my_chat_member?.chat
+    if (c) console.log(`  бот видит: ${c.type} «${c.title ?? 'личный чат'}»`)
     if (c && (c.type === 'group' || c.type === 'supergroup')) chat = c
     // a group upgraded to a supergroup gets a new id
     if (u.message?.migrate_to_chat_id && chat) chat = { ...chat, id: u.message.migrate_to_chat_id, type: 'supergroup' }
   }
 }
-if (!chat) throw new Error('Бот не видит ни одной группы. Проверьте, что он добавлен в группу, и запустите ещё раз.')
+if (!chat) {
+  console.log('Бот не увидел группу. Chat id можно взять на https://web.telegram.org/a/ — откройте группу, в адресе после # (например -4912345678).')
+  const id = await ask('Введите chat id (или Enter для выхода): ')
+  if (!/^-?\d{5,20}$/.test(id)) process.exit(1)
+  chat = { id: Number(id), type: 'group' }
+}
 console.log(`Группа: «${chat.title ?? ''}», chat id ${chat.id}`)
 
 const sql = `select vault.update_secret(id, '${token}') from vault.secrets where name = 'telegram_bot_token';
