@@ -1,7 +1,8 @@
 // Removes what db:check leaves in the working database: every order (items and events cascade) and kiosk event
 // of the TESTKIOSK account, and the admin journal rows of the round-trips db:check makes and puts back.
 // `since` limits the journal rows to one run, so real admin/barista edits outside it stay; with `since` it also deletes
-// the drinks and add-ons that run made in the menu editor. Prints counts only.
+// the drinks and add-ons that run made in the menu editor and its hours, PIN, Telegram and PIN-mode journal rows.
+// Prints counts only.
 // Alone: `npm run db:clean` (whole history). db:check calls it last with its own start time.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { loadEnv } from './env.ts'
@@ -39,6 +40,7 @@ export async function cleanTestData(since?: string): Promise<string> {
   }
   out.push(`orders ${await del('orders', sb.from('orders').delete({ count: 'exact' }).eq('kiosk_user', test))}`)
   out.push(`kiosk_events ${await del('kiosk_events', sb.from('kiosk_events').delete({ count: 'exact' }).eq('kiosk_user', test))}`)
+  out.push(`devices ${await del('devices', sb.from('devices').delete({ count: 'exact' }).eq('id', 'db-check-kiosk'))}`)
   let n = 0
   for (const [actor, kind, ref] of journal) {
     let q = sb.from('admin_events').delete({ count: 'exact' }).eq('actor', actor).eq('kind', kind)
@@ -51,6 +53,14 @@ export async function cleanTestData(since?: string): Promise<string> {
   // drinks and add-ons (a 'product'/'modifier' row with no `before`) and touches no real one but the extra group.
   // A drink the owner adds with the same admin account during the run is deleted too: db-check warns at its start.
   if (since) out.push(await cleanMenuEdits(sb, admin, since, del))
+  // Hours, PIN and Telegram rows only with `since` too: the owner's real settings changes are kept.
+  if (since) {
+    const ops = await del('admin_events hours/pin/telegram', sb.from('admin_events').delete({ count: 'exact' })
+      .eq('actor', admin).in('kind', ['hours', 'pin', 'telegram']).gte('at', since))
+      + await del('admin_events via pin', sb.from('admin_events').delete({ count: 'exact' })
+        .eq('actor', test).eq('after->>via', 'pin').gte('at', since))
+    out.push(`ops journal ${ops}`)
+  }
   return out.join(', ')
 }
 

@@ -84,10 +84,21 @@ check('env has project url and anon key', async () => {
 // Settings at launch. A run killed mid-check skips its finally blocks, so the first and the last check
 // fail on any leftover value instead of letting it reach the pilot. Keys in sorted order.
 const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, unpaid_expire_min: 15 }
-async function expectLaunchSettings(): Promise<void> {
+// The owner's own settings have no launch value: the first check notes them, the checks that touch them put back
+// what they found, and the last check compares with the first.
+const OWNER_KEYS = ['hours', 'hours_override', 'telegram_chat_id']
+let ownerAtStart: string | undefined
+async function readSettings(): Promise<Record<string, unknown>> {
   const { data, error } = await service().from('settings').select('key, value').order('key')
   if (error) throw new Error(`read settings: ${error.message}`)
-  expectEq(Object.fromEntries(data.map((r) => [r.key, r.value])), LAUNCH, 'settings')
+  return Object.fromEntries(data.map((r) => [r.key, r.value]))
+}
+async function expectLaunchSettings(): Promise<void> {
+  const all = await readSettings()
+  const owner = JSON.stringify(OWNER_KEYS.map((k) => all[k]))
+  ownerAtStart ??= owner
+  expectEq(Object.fromEntries(Object.entries(all).filter(([k]) => !OWNER_KEYS.includes(k))), LAUNCH, 'settings')
+  if (owner !== ownerAtStart) throw new Error(`owner settings: expected ${ownerAtStart}, got ${owner}`)
 }
 check('settings at launch values', expectLaunchSettings)
 
@@ -860,6 +871,203 @@ orderCheck('place_order stores kiosk_no', async () => {
   const { data: oddOrder } = await service().from('orders').select('kiosk_no').eq('id', (odd as Placed).id ?? '').single()
   expectEq(oddOrder?.kiosk_no, null, 'kiosk_no 0')
 })
+
+// --- Hours and operations (20261209000100_hours_ops.sql): run by the owner after applying the migration ---
+// The owner's hours, override, PIN and the red-arrow stop-list are changed for seconds and put back as found.
+
+const HV = JSON.parse(readFileSync(new URL('../src/hours.vectors.json', import.meta.url), 'utf8')) as {
+  open: { name: string; hours: unknown; override: unknown; at: string; open: boolean }[]
+  next: { name: string; hours: unknown; at: string; next: string | null }[]
+}
+
+// Sets an owner setting (service role, no journal row; `keep` leaves it) for the duration of fn, then puts back the
+// value found.
+async function withOwnerSetting(key: string, value: unknown, fn: Fn): Promise<void> {
+  const svc = service()
+  const { data, error } = await svc.from('settings').select('value').eq('key', key).single()
+  if (error) throw new Error(`read ${key}: ${error.message}`)
+  const set = async (v: unknown): Promise<void> => {
+    const { error: e } = await svc.from('settings').update({ value: v }).eq('key', key)
+    if (e) throw new Error(`set ${key}: ${e.message}`)
+  }
+  if (value !== keep) await set(value)
+  try {
+    await fn()
+  } finally {
+    await set(data.value)
+  }
+}
+const keep = Symbol('keep')
+
+const ms = (iso: string | null) => (iso === null ? null : Date.parse(iso))
+const redArrow = async (p_available: boolean) =>
+  call(await as('admin'), 'set_available', { p_kind: 'product', p_id: 'red-arrow', p_available })
+
+check('hours: hours_open() and next_opening() match the vectors', async () => {
+  const sb = await as('testkiosk')
+  for (const v of HV.open)
+    expectEq(await call(sb, 'hours_open', { p_hours: v.hours, p_override: v.override, p_at: v.at }), v.open, v.name)
+  for (const v of HV.next)
+    expectEq(ms(await call<string | null>(sb, 'next_opening', { p_hours: v.hours, p_at: v.at })), ms(v.next), v.name)
+})
+
+check('hours: set_hours validates and is admin-only', () => withOwnerSetting('hours_override', keep, async () => {
+  const admin = await as('admin')
+  const since = new Date(Date.parse(await call<string>(admin, 'server_now')) - 1000).toISOString()
+  const open = (from: number, to: number) => ({ mode: 'open', from, to })
+  const week = (first: unknown) => ({ days: [first, ...Array(6).fill({ mode: '24h', from: 0, to: 0 })] })
+  const bad = [null, [1], { days: Array(6).fill({ mode: '24h', from: 0, to: 0 }) }, week(open(240, 1320)), week(open(720, 330)),
+    week(open(480.5, 1320)), week({ mode: 'open', from: '08:00', to: 1320 }), week({ mode: 'sometimes', from: 0, to: 0 })]
+  for (const p_hours of bad) await expectError(admin.rpc('set_hours', { p_hours }), 'invalid_input: hours')
+
+  // the owner's schedule saved as it is: a journal row and no change for the kiosk
+  const { data, error } = await service().from('settings').select('value').eq('key', 'hours').single()
+  if (error) throw new Error(`read hours: ${error.message}`)
+  await withOwnerSetting('hours', data.value, async () => {
+    await call(admin, 'set_hours', { p_hours: data.value })
+    expectEq((await journalSince(since, 'hours')).map((r) => [r.ref, r.before, r.after]), [['hours', data.value, data.value]], 'hours journal')
+  })
+
+  const bads: [unknown, string][] = [[{ kind: 'paused', until: null }, 'override'], [[1], 'override'],
+    [{ kind: 'open_until', until: null }, 'until'], [{ kind: 'closed', until: 'tomorrow' }, 'until'],
+    [{ kind: 'closed', until: new Date(Date.now() + 9 * 86400_000).toISOString() }, 'until']]
+  for (const [p_override, what] of bads) await expectError(admin.rpc('set_override', { p_override }), `invalid_input: ${what}`)
+  // an until already passed: stored and journaled, the kiosk goes by the schedule
+  const until = new Date(Date.now() - 60_000).toISOString()
+  await call(admin, 'set_override', { p_override: { kind: 'closed', until } })
+  const { data: o } = await service().from('settings').select('value').eq('key', 'hours_override').single()
+  expectEq(ms(o?.value?.until), ms(until), 'stored until')
+  await call(admin, 'set_override', { p_override: null })
+  const rows = await journalSince(since, 'hours')
+  expectEq(rows.slice(1).map((r) => [r.ref, (r.after as { kind?: string } | null)?.kind ?? null]),
+    [['override', 'closed'], ['override', null]], 'override journal')
+  expectEq(ms((rows[2].before as { until: string }).until), ms(until), 'override journal before')
+
+  for (const role of ['barista', 'testkiosk'] as const) {
+    const sb = await as(role)
+    for (const [fn, args] of [['set_hours', { p_hours: week(open(480, 1320)) }], ['set_override', { p_override: null }]] as const) {
+      const { error: e } = await sb.rpc(fn, args)
+      expectEq([e?.code, e?.message], ['42501', 'forbidden'], `${role} ${fn}`)
+    }
+  }
+}))
+
+// No valid chat id is written and no test message is sent: the group belongs to the owner.
+check('telegram: set_telegram_chat validates, Telegram RPCs are admin-only', async () => {
+  const admin = await as('admin')
+  for (const p_chat of ['abc', '123', '-100123456789012345678']) await expectError(admin.rpc('set_telegram_chat', { p_chat }), 'invalid_input: chat')
+  const barista = await as('barista')
+  for (const [fn, args] of [['set_telegram_chat', { p_chat: '-1001234567890' }], ['tg_test', {}]] as const) {
+    const { error } = await barista.rpc(fn, args)
+    expectEq([error?.code, error?.message], ['42501', 'forbidden'], `barista ${fn}`)
+  }
+  for (const fn of ['ops_tick', 'tg_send']) await expectError(admin.rpc(fn, fn === 'tg_send' ? { p_text: 'db-check' } : { p_dry: true }), 'permission denied')
+})
+
+check('pin: set, wrong pin refused, lock after 5, staff RPCs', async () => {
+  const svc = service()
+  const [admin, kiosk] = await Promise.all([as('admin'), as('testkiosk')])
+  const { data: { user } } = await kiosk.auth.getUser()
+  if (!user) throw new Error('no testkiosk user')
+  const { data: saved, error } = await svc.from('staff_pin').select('id, bcrypt, local').maybeSingle()
+  if (error) throw new Error(`read staff_pin: ${error.message}`)
+  const clearAttempts = async () => {
+    const { error: e } = await svc.from('staff_attempts').delete().eq('kiosk_user', user.id)
+    if (e) throw new Error(`clear staff_attempts: ${e.message}`)
+  }
+  const LOCAL = { salt: 'ZGItY2hlY2stc2FsdA==', iterations: 210000, hash: 'ZGItY2hlY2staGFzaC1ub3QtcmVhbA==' }
+  const since = new Date(Date.parse(await call<string>(admin, 'server_now')) - 1000).toISOString()
+  const stop = (p_pin: string, p_available: boolean) =>
+    call(kiosk, 'staff_set_available', { p_pin, p_kind: 'product', p_id: 'red-arrow', p_available })
+  const available = async () => (await svc.from('products').select('available').eq('id', 'red-arrow').single()).data?.available
+  let restore: { message: string } | null = null
+  try {
+    for (const p_pin of ['12', '1234567', 'abcd']) await expectError(admin.rpc('set_staff_pin', { p_pin, p_local: LOCAL }), 'invalid_input: pin')
+    await expectError(admin.rpc('set_staff_pin', { p_pin: '4321', p_local: { ...LOCAL, iterations: 1000 } }), 'invalid_input: local')
+    await call(admin, 'set_staff_pin', { p_pin: '4321', p_local: LOCAL })
+    expectEq(await call(kiosk, 'staff_pin_local'), LOCAL, 'staff_pin_local')
+    expectEq((await journalSince(since, 'pin')).map((r) => [r.ref, r.before, r.after]), [['pin', null, null]], 'pin journal')
+
+    await clearAttempts()
+    for (let i = 1; i <= 4; i++) expectEq(await stop('0000', false), { status: 'pin' }, `wrong pin ${i}`)
+    expectEq(await stop('0000', false), { status: 'pin_locked' }, 'wrong pin 5')
+    expectEq(await stop('4321', false), { status: 'pin_locked' }, 'right pin while locked')
+    expectEq(await available(), true, 'nothing changed by a refused pin')
+
+    await clearAttempts()
+    expectEq(await stop('4321', false), { status: 'ok' }, 'right pin')
+    expectEq(await available(), false, 'stop-listed by pin')
+    expectEq(await stop('4321', true), { status: 'ok' }, 'back by pin')
+    const until = new Date(Date.now() - 60_000).toISOString()   // passed: no effect on the kiosk
+    await withOwnerSetting('hours_override', keep, async () => {
+      expectEq(await call(kiosk, 'staff_set_override', { p_pin: '4321', p_override: { kind: 'closed', until } }), { status: 'ok' }, 'override by pin')
+    })
+    const { data: rows, error: e } = await svc.from('admin_events').select('kind, ref, after')
+      .eq('actor', user.id).gte('at', since).order('id')
+    if (e) throw new Error(`admin_events: ${e.message}`)
+    expectEq(rows.map((r) => [r.kind, r.ref, r.after.via]), [['available', 'product:red-arrow', 'pin'], ['available', 'product:red-arrow', 'pin'],
+      ['hours', 'override', 'pin']], 'journal via pin')
+    expectEq(rows[0].after.available, false, 'journal after')
+
+    // the hashes are read only through staff_pin_local, by the kiosk
+    await expectError(admin.from('staff_pin').select('bcrypt'), '42501')
+    await expectError(admin.rpc('staff_pin_local'), 'forbidden')
+    await expectError((await as('barista')).rpc('staff_set_available', { p_pin: '4321', p_kind: 'product', p_id: 'red-arrow', p_available: true }), 'forbidden')
+    await expectError(kiosk.rpc('set_staff_pin', { p_pin: '4321', p_local: LOCAL }), 'forbidden')
+    const anon = await as('anon')
+    for (const [fn, args] of [['staff_pin_local', {}], ['staff_set_override', { p_pin: '4321', p_override: null }], ['set_staff_pin', { p_pin: '4321', p_local: LOCAL }]] as const) {
+      const { error: ae } = await anon.rpc(fn, args)
+      expectEq([ae?.code, ae?.message], ['42501', `permission denied for function ${fn}`], `anon ${fn}`)
+    }
+  } finally {
+    await clearAttempts()
+    await redArrow(true)
+    const { error: e } = saved
+      ? await svc.from('staff_pin').upsert(saved)
+      : await svc.from('staff_pin').delete().eq('id', true)
+    restore = e
+  }
+  // the owner's PIN must come back: a failed restore fails the check
+  if (restore) throw new Error(`restore staff_pin: ${restore.message}`)
+})
+
+// Dry runs on a Monday in 2030: no ops_state row is about that day yet, no order is on it, and the run's own
+// device is watched instead of the real kiosk's. The owner's hours become Mon–Sun 08:00–22:00 for the check.
+check('ops_tick dry run: offline, pending, opening, summary', () =>
+  withOwnerSetting('hours', { days: Array(7).fill({ mode: 'open', from: 480, to: 1320 }) }, () =>
+    withOwnerSetting('hours_override', null, async () => {
+      const svc = service()
+      const tick = async (p_now: string) => {
+        const { data, error } = await svc.rpc('ops_tick', { p_now, p_dry: true, p_device: 'db-check-kiosk' })
+        if (error) throw new Error(`ops_tick: ${error.code} ${error.message}`)
+        return (data as { messages: { key: string; text: string }[] }).messages
+      }
+      const { error } = await svc.from('devices').upsert({ id: 'db-check-kiosk', kind: 'kiosk', app_version: 'db-check',
+        last_seen: '2030-01-07T11:40:00+05:00', pending: 2, pending_since: '2030-01-07T11:49:00+05:00' })
+      if (error) throw new Error(`device: ${error.message}`)
+      await redArrow(false)
+      try {
+        const { data: arrow } = await svc.from('products').select('name').eq('id', 'red-arrow').single()
+        const noon = await tick('2030-01-07T12:00:00+05:00')
+        // Sunday's summary too: the first tick of a day sends the day before when nothing sent it yet
+        expectEq(noon.map((m) => m.key), ['offline', 'pending', 'opening', 'summary'], 'keys at 12:00')
+        expectEq(noon[0].text, '⚠️ Киоск не на связи с 11:40', 'offline text')
+        expectEq(noon[1].text, '⚠️ Неотправленные заказы: 2', 'pending text')
+        if (!noon[2].text.startsWith('☕ Открылись. Сегодня нет: ') || !noon[2].text.includes(arrow?.name.ru))
+          throw new Error(`opening text: ${noon[2].text}`)
+        expectEq(noon[3].text.split('\n')[0], '📊 Итоги дня 06.01', 'summary title')
+
+        // closed after 22:00: no offline alert, Monday's summary; a dry run recorded nothing, so Sunday's comes again
+        const night = await tick('2030-01-07T23:00:00+05:00')
+        expectEq(night.map((m) => m.key), ['pending', 'summary', 'summary'], 'keys at 23:00')
+        expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text')
+        const { count } = await svc.from('ops_state').select('key', { count: 'exact', head: true }).like('key', '%db-check-kiosk')
+        expectEq(count, 0, 'dry run state rows')
+      } finally {
+        await redArrow(true)
+        await svc.from('devices').delete().eq('id', 'db-check-kiosk')
+      }
+    })))
 
 // Registered last, so it runs after 'rate limit'.
 finalCheck('settings back at launch values', expectLaunchSettings)
