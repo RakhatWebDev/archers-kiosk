@@ -8,7 +8,8 @@ import { OUTBOX_KEY, REQUEST_MS, drain, parseOutbox, pushJob, rpcArgs, uuid, wit
 import { isPinLocal, type PinLocal } from './pin'
 
 // pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
-export type KioskStatus = { ready: boolean; paused: boolean; pending: number; hours: Hours | null; override: Override }
+/** oldPause: the old admin «Пауза» (kiosk_paused), which only the admin lifts; a «Закрыть сейчас» is in override. */
+export type KioskStatus = { ready: boolean; oldPause: boolean; pending: number; hours: Hours | null; override: Override }
 export const SYNC_MS = 300_000
 /** The one kiosk's id in devices (ops_tick watches it). */
 export const DEVICE_ID = 'kiosk-1'
@@ -24,7 +25,7 @@ function readOutbox(): Job[] {
 const placeJobs = (list: Job[]) => list.filter((j) => j.fn === 'place_order').length
 
 const subs = new Set<() => void>()
-let status: KioskStatus = { ready: false, paused: false, pending: placeJobs(readOutbox()), hours: null, override: null }
+let status: KioskStatus = { ready: false, oldPause: false, pending: placeJobs(readOutbox()), hours: null, override: null }
 function setStatus(next: KioskStatus) {
   status = next
   subs.forEach((f) => f())
@@ -45,9 +46,9 @@ function writeOutbox(list: Job[]) {
 
 // Module load: the last menu read, so the kiosk opens with it before (or without) a re-read.
 try {
-  const { menu, paused, hours, override } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
+  const { menu, oldPause, hours, override } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
   setMenu(menu)
-  status = { ...status, ready: true, paused, hours, override }
+  status = { ...status, ready: true, oldPause, hours, override }
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
 
@@ -150,7 +151,7 @@ const refresh = singleFlight(async () => {
     // the fake #/dev-admin writes to: its hours, «Закрыть сейчас» and menu edits show here after a hash change
     const next = rowsToMenu(fake.devDb().rows())
     setMenu(next.menu)
-    return setStatus({ ...status, ready: true, paused: next.paused, hours: next.hours, override: next.override })
+    return setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override })
   }
   readClock().catch(() => { /* the device clock stays */ })
   guarded(() => supabase.rpc('staff_pin_local')).then((r) => typeof r === 'object' && savePin(r), () => {})
@@ -165,7 +166,7 @@ const refresh = singleFlight(async () => {
   setMenu(next.menu)
   try { localStorage.setItem(MENU_KEY, JSON.stringify(rows)) } catch { /* the cache is only a head start for the next load */ }
   // a new object re-renders the kiosk with the new menu
-  setStatus({ ...status, ready: true, paused: next.paused, hours: next.hours, override: next.override })
+  setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override })
 })
 
 // The bundle's file name (index-<hash>.js): which build the kiosk runs, for the devices row. 'dev' on the dev server.

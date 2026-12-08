@@ -51,11 +51,12 @@ function overrideOf(v: unknown): Override {
 
 /**
  * canDiscount: the DB has the discounts table (the admin shows the discount editor only then). paused: the old
- * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`; the schedule
- * itself is the caller's question (isOpen with hours and override), asked at the moment it matters.
+ * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`. That is a
+ * snapshot of the read: whatever keeps a copy for later (the kiosk) asks oldPause, which has no end, and asks the
+ * override and the schedule themselves (isOpen at that moment), so a «Закрыть сейчас» lifts itself on time offline too.
  */
 export function rowsToMenu(rows: MenuRows, at = serverNow()): {
-  menu: Menu; paused: boolean; canDiscount: boolean; hours: Hours | null; override: Override
+  menu: Menu; paused: boolean; oldPause: boolean; canDiscount: boolean; hours: Hours | null; override: Override
 } {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
@@ -95,6 +96,7 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
       products: kept,
     },
     paused: pause.value === true || (override?.kind === 'closed' && overrideActive(override, at)),
+    oldPause: pause.value === true,
     canDiscount: rows.discounts != null,
     hours: hoursOf(setting('hours')?.value),
     override,

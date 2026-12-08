@@ -16,6 +16,7 @@ import type { Entry } from './orders'
 const PIN_MIN = 4
 const PIN_MAX = 6
 const STEP = 30 // «Работать дольше»: the time moves in half hours
+const TICK_MS = 30_000 // «Режим работы» looks again whether the kiosk opened or closed
 
 type Tab = 'orders' | 'stop' | 'hours'
 const TABS: [Tab, string][] = [['orders', 'Последние заказы'], ['stop', 'Сегодня нет'], ['hours', 'Режим работы']]
@@ -166,20 +167,33 @@ function StaffTabs({ pin, status, onClose, onAccept, onRejected }: TabsProps) {
   )
 }
 
+/** What the menu says of a «product:id» or «modifier:id» switch now. */
+const menuOff = (key: string) => {
+  const i = key.indexOf(':')
+  const kind = key.slice(0, i), id = key.slice(i + 1)
+  return !!(kind === 'product' ? PRODUCTS.find((p) => p.id === id) : MODS.find((m) => m.id === id))?.off
+}
+
 type Save = (what: string, fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>, done: string) => Promise<boolean>
 
 /** «Сегодня нет»: a switch per drink (by category) and per add-on (by group). The menu re-read after a save confirms it. */
 function StopList({ busy, save }: { busy: string | null; save: Save }) {
-  // saved but not yet re-read: what the switch shows meanwhile
-  const [mine, setMine] = useState<Record<string, boolean>>({})
+  // saved but not yet re-read: what the switch shows meanwhile, while the menu still says what it said at the save
+  // (`was`). Any re-read that changes it (ours confirming, or the owner in the admin) hands the switch back to the menu.
+  const [mine, setMine] = useState<Record<string, { off: boolean; was: boolean }>>({})
+  // dropped during render (React's «adjust state on a prop change»), so the overlay never comes back with an old value
+  const stale = Object.keys(mine).filter((k) => mine[k].was !== menuOff(k))
+  if (stale.length) setMine((m) => Object.fromEntries(Object.entries(m).filter(([k]) => !stale.includes(k))))
   const flip = async (kind: 'product' | 'modifier', id: string, name: string, off: boolean) => {
     const key = `${kind}:${id}`
+    const was = menuOff(key)
     const ok = await save(key, 'staff_set_available', { p_kind: kind, p_id: id, p_available: off }, off ? `«${name}» снова есть` : `«${name}» — сегодня нет`)
-    if (ok) setMine((m) => ({ ...m, [key]: !off }))
+    if (ok) setMine((m) => ({ ...m, [key]: { off: !off, was } }))
   }
-  const row = (kind: 'product' | 'modifier', id: string, name: string, menuOff: boolean) => {
+  const row = (kind: 'product' | 'modifier', id: string, name: string, inMenu: boolean) => {
     const key = `${kind}:${id}`
-    const off = mine[key] ?? menuOff
+    const m = mine[key]
+    const off = m && m.was === inMenu ? m.off : inMenu
     return (
       <li key={key}>
         <button role="switch" aria-checked={!off} aria-busy={busy === key || undefined} disabled={!!busy && busy !== key}
@@ -222,13 +236,19 @@ const firstGuess = (t: number) => (Math.ceil((almaty(t).min + 60) / STEP) * STEP
 
 /** «Режим работы»: where the kiosk is now, and the three buttons of the day. */
 function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | null; save: Save }) {
+  // the state is asked at the moment of each render, so a «Закрыть сейчас» that runs out shows here without a re-read
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const iv = setInterval(() => setTick((n) => n + 1), TICK_MS)
+    return () => clearInterval(iv)
+  }, [])
   const now = serverNow()
   const { hours, override } = status
   const [until, setUntil] = useState(() => firstGuess(now))
   const manual = overrideActive(override, now)
   // the old admin «Пауза» (kiosk_paused): only the admin lifts it
-  const pausedOld = status.paused && !(manual && override?.kind === 'closed')
-  const open = !status.paused && isOpen(hours, override, now)
+  const pausedOld = status.oldPause
+  const open = !pausedOld && isOpen(hours, override, now)
   const state = pausedOld ? 'Закрыто в админке («Пауза»). Снять паузу можно только в админке'
     : open ? (manual ? `Открыто: работаем дольше, до ${untilHm(override)}` : 'Сейчас открыто, по графику')
     : `${closedText(hours, now, 'ru', override)}${manual ? ' (закрыто кнопкой)' : ''}`

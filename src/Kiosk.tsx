@@ -6,7 +6,7 @@ import {
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
 import { bizDay, fmtTime } from './discount'
-import { closedText, isOpen, overrideActive, type Override } from './hours'
+import { closedLines, closedNow } from './closed'
 import { photoFiles } from './photos'
 import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
@@ -16,7 +16,7 @@ import { Keyboard, typeChar } from './Keyboard'
 import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
-import { accept, getStatus, logEvent, start, subscribe, sync, type KioskStatus } from './sync'
+import { accept, getStatus, logEvent, start, subscribe, sync } from './sync'
 import { Drink, Mark } from './Drink'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
@@ -57,15 +57,8 @@ const CHOOSE: Record<Lang, string> = { kk: 'Тілді таңдаңыз', ru: '�
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
 
-/** The splash cannot take an order now: no menu read yet, paused, or closed by the hours or «Закрыть сейчас». */
-const closedNow = (s: KioskStatus, at = serverNow()) => !s.ready || s.paused || !isOpen(s.hours, s.override, at)
-/** What the closed splash says, per language: the menu not read yet sends the guest to the counter; closed says when it
- *  opens. The old admin «Пауза» (paused with no «Закрыть сейчас» in force) has no end, like a «Закрыть сейчас» without one. */
-function closedLines(s: KioskStatus, at = serverNow()): Record<Lang, string> {
-  if (!s.ready) return UI.atCounter
-  const o: Override = s.paused && !(s.override?.kind === 'closed' && overrideActive(s.override, at)) ? { kind: 'closed', until: null } : s.override
-  return { kk: closedText(s.hours, at, 'kk', o), ru: closedText(s.hours, at, 'ru', o), en: closedText(s.hours, at, 'en', o) }
-}
+/** What the splash shows now, as one value: '' open, else the closed text (with its opening time). */
+const closedKey = (s = getStatus()) => (closedNow(s) ? closedLines(s).ru : '')
 const clock = () => Date.now()
 const PRICE_SUFFIX = tenge(0).slice(1) // the narrow space and ₸ of tenge()
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -109,7 +102,10 @@ export default function Kiosk() {
   // The ref is the truth (shotDone may run from an older render); the state draws it on the card.
   const orderNo = useRef<number | null>(null)
   const [shownNo, setShownNo] = useState<number | null>(null)
-  const [, setClosedSeen] = useState(false) // re-renders the idle splash when the coffee shop opens or closes
+  // re-renders the idle splash when the coffee shop opens or closes, or what the closed splash says changes. Compared
+  // with what was last rendered (a re-read closes the splash on its own), never with the last tick's answer.
+  const [, redrawSplash] = useState(0)
+  const splashSaid = useRef('')
   const [, setPriceSig] = useState(pctSignature) // re-renders the prices when a discount window opens or closes
   // the Show's entry in «Последние заказы» (= the place_order p_id), when it appeared, and why it is being left
   const entryId = useRef<string | null>(null)
@@ -286,11 +282,12 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
+  useEffect(() => void (splashSaid.current = closedKey(status)))
   // Opening and closing act on the idle splash only (a guest mid-order finishes): it looks again every OPEN_TICK_MS,
   // and the state bails out of the render while nothing changed.
   useEffect(() => {
     if (screen !== 'splash') return
-    const iv = setInterval(() => setClosedSeen(closedNow(getStatus())), OPEN_TICK_MS)
+    const iv = setInterval(() => closedKey() !== splashSaid.current && redrawSplash((n) => n + 1), OPEN_TICK_MS)
     return () => clearInterval(iv)
   }, [screen])
   // a reload in the middle of a Show leaves no order «на экране», and counts as not accepted
@@ -467,7 +464,7 @@ export default function Kiosk() {
   /** m2: a language (or the arch: Russian) opens the menu as a circle from the finger over the held splash. */
   function chooseLang(l: Lang, x: number, y: number) {
     // the splash may be up to OPEN_TICK_MS behind the clock: the moment of the tap decides
-    if (closedNow(getStatus())) return setClosedSeen(true)
+    if (closedNow(getStatus())) return redrawSplash((n) => n + 1)
     flushSync(() => {
       setLang(l)
       setHeld(true)
@@ -1100,7 +1097,8 @@ function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> |
   }
   return (
     <div data-theme="c" className="relative h-full overflow-hidden bg-night text-ink">
-      <div ref={layer} className="m1-layer" />
+      {/* closed: the arch stays as a picture, without the «Коснитесь» ring that would promise an order */}
+      <div ref={layer} className={`m1-layer${closed ? ' is-closed' : ''}`} />
       <div className="relative h-full flex flex-col items-center px-6 pt-5 pb-8 md:pt-10 md:pb-14 text-center pointer-events-none">
         {/* the roundel carries the name and the Kazakh tagline, so no separate heading text */}
         {/* held 1.5 s: the staff PIN pad */}

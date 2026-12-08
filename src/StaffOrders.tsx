@@ -52,7 +52,13 @@ const NOTE: Record<Status, string> = {
   changed: 'Гость вернулся и изменил этот заказ. Изменённый заказ — отдельной строкой.',
 }
 const what = (o: Entry) => o.lines.slice(0, 2).map((l) => l.name).join(', ') + (o.lines.length > 2 ? ` +${o.lines.length - 2}` : '')
-const who = (o: Entry) => [o.no ? `№\u00a0${o.no}` : '', o.name || (o.no ? '' : 'Без имени')].filter(Boolean).join(' · ')
+// one rule for the row and the detail's label: the number, then the name; «Без имени» only when there is neither
+const whoOf = (o: Entry) => ({ no: o.no ? `№\u00a0${o.no}` : '', name: o.name || (o.no ? '' : 'Без имени') })
+const who = (o: Entry) => { const w = whoOf(o); return [w.no, w.name].filter(Boolean).join(' · ') }
+const Who = ({ o }: { o: Entry }) => {
+  const w = whoOf(o)
+  return <>{w.no ? <span className="ord-no">{w.no}</span> : null}{w.no && w.name ? ' · ' : ''}{w.name}</>
+}
 const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STATUS_RU[s]}</span>
 
 /**
@@ -78,7 +84,7 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
             <button className="ord-row" onClick={() => show(x.id)}>
               <span className="ord-time">{almaty(x.at).hm}</span>
               <span className="ord-who">
-                <b>{x.no ? <span className="ord-no">№{'\u00a0'}{x.no}</span> : null}{x.no && x.name ? ' · ' : ''}{x.name || (x.no ? '' : 'Без имени')}</b>
+                <b><Who o={x} /></b>
                 <span>{what(x)}</span>
               </span>
               <span className="ord-sum">{tenge(x.total)}</span>

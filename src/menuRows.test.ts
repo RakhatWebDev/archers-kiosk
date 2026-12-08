@@ -62,6 +62,7 @@ it('round-trips the prototype menu', () => {
       products: SEED.products.map((p) => ({ ...p, off: false, ticket: ticketName(p), sizes: p.sizes.map((s) => ({ ...s, id: ++id })) })),
     },
     paused: false,
+    oldPause: false,
     canDiscount: true,
     hours: sampleHours(),
     override: null,
@@ -206,4 +207,11 @@ it('reads a cache from before the menu editor (no archived, photo, ticket_name, 
   expect(menu.products.every((p) => p.ticket === undefined && p.photo === undefined)).toBe(true)
   expect(menu.mods).toHaveLength(SEED.mods.length)
   expect(hours).toBeNull()
+})
+
+it('keeps the old «Пауза» apart from «Закрыть сейчас»: paused is the read-time snapshot, oldPause has no end', () => {
+  const t = Date.UTC(2026, 11, 8, 7)
+  const closed = { kind: 'closed' as const, until: new Date(t + 60_000).toISOString() }
+  expect(rowsToMenu(seedRows({ override: closed }), t)).toMatchObject({ paused: true, oldPause: false })
+  expect(rowsToMenu(seedRows({ paused: true }), t)).toMatchObject({ paused: true, oldPause: true })
 })
