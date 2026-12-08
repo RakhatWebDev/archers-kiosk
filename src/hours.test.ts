@@ -168,3 +168,26 @@ describe('Текст «закрыто» с ручной кнопкой', () => {
     expect(H.closedText(week, MON(7), 'ru', o)).toBe('Мы закрыты. Откроемся сегодня в 08:00')
   })
 })
+
+describe('Когда закроемся (строка «Открыто до …» в админке)', () => {
+  const week = { days: [...Array.from({ length: 5 }, () => open(480, 1440)), open(720, 180), closed] }
+  it('по графику: конец сегодняшнего дня, в том числе после полуночи', () => {
+    expect(H.closesAt(week, null, MON(10))).toBe(TUE(0))
+    expect(H.closesAt(week, null, SAT(23))).toBe(SUN(3))
+    expect(H.closesAt(week, null, SUN(2, 59))).toBe(SUN(3))
+  })
+  it('сейчас закрыто или график не закрывается никогда — null', () => {
+    expect(H.closesAt(week, null, MON(7))).toBeNull()
+    expect(H.closesAt(week, H.closeNow(week, MON(10)), MON(10))).toBeNull()
+    expect(H.closesAt(H.ALWAYS_OPEN, null, MON(10))).toBeNull()
+    expect(H.closesAt(null, null, MON(10))).toBeNull()
+  })
+  it('день, переходящий в следующий без перерыва, закрывается в конце следующего', () => {
+    const h = { days: [{ mode: '24h', from: 0, to: 0 } as H.Day, open(300, 600), closed, closed, closed, closed, closed] }
+    expect(H.closesAt(h, null, MON(12))).toBe(TUE(10))
+  })
+  it('«Работать дольше»: до срока, а если по графику тогда ещё открыто — до конца графика', () => {
+    expect(H.closesAt(week, H.workLonger(MON(23), 60), MON(23))).toBe(TUE(1))
+    expect(H.closesAt(week, H.workLonger(MON(7), 9 * 60), MON(7))).toBe(TUE(0))
+  })
+})

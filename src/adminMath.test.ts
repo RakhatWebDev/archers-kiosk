@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
-import { bigChange, bizDay, currentOf, dayRange, errText, eventText, modChecks, modInput, num, parsePrice, report, revertPlan, type AdminEvent } from './adminMath'
+import { bigChange, bizDay, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
+import { validateHours, type Day, type Hours } from './hours'
 import { rowsToMenu } from './menuRows'
 import { seedRows } from './dev/seedRows'
 
@@ -167,4 +168,162 @@ it('modChecks: the limits save_modifier applies (ru 1..30, kk/en up to 30, price
 it('modInput: the save_modifier input that puts an add-on back as it is now', () => {
   expect(modInput({ id: 'm-1', group_id: 'syrup', name: { ru: 'Кокос' } as never, price: 250, available: false, archived: false, sort: 7 }))
     .toEqual({ id: 'm-1', group_id: 'syrup', name: { ru: 'Кокос', kk: '', en: '' }, price: 250 })
+})
+
+// ---- «Настройки» and the new journal kinds ----
+
+// Almaty time → the UTC moment (Almaty = UTC+5). 2026-12-07 is a Monday.
+const AT = (d: number, hh: number, mm = 0) => Date.UTC(2026, 11, d, hh - 5, mm)
+const isoAt = (d: number, hh: number, mm = 0) => new Date(AT(d, hh, mm)).toISOString()
+const open = (from: number, to: number): Day => ({ mode: 'open', from, to })
+const week: Hours = { days: [...Array.from({ length: 5 }, () => open(480, 1440)), open(720, 180), { mode: 'closed', from: 600, to: 1200 }] }
+
+it('hoursDraft / draftHours: the form rows and back; «00:00» as a closing time is midnight (24:00)', () => {
+  const d = hoursDraft(week)
+  expect(d[0]).toEqual({ mode: 'open', from: '08:00', to: '00:00' })
+  expect(d[5]).toEqual({ mode: 'open', from: '12:00', to: '03:00' })
+  expect(d[6]).toEqual({ mode: 'closed', from: '10:00', to: '20:00' })   // a day off keeps its times for later
+  expect(draftHours(d)).toEqual(week)
+  // no schedule yet (an old DB): every day 24h, with times to start from
+  expect(hoursDraft(null).every((x) => x.mode === '24h' && x.from === '08:00' && x.to === '00:00')).toBe(true)
+  // a time that is no time reaches validateHours as such
+  const bad = draftHours([{ mode: 'open', from: '8', to: '22:00' }, ...d.slice(1)])
+  expect(validateHours(bad).errors[0]).toBe('Время в формате ЧЧ:ММ, например 08:00')
+})
+
+it('openStatus: the admin\'s line «Открыто до …» / «Закрыто …»', () => {
+  expect(openStatus(week, null, false, AT(7, 10))).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
+  expect(openStatus(week, null, false, AT(12, 23))).toMatchObject({ open: true, text: 'Открыто до 03:00' })
+  expect(openStatus(week, null, false, AT(7, 7))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
+  expect(openStatus(week, null, false, AT(13, 12))).toMatchObject({ open: false, text: 'Закрыто. Откроемся завтра в 08:00' })
+  expect(openStatus({ days: Array.from({ length: 7 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day) }, null, false, AT(7, 10)))
+    .toMatchObject({ open: true, text: 'Открыто круглосуточно' })
+  // more than a day away: with its weekday
+  const allWeek = { days: [...Array.from({ length: 6 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day), week.days[6]] }
+  expect(openStatus(allWeek, null, false, AT(7, 10))).toMatchObject({ open: true, text: 'Открыто до вс 05:00' })
+  expect(openStatus(null, { kind: 'closed', until: null }, false, AT(7, 10))).toEqual({ open: false, text: 'Закрыто до отмены', manual: 'closed' })
+  expect(openStatus(week, { kind: 'closed', until: isoAt(8, 8) }, false, AT(7, 10)))
+    .toEqual({ open: false, text: 'Закрыто вручную. Откроемся завтра в 08:00', manual: 'closed' })
+  expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 1) }, false, AT(7, 23)))
+    .toEqual({ open: true, text: 'Работаем дольше: до 01:00', manual: 'open_until' })
+  // an override that has run out is the schedule again
+  expect(openStatus(week, { kind: 'closed', until: isoAt(7, 9) }, false, AT(7, 10))).toMatchObject({ open: true, manual: null })
+  // the old «Пауза» is stronger than anything else
+  expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 1) }, true, AT(7, 23)))
+    .toEqual({ open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' })
+})
+
+const rows = seedRows({ hours: week })
+const latteRow = rows.products.find((p) => p.id === 'latte')!
+const lj = productJson(latteRow)
+const at = (e: AdminEvent) => revertPlan(e, currentOf(e, menu, false, rows), AT(7, 10))
+
+it('productJson: the drink as public.product_json has it; its save_product part is what «Вернуть» saves', () => {
+  expect(lj).toMatchObject({ id: 'latte', category_id: 'coffee', archived: false, groups: ['milk', 'syrup'] })
+  expect(lj.sizes).toEqual(latteRow.product_sizes.map((s) => ({ id: s.id, ml: s.ml, price: s.price })))
+})
+
+it('journal: a drink — edit, new, archive, order', () => {
+  const was = { ...lj, name: { ...lj.name, ru: 'Латте классик' }, sizes: [lj.sizes[0]], photo: 'https://x/storage/v1/object/public/menu-photos/a.webp' }
+  const edit = ev('product', 'product:latte', was, lj)
+  expect(eventText(edit, menu, rows)).toBe('Напиток «Латте»: изменили название, размеры и цены, фото')
+  const p = at(edit)
+  expect(p).toMatchObject({ fn: 'save_product', needsConfirm: false })
+  // only save_product's input goes back: never archived, available or sort
+  expect(p!.args).toEqual({ p: { id: 'latte', category_id: 'coffee', name: was.name, description: lj.description, badge: lj.badge,
+    ticket_name: lj.ticket_name, photo: was.photo, sizes: was.sizes, groups: lj.groups } })
+  // changed again since: asks first; already as before: nothing to do
+  expect(revertPlan(ev('product', 'product:latte', was, { ...lj, badge: 'hit' }), currentOf(edit, menu, false, rows), AT(7, 10))).toMatchObject({ needsConfirm: true })
+  expect(at(ev('product', 'product:latte', lj, was))).toBeNull()
+
+  const added = ev('product', 'product:latte', null, lj)
+  expect(eventText(added, menu, rows)).toBe('Напиток «Латте»: добавили')
+  expect(at(added)).toEqual({ fn: 'set_archived', args: { p_kind: 'product', p_id: 'latte', p_archived: true }, needsConfirm: false })
+
+  const arch = ev('product', 'product:latte', false, true)
+  expect(eventText(arch, menu, rows)).toBe('Напиток «Латте»: в архив')
+  expect(eventText(ev('product', 'product:latte', true, false), menu, rows)).toBe('Напиток «Латте»: вернули из архива')
+  expect(at(arch)).toBeNull()   // latte is not archived now
+  expect(at(ev('product', 'product:latte', true, false))).toEqual({ fn: 'set_archived', args: { p_kind: 'product', p_id: 'latte', p_archived: true }, needsConfirm: false })
+
+  // an archived drink still has its name (it is not in the menu)
+  const gone = { ...rows, products: rows.products.map((r) => (r.id === 'latte' ? { ...r, archived: true } : r)) }
+  const menuGone = rowsToMenu(gone).menu
+  expect(eventText(arch, menuGone, gone)).toBe('Напиток «Латте»: в архив')
+  expect(revertPlan(arch, currentOf(arch, menuGone, false, gone), AT(7, 10))).toMatchObject({ args: { p_archived: false } })
+  // a drink unknown even to the rows: the name from the entry itself
+  expect(eventText(ev('product', 'product:p-1', null, { ...lj, id: 'p-1', name: { ru: 'Новый', kk: '', en: '' } }), menu, rows)).toBe('Напиток «Новый»: добавили')
+
+  const up = ev('product', 'product:latte', { sort: 4 }, { sort: 3, swapped: 'raf' })
+  expect(eventText(up, menu, rows)).toBe('Напиток «Латте»: выше')
+  expect(eventText(ev('product', 'product:latte', { sort: 3 }, { sort: 4, swapped: 'raf' }), menu, rows)).toBe('Напиток «Латте»: ниже')
+  expect(at(up)).toBeNull()   // the order has its own «Отменить»; going back from the journal could swap with another drink
+})
+
+it('journal: an add-on — edit, new, archive; a group\'s limit', () => {
+  const oat = { id: 'm-oat', group_id: 'milk', name: { ru: 'Овсяное', kk: 'Сұлы сүті', en: 'Oat' }, price: 690 }
+  const edit = ev('modifier', 'modifier:m-oat', { ...oat, price: 590 }, oat)
+  expect(eventText(edit, menu, rows)).toBe(`Добавка «Овсяное»: цена ${tenge(590)} → ${tenge(690)}`)
+  expect(eventText(ev('modifier', 'modifier:m-oat', { ...oat, name: { ...oat.name, ru: 'Овёс' } }, oat), menu, rows)).toBe('Добавка «Овсяное»: изменили название')
+  expect(at(edit)).toEqual({ fn: 'save_modifier', args: { m: { ...oat, price: 590 } }, needsConfirm: false })
+  expect(at(ev('modifier', 'modifier:m-oat', oat, { ...oat, price: 590 }))).toBeNull()   // it is 690 now: as before
+  expect(eventText(ev('modifier', 'modifier:m-oat', null, oat), menu, rows)).toBe('Добавка «Овсяное»: добавили')
+  expect(at(ev('modifier', 'modifier:m-oat', null, oat))).toMatchObject({ fn: 'set_archived', args: { p_kind: 'modifier', p_id: 'm-oat', p_archived: true } })
+  expect(eventText(ev('modifier', 'modifier:m-oat', false, true), menu, rows)).toBe('Добавка «Овсяное»: в архив')
+  expect(at(ev('modifier', 'modifier:m-oat', true, false))).toMatchObject({ fn: 'set_archived', args: { p_archived: true } })
+
+  const g = ev('group', 'group:syrup', 1, 2)
+  expect(eventText(g, menu, rows)).toBe('Группа «Сироп»: можно выбрать 1 → 2')
+  expect(at(g)).toEqual({ fn: 'set_group_max', args: { p_group: 'syrup', p_max: 1 }, needsConfirm: false })   // syrup max is 2 now
+  expect(at(ev('group', 'group:syrup', 2, 3))).toBeNull()
+  expect(at(ev('group', 'group:milk', 3, 2))).toMatchObject({ args: { p_group: 'milk', p_max: 3 }, needsConfirm: true })
+})
+
+it('journal: opening hours and «Закрыть сейчас» / «Работать дольше»', () => {
+  const was: Hours = { days: [...week.days.slice(0, 6), open(600, 1200)] }
+  const h = ev('hours', 'hours', was, week)
+  expect(eventText(h, menu, rows)).toBe('Режим работы: Вс 10:00–20:00 → выходной')
+  expect(at(h)).toEqual({ fn: 'set_hours', args: { p_hours: was }, needsConfirm: false })
+  expect(eventText(ev('hours', 'hours', week, { days: week.days.map(() => ({ mode: '24h', from: 0, to: 0 })) }), menu, rows))
+    .toBe('Режим работы: график изменён (7 дней)')
+  expect(at(ev('hours', 'hours', week, was))).toBeNull()   // rows have `week`: already as before
+  expect(at(ev('hours', 'hours', { days: [] }, week))).toBeNull()   // nothing valid to put back
+
+  const closedRows = seedRows({ hours: week, override: { kind: 'closed', until: isoAt(8, 8) } })
+  const close = ev('hours', 'override', null, { kind: 'closed', until: isoAt(8, 8) })
+  const plan = (e: AdminEvent, r = closedRows) => revertPlan(e, currentOf(e, menu, false, r), AT(7, 10))
+  expect(eventText(close, menu, rows)).toBe('Режим работы: закрыли до 08:00 08.12')
+  expect(plan(close)).toEqual({ fn: 'set_override', args: { p_override: null }, needsConfirm: false })
+  expect(plan(close, rows)).toBeNull()   // nothing is in force now
+  expect(eventText(ev('hours', 'override', null, { kind: 'closed', until: null }), menu, rows)).toBe('Режим работы: закрыли до отмены')
+  const longer = { kind: 'open_until', until: isoAt(8, 1) }
+  expect(eventText(ev('hours', 'override', null, longer), menu, rows)).toBe('Режим работы: работать дольше до 01:00 08.12')
+  expect(eventText(ev('hours', 'override', longer, null), menu, rows)).toBe('Режим работы: отменили ручное переключение')
+  // back to an override that is still in force; one that has run out is «nothing»
+  expect(plan(ev('hours', 'override', longer, { kind: 'closed', until: isoAt(8, 8) })))
+    .toEqual({ fn: 'set_override', args: { p_override: longer }, needsConfirm: false })
+  expect(plan(ev('hours', 'override', { kind: 'open_until', until: isoAt(7, 1) }, { kind: 'closed', until: isoAt(8, 8) })))
+    .toEqual({ fn: 'set_override', args: { p_override: null }, needsConfirm: false })
+  // a barista's PIN entry: the same, «через PIN»
+  const viaPin = ev('hours', 'override', null, { kind: 'closed', until: isoAt(8, 8), via: 'pin' })
+  expect(eventText(viaPin, menu, rows)).toBe('Режим работы: закрыли до 08:00 08.12 · через PIN')
+  expect(plan(viaPin)).toEqual({ fn: 'set_override', args: { p_override: null }, needsConfirm: false })
+  expect(eventText(ev('hours', 'override', longer, { via: 'pin' }), menu, rows)).toBe('Режим работы: отменили ручное переключение · через PIN')
+  // the time of an until as the server writes it (+00:00) is the same moment
+  expect(plan(ev('hours', 'override', null, { kind: 'closed', until: '2026-12-08T03:00:00+00:00' }))).toMatchObject({ needsConfirm: false })
+})
+
+it('journal: stop-list through the PIN, PIN and Telegram (no «Вернуть» for those two)', () => {
+  const pin = ev('available', 'product:espresso', null, { available: false, via: 'pin' })
+  expect(eventText(pin, menu, rows)).toBe('Эспрессо: сегодня нет · через PIN')
+  expect(at(pin)).toEqual({ fn: 'set_available', args: { p_kind: 'product', p_id: 'espresso', p_available: true }, needsConfirm: false })
+  expect(at(ev('available', 'product:espresso', null, { available: true, via: 'pin' }))).toBeNull()   // espresso is off: already so
+  expect(eventText(ev('pin', 'pin', null, null), menu, rows)).toBe('PIN бариста: задали новый')
+  expect(at(ev('pin', 'pin', null, null))).toBeNull()
+  expect(eventText(ev('telegram', 'telegram_chat_id', null, '-1001234567890'), menu, rows)).toBe('Telegram: chat id -1001234567890')
+  expect(eventText(ev('telegram', 'telegram_chat_id', '-100123', null), menu, rows)).toBe('Telegram: chat id убрали')
+  expect(at(ev('telegram', 'telegram_chat_id', '-100123', '-100456'))).toBeNull()
+  // the old «Пауза» reads the old setting only
+  expect(revertPlan(ev('pause', 'kiosk_paused', null, true), currentOf(ev('pause', 'kiosk_paused', null, true), menu, true, rows), AT(7, 10)))
+    .toMatchObject({ fn: 'set_paused', args: { p_paused: false } })
 })

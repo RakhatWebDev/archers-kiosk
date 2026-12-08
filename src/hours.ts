@@ -96,7 +96,31 @@ export function nextOpening(h: Hours | null, t: number | Date): number | null {
   return null
 }
 
-const CLOSED: Record<Lang, string> = { ru: 'Мы закрыты', kk: 'Біз жабықпыз', en: 'We are closed' }
+/**
+ * The next moment (ms) after t when the kiosk closes, while it is open at t: a «Работать дольше» ends at its until
+ * unless the schedule is open then; a day that runs on into the next one without a break closes at the next one's end.
+ * null = closed at t, or it never closes (every day 24h).
+ */
+export function closesAt(h: Hours | null, o: Override, t: number | Date): number | null {
+  if (!isOpen(h, o, t)) return null
+  let from = ms(t)
+  if (o?.kind === 'open_until' && overrideActive(o, t)) {
+    const u = Date.parse(o.until!)
+    if (!isOpen(h, null, u)) return u
+    from = u
+  }
+  const { days } = valid(h)
+  const { dow, start } = businessDayOf(from)
+  for (let k = 0; k <= 7; k++) {
+    const s = span(days[(dow + k) % 7])
+    if (!s) continue
+    const end = start + k * 1440 * MIN_MS + (s[1] - CUT) * MIN_MS
+    if (end > from && !isOpen(h, null, end)) return end
+  }
+  return null
+}
+
+const CLOSED: Record<Lang, string> ={ ru: 'Мы закрыты', kk: 'Біз жабықпыз', en: 'We are closed' }
 const WEEKDAY: Record<Lang, string[]> = {
   ru: ['в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу', 'в воскресенье'],
   // kk: no case ending after the time, so its vowel harmony never depends on the hour

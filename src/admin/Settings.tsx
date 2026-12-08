@@ -1,0 +1,272 @@
+// «Настройки»: today (close now, work longer, cancel), the weekly opening hours, the barista's PIN and the Telegram
+// group. Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
+import { useEffect, useId, useState, type FormEvent } from 'react'
+import { serverNow } from '../data'
+import { almaty, DAYS, fmtTime, parseTime } from '../discount'
+import { validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { draftHours, errText, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
+import type { MenuRows } from '../menuRows'
+import { hashPin } from '../pin'
+import type { AskFn, Db } from './ui'
+
+type Err = { code?: string; message?: string }
+type Run = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
+/** The header's and this tab's buttons, one implementation in Admin.tsx. */
+export type HoursActions = { closeNow: () => Promise<void>; cancel: () => Promise<void>; liftPause: () => Promise<void> }
+
+const DAY_NAMES = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
+const MODES: [DayMode, string][] = [['closed', 'Выходной'], ['open', 'С–до'], ['24h', 'Круглосуточно']]
+const ddmm = (iso: string) => {
+  const a = almaty(Date.parse(iso))
+  return `${String(a.day).padStart(2, '0')}.${String(a.m).padStart(2, '0')} в ${a.hm}`
+}
+
+export default function Settings({ db, rows, hours, override, oldPause, now, busy, rev, ask, run, actions }: {
+  db: Db; rows: MenuRows; hours: Hours | null; override: Override; oldPause: boolean; now: number
+  busy: boolean; rev: number; ask: AskFn; run: Run; actions: HoursActions
+}) {
+  const raw = rows.settings.find((s) => s.key === 'hours')
+  if (!raw) return <main className="a-settings"><p className="a-old-db" role="note">Режим работы, PIN и Telegram появятся после обновления базы.</p></main>
+  return (
+    <main className="a-settings">
+      <Today hours={hours} override={override} oldPause={oldPause} now={now} busy={busy} run={run} actions={actions} />
+      {/* key: a schedule changed elsewhere (the journal's «Вернуть») starts the form again from it */}
+      <HoursForm key={JSON.stringify(raw.value)} hours={hours} broken={raw.value !== null && !hours} busy={busy} run={run} />
+      <PinForm db={db} rev={rev} run={run} />
+      <Telegram db={db} rev={rev} busy={busy} ask={ask} run={run} />
+    </main>
+  )
+}
+
+function Today({ hours, override, oldPause, now, busy, run, actions }: {
+  hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; run: Run; actions: HoursActions
+}) {
+  const s = openStatus(hours, override, oldPause, now)
+  // «до» starts an hour from now, on the half hour: the usual «ещё немного поработаем»
+  const [until, setUntil] = useState(() => fmtTime((Math.ceil((almaty(serverNow()).min + 60) / 30) * 30) % 1440))
+  const [bad, setBad] = useState(false)
+  const id = useId()
+  const prev = s.manual === 'closed' || s.manual === 'open_until' ? override : null
+
+  function longer(e: FormEvent) {
+    e.preventDefault()
+    const min = parseTime(until)
+    setBad(min === null)
+    if (min === null) return
+    const o = workLonger(serverNow(), min)
+    void run([{ fn: 'set_override', args: { p_override: o } }], `Работаем дольше: до ${until}`,
+      [{ fn: 'set_override', args: { p_override: prev } }])
+  }
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>Сегодня</h2>
+      <p className={`a-set-status${s.open ? ' is-open' : ''}`}><span className="a-dot" aria-hidden="true" />{s.text}</p>
+      {s.manual === 'pause' ? (
+        <>
+          <p className="a-hint">Киоск поставили на паузу в старой версии админки. Пока пауза стоит, график и кнопки ниже не действуют.</p>
+          <div className="a-set-acts">
+            <button type="button" className="a-btn a-btn-primary" disabled={busy} onClick={() => void actions.liftPause()}>Снять паузу</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="a-set-acts">
+            {s.open && <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.closeNow()}>Закрыть сейчас</button>}
+            {s.manual && (
+              <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.cancel()}>
+                {s.manual === 'closed' ? 'Отменить закрытие' : 'Отменить продление'}
+              </button>
+            )}
+          </div>
+          <form className="a-time-row a-set-longer" onSubmit={longer} noValidate>
+            <label>Работать дольше: до
+              <input type="time" step={300} value={until} aria-invalid={bad || undefined} aria-describedby={`${id}-l`}
+                onChange={(e) => { setUntil(e.target.value); setBad(false) }} />
+            </label>
+            <button type="submit" className="a-btn a-btn-outline" disabled={busy}>Продлить</button>
+          </form>
+          <p className="a-err" id={`${id}-l`} role="alert">{bad ? 'Время в формате ЧЧ:ММ, например 23:00' : ''}</p>
+          <p className="a-hint">«Закрыть сейчас» действует до следующего открытия по графику, «Работать дольше» — до выбранного времени
+            (не дольше суток). Потом киоск снова работает по графику. Гость, который уже выбирает, закончит заказ.</p>
+        </>
+      )}
+    </section>
+  )
+}
+
+function HoursForm({ hours, broken, busy, run }: { hours: Hours | null; broken: boolean; busy: boolean; run: Run }) {
+  const [start] = useState(() => hoursDraft(hours))
+  const [d, setD] = useState<HoursDraft>(start)
+  const [tried, setTried] = useState(false)
+  const id = useId()
+  const dirty = JSON.stringify(d) !== JSON.stringify(start)
+  const v = validateHours(draftHours(d))
+  const err = (i: number) => (tried ? v.errors[i] ?? '' : '')
+  const set = (i: number, p: Partial<HoursDraft[number]>) => setD((x) => x.map((row, j) => (j === i ? { ...row, ...p } : row)))
+
+  function save(e: FormEvent) {
+    e.preventDefault()
+    setTried(true)
+    if (!v.ok) return
+    const next = draftHours(d)
+    void run([{ fn: 'set_hours', args: { p_hours: next } }], 'График сохранён',
+      hours ? [{ fn: 'set_hours', args: { p_hours: hours } }] : undefined)
+  }
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>Режим работы</h2>
+      {broken && <p className="a-old-db" role="note">Сохранённый график не читается, поэтому киоск работает круглосуточно. Задайте график заново.</p>}
+      <form onSubmit={save} noValidate>
+        <ul className="a-hours">
+          {d.map((row, i) => (
+            <li key={i} className="a-hours-row">
+              <span className="a-hours-day" id={`${id}-d${i}`}><span aria-hidden="true">{DAYS[i]}</span><span className="sr-only">{DAY_NAMES[i]}</span></span>
+              <div className="a-seg" role="group" aria-labelledby={`${id}-d${i}`}>
+                {MODES.map(([m, t]) => (
+                  <button key={m} type="button" aria-pressed={row.mode === m} onClick={() => set(i, { mode: m })}>{t}</button>
+                ))}
+              </div>
+              {row.mode === 'open' && (
+                <div className="a-time-row a-hours-times">
+                  <label>С<input type="time" step={300} value={row.from} aria-label={`${DAY_NAMES[i]}: с`} aria-invalid={err(i) ? true : undefined}
+                    aria-describedby={`${id}-e${i}`} onChange={(e) => set(i, { from: e.target.value })} /></label>
+                  <label>До<input type="time" step={300} value={row.to} aria-label={`${DAY_NAMES[i]}: до`} aria-invalid={err(i) ? true : undefined}
+                    aria-describedby={`${id}-e${i}`} onChange={(e) => set(i, { to: e.target.value })} /></label>
+                </div>
+              )}
+              <p className="a-err a-hours-err" id={`${id}-e${i}`} role="alert">{err(i)}</p>
+            </li>
+          ))}
+        </ul>
+        <p className="a-err" role="alert">{tried ? v.errors[-1] ?? '' : ''}</p>
+        <p className="a-hint">Время по Алматы. Закрыться можно после полуночи, но не позже 05:00: в 05:00 начинается новый рабочий день.
+          «До 00:00» — до полуночи.</p>
+        <div className="a-set-acts">
+          <button type="button" className="a-btn a-btn-ghost" onClick={() => setD((x) => x.map((row) => ({ ...row, mode: '24h' })))}>Круглосуточно все дни</button>
+          {dirty && <button type="button" className="a-btn a-btn-ghost" onClick={() => { setD(start); setTried(false) }}>Сбросить</button>}
+          <button type="submit" className="a-btn a-btn-primary" disabled={busy || !dirty}>Сохранить</button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function PinForm({ db, rev, run }: { db: Db; rev: number; run: Run }) {
+  const [a, setA] = useState('')
+  const [b, setB] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [last, setLast] = useState<string | null>(null)
+  const id = useId()
+  useEffect(() => {
+    let live = true
+    // the PIN itself is never readable; when it was last set is the journal's
+    db.from('admin_events').select('at').eq('kind', 'pin').order('id', { ascending: false }).limit(1)
+      .then(({ data }) => live && setLast((data as { at: string }[] | null)?.[0]?.at ?? null))
+    return () => void (live = false)
+  }, [db, rev])
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    if (!/^\d{4,6}$/.test(a)) return setErr('PIN — от 4 до 6 цифр')
+    if (a !== b) return setErr('PIN не совпадают')
+    setErr('')
+    setBusy(true)
+    try {
+      const local = await hashPin(a)
+      const ok = await run([{ fn: 'set_staff_pin', args: { p_pin: a, p_local: local } }], 'PIN бариста сохранён', undefined,
+        (er) => { setErr(`Не сохранилось: ${errText(er)}`); return true })
+      if (ok) { setA(''); setB('') }
+    } catch {
+      setErr('Этот браузер не смог зашифровать PIN. Откройте админку в Safari или Chrome')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const digits = (s: string) => s.replace(/\D/g, '').slice(0, 6)
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>PIN бариста</h2>
+      <p className="a-hint a-set-lead">PIN нужен, чтобы открыть экран персонала на киоске: удержите логотип и введите PIN.</p>
+      <form className="a-set-pin" onSubmit={save} noValidate>
+        <label className="a-field"><span>Новый PIN</span>
+          <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={a} aria-invalid={err ? true : undefined}
+            aria-describedby={`${id}-e`} onChange={(e) => setA(digits(e.target.value))} /></label>
+        <label className="a-field"><span>Ещё раз</span>
+          <input type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={b} aria-invalid={err ? true : undefined}
+            aria-describedby={`${id}-e`} onChange={(e) => setB(digits(e.target.value))} /></label>
+        <button type="submit" className="a-btn a-btn-primary" disabled={busy || !a}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
+      </form>
+      <p className="a-err" id={`${id}-e`} role="alert">{err}</p>
+      <p className="a-hint">{last ? `Последний раз меняли ${ddmm(last)}. ` : ''}4–6 цифр. Киоск узнает новый PIN в течение 5 минут.</p>
+    </section>
+  )
+}
+
+function Telegram({ db, rev, busy, ask, run }: { db: Db; rev: number; busy: boolean; ask: AskFn; run: Run }) {
+  const [saved, setSaved] = useState<string | null>()   // undefined: loading
+  const [chat, setChat] = useState('')
+  const [err, setErr] = useState('')
+  const [test, setTest] = useState<{ text: string[]; ok: boolean } | null>(null)
+  const [testing, setTesting] = useState(false)
+  const id = useId()
+  useEffect(() => {
+    let live = true
+    db.from('settings').select('key, value').eq('key', 'telegram_chat_id').then(({ data, error }) => {
+      if (!live) return
+      const v = error ? null : (data as { value: unknown }[] | null)?.[0]?.value
+      const s = typeof v === 'string' ? v : null
+      setSaved(s)
+      setChat(s ?? '')
+    })
+    return () => void (live = false)
+  }, [db, rev])
+  const dirty = saved !== undefined && chat.trim() !== (saved ?? '')
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const c = chat.trim()
+    if (c && !/^-?\d{5,20}$/.test(c)) return setErr('Chat id — число из 5–20 цифр; у группы он начинается с -100')
+    setErr('')
+    if (!c && !(await ask({ title: 'Убрать chat id?', text: 'Сообщения о киоске перестанут приходить в Telegram.', yes: 'Убрать' }))) return
+    setTest(null)
+    void run([{ fn: 'set_telegram_chat', args: { p_chat: c } }], c ? 'Chat id сохранён' : 'Chat id убран',
+      [{ fn: 'set_telegram_chat', args: { p_chat: saved ?? '' } }], (er) => { setErr(`Не сохранилось: ${errText(er)}`); return true })
+  }
+  async function send() {
+    setTesting(true)
+    setTest(null)
+    try {
+      const { data, error } = await db.rpc('tg_test')
+      if (error) return setTest({ ok: false, text: [`Не получилось: ${errText(error)}`] })
+      const r = (data ?? {}) as { token?: boolean; chat?: boolean }
+      const missing = [!r.token && 'Нет токена бота — добавьте по инструкции', !r.chat && 'Нет chat id'].filter((x): x is string => !!x)
+      setTest(missing.length ? { ok: false, text: missing } : { ok: true, text: ['Тест отправлен. Если сообщение не пришло в группу, проверьте, что бот в неё добавлен'] })
+    } catch {
+      setTest({ ok: false, text: ['Нет связи с сервером'] })
+    } finally {
+      setTesting(false)
+    }
+  }
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>Telegram</h2>
+      <p className="a-hint a-set-lead">Сюда приходят сообщения: киоск не на связи, неотправленные заказы, «сегодня нет» при открытии и сводка дня.</p>
+      <form className="a-set-tg" onSubmit={save} noValidate>
+        <label className="a-field"><span>Chat id группы</span>
+          <input inputMode="numeric" autoComplete="off" placeholder="-1001234567890" value={chat} disabled={saved === undefined}
+            aria-invalid={err ? true : undefined} aria-describedby={`${id}-e`} onChange={(e) => { setChat(e.target.value); setErr('') }} /></label>
+        <button type="submit" className="a-btn a-btn-primary" disabled={busy || !dirty}>Сохранить</button>
+        <button type="button" className="a-btn a-btn-outline" disabled={testing || dirty} onClick={() => void send()}>
+          {testing ? 'Отправляем…' : 'Отправить тест'}
+        </button>
+      </form>
+      <p className="a-err" id={`${id}-e`} role="alert">{err}</p>
+      {dirty && <p className="a-hint">Сначала сохраните chat id, потом отправьте тест.</p>}
+      <div role="status" aria-live="polite">
+        {test?.text.map((t) => <p key={t} className={test.ok ? 'a-set-ok' : 'a-err'}>{t}</p>)}
+      </div>
+    </section>
+  )
+}

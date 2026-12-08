@@ -1,13 +1,15 @@
 // «Журнал»: the last 30 admin_events in Russian, each with a safe «Вернуть» (revertPlan in adminMath).
 import { useEffect, useRef, useState } from 'react'
 import type { Menu } from '../data'
+import type { MenuRows } from '../menuRows'
 import { almaty } from '../discount'
 import { currentOf, errText, eventText, revertPlan, type AdminEvent, type Call } from '../adminMath'
 import { useModalKeys, type AskFn } from './ui'
 import type { Db } from './ui'
 
-export default function Journal({ db, menu, paused, rev, busy, ask, run, onClose }: {
-  db: Db; menu: Menu; paused: boolean
+export default function Journal({ db, menu, rows, paused, rev, busy, ask, run, onClose }: {
+  db: Db; menu: Menu; rows: MenuRows
+  paused: boolean   // the old «Пауза» setting (kiosk_paused) itself, for its own entries
   busy: boolean   // a call is out: «Вернуть» waits (a double tap must not write the journal twice)
   rev: number   // bumps after every change, so the list re-reads
   ask: AskFn
@@ -27,16 +29,16 @@ export default function Journal({ db, menu, paused, rev, busy, ask, run, onClose
   const going = useRef(false)   // the second tap of a double tap comes before the busy re-render
   async function back(e: AdminEvent) {
     if (going.current) return
-    const plan = revertPlan(e, currentOf(e, menu, paused))
+    const plan = revertPlan(e, currentOf(e, menu, paused, rows))
     if (!plan) return
     going.current = true
     try {
       if (plan.needsConfirm && !(await ask({
         title: 'После этого меняли ещё раз',
-        text: `После этого меняли ещё раз. Вернуть как было до записи «${eventText(e, menu)}»?`,
+        text: `После этого меняли ещё раз. Вернуть как было до записи «${eventText(e, menu, rows)}»?`,
         yes: 'Вернуть',
       }))) return
-      await run([plan], `Вернули: ${eventText(e, menu)}`)
+      await run([plan], `Вернули: ${eventText(e, menu, rows)}`)
     } finally {
       going.current = false
     }
@@ -63,17 +65,17 @@ export default function Journal({ db, menu, paused, rev, busy, ask, run, onClose
           {got?.list && (got.list.length ? (
             <ul className="a-log">
               {got.list.map((e) => {
-                const can = !!revertPlan(e, currentOf(e, menu, paused))
+                const can = !!revertPlan(e, currentOf(e, menu, paused, rows))
                 return (
                   <li key={e.id}>
                     <time dateTime={e.at}>{at(e.at)}</time>
-                    <span className="a-l-text">{eventText(e, menu)}</span>
+                    <span className="a-l-text">{eventText(e, menu, rows)}</span>
                     {can && <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={busy} onClick={() => back(e)}>Вернуть</button>}
                   </li>
                 )
               })}
             </ul>
-          ) : <p className="a-muted a-pad">Пока ничего не меняли. Здесь появятся цены, наличие, пауза и скидки: что, когда, было → стало.</p>)}
+          ) : <p className="a-muted a-pad">Пока ничего не меняли. Здесь появятся цены, наличие, меню, режим работы и скидки: что, когда, было → стало.</p>)}
           <p className="a-hint">Время по Алматы. «Вернуть» спросит, если после записи значение меняли ещё раз.</p>
         </div>
       </aside>

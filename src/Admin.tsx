@@ -4,12 +4,14 @@ import { serverNow, tenge, type CatId, type GroupId, type L, type Menu, type Pro
 import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
-import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
+import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, report, type Call, type NotAccepted, type ReportRow } from './adminMath'
+import { closeNow as closeNowOverride, overrideActive } from './hours'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
 import DrinkPanel, { type RawProduct } from './admin/DrinkPanel'
 import GuestView from './admin/GuestView'
 import Journal from './admin/Journal'
+import Settings, { type HoursActions } from './admin/Settings'
 import { nDrinks, photoUrl, useConfirm, useToast, type AskFn, type Db } from './admin/ui'
 import './admin/admin.css'
 
@@ -24,13 +26,13 @@ type RawMod = MenuRows['modifiers'][number]
 const ruleText = (r: Rule) => `${describeRule(r)}${r.on ? '' : ' (выключена)'}`
 const sizeName = (p: Product, i: number) => (p.sizes[i].ml ? `${p.name.ru} ${p.sizes[i].ml} мл` : p.name.ru)
 
-// Report, stop-list, prices, discounts and pause on the server. Its own copy of the menu: the admin never touches the
+// Report, menu, stop-list, prices, discounts, opening hours and settings on the server. Its own copy of the menu: the admin never touches the
 // kiosk's live menu. db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
 export default function Admin({ db = supabase }: { db?: Db }) {
   const [data, setData] = useState<Data>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [tab, setTab] = useState<'report' | 'drinks' | 'mods'>('report')
+  const [tab, setTab] = useState<'report' | 'drinks' | 'mods' | 'settings'>('report')
   const [now, setNow] = useState(serverNow)
   const [rev, setRev] = useState(0)
   const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
@@ -98,11 +100,31 @@ export default function Admin({ db = supabase }: { db?: Db }) {
 
   const show = (t: typeof tab) => { setTab(t); setMsg(null) }   // an old error must not read as one on the new tab
 
-  async function togglePause() {
-    if (!data) return
-    const p = !data.paused
-    if (p && !(await ask({ title: 'Поставить киоск на паузу?', text: 'Киоск перестанет принимать заказы, пока вы не включите приём снова.', yes: 'Поставить на паузу' }))) return
-    await run([{ fn: 'set_paused', args: { p_paused: p } }], p ? 'Киоск на паузе' : 'Киоск снова принимает заказы', [{ fn: 'set_paused', args: { p_paused: !p } }])
+  // The old «Пауза» switch is now «Закрыть сейчас»: an override that ends by itself at the next opening. The old
+  // kiosk_paused (a cached old admin can still set it) has no end, so only «Снять паузу» here lifts it.
+  const status = data && openStatus(data.hours, data.override, data.oldPause, now)
+  const inForce = () => (data?.override && overrideActive(data.override, serverNow()) ? data.override : null)   // what «Отменить» puts back
+  const actions: HoursActions = {
+    async closeNow() {
+      if (!data) return
+      const o = closeNowOverride(data.hours, serverNow())
+      if (!(await ask({
+        title: 'Закрыть киоск сейчас?',
+        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${o?.until
+          ? 'Киоск откроется сам по графику.' : 'По графику киоск работает круглосуточно, поэтому он откроется, только когда вы нажмёте «Отменить закрытие».'}`,
+        yes: 'Закрыть',
+      }))) return
+      const was = inForce()
+      await run([{ fn: 'set_override', args: { p_override: o } }], 'Киоск закрыт', [{ fn: 'set_override', args: { p_override: was } }])
+    },
+    async cancel() {
+      const was = inForce()
+      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Продление отменено',
+        [{ fn: 'set_override', args: { p_override: was } }])
+    },
+    async liftPause() {
+      await run([{ fn: 'set_paused', args: { p_paused: false } }], 'Пауза снята', [{ fn: 'set_paused', args: { p_paused: true } }])
+    },
   }
 
   const m = data?.menu
@@ -116,17 +138,24 @@ export default function Admin({ db = supabase }: { db?: Db }) {
             <a href="#/login" className="a-link a-small">Аккаунт</a>
           </div>
           <div className="a-top-tools">
-            {data && (
-              <button type="button" role="switch" aria-checked={!data.paused} className="a-pause" onClick={togglePause} disabled={saving > 0}
-                aria-label={data.paused ? 'Киоск на паузе. Нажмите, чтобы снова принимать заказы' : 'Киоск принимает заказы. Нажмите, чтобы поставить на паузу'}>
-                <span className="a-dot" aria-hidden="true" />{data.paused ? 'На паузе' : 'Принимает заказы'}
-              </button>
+            {status && (
+              <>
+                <button type="button" className={`a-pill${status.open ? ' is-open' : ''}`} title={status.text} onClick={() => show('settings')}
+                  aria-label={`${status.text}. Режим работы`}>
+                  <span className="a-dot" aria-hidden="true" />{status.open ? 'Открыто' : 'Закрыто'}
+                </button>
+                {status.manual === 'pause'
+                  ? <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void actions.liftPause()}>Снять паузу</button>
+                  : status.manual === 'closed'
+                    ? <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void actions.cancel()}>Отменить закрытие</button>
+                    : status.open && <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void actions.closeNow()}>Закрыть сейчас</button>}
+              </>
             )}
             {data && <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => setJournal(true)}>Журнал</button>}
           </div>
         </div>
         <nav className="a-tabs" aria-label="Разделы">
-          {([['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки']] as const).map(([k, t]) => (
+          {([['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки'], ['settings', 'Настройки']] as const).map(([k, t]) => (
             <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}>{t}</button>
           ))}
         </nav>
@@ -145,7 +174,10 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         tab === 'drinks'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
               onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
-          : <Mods data={data} busy={saving > 0} ask={ask} run={run} />
+          : tab === 'mods'
+            ? <Mods data={data} busy={saving > 0} ask={ask} run={run} />
+            : <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
+                busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
       )}
 
       {panel && m && (
@@ -170,7 +202,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
           groups={m.groups} db={db} ask={ask} run={run} onClose={() => setEdit(null)} />
       )}
       {journal && m && data && (
-        <Journal db={db} menu={m} paused={data.paused} rev={rev} busy={saving > 0} ask={ask} onClose={() => setJournal(false)}
+        <Journal db={db} menu={m} rows={data.rows} paused={data.oldPause} rev={rev} busy={saving > 0} ask={ask} onClose={() => setJournal(false)}
           run={(calls, text) => run(calls, text)} />
       )}
       {guest && m && <GuestView menu={data!.canDiscount ? m : { ...m, products: m.products.map((p) => ({ ...p, disc: undefined })) }} now={now} onClose={() => setGuest(false)} />}

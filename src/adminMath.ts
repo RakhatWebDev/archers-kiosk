@@ -1,7 +1,8 @@
 // Admin decisions, pure: price input checks, the business-day report, the journal's words and its «Вернуть», plain
-// error texts. Admin.tsx and src/admin/* are the glue.
-import { tenge, type L, type Menu } from './data'
-import { describeRule, discounted, type Rule } from './discount'
+// error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
+import { serverNow, tenge, type L, type Menu } from './data'
+import { DAYS, almaty, describeRule, discounted, fmtTime, parseTime, type Rule } from './discount'
+import { closedText, closesAt, isOpen, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
@@ -36,6 +37,62 @@ export function modChecks(d: ModDraft): { name?: string; price?: string } {
 /** save_modifier's input for the add-on as it is now: what «Отменить» saves back. */
 export function modInput(r: MenuRows['modifiers'][number]) {
   return { id: r.id, group_id: r.group_id, name: { ru: r.name.ru, kk: r.name.kk ?? '', en: r.name.en ?? '' }, price: r.price }
+}
+
+// ---- «Настройки»: opening hours ----
+
+/** One form row: times as the time inputs hold them («08:00»; a closing at midnight is «00:00»). */
+export type HoursDraft = { mode: DayMode; from: string; to: string }[]
+const DEFAULT_DAY = { from: 480, to: 1440 }   // what «С–до» starts from on a day that has no usable times yet
+const openPair = (from: number, to: number) => validateHours({ days: Array.from({ length: 7 }, () => ({ mode: 'open', from, to })) }).ok
+
+/** The schedule → the form. A day off or 24h keeps its times (set_hours stores them), so «С–до» brings them back. */
+export function hoursDraft(h: Hours | null): HoursDraft {
+  return Array.from({ length: 7 }, (_, i) => {
+    const d: Day = h?.days[i] ?? { mode: '24h', ...DEFAULT_DAY }
+    const t = d.mode === 'open' || openPair(d.from, d.to) ? d : { ...d, ...DEFAULT_DAY }
+    // a time input has no 24:00; «00:00» as a closing time reads back as midnight
+    return { mode: d.mode, from: fmtTime(t.from % 1440), to: fmtTime(t.to % 1440) }
+  })
+}
+
+/** The form → the schedule set_hours takes. A time that is not one is NaN, so validateHours names it on an open day. */
+export function draftHours(d: HoursDraft): Hours {
+  const time = (s: string, open: boolean) => parseTime(s) ?? (open ? NaN : 0)
+  return {
+    days: d.map((x) => {
+      const to = time(x.to, x.mode === 'open')
+      return { mode: x.mode, from: time(x.from, x.mode === 'open'), to: to === 0 ? 1440 : to }
+    }),
+  }
+}
+
+/** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away. */
+function closeTime(end: number, now: number) {
+  const a = almaty(end)
+  const hm = a.hm === '00:00' ? '24:00' : a.hm
+  return end - now > 86_400_000 ? `${DAYS[a.dow].toLowerCase()} ${hm}` : hm
+}
+
+/**
+ * The admin's status line, as the kiosk decides at `now`. manual: what holds it there besides the schedule — a
+ * «Закрыть сейчас», a «Работать дольше» or the old «Пауза» (kiosk_paused, stronger than anything; only the admin
+ * lifts it).
+ */
+export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now: number): {
+  open: boolean; text: string; manual: 'closed' | 'open_until' | 'pause' | null
+} {
+  if (oldPause) return { open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' }
+  const manual = o && overrideActive(o, now) ? o.kind : null
+  if (isOpen(h, o, now)) {
+    const end = closesAt(h, o, now)
+    if (manual === 'open_until') return { open: true, text: `Работаем дольше: до ${closeTime(end!, now)}`, manual }
+    return { open: true, text: end === null ? 'Открыто круглосуточно' : `Открыто до ${closeTime(end, now)}`, manual }
+  }
+  if (manual === 'closed' && o!.until === null) return { open: false, text: 'Закрыто до отмены', manual }
+  const t = closedText(h, now, 'ru', o)
+  if (t === 'Мы закрыты') return { open: false, text: 'Закрыто: по графику все дни выходные', manual }
+  return { open: false, text: `Закрыто${manual ? ' вручную' : ''}. ${t.slice('Мы закрыты. '.length)}`, manual }
 }
 
 // ---- report ----
@@ -97,10 +154,19 @@ export function dayRange(day: string): [string, string] {
 // ---- journal (admin_events) ----
 
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
-export type Call = { fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier' | 'set_group_max'; args: Record<string, unknown> }
-/** What the journal entry's thing is now: a price, a boolean (available / paused) or a discount rule (null = none). */
-export type Current = number | boolean | Rule | null | undefined
+export type Call = {
+  fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
+    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_staff_pin' | 'set_telegram_chat'
+  args: Record<string, unknown>
+}
+/**
+ * What the journal entry's thing is now: a price, a boolean (available / paused), a discount rule (null = none), a
+ * drink or an add-on as productJson / modJson, a group's limit, the hours or the override setting. undefined: gone.
+ */
+export type Current = unknown
 
+type Obj = Record<string, unknown>
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const ref = (e: AdminEvent) => {
   const i = (e.ref ?? '').indexOf(':')
   return i < 0 ? { kind: '', id: '' } : { kind: (e.ref ?? '').slice(0, i), id: (e.ref ?? '').slice(i + 1) }
@@ -113,8 +179,54 @@ const sameRule = (a: unknown, b: unknown) => {
 }
 const same = (a: unknown, b: unknown) => (isRule(a) || isRule(b) ? sameRule(a, b) : (a ?? null) === (b ?? null))
 
-/** The current value of the thing an entry changed, from the admin's copy of the menu. undefined: it is gone. */
-export function currentOf(e: AdminEvent, menu: Menu, paused: boolean): Current {
+/** A drink as public.product_json writes it into the journal; its save_product part is what «Вернуть» saves back. */
+export function productJson(r: MenuRows['products'][number]) {
+  return {
+    id: r.id, category_id: r.category_id, name: r.name, description: r.description, badge: r.badge, ticket_name: r.ticket_name,
+    photo: r.photo, archived: r.archived, available: r.available, sort: r.sort,
+    sizes: r.product_sizes.filter((s) => !s.archived).sort((a, b) => a.sort - b.sort || a.id - b.id)
+      .map((s) => ({ id: s.id, ml: s.ml, price: s.price })),
+    groups: r.product_modifier_groups.map((g) => g.group_id).sort(),
+  }
+}
+const PRODUCT_INPUT = ['id', 'category_id', 'name', 'description', 'badge', 'ticket_name', 'photo', 'sizes', 'groups'] as const
+const MOD_INPUT = ['id', 'group_id', 'name', 'price'] as const
+const pick = (o: Obj, keys: readonly string[]) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]))
+
+const lText = (v: unknown) => (isObj(v) ? ['ru', 'kk', 'en'].map((k) => (typeof v[k] === 'string' ? v[k] : '')).join('\u0000') : '')
+const sizesKey = (v: unknown) => JSON.stringify(Array.isArray(v) ? v.map((s: Obj) => [s?.id ?? null, s?.ml ?? null, s?.price ?? null]) : null)
+const groupsKey = (v: unknown) => JSON.stringify(Array.isArray(v) ? [...v].sort() : null)
+/** What changed between two save_product / save_modifier shapes, as the journal names it, in form order. */
+const FIELDS: [string, string, (v: unknown) => string][] = [
+  ['category_id', 'категорию', String], ['name', 'название', lText], ['description', 'описание', lText], ['sizes', 'размеры и цены', sizesKey],
+  ['badge', 'значок', (v) => String(v ?? '')], ['groups', 'добавки', groupsKey], ['ticket_name', 'название для бариста', (v) => String(v ?? '')],
+  ['photo', 'фото', (v) => String(v ?? '')], ['group_id', 'группу', String], ['price', 'цену', String],
+]
+const changed = (a: Obj, b: Obj, keys: readonly string[]) =>
+  FIELDS.filter(([k, , f]) => keys.includes(k) && f(a[k]) !== f(b[k])).map(([k, word]) => ({ k, word }))
+const sameAs = (a: unknown, b: unknown, keys: readonly string[]) => isObj(a) && isObj(b) && !changed(a, b, keys).length
+
+const dayKey = (d: unknown) => (isObj(d) ? (d.mode === 'open' ? `open ${d.from} ${d.to}` : String(d.mode)) : '?')
+const sameHours = (a: unknown, b: unknown) =>
+  isObj(a) && isObj(b) && Array.isArray(a.days) && Array.isArray(b.days) && a.days.map(dayKey).join() === b.days.map(dayKey).join()
+
+/** An override as it acts at `now`: {kind, until} while in force, else null (none, run out, or a PIN cancel row). */
+function liveOverride(v: unknown, now: number): Override {
+  if (!isObj(v) || (v.kind !== 'closed' && v.kind !== 'open_until') || (v.until !== null && typeof v.until !== 'string')) return null
+  const o: Override = { kind: v.kind, until: v.until }
+  return overrideActive(o, now) ? o : null
+}
+const sameOverride = (a: Override, b: Override) =>
+  (a === null) === (b === null) && (a === null || (a.kind === b!.kind && (a.until === null ? b!.until === null : b!.until !== null && Date.parse(a.until) === Date.parse(b!.until))))
+
+/** A stop-list entry's new state: a boolean, or {available, via: 'pin'} from the kiosk's staff screen. */
+const availOf = (v: unknown) => (typeof v === 'boolean' ? v : isObj(v) && typeof v.available === 'boolean' ? v.available : undefined)
+
+/**
+ * The current value of the thing an entry changed, from the admin's copy of the menu and its rows (drinks and add-ons
+ * in the archive, the hours settings). paused: the old «Пауза» setting itself. undefined: it is gone.
+ */
+export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: MenuRows): Current {
   const r = ref(e)
   if (e.kind === 'pause') return paused
   if (e.kind === 'price') {
@@ -130,61 +242,167 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean): Current {
     const p = menu.products.find((x) => x.id === r.id)
     return p ? (p.disc ?? null) : undefined
   }
+  if (e.kind === 'product') {
+    const p = rows?.products.find((x) => x.id === r.id)
+    return p && productJson(p)
+  }
+  if (e.kind === 'modifier') {
+    const m = rows?.modifiers.find((x) => x.id === r.id)
+    return m && { ...modInput(m), archived: m.archived }
+  }
+  if (e.kind === 'group') return menu.groups[r.id as keyof Menu['groups']]?.max
+  if (e.kind === 'hours') {
+    const s = rows?.settings.find((x) => x.key === (e.ref === 'override' ? 'hours_override' : 'hours'))
+    return s && (s.value ?? null)
+  }
   return undefined
 }
 
 /**
- * «Вернуть» for one entry: the RPC that puts back the value from before it. price → before; available and pause →
- * the opposite of after (they log no before); discount → before, or none. needsConfirm: the value was changed again
- * after this entry, so going back also undoes that. null: nothing to put back (unknown kind or thing, no before, or
- * the value already is the one it would set).
+ * «Вернуть» for one entry: the RPC that puts back the value from before it.
+ * - price, group → before; available and pause → the opposite of after (they log no before); discount → before, or none;
+ * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
+ *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
+ * - hours → before; an override → the one before if it is still in force, else none;
+ * - pin, telegram: none (the PIN is never logged; a chat id is typed again).
+ * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
+ * back (unknown kind or thing, no before, or the value already is the one it would set). now: overrides end by the clock.
  */
-export function revertPlan(e: AdminEvent, current: Current): (Call & { needsConfirm: boolean }) | null {
+export function revertPlan(e: AdminEvent, current: Current, now: number = serverNow()): (Call & { needsConfirm: boolean }) | null {
   if (current === undefined) return null
   const r = ref(e)
-  let call: Call, target: unknown
-  if (e.kind === 'price') {
-    if (typeof e.before !== 'number' || (r.kind !== 'size' && r.kind !== 'modifier')) return null
-    call = { fn: 'set_price', args: { p_kind: r.kind, p_id: r.id, p_price: e.before } }
-    target = e.before
+  let call: Call, isTarget: (v: unknown) => boolean, isAfter: (v: unknown) => boolean
+  if (e.kind === 'price' || e.kind === 'group') {
+    if (typeof e.before !== 'number') return null
+    if (e.kind === 'price' && r.kind !== 'size' && r.kind !== 'modifier') return null
+    call = e.kind === 'price'
+      ? { fn: 'set_price', args: { p_kind: r.kind, p_id: r.id, p_price: e.before } }
+      : { fn: 'set_group_max', args: { p_group: r.id, p_max: e.before } }
+    isTarget = (v) => v === e.before
+    isAfter = (v) => v === e.after
   } else if (e.kind === 'available') {
-    if (typeof e.after !== 'boolean' || (r.kind !== 'product' && r.kind !== 'modifier')) return null
-    call = { fn: 'set_available', args: { p_kind: r.kind, p_id: r.id, p_available: !e.after } }
-    target = !e.after
+    const a = availOf(e.after)
+    if (a === undefined || (r.kind !== 'product' && r.kind !== 'modifier')) return null
+    call = { fn: 'set_available', args: { p_kind: r.kind, p_id: r.id, p_available: !a } }
+    isTarget = (v) => v === !a
+    isAfter = (v) => v === a
   } else if (e.kind === 'pause') {
     if (typeof e.after !== 'boolean') return null
     call = { fn: 'set_paused', args: { p_paused: !e.after } }
-    target = !e.after
+    isTarget = (v) => v === !e.after
+    isAfter = (v) => v === e.after
   } else if (e.kind === 'discount') {
     if (r.kind !== 'product' || (e.before != null && !isRule(e.before))) return null
     const before = isRule(e.before) ? e.before : null
     call = { fn: 'set_discount', args: { p_product_ids: [r.id], p_rule: before } }
-    target = before
+    isTarget = (v) => same(v, before)
+    isAfter = (v) => same(v, e.after)
+  } else if (e.kind === 'product' || e.kind === 'modifier') {
+    if (r.kind !== e.kind || !isObj(current)) return null
+    const keys = e.kind === 'product' ? PRODUCT_INPUT : MOD_INPUT
+    const archive = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: e.kind, p_id: r.id, p_archived: a } })
+    if (typeof e.after === 'boolean') {
+      call = archive(!e.after)
+      isTarget = (v) => isObj(v) && v.archived === !e.after
+      isAfter = (v) => isObj(v) && v.archived === e.after
+    } else if (isObj(e.after) && 'name' in e.after && (e.before === null || isObj(e.before))) {
+      const before = e.before, after = e.after
+      if (before === null) {
+        call = archive(true)
+        isTarget = (v) => isObj(v) && v.archived === true
+      } else {
+        call = e.kind === 'product'
+          ? { fn: 'save_product', args: { p: pick(before, PRODUCT_INPUT) } }
+          : { fn: 'save_modifier', args: { m: pick(before, MOD_INPUT) } }
+        isTarget = (v) => sameAs(v, before, keys)
+      }
+      isAfter = (v) => sameAs(v, after, keys)
+    } else return null
+  } else if (e.kind === 'hours' && e.ref === 'hours') {
+    if (!validateHours(e.before).ok) return null
+    call = { fn: 'set_hours', args: { p_hours: e.before } }
+    isTarget = (v) => sameHours(v, e.before)
+    isAfter = (v) => sameHours(v, e.after)
+  } else if (e.kind === 'hours' && e.ref === 'override') {
+    const target = liveOverride(e.before, now)
+    call = { fn: 'set_override', args: { p_override: target } }
+    isTarget = (v) => sameOverride(liveOverride(v, now), target)
+    isAfter = (v) => sameOverride(liveOverride(v, now), liveOverride(e.after, now))
   } else return null
-  if (same(current, target)) return null
-  return { ...call, needsConfirm: !same(current, e.after) }
+  if (isTarget(current)) return null
+  return { ...call, needsConfirm: !isAfter(current) }
 }
 
 const ruleText = (v: unknown) => (isRule(v) ? `${describeRule(v)}${v.on ? '' : ' (выключена)'}` : 'без скидки')
+const dayText = (d: unknown) => {
+  if (!isObj(d)) return '—'
+  if (d.mode === 'closed') return 'выходной'
+  if (d.mode === '24h') return 'круглосуточно'
+  return typeof d.from === 'number' && typeof d.to === 'number' ? `${fmtTime(d.from)}–${fmtTime(d.to)}` : '—'
+}
+const nDays = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дня' : 'дней'}`
+const untilText = (u: unknown) => {
+  if (typeof u !== 'string' || !Number.isFinite(Date.parse(u))) return 'до отмены'
+  const a = almaty(Date.parse(u))
+  return `до ${a.hm} ${String(a.day).padStart(2, '0')}.${String(a.m).padStart(2, '0')}`
+}
 
-/** The entry in Russian: «Латте 350 мл: 1 290 → 1 350 ₸», «Эспрессо: сегодня нет», «Пауза: вкл», «Раф: −15% · всегда → без скидки». */
-export function eventText(e: AdminEvent, menu: Menu): string {
+/**
+ * The entry in Russian: «Латте 350 мл: 1 290 → 1 350 ₸», «Эспрессо: сегодня нет», «Пауза: вкл», «Раф: −15% · всегда →
+ * без скидки», «Напиток «Латте»: изменили название, фото», «Режим работы: Вс 10:00–20:00 → выходной». A barista's
+ * entry from the kiosk's staff screen ends with «· через PIN». rows: names of archived drinks and add-ons.
+ */
+export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
   const r = ref(e)
-  const product = (id: string) => menu.products.find((p) => p.id === id)?.name.ru ?? id
+  const before = isObj(e.before) ? e.before : null, after = isObj(e.after) ? e.after : null
+  const named = (o: Obj | null) => (isObj(o?.name) && typeof o.name.ru === 'string' ? o.name.ru : undefined)
+  const product = (id: string) => rows?.products.find((p) => p.id === id)?.name.ru ?? menu.products.find((p) => p.id === id)?.name.ru
+  const mod = (id: string) => rows?.modifiers.find((m) => m.id === id)?.name.ru ?? menu.mods.find((m) => m.id === id)?.name.ru
   const what = () => {
-    if (r.kind === 'modifier') return `${menu.mods.find((m) => m.id === r.id)?.name.ru ?? r.id} (добавка)`
-    if (r.kind === 'product') return product(r.id)
+    if (r.kind === 'modifier') return `${mod(r.id) ?? r.id} (добавка)`
+    if (r.kind === 'product') return product(r.id) ?? r.id
     for (const p of menu.products) {
       const s = p.sizes.find((x) => String(x.id) === r.id)
       if (s) return s.ml ? `${p.name.ru} ${s.ml} мл` : p.name.ru
     }
     return `размер ${r.id}`
   }
+  const via = isObj(e.after) && e.after.via === 'pin' ? ' · через PIN' : ''
+  // what a drink or an add-on entry did: added, an edit (which fields), archive / back, the order
+  const editText = (keys: readonly string[]) => {
+    if (typeof e.after === 'boolean') return e.after ? 'в архив' : 'вернули из архива'
+    if (after && !('name' in after) && typeof after.sort === 'number') return before && typeof before.sort === 'number' && after.sort > before.sort ? 'ниже' : 'выше'
+    if (!before) return 'добавили'
+    const ch = changed(before, after ?? {}, keys)
+    if (!ch.length) return 'сохранили без изменений'
+    const words = ch.filter((c) => c.k !== 'price').map((c) => c.word)
+    const price = ch.some((c) => c.k === 'price') ? `цена ${tenge(Number(before.price))} → ${tenge(Number(after!.price))}` : ''
+    return [words.length ? `изменили ${words.join(', ')}` : '', price].filter(Boolean).join(', ')
+  }
   switch (e.kind) {
     case 'price': return `${what()}: ${typeof e.before === 'number' ? tenge(e.before) : '—'} → ${typeof e.after === 'number' ? tenge(e.after) : '—'}`
-    case 'available': return `${what()}: ${e.after ? 'в наличии' : 'сегодня нет'}`
+    case 'available': return `${what()}: ${availOf(e.after) ? 'в наличии' : 'сегодня нет'}${via}`
     case 'pause': return `Пауза: ${e.after ? 'вкл' : 'выкл'}`
     case 'discount': return `${what()}: ${ruleText(e.before)} → ${ruleText(e.after)}`
+    case 'product': return `Напиток «${product(r.id) ?? named(after) ?? named(before) ?? r.id}»: ${editText(PRODUCT_INPUT)}`
+    case 'modifier': return `Добавка «${mod(r.id) ?? named(after) ?? named(before) ?? r.id}»: ${editText(MOD_INPUT)}`
+    case 'group': return `Группа «${menu.groups[r.id as keyof Menu['groups']]?.name.ru ?? r.id}»: можно выбрать ${String(e.before ?? '—')} → ${String(e.after ?? '—')}`
+    case 'hours': {
+      if (e.ref === 'override') {
+        const o = after && (after.kind === 'closed' || after.kind === 'open_until') ? after : null
+        const t = !o ? 'отменили ручное переключение' : o.kind === 'closed' ? `закрыли ${untilText(o.until)}` : `работать дольше ${untilText(o.until)}`
+        return `Режим работы: ${t}${via}`
+      }
+      const b = before && Array.isArray(before.days) ? before.days : null
+      const a = after && Array.isArray(after.days) ? after.days : []
+      if (!b || b.length !== a.length) return 'Режим работы: график изменён'
+      const days = a.map((_, i) => i).filter((i) => dayKey(b[i]) !== dayKey(a[i]))
+      if (!days.length) return 'Режим работы: сохранили без изменений'
+      if (days.length > 2) return `Режим работы: график изменён (${nDays(days.length)})`
+      return `Режим работы: ${days.map((i) => `${DAYS[i]} ${dayText(b[i])} → ${dayText(a[i])}`).join('; ')}`
+    }
+    case 'pin': return 'PIN бариста: задали новый'
+    case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
     default: return `${e.kind}: ${e.ref ?? ''}`
   }
 }
