@@ -483,8 +483,13 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const wait = leave([...gridEl.current?.querySelectorAll<HTMLElement>('.rib-card') ?? [], ...visible(gridEl.current)])
     swap.current = window.setTimeout(() => {
       flushSync(() => setShownCat(c))
-      // back to the grid that was leaving (a quick tap and return): its cards come back
-      gridEl.current?.querySelectorAll<HTMLElement>('.card').forEach((x) => x.getAnimations().forEach((a) => a.cancel()))
+      // back to the grid that was leaving (a quick tap and return): its cards come back, also the style a second
+      // leave's freeze() wrote into them mid-fade
+      gridEl.current?.querySelectorAll<HTMLElement>('.card, .rib-card').forEach((x) => {
+        x.getAnimations().forEach((a) => a.cancel())
+        x.style.opacity = ''
+        x.style.transform = ''
+      })
       deal(visible(gridEl.current), { dy: 16, duration: 300, stagger: 30 })
     }, wait)
   }

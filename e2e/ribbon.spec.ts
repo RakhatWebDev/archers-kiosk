@@ -73,14 +73,56 @@ test('a sideways swipe scrolls the ribbon and opens nothing', async ({ page }) =
   await expect.poll(() => page.locator('.rib-face').nth(1).evaluate((el) => el.style.transform)).toBe('')
 })
 
-test('at 820×1180 the tabs and the whole first grid row stay on screen under the ribbon', async ({ page }) => {
-  await menu(page)
-  await expect(ribbon(page)).toBeVisible()
-  const nav = (await page.getByRole('navigation', { name: 'Меню' }).boundingBox())!
-  const rib = (await ribbon(page).boundingBox())!
-  const first = (await page.locator('main ul.grid > li').first().boundingBox())!
+/** Where the tabs, the ribbon (named `label`) and the first grid row are; the cart bar's top, or the screen's bottom. */
+async function layout(page: Page, label: string) {
+  const rib = page.getByRole('region', { name: label })
+  await expect(rib).toBeVisible()
+  const bar = page.locator('.cart-bar')
+  return {
+    nav: (await page.getByRole('navigation').last().boundingBox())!,
+    rib: (await rib.boundingBox())!,
+    first: (await page.locator('main ul.grid > li').first().boundingBox())!,
+    bottom: (await bar.count()) ? (await bar.boundingBox())!.y : 1180,
+  }
+}
+
+function onScreen({ nav, rib, first, bottom }: Awaited<ReturnType<typeof layout>>) {
   expect(nav.y).toBeGreaterThanOrEqual(0)
   expect(rib.y).toBeGreaterThanOrEqual(nav.y + nav.height)
   expect(first.y).toBeGreaterThanOrEqual(rib.y + rib.height)
-  expect(first.y + first.height).toBeLessThanOrEqual(1180)
+  expect(first.y + first.height).toBeLessThanOrEqual(bottom)
+}
+
+test('at 820×1180 the tabs and the whole first grid row stay on screen under the ribbon (ru, kk, with the cart bar)', async ({ page }) => {
+  await menu(page)
+  onScreen(await layout(page, 'Хиты и сезонное'))
+  // a cup in the cart: the first row still ends above the bar
+  // the menu's opening is over (until then the held splash takes taps, and Playwright would scroll the menu looking
+  // for a spot to tap, which moves what this test measures)
+  await page.waitForTimeout(1500)
+  await card(page, 'Красная стрела').tap()
+  await expect(page.locator('.cart-bar')).toBeVisible()
+  // the first bar rises from the edge (fx/toCart.ts rise): measured where it comes to rest
+  await expect.poll(() => page.locator('.cart-bar').evaluate((el) => el.getAnimations().length)).toBe(0)
+  const withBar = await layout(page, 'Хиты и сезонное')
+  expect(withBar.bottom).toBeLessThan(1180)
+  onScreen(withBar)
+  // Kazakh: longer tab names, the same promise
+  await tap(page.getByRole('button', { name: /^Қаз/ }).first())
+  onScreen(await layout(page, 'Хиттер мен маусымдық'))
+})
+
+test('a quick tab and back before the swap: the grid and the ribbon come back fully', async ({ page }) => {
+  await menu(page)
+  await expect(ribbon(page)).toBeVisible()
+  await page.waitForTimeout(1000)   // the entrance is over
+  // the swap timer waits on the page clock: paused, the leave fades (real time) run out before the return tap
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+  await page.getByRole('button', { name: 'Лимонады', exact: true }).tap()
+  await page.getByRole('button', { name: 'Кофе', exact: true }).tap()
+  await page.clock.runFor(1000)
+  await page.clock.resume()
+  const opacity = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).opacity)
+  await expect.poll(() => opacity('main ul.grid > li')).toBe('1')
+  await expect.poll(() => opacity('.rib-card')).toBe('1')
 })

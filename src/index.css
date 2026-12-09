@@ -361,8 +361,10 @@ h1, h2 { text-wrap: balance; }
   .rib-name { color: var(--color-on-dark); }
   /* the price as a grid card's chip shows it, on the same cream */
   .rib-price {
-    display: inline-flex; flex-direction: column; align-items: flex-start; padding: .3rem .7rem; line-height: 1.15;
+    display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: .3rem .7rem; line-height: 1.15;
     border-radius: var(--r-sm); background: var(--color-sheet); color: var(--color-ink); white-space: nowrap;
+    /* two rows tall even with one («1 390 ₸» alone), so the names stand on one line across the row */
+    min-height: 3rem;
   }
 
   /* press: every control answers under the finger, in at once and out soft (iOS), with a deeper tone over its fill */
