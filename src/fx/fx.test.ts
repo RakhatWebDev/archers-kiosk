@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { ANCHORS, cover } from './anchors'
+import { ANCHORS, anchorOf, cover } from './anchors'
+import { productById } from '../data'
 import { MAX_PUFFS, plume, plumeHeight, type Geom } from './steam'
 import { DROPS, drops } from './cold'
 
@@ -59,4 +60,13 @@ it('drops stay bounded, on the glass, and a tap lets one run', () => {
   for (const x of d.D) if (x.state === 'slide') x.state = 'rest'
   d.runNearest(190, 160)
   expect(d.D.filter((x) => x.state === 'slide').length).toBe(1)
+})
+
+it('anchorOf: steam and drops only on the bundled photo, none on an uploaded one', () => {
+  const p = productById.latte
+  expect(anchorOf('latte')).toBe(ANCHORS.latte)
+  const was = p.photo
+  p.photo = 'https://x.supabase.co/storage/v1/object/public/menu-photos/latte.webp'
+  try { expect(anchorOf('latte')).toBeUndefined() } finally { p.photo = was }
+  expect(anchorOf('no-such-drink')).toBeUndefined()
 })

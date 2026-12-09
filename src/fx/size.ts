@@ -4,7 +4,7 @@
 // «посадка»; a horizontal drag on the photo sets p 1:1 (STEP px per size, rubber band), the release throws it with
 // «бросок» onto the size the momentum reaches. React renders the gauge, the pill and its label copies; this only moves them.
 // Reduced: no scale, the level and pill jump; the numbers swap with a fade (odometer).
-import { ANCHORS, cover, type Anchor } from './anchors'
+import { anchorOf, cover, type Anchor } from './anchors'
 import { band, snap } from '../gesture'
 import { drag } from './drag'
 import { clamp, lerp, play, reduced, runSpring, SPRING, type Spring, type SpringRun } from './motion'
@@ -52,7 +52,7 @@ export function cupLocal(W: number, H: number, a: Anchor | undefined, kind: Kind
 /** The same point in client px, through the cup's current scale. */
 export function cupPoint(cup: HTMLElement, pid: string, kind: Kind = 'center') {
   const W = cup.offsetWidth, H = cup.offsetHeight
-  const l = cupLocal(W, H, ANCHORS[pid], kind)
+  const l = cupLocal(W, H, anchorOf(pid), kind)
   const r = cup.getBoundingClientRect()
   const k = W ? r.width / W : 1
   return { local: l, x: r.left + (l.x / (W || 1)) * r.width, y: r.top + (l.y / (H || 1)) * r.height, w: l.w * k }
@@ -65,7 +65,7 @@ export function sizeRig(el: Els, o: { pid: string; mls: number[]; size: number; 
   const lv = levels(o.mls.map((m) => m || 1))
   let p = o.size, v = 0, target = o.size, sp: SpringRun | null = null, dragging = false, pitch = 0, from = 0, cur = o.size
   const t0 = performance.now()
-  const base = cupLocal(el.cup.offsetWidth, el.cup.offsetHeight, ANCHORS[o.pid], 'base')
+  const base = cupLocal(el.cup.offsetWidth, el.cup.offsetHeight, anchorOf(o.pid), 'base')
   el.cup.style.transformOrigin = `${base.x.toFixed(1)}px ${base.y.toFixed(1)}px`
   const tiles = () => [...(el.sizes?.querySelectorAll<HTMLElement>('.tile') ?? [])]
 

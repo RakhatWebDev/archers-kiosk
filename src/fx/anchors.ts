@@ -3,10 +3,14 @@
 //   rim   { x, y, w }     hot: centre of the cup's opening and its width — the steam leaves from here
 //   glass { x, y, w, h }  cold: the glass face below the rim (top-left corner and size) — drops form and slide on it
 //   tone 'light'          hot, on a bright background: warm white steam vanishes there, so it is drawn cooler and denser
+import { productById } from '../data'
 
 export type Rim = { x: number; y: number; w: number }
 export type Glass = { x: number; y: number; w: number; h: number }
 export type Anchor = { rim: Rim; tone?: 'light' } | { glass: Glass }
+
+/** The drink's anchor, only on its bundled photo: an uploaded photo (products.photo set) has its cup elsewhere, so no steam or drops. */
+export const anchorOf = (pid: string): Anchor | undefined => (productById[pid]?.photo ? undefined : ANCHORS[pid])
 
 export const ANCHORS: Record<string, Anchor> = {
   espresso: { rim: { x: 0.51, y: 0.45, w: 0.27 }, tone: 'light' },

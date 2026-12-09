@@ -207,7 +207,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
                   <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={reading || busy}
                     onClick={() => { setPhoto({ kind: 'none' }); setBroken(null) }}>Убрать фото</button>
                 )}
-                <p className="a-hint">Лучше вертикальное, напиток по центру. Сожмём до 800 px.</p>
+                <p className="a-hint">Лучше вертикальное, напиток по центру. Сожмём до 800 px. На своём фото пар и капли не показываются.</p>
               </div>
             </div>
             {err('photo')}

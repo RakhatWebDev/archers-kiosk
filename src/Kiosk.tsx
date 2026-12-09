@@ -23,7 +23,7 @@ import { HOLD_ACCEPT_MS, acceptId, acceptOrder, holdAction, leaveShow, notAccept
 import { Drink, Mark } from './Drink'
 import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
-import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
+import { anchorOf, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
 import { carry, centre, local, pour, settleFills, syncFills } from './fx/extras'
 import { Odo } from './Odo'
@@ -1888,7 +1888,7 @@ function DrinkView(props: ViewProps) {
   const lvEl = useRef<SVGGElement>(null)
   const crestEl = useRef<SVGPathElement>(null)
   const rig = useRef<ReturnType<typeof sizeRig> | null>(null)
-  const anchor = ANCHORS[p.id]
+  const anchor = anchorOf(p.id)
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
   // Editing: what «Сохранить» would make of the cart now (the same array: nothing changed, the line keeps its own price;

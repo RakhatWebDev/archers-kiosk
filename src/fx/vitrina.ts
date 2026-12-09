@@ -6,7 +6,7 @@
 // Reduced motion: opacity crossfades, a still list, no tilt, the steam frozen (steam/cold start() draw one frame).
 // rest(true) (the closed splash at night): that same still frame, held: no chapters, no ticker, no steam loop.
 import { productById, PRODUCTS, UI, type Product } from '../data'
-import { ANCHORS } from './anchors'
+import { anchorOf } from './anchors'
 import { steam } from './steam'
 import { cold } from './cold'
 import { clamp, ease, play, reduced, runSpring, SPRING, type SpringRun } from './motion'
@@ -99,7 +99,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
     // the new drink: an arch with the photo, its steam or drops, and a gloss for the tilt
     const card = document.createElement('div') as Card
     card.className = 'm1-card'
-    const a = ANCHORS[p.id]
+    const a = anchorOf(p.id)
     card.innerHTML = `<img src="${esc(o.photo(p, true))}" alt="" draggable="false" style="background-image:url(&quot;${esc(o.photo(p, false))}&quot;)">
       ${a ? `<canvas class="m1-fx${'rim' in a ? ' is-steam' : ''}" aria-hidden="true"></canvas>` : ''}<div class="m1-gloss"></div>`
     const img = card.querySelector('img')!
@@ -129,7 +129,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
   /** The card's steam or drops, live or (at rest) one still frame; a running one is replaced. */
   function mountFx(card: Card) {
     card.fx?.destroy()
-    const a = ANCHORS[card.dataset.pid ?? '']
+    const a = anchorOf(card.dataset.pid ?? '')
     const cv = card.querySelector('canvas')
     card.fx = a && cv ? ('rim' in a ? steam(cv, a.rim, a.tone) : cold(cv, a.glass)) : null
     card.fx?.start(still)
