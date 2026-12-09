@@ -6,15 +6,18 @@ import { almaty } from './discount'
 import { tenge } from './data'
 import { ORDERS_MAX, STATUS_RU, fullTotal, list, type Entry, type OrderLine, type Status } from './orders'
 
-/** The barista card: Russian, big enough to read with the tablet turned at arm's length. children: under the total. */
-export function Receipt({ e, children, className = '' }: { e: Pick<Entry, 'name' | 'here' | 'note' | 'total' | 'saving' | 'no'> & { lines: OrderLine[] }; children?: ReactNode; className?: string }) {
+/**
+ * The barista card: Russian, big enough to read with the tablet turned at arm's length. children: under the total.
+ * flip: the number is laid out for fx/flipboard.ts (the Show): one cell per digit with an empty card for its flaps.
+ */
+export function Receipt({ e, children, className = '', flip = false }: { e: Pick<Entry, 'name' | 'here' | 'note' | 'total' | 'saving' | 'no'> & { lines: OrderLine[] }; children?: ReactNode; className?: string; flip?: boolean }) {
   return (
     <div lang="ru" className={`receipt text-xl md:text-2xl ${className}`}>
       {(e.name || e.no) && (
         // the number calls a guest who gave no name; it stays on the right whatever the name's length
         <p className="flex items-baseline justify-between gap-3 font-display text-[clamp(26px,4.8vw,38px)] leading-tight mb-2">
           <span className="min-w-0 break-words">{e.name}</span>
-          {e.no && <span className="rc-no">№{'\u00a0'}{e.no}</span>}
+          {e.no && (flip ? <FlipNo no={e.no} /> : <span className="rc-no">№{'\u00a0'}{e.no}</span>)}
         </p>
       )}
       <span className={e.here ? 'pill' : 'pill pill-togo'}>{e.here ? 'Здесь' : 'С собой'}</span>
@@ -46,6 +49,24 @@ export function Receipt({ e, children, className = '' }: { e: Pick<Entry, 'name'
       </div>
       {children}
     </div>
+  )
+}
+
+/** The number as flipboard() wants it: the real digits are the text (and the name) from the start; the cards over them
+ *  are decoration. Each cell is as wide as its digit (tabular figures), so nothing moves when the cards go. */
+function FlipNo({ no }: { no: number }) {
+  return (
+    <span className="rc-no" role="img" aria-label={`№ ${no}`}>
+      №{'\u00a0'}
+      <span className="flip">
+        {[...String(no)].map((ch, i) => (
+          <span key={i} className="flip-d" data-ch={ch}>
+            {ch}
+            <span className="flip-card" aria-hidden="true" />
+          </span>
+        ))}
+      </span>
+    </span>
   )
 }
 

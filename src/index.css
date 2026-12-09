@@ -551,6 +551,26 @@ h1, h2 { text-wrap: balance; }
 /* the guest's number on the barista card: wine, beside the name */
 /* Golos, not Prata: Prata draws «1» like «l» */
 .rc-no { flex-shrink: 0; font-family: var(--font-ui); font-weight: 700; color: var(--color-primary); font-variant-numeric: tabular-nums; }
+/* the Show's split-flap number (fx/flipboard.ts): a cell per digit holds the real digit; its card sits over it, exactly
+   its box, so the glyphs on the halves land where the real one is and nothing moves when the cards go. The card's ground
+   is the paper a shade darker with a hinge line, the digits wine as on the card; halves turn on the hinge (transform). */
+.flip-d { position: relative; display: inline-block; }
+.flip-card { position: absolute; inset: 0; perspective: 4em; pointer-events: none; }
+.flip-card:not(.is-on) { display: none; }
+.flip-card::after { /* the hinge */
+  content: ""; position: absolute; z-index: 99; left: .025em; right: .025em; top: 50%; height: 1px; margin-top: -.5px;
+  background: color-mix(in oklab, var(--color-primary) 22%, transparent);
+}
+.flip-h {
+  position: absolute; left: .025em; right: .025em; height: 50%; overflow: hidden; backface-visibility: hidden; /* a hair apart */
+  background: color-mix(in oklab, var(--color-receipt-line) 55%, var(--color-receipt));
+}
+.flip-up { top: 0; transform-origin: 50% 100%; border-radius: .12em .12em 0 0; }
+.flip-lo { top: 50%; transform-origin: 50% 0; border-radius: 0 0 .12em .12em; box-shadow: inset 0 .08em .1em -.06em rgb(0 0 0 / .14); }
+.flip-g { position: absolute; left: -.025em; right: -.025em; height: 200%; text-align: center; }
+.flip-up .flip-g { top: 0; }
+.flip-lo .flip-g { bottom: 0; }
+.flip-s { position: absolute; inset: 0; opacity: 0; background: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / .22)); }
 
 /* the staff screen (src/Staff.tsx): the «Последние заказы» shell with three tabs */
 .ord[role="dialog"]:focus { outline: none; } /* focused on open (Staff.tsx), not a control */

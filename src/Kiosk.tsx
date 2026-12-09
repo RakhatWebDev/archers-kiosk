@@ -38,6 +38,7 @@ import { ease } from './fx/motion'
 import { bowLabel, createAim, type Aim, type Hit } from './fx/aim'
 import { holdBorder, showDraw } from './fx/holdBorder'
 import { reveal, still } from './fx/reveal'
+import { flipboard } from './fx/flipboard'
 import { thanks } from './fx/beans'
 import { vitrina, vitrinaSig } from './fx/vitrina'
 import { deal, enterMenu, leave, movePill, placePill, tint, TONE, visible } from './fx/tabs'
@@ -254,9 +255,15 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     h.world.style.visibility = 'hidden'
     const scr = showScreen.current, scroller = showScroller.current, slot = emblemSlot.current
     if (!scr || !scroller || !slot) return setDetailsHeld(false)
-    revealStop.current = reveal({ screen: scr, scroller, slot, prn: printer.current }, em, {
-      center: h.center, k: h.k, calm: h.calm, onOut: () => setDetailsHeld(false),
+    // the number's split-flap: blank cards now, the flaps once the card is printed (the number is its top line, out last)
+    const flip = flipboard(printer.current?.querySelector<HTMLElement>('.flip'))
+    const stop = reveal({ screen: scr, scroller, slot, prn: printer.current }, em, {
+      center: h.center, k: h.k, calm: h.calm, onOut: () => setDetailsHeld(false), onPrinted: () => flip.play(),
     })
+    revealStop.current = () => {
+      flip.dispose()
+      stop()
+    }
     // the confirm button went inert with the details: focus (and VoiceOver) moves to the thanks line, not to <body>
     showThanks.current?.focus({ preventScroll: true })
   }
@@ -1016,7 +1023,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
               <div ref={printer} className="prn mt-5">
                 <div className="prn-slot" aria-hidden="true" />
                 <div className="prn-feed">
-                  <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines, no: shownNo ?? undefined }), saving, total }}>
+                  <Receipt flip className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines, no: shownNo ?? undefined }), saving, total }}>
                     {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
                     <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
                     {/* a pointer hold of HOLD_ACCEPT_MS (the fill) or a keyboard's click: baristaHold above. The ring round it

@@ -7,6 +7,7 @@
 //   280    the words rise, 70 ms apart (opacity, translateY 18 → 0, 440 out).
 //   420    the order card prints (printer.ts).
 //   reduced: the emblem and the ending cross-fade (320); the card fades in (150).
+//   onPrinted: the card is out (its top line, the number, comes out last), or at once without a printer.
 // Nothing moves after that. dispose() (the Show left mid-way) finishes it at once.
 import { C, D } from './aim'
 import { ease, reduced } from './motion'
@@ -45,7 +46,7 @@ export type RevealParts = {
  * Plays the reveal. em: still(world) taken before the Show rendered; center/k: the target in client px and the box scale
  * at that moment. onOut: the paper is out (the held details can go).
  */
-export function reveal(p: RevealParts, em: ReturnType<typeof still>, o: { center: { x: number; y: number }; k: number; calm?: boolean; onOut: () => void }) {
+export function reveal(p: RevealParts, em: ReturnType<typeof still>, o: { center: { x: number; y: number }; k: number; calm?: boolean; onOut: () => void; onPrinted?: () => void }) {
   const calm = o.calm || reduced()
   const anims: Animation[] = []
   let job: PrintJob | null = null
@@ -94,7 +95,11 @@ export function reveal(p: RevealParts, em: ReturnType<typeof still>, o: { center
     )))
     if (p.prn) job = printReceipt(p.prn, { delay: PRINT_AT })
   }
+  let gone = false
+  if (job) job.finished.then(() => { if (!gone) o.onPrinted?.() })
+  else o.onPrinted?.()
   return function dispose() {
+    gone = true
     for (const a of anims) a.cancel()
     job?.finish()
     end()

@@ -122,6 +122,18 @@ test('a plain tap on «Удерживайте, чтобы заказать» sen
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
 })
 
+// The number is the kiosk's own (orders.ts nextKioskNo: localStorage, per business day), not the server's: the fake's
+// seeded orders do not count, and each test starts with fresh storage, so the first order of the day here is № 1.
+test('the Show\'s number reads «№ 1» for the first order of the day and its flap cards go once it has flipped', async ({ page }) => {
+  await orderUpToShow(page)
+  const no = page.getByRole('img', { name: '№ 1', exact: true })
+  await expect(no).toBeVisible()
+  await expect(no).toHaveAccessibleName('№ 1')
+  await expect(no.locator('.flip-card')).toHaveAttribute('aria-hidden', 'true')
+  await expect(no.locator('.flip-card.is-on')).toHaveCount(0, { timeout: 5000 })   // printed, flipped, settled
+  await expect(no).toHaveText('№\u00a01')
+})
+
 /** How much of a hold button's travelling border is drawn (fx/holdBorder.ts): 0 at rest, 1 once the action fired. */
 const ring = (page: Page, scope: string) =>
   page.locator(`${scope} .hb-p`).evaluate((p) => +(1 - parseFloat(getComputedStyle(p).strokeDashoffset)).toFixed(3))
