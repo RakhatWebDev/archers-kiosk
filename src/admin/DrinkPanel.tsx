@@ -154,7 +154,14 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     },
   }
   // a file dropped anywhere else on the panel (or its scrim) must not open in the tab and lose the edit
-  const keep = (e: DragEvent) => { if (carriesFiles(e.dataTransfer)) e.preventDefault() }
+  // ("not allowed" there; the photo area's own dragover runs first and has already said 'copy')
+  const keep = (e: DragEvent) => {
+    if (!carriesFiles(e.dataTransfer)) return
+    if (e.type === 'dragover' && !e.defaultPrevented) e.dataTransfer.dropEffect = 'none'
+    e.preventDefault()
+  }
+  // reading or saving: the drop is refused, so no «Отпустите…» invitation either
+  const inviting = over && !reading && !busy
 
   async function save() {
     setTried(true)
@@ -223,8 +230,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
         <div className="a-p-body">
           <div className="a-p-sec">
             <h3>Фото</h3>
-            <div className={`a-photo${over ? ' is-over' : ''}`} {...drag}>
-              {over && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
+            <div className={`a-photo${inviting ? ' is-over' : ''}`} {...drag}>
+              {inviting && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
               <div className="a-photo-box">
                 {hasPreview
                   ? <img key={preview} src={preview} alt="" onError={() => setBroken(preview)} />
