@@ -5,7 +5,7 @@
 // only: closing the screen, or the idle reset, forgets it.
 import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
-import { closeNow, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
+import { closeNow, closeNowWarn, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
 import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
@@ -122,7 +122,7 @@ function PinPad({ note, signedOut, onClose, onOpen }: { note: string | null; sig
     <div role="dialog" aria-modal="true" aria-label="Вход для персонала" lang="ru" data-theme="c" className="pin safe fade-in"
       ref={root} tabIndex={-1} onKeyDown={onKey}>
       <div className="pin-top">
-        <button className="btn-outline" onClick={onClose}>Закрыть</button>
+        <button className="btn-outline" onClick={onClose}>Выйти</button>
       </div>
       <div className="pin-main">
         {signedOut && <SignedOutNotice className="pin-out" />}
@@ -180,7 +180,7 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: Ta
         <nav className="seg stf-tabs" aria-label="Разделы">
           {TABS.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => pick(id)}>{label}</button>)}
         </nav>
-        <button className="btn-outline" onClick={onClose}>Закрыть</button>
+        <button className="btn-outline" onClick={onClose}>Выйти</button>
       </header>
       {signedOut && <SignedOutNotice className="stf-msg is-alert" />}
       {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
@@ -267,7 +267,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   const now = serverNow()
   const { hours, override } = status
   const [until, setUntil] = useState(() => longerGuess(hours, override, now))
-  // a button that needs a second tap: «Закрыть сейчас» with no end, «Работать дольше» through the night
+  // a button that needs a second tap: «Закрыть сейчас» (always), «Работать дольше» through the night
   const [sure, setSure] = useState<'close' | 'longer' | null>(null)
   const manual = overrideActive(override, now)
   // the old admin «Пауза» (kiosk_paused): only the admin lifts it
@@ -284,7 +284,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   // every day 24h: no next opening, so «Закрыть сейчас» lasts until someone presses «Отменить»
   const forever = closeNow(hours, now)?.until === null
   async function close() {
-    if (forever && sure !== 'close') return setSure('close')
+    if (sure !== 'close') return setSure('close')
     setSure(null)
     await save('close', 'staff_set_override', { p_override: closeNow(hours, serverNow()) }, 'Киоск закрыт')
   }
@@ -306,7 +306,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
           <p className="stf-hint">{forever
             ? 'По графику киоск работает круглосуточно, поэтому сам он не откроется: только по кнопке «Отменить» здесь или в админке.'
             : 'Киоск перестанет принимать новые заказы до следующего открытия по графику.'} Начатый заказ гость заканчивает.</p>
-          {sure === 'close' && <p className="stf-warn" role="alert">Киоск будет закрыт, пока кто-нибудь не нажмёт «Отменить». Закрыть?</p>}
+          {sure === 'close' && <p className="stf-warn" role="alert">{closeNowWarn(hours, now)}</p>}
           <div className="stf-acts">
             <button className="btn-primary" aria-busy={busy === 'close' || undefined} disabled={!!busy} onClick={() => void close()}>
               {sure === 'close' ? 'Да, закрыть' : 'Закрыть сейчас'}

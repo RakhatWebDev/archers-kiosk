@@ -170,6 +170,23 @@ describe('«Закрыть сейчас» и «Работать дольше» (
     expect(H.closeNow(H.ALWAYS_OPEN, MON(10))).toEqual({ kind: 'closed', until: null })
     expect(H.closeNow(null, MON(10))).toEqual({ kind: 'closed', until: null })
   })
+  it('подтверждение «Закрыть сейчас» говорит, до какого времени гости не смогут заказывать', () => {
+    expect(H.closeNowUntil(week, MON(10))).toBe('08:00 завтра')
+    expect(H.closeNowWarn(week, MON(10))).toBe('Гости не смогут заказывать до 08:00 завтра. Закрыть?')
+    expect(H.closeNowWarn(week, TUE(1))).toBe('Гости не смогут заказывать до 08:00 сегодня. Закрыть?')
+    expect(H.closeNowWarn(week, SAT(23))).toBe('Гости не смогут заказывать до 08:00 в понедельник. Закрыть?')
+    const tueOnly = { days: [closed, open(540, 1200), closed, closed, closed, closed, closed] }
+    expect(H.closeNowWarn(tueOnly, TUE(12))).toBe('Гости не смогут заказывать до 09:00 во вторник. Закрыть?')
+    // the splash says the same moment once closed
+    expect(H.closedText(week, MON(23), 'ru', H.closeNow(week, MON(23)))).toBe('Мы закрыты. Откроемся завтра в 08:00')
+    expect(H.closeNowWarn(week, MON(23))).toBe('Гости не смогут заказывать до 08:00 завтра. Закрыть?')
+  })
+  it('подтверждение «Закрыть сейчас» при круглосуточном графике — до отмены', () => {
+    const forever = 'Киоск будет закрыт, пока кто-нибудь не нажмёт «Отменить». Закрыть?'
+    expect(H.closeNowUntil(H.ALWAYS_OPEN, MON(10))).toBeNull()
+    expect(H.closeNowWarn(H.ALWAYS_OPEN, MON(10))).toBe(forever)
+    expect(H.closeNowWarn(null, MON(10))).toBe(forever)
+  })
   it('«Работать дольше: до …» — до ближайшего наступления этого времени', () => {
     expect(H.workLonger(MON(23), 60)).toEqual({ kind: 'open_until', until: new Date(TUE(1)).toISOString() })
     expect(H.workLonger(MON(23), 23 * 60 + 30)).toEqual({ kind: 'open_until', until: new Date(MON(23, 30)).toISOString() })

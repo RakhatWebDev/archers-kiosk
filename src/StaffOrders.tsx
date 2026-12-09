@@ -103,7 +103,7 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
               Все заказы
             </button>
             <span className="ord-when">{almaty(o.at).hm} <Chip s={o.status} /></span>
-            <button className="btn-outline" onClick={onClose}>Закрыть</button>
+            <button className="btn-outline" onClick={onClose}>Выйти</button>
           </div>
           <div className="ord-card">
             <Receipt e={o}>

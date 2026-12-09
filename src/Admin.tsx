@@ -5,7 +5,7 @@ import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
 import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, refusedToCheck, report, type Call, type NotAccepted, type ReportRow, type SendFailed } from './adminMath'
-import { closeNow as closeNowOverride, overrideActive } from './hours'
+import { closeNow as closeNowOverride, closeNowUntil, overrideActive } from './hours'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
 import DrinkPanel, { type RawProduct } from './admin/DrinkPanel'
@@ -108,11 +108,14 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const actions: HoursActions = {
     async closeNow() {
       if (!data) return
-      const o = closeNowOverride(data.hours, serverNow())
+      const t = serverNow()
+      const o = closeNowOverride(data.hours, t)
+      const until = closeNowUntil(data.hours, t)
       if (!(await ask({
         title: 'Закрыть киоск сейчас?',
-        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${o?.until
-          ? 'Киоск откроется сам по графику.' : 'По графику киоск работает круглосуточно, поэтому он откроется, только когда вы нажмёте «Отменить закрытие».'}`,
+        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${until
+          ? `Новые заказы не принимаются до ${until}, потом киоск откроется сам по графику.`
+          : 'По графику киоск работает круглосуточно, поэтому он откроется, только когда вы нажмёте «Отменить закрытие».'}`,
         yes: 'Закрыть',
       }))) return
       const was = inForce()

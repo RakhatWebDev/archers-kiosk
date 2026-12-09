@@ -201,9 +201,29 @@ export function longerGuess(h: Hours | null, o: Override, t: number | Date): num
 export function closedText(h: Hours | null, t: number | Date, lang: Lang, o: Override = null): string {
   const next = reopensAt(h, o, t)
   if (next === null) return CLOSED[lang]
+  return `${CLOSED[lang]}. ${WHEN[lang][2](dayWord(t, next, lang), almaty(next).hm)}`
+}
+
+/** The day of `next` as seen at t: «сегодня», «завтра» or «в пятницу» (by the calendar, as the splash says it). */
+function dayWord(t: number | Date, next: number, lang: Lang): string {
   const a = almaty(t), b = almaty(next)
   const days = Math.round((Date.UTC(b.y, b.m - 1, b.day) - Date.UTC(a.y, a.m - 1, a.day)) / 86400000)
-  const [today, tomorrow, say] = WHEN[lang]
-  const day = days === 0 ? today : days === 1 ? tomorrow : WEEKDAY[lang][b.dow]
-  return `${CLOSED[lang]}. ${say(day, b.hm)}`
+  const [today, tomorrow] = WHEN[lang]
+  return days === 0 ? today : days === 1 ? tomorrow : WEEKDAY[lang][b.dow]
+}
+
+/**
+ * Until when a «Закрыть сейчас» at t keeps guests from ordering, in staff Russian: «08:00 завтра», «09:00 во вторник».
+ * Judged on the override the button would set, so it matches what the splash will say. null = until cancelled.
+ */
+export function closeNowUntil(h: Hours | null, t: number | Date): string | null {
+  const next = reopensAt(h, closeNow(h, t), t)
+  return next === null ? null : `${almaty(next).hm} ${dayWord(t, next, 'ru')}`
+}
+
+/** The staff screen's question before «Закрыть сейчас» at t: until when guests cannot order. */
+export function closeNowWarn(h: Hours | null, t: number | Date): string {
+  const until = closeNowUntil(h, t)
+  return until === null ? 'Киоск будет закрыт, пока кто-нибудь не нажмёт «Отменить». Закрыть?'
+    : `Гости не смогут заказывать до ${until}. Закрыть?`
 }
