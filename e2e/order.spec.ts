@@ -1,8 +1,8 @@
 // One guest order through the kiosk, end to end, on the dev server's #/dev-kiosk (the in-memory fake DB): splash →
-// size chip → cart → «Оформить» → details → «Показать бариста» → «Бариста: принято» → thank-you → splash, then the
+// size chip → cart → «Оформить» → details → «Показать бариста» → «Бариста: удерживайте» → thank-you → splash, then the
 // fake holds the order once. The offline variant keeps it in the outbox until the browser is back online.
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { ARM_MS } from '../src/orderFlow'
+import { HOLD_ACCEPT_MS } from '../src/orderFlow'
 
 const OUTBOX = 'ak.outbox.v1'
 const NAME = 'Ана'
@@ -20,15 +20,14 @@ const queued = (page: Page) =>
   page.evaluate((key) => (JSON.parse(localStorage.getItem(key) ?? '[]') as { fn: string; args: { p_id: string; p_name: string | null } }[])
     .filter((j) => j.fn === 'place_order').map((j) => ({ id: j.args.p_id, name: j.args.p_name })), OUTBOX)
 
-/**
- * The barista's accept: the one place that knows the gesture. «Бариста: принято» answers only ARM_MS after the Show
- * opened, so the page clock jumps past that instead of a 15 s wait; then one tap.
- */
+const BARISTA = 'Бариста: удерживайте'
+
+/** The barista's accept: the one place that knows the gesture. One finger holds the button past HOLD_ACCEPT_MS. */
 async function acceptAsBarista(page: Page) {
-  await page.clock.fastForward(ARM_MS + 1_000)
-  const button = page.getByRole('button', { name: 'Бариста: принято' })
-  await expect(button).toHaveAttribute('aria-disabled', 'false')
-  await button.click()
+  await page.getByRole('button', { name: BARISTA, exact: true }).hover()   // waits until the printed card has stopped
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_ACCEPT_MS + 100)
+  await page.mouse.up()
 }
 
 /**
@@ -43,7 +42,7 @@ async function tap(target: Locator) {
 
 /** From a fresh page to the Show: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
 async function orderUpToShow(page: Page) {
-  await page.clock.install()   // time flows as usual; acceptAsBarista jumps it
+  await page.clock.install()   // time flows as usual; the tests jump it past a sync tick
   await page.goto('/#/dev-kiosk')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await tap(button('Русский'))
@@ -54,7 +53,7 @@ async function orderUpToShow(page: Page) {
   for (const key of NAME.toUpperCase()) await tap(button(key))   // the keycaps carry capitals; the case is CSS
   await tap(button(/^Показать бариста · 1 190 ₸/))
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
-  await expect(button('Бариста: принято')).toBeVisible()
+  await expect(button(BARISTA)).toBeVisible()
 }
 
 /** After the thank-you the kiosk is back on the splash. */
@@ -75,6 +74,22 @@ test('an order goes from the splash to the fake DB once', async ({ page }) => {
   expect(await queued(page)).toEqual([])
   await page.clock.fastForward('05:01')   // the next sync tick sends nothing again
   expect(await added(page, before)).toHaveLength(1)
+})
+
+test('a plain tap on «Бариста: удерживайте» accepts nothing; a hold after it accepts once', async ({ page }) => {
+  await orderUpToShow(page)
+  const before = await orders(page)
+  const button = page.getByRole('button', { name: BARISTA, exact: true })
+  await button.click()
+  await button.click({ delay: HOLD_ACCEPT_MS / 2 })   // a long tap is not a hold either
+  await page.waitForTimeout(HOLD_ACCEPT_MS + 300)
+  await expect(page.getByText(`${NAME}, заказ принят`)).toHaveCount(0)
+  await expect(button).toBeVisible()
+  expect(await queued(page)).toEqual([])
+  expect(await added(page, before)).toEqual([])
+  await acceptAsBarista(page)
+  await thanksThenSplash(page)
+  await expect.poll(() => added(page, before)).toEqual([{ id: expect.any(String), name: NAME }])
 })
 
 test('offline, the order waits in the outbox and is sent once when the kiosk is back online', async ({ page, context }) => {

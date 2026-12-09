@@ -19,7 +19,7 @@ import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
 import { signedBackIn } from './gate'
-import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
+import { HOLD_ACCEPT_MS, acceptId, acceptOrder, holdAction, leaveShow, notAccepted, showNo, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
 import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
@@ -44,7 +44,7 @@ import { deal, enterMenu, leave, movePill, placePill, tint, TONE, visible } from
 type Screen = 'splash' | 'menu' | 'cart' | 'details' | 'show'
 const IDLE_MS = 60_000 // no touches → "still there?"
 const IDLE_COUNT = 15 // seconds before the order resets
-const SHOW_MS = 120_000 // barista screen without «Принято» asks «Вы ещё здесь?», then returns to the splash
+const SHOW_MS = 120_000 // barista screen without an accept asks «Вы ещё здесь?», then returns to the splash
 const HOLD_MS = 1500 // hold the logo this long for the staff PIN pad
 const OPEN_TICK_MS = 30_000 // how often the idle splash looks whether the coffee shop opened or closed
 const PRICE_TICK_MS = 15_000 // how often the kiosk looks whether a discount window opened or closed
@@ -111,7 +111,6 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const [here, setHere] = useState<boolean | null>(null) // the guest answers; no default (audit 13)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
-  const [armed, setArmed] = useState(false)
   const [idle, setIdle] = useState<number | null>(null)
   const [askClear, setAskClear] = useState(false)
   const [added, setAdded] = useState<{ key: string; name: Product['name']; ml?: number } | null>(null) // the last quick add, for the undo toast
@@ -131,11 +130,11 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const entryId = useRef<string | null>(null)
   const shownAt = useRef(0)
   const exitWhy = useRef<ExitWhy>('timeout')
-  // S4a: true while «Бариста: принято» plays out on the Show; the pruning effect never bounces that Show to the cart.
-  // A ref, so «Принято» records once: two clicks in one task both see the old render, the ref flips at once.
+  // S4a: true while the barista's accept plays out on the Show; the pruning effect never bounces that Show to the cart.
+  // A ref, so the accept records once: a lift and a keyboard click in one task both see the old render, the ref flips at once.
   const accepting = useRef(false)
-  // «Бариста: принято» could not queue the order: the Show stays and says so (orderFlow.ts acceptOrder)
-  // failed «Бариста: принято» taps (0 = none): each one re-mounts the alert, so a repeated failure is announced again
+  // «Бариста: удерживайте» could not queue the order: the Show stays and says so (orderFlow.ts acceptOrder)
+  // failed accepts (0 = none): each one re-mounts the alert, so a repeated failure is announced again
   const [saveFailed, setSaveFailed] = useState(0)
   const prevScreen = useRef<Screen>('splash')
   const onlyBarista = useRef<HTMLParagraphElement>(null)
@@ -166,7 +165,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const hush = () => (quiet.current = performance.now())
   const t = (k: keyof typeof UI) => UI[k][lang]
   // S4a: the bow «Прицел» lives in Details (fx/aim.ts). When its close-up is done the Show renders over the details,
-  // which stay mounted (held, inert) under m8's opening paper; m9's thank-you plays on the Show after «Бариста: принято».
+  // which stay mounted (held, inert) under m8's opening paper; m9's thank-you plays on the Show after the barista's accept.
   const [detailsHeld, setDetailsHeld] = useState(false)
   const [thanking, setThanking] = useState(false)
   const screenNow = useRef<Screen>('splash')
@@ -261,7 +260,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     showThanks.current?.focus({ preventScroll: true })
   }
 
-  // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for «Принято»,
+  // A screen change the guest makes crossfades (iPadOS 18) instead of cutting dark ↔ light. Never for the accept,
   // reset(), the idle reset or pruning: those keep plain setScreen and change at once.
   function go(s: Screen, also?: () => void) {
     if (!('startViewTransition' in document)) {
@@ -399,7 +398,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
 
   useEffect(() => void hush(), [screen, open])
 
-  // no «Бариста: принято» in SHOW_MS: «Вы ещё здесь?»; «Продолжить» bumps showRound and the wait starts over
+  // no accept in SHOW_MS: «Вы ещё здесь?»; «Продолжить» bumps showRound and the wait starts over
   useEffect(() => {
     if (screen !== 'show' || thanking) return
     const tm = setTimeout(() => setIdle(IDLE_COUNT), SHOW_MS)
@@ -421,7 +420,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const showOrder = useRef<Omit<AcceptInput, 'id' | 'no'>>({ lines: [], name: '', here: false, note: '' })
   useEffect(() => void (showOrder.current = { lines, name, here: !!here, note }))
   // The Show appears: it goes into «Последние заказы». Leaving it: to the cart is «изменён», anything else «не принят»
-  // (refused after «Бариста: принято»: accepted is final), and an unaccepted order is logged for the admin report.
+  // (refused after the accept: accepted is final), and an unaccepted order is logged for the admin report.
   useEffect(() => {
     const prev = prevScreen.current
     prevScreen.current = screen
@@ -441,16 +440,8 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
       }
     }
   }, [screen])
-  // «Бариста: принято» answers ARM_MS after the Show appeared (tapAction); this only draws it. Keyed on the screen only:
-  // «Продолжить» after the Show's idle dialog does not lock the button again.
-  useEffect(() => {
-    if (screen !== 'show') return
-    const arm = setTimeout(() => setArmed(true), Math.max(0, shownAt.current + ARM_MS - clock()))
-    return () => {
-      clearTimeout(arm)
-      setArmed(false) // disarm on leaving: a return visit must not draw its first frame with «Принято» enabled
-    }
-  }, [screen])
+  // a hold on «Бариста: удерживайте» dies with the screen it started on: no late accept, no press left half-tracked
+  useEffect(() => () => endPress(), [screen])
   // A re-read menu may have dropped the open category: show the first one instead of crashing.
   const curCat = CATS.find((c) => c.id === cat) ?? CATS[0]
   const gridCat = CATS.find((c) => c.id === shownCat) ?? CATS[0]
@@ -703,30 +694,70 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   // whatever closed the sheet (an add, a reset, a re-read): no field or hidden photo is left behind
   useEffect(() => void (!open && settleMorph()), [open])
 
-  // «Бариста: принято». Locked: nothing is recorded, the line above the button nudges instead. Unlocked: FIRST the order
-  // is queued (once), then m9's thank-you plays (no idle, no Show timer, no pruning bounce; its layer swallows taps) and
-  // hands back to the splash at 3.3 s. Not queued (storage full): no thank-you, the Show stays and says so.
-  function accepted(e: ME<HTMLButtonElement>) {
-    const act = tapAction({ shownAt: shownAt.current, accepting: accepting.current }, clock())
-    if (act === 'nudge') return nudge(onlyBarista.current, calm())
-    if (act === 'ignore') return
+  // «Бариста: удерживайте»: one finger held HOLD_ACCEPT_MS accepts while the fill inside the button shows the time (a
+  // guest tapping on, with one finger or two, never does). An early lift nudges the line above; sliding off (> 10 px), a
+  // cancel, a lost capture or a second finger drop the press quietly. The click after a pointer press never acts: only
+  // a keyboard's or VoiceOver's click (detail 0) accepts, at once.
+  const press = useRef({ id: null as number | null, x: 0, y: 0, at: 0, timer: 0 })
+  const acceptBtn = useRef<HTMLButtonElement>(null)
+  function endPress(keepFill = false) {
+    clearTimeout(press.current.timer)
+    press.current.id = null
+    if (!keepFill) delete acceptBtn.current?.dataset.hold
+  }
+  function pressDown(e: PE<HTMLButtonElement>) {
+    const p = press.current
+    if (p.id !== null) return endPress() // a second finger: never an accept
+    if (e.button > 0 || accepting.current) return
+    Object.assign(p, { id: e.pointerId, x: e.clientX, y: e.clientY, at: clock() })
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* a scripted pointer has nothing to capture */ }
+    e.currentTarget.dataset.hold = ''
+    p.timer = window.setTimeout(() => pressEnd(HOLD_ACCEPT_MS), HOLD_ACCEPT_MS)
+  }
+  function pressEnd(heldMs: number) {
+    const { x, y } = press.current
+    const act = holdAction({ accepting: accepting.current, heldMs })
+    endPress(act === 'accept')
+    if (act === 'nudge') nudge(onlyBarista.current, calm())
+    if (act === 'accept') accepted({ x, y })
+  }
+  const pressOff = (e: PE<HTMLButtonElement>) => void (e.pointerId === press.current.id && endPress())
+  const baristaHold = {
+    onPointerDown: pressDown,
+    onPointerMove: (e: PE<HTMLButtonElement>) => {
+      const p = press.current
+      if (e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress()
+    },
+    onPointerUp: (e: PE<HTMLButtonElement>) => void (e.pointerId === press.current.id && pressEnd(clock() - press.current.at)),
+    onPointerCancel: pressOff,
+    onLostPointerCapture: pressOff,
+    onClick: (e: ME<HTMLButtonElement>) => void (e.detail === 0 && holdAction({ accepting: accepting.current, heldMs: HOLD_ACCEPT_MS }) === 'accept' && accepted(null)),
+    onContextMenu: (e: ME<HTMLButtonElement>) => e.preventDefault(), // a long press is the gesture, not a menu
+  }
+
+  // The accept: FIRST the order is queued (once), then m9's thank-you plays from the finger (the button's centre for a
+  // keyboard) with no idle, no Show timer, no pruning bounce (its layer swallows taps), and hands back to the splash at
+  // 3.3 s. Not queued (storage full): no thank-you, the fill drops, the Show stays and says so.
+  function accepted(at: { x: number; y: number } | null) {
+    const button = acceptBtn.current
+    if (!button) return
     accepting.current = true
     const r = acceptOrder({ id: acceptId(entryId.current, uuid), lines, name, here: here!, note, no: orderNo.current ?? undefined }, acceptDeps) // here is set: «Показать бариста» needs it
     if (!r.ok) {
       accepting.current = false
+      delete button.dataset.hold
       return setSaveFailed((n) => n + 1)
     }
     setSaveFailed(0)
     setIdle(null)
     setThanking(true)
-    const b = e.currentTarget.getBoundingClientRect()
-    const key = e.detail === 0 // Enter / VoiceOver: from the button's centre
+    const b = button.getBoundingClientRect()
     const scr = showScreen.current
     if (!scr) return reset()
     thanksStop.current = thanks({
-      screen: scr, button: e.currentTarget, lang,
+      screen: scr, button, lang,
       text: name.trim() ? fill(t('orderInName'), { n: name.trim() }) : t('orderIn'),
-      x: key ? b.left + b.width / 2 : e.clientX, y: key ? b.top + b.height / 2 : e.clientY,
+      x: at?.x ?? b.left + b.width / 2, y: at?.y ?? b.top + b.height / 2,
       commit: () => flushSync(reset),
     })
   }
@@ -975,22 +1006,22 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
                   <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines, no: shownNo ?? undefined }), saving, total }}>
                     {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
                     <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
-                    {/* never disabled: a locked tap must reach accepted() to nudge the line above. The fill shows ARM_MS. */}
+                    {/* a pointer hold of HOLD_ACCEPT_MS (the fill) or a keyboard's click: baristaHold above */}
                     <button
+                      ref={acceptBtn}
                       lang="ru"
-                      onClick={accepted}
-                      aria-disabled={!armed}
-                      className="btn-primary w-full min-h-18 text-2xl mt-2"
-                      style={{ '--arm': `${ARM_MS}ms` } as CSSProperties}
+                      {...baristaHold}
+                      className="btn-primary hold-accept w-full min-h-18 text-2xl mt-2"
+                      style={{ '--hold': `${HOLD_ACCEPT_MS}ms` } as CSSProperties}
                     >
-                      Бариста: принято
+                      Бариста: удерживайте
                     </button>
                     {/* not queued (storage full): the barista takes the order from this screen */}
                     {saveFailed > 0 && <p key={saveFailed} role="alert" lang={lang} className="text-primary font-semibold text-center mt-2">{t('saveFailed')}</p>}
                   </Receipt>
                 </div>
               </div>
-              {/* SHOW_MS still runs (then «Вы ещё здесь?»), but its bar stays hidden: the 15 s fill is the one bar here (m8) */}
+              {/* SHOW_MS still runs (then «Вы ещё здесь?»), but its bar stays hidden: the hold fill is the one bar here (m8) */}
               <div className="countdown mt-5 invisible" aria-hidden="true">
                 <span key={showRound} style={{ '--d': `${SHOW_MS}ms` } as CSSProperties} />
               </div>

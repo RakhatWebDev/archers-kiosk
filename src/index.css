@@ -287,17 +287,19 @@ h1, h2 { text-wrap: balance; }
     padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left;
     background: var(--color-receipt); border: 1px solid var(--color-receipt-line); box-shadow: var(--shadow-float);
   }
-  /* «Бариста: принято» shows its ARM_MS wait (--arm from the TS constant) as the real wine filling a pale button, so the end of the
-     fill is the armed button itself: no fade, no colour swap when it enables */
+  /* «Бариста: удерживайте»: the real wine fills a pale button while one finger holds it (--hold, HOLD_ACCEPT_MS from the
+     TS constant), so a full fill is the accept; a lift or a cancel snaps it back at once. The hold is the button's own:
+     no callout, no text selection, no browser pan under it */
   .receipt .btn-primary { position: relative; overflow: hidden; isolation: isolate; transition: transform var(--m-out) var(--ease-out); }
-  .receipt .btn-primary[aria-disabled="true"] {
-    opacity: 1 !important; /* !important: the unlayered locked-button fade would otherwise win over this layer */
+  .receipt .hold-accept {
     background: color-mix(in oklab, var(--btn-bg) 35%, var(--color-receipt));
+    -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none;
   }
-  .receipt .btn-primary[aria-disabled="true"]::before {
+  .receipt .hold-accept::before {
     content: ""; position: absolute; inset: 0; z-index: -1; background: var(--btn-bg);
-    transform-origin: left; animation: arm var(--arm) linear forwards;
+    transform: scaleX(0); transform-origin: left;
   }
+  .receipt .hold-accept[data-hold]::before { transform: none; transition: transform var(--hold) linear; }
   /* SHOW_MS as a bar on the compositor (--d from the TS constant), over a track the barista can see */
   .countdown { height: 6px; border-radius: var(--r-pill); background: var(--line-ctl); overflow: hidden; }
   .countdown > span { display: block; height: 100%; background: var(--color-primary); transform-origin: left; animation: countdown var(--d) linear; }
@@ -487,7 +489,7 @@ h1, h2 { text-wrap: balance; }
 .rc-sum { display: grid; gap: 2px; margin-bottom: 6px; font-size: 20px; color: var(--color-muted); }
 .rc-sum p { display: flex; justify-content: space-between; gap: 12px; }
 
-/* the Show: the guest reads who taps «Бариста: принято»; a locked tap nudges this line */
+/* the Show: the guest reads who holds «Бариста: удерживайте»; a short press nudges this line */
 .barista-only { margin-top: 20px; text-align: center; font-size: 1.25rem; color: var(--color-muted); }
 /* details: until «Здесь / С собой» is picked */
 .pick-where { margin-bottom: 10px; text-align: center; color: var(--color-on-dark-2); font-weight: 500; }
@@ -783,7 +785,6 @@ h1, h2 { text-wrap: balance; }
 .odo-suffix { white-space: pre; }
 
 @keyframes countdown { from { transform: scaleX(0); } }
-@keyframes arm { from { transform: scaleX(0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
@@ -798,9 +799,9 @@ h1, h2 { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .steam { display: none; }
-  /* time, not motion: the barista's 2-minute bar and the «Принято» arming fill keep their real length */
+  /* time, not motion: the barista's 2-minute bar and the «Бариста» hold fill keep their real length */
   .countdown > span { animation-duration: var(--d) !important; }
-  .receipt .btn-primary::before { animation-duration: var(--arm) !important; }
+  .receipt .hold-accept[data-hold]::before { transition-duration: var(--hold) !important; }
   /* a press is only the deeper tone: nothing scales, a card photo darkens instead of leaning in */
   :root { --press-scale: 1; --press-wide: 1; --lean: 1; }
   .card-photo:active:not(:disabled, [aria-disabled="true"]) img, li:has(> .card-name:active:not(:disabled, [aria-disabled="true"])) .card-photo img { filter: brightness(.9); }

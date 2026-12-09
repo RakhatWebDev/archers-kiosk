@@ -1,10 +1,10 @@
-// The Show → «Бариста: принято» → thank-you decisions, out of Kiosk.tsx so they can be tested. Pure: Kiosk.tsx wires
+// The Show → «Бариста: удерживайте» → thank-you decisions, out of Kiosk.tsx so they can be tested. Pure: Kiosk.tsx wires
 // them to the outbox (sync.ts), the history (orders.ts) and the screen.
 import type { CartLine } from './data'
 import type { Entry } from './orders'
 
-/** «Бариста: принято» waits this long after the Show opens: the guest must not accept their own order by tapping on. */
-export const ARM_MS = 15_000
+/** «Бариста: удерживайте» accepts only after this long a hold: a guest tapping on (one finger or two) never accepts. */
+export const HOLD_ACCEPT_MS = 1000
 
 /** What a place_order job is built from (sync.ts accept). id: the Show's history entry, so «Последние заказы» and the
  *  server's p_id are the same order. */
@@ -22,7 +22,7 @@ export type AcceptDeps = {
 }
 
 /**
- * «Бариста: принято» on the Show and «Принять» in «Последние заказы»: the one accept path. FIRST the job is queued;
+ * «Бариста: удерживайте» on the Show and «Принять» in «Последние заказы»: the one accept path. FIRST the job is queued;
  * only a job that was written marks the history «принят», so the guest never sees a thank-you (nor staff «принят») for
  * an order that is not in the outbox. A history write that fails after the job was queued does not fail the accept:
  * the order is on its way to the server, and orders.ts keeps this session's history in memory. Never throws.
@@ -45,10 +45,11 @@ export function acceptOrder(o: AcceptInput, deps: AcceptDeps): AcceptResult {
   return { ok: true, id }
 }
 
-/** A tap on «Бариста: принято»: before ARM_MS the line above nudges; then it accepts; while the thank-you plays, nothing. */
-export function tapAction(s: { shownAt: number; accepting: boolean }, now: number): 'nudge' | 'accept' | 'ignore' {
+/** A press on «Бариста: удерживайте» that ended after heldMs: a full hold accepts, a shorter one nudges the line above;
+ *  while the thank-you plays, nothing. */
+export function holdAction(s: { accepting: boolean; heldMs: number }): 'nudge' | 'accept' | 'ignore' {
   if (s.accepting) return 'ignore'
-  return now - s.shownAt >= ARM_MS ? 'accept' : 'nudge'
+  return s.heldMs >= HOLD_ACCEPT_MS ? 'accept' : 'nudge'
 }
 
 /** The guest's number: taken when the Show first opens, kept through «Изменить заказ»; reset() clears `kept`. */

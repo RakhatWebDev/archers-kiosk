@@ -158,7 +158,7 @@ function beans(canvas: HTMLCanvasElement, w: number, h: number): Loop | null {
 
 export type Thanks = {
   screen: HTMLElement // the Show's outer layer (positioned): the thank-you layer goes in here
-  button: HTMLElement // «Бариста: принято»
+  button: HTMLElement // «Бариста: удерживайте»
   x: number // the touch, client px (keyboard / VoiceOver: the button's centre)
   y: number
   text: string // «{Имя}, заказ принят» / «Заказ принят», in the guest's language

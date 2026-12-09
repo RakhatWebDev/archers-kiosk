@@ -786,7 +786,7 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
             {tile('Средний чек', r.avg === null ? '—' : tenge(r.avg))}
             {canDiscount && tile('Скидки', r.discount ? `−${tenge(r.discount)}` : '0 ₸', `чашек со скидкой: ${r.discountCups}`)}
             {canDiscount && tile('Расхождения цены', String(r.mismatch), 'сумма киоска ≠ сумма сервера')}
-            {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не нажал «Принято»')}
+            {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не принял заказ')}
             {tile('Не сохранены сервером', unsaved ? String(r.notSaved) : '—', 'сервер не принял заказ')}
           </div>
           {r.top.length > 0 ? (

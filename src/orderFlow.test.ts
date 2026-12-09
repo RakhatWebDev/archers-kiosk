@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput } from './orderFlow'
+import { HOLD_ACCEPT_MS, acceptId, acceptOrder, holdAction, leaveShow, notAccepted, showNo, type AcceptDeps, type AcceptInput } from './orderFlow'
 import { ORDERS_KEY, list, mark, nextKioskNo, record, snapshot } from './orders'
 import { SEED, UI, addLine, setMenu, type CartLine } from './data'
 import { bizDay } from './discount'
@@ -113,14 +113,13 @@ it('acceptOrder: the queue answers with its own id (a recovered order keeps the 
   expect(d.mark).toHaveBeenCalledWith('from-queue')
 })
 
-it('tapAction: «Бариста: принято» nudges for ARM_MS after the Show opened, then accepts; nothing while the thank-you plays', () => {
-  expect(ARM_MS).toBe(15_000)
-  const t0 = 1_000_000
-  expect(tapAction({ shownAt: t0, accepting: false }, t0)).toBe('nudge')
-  expect(tapAction({ shownAt: t0, accepting: false }, t0 + ARM_MS - 1)).toBe('nudge')
-  expect(tapAction({ shownAt: t0, accepting: false }, t0 + ARM_MS)).toBe('accept')
-  expect(tapAction({ shownAt: t0, accepting: false }, t0 + 10 * ARM_MS)).toBe('accept')
-  expect(tapAction({ shownAt: t0, accepting: true }, t0 + ARM_MS)).toBe('ignore')
+it('holdAction: «Бариста: удерживайте» accepts after a 1 s hold, a shorter press nudges; nothing while the thank-you plays', () => {
+  expect(HOLD_ACCEPT_MS).toBe(1000)
+  expect(holdAction({ accepting: false, heldMs: 0 })).toBe('nudge')
+  expect(holdAction({ accepting: false, heldMs: 999 })).toBe('nudge')
+  expect(holdAction({ accepting: false, heldMs: 1000 })).toBe('accept')
+  expect(holdAction({ accepting: false, heldMs: 5000 })).toBe('accept')
+  expect(holdAction({ accepting: true, heldMs: 5000 })).toBe('ignore')
 })
 
 it('showNo: the number is taken when the Show first opens and kept through «Изменить заказ»', () => {

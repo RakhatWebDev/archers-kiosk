@@ -129,7 +129,7 @@ export type Report = {
   discount: number      // Σ (base − discounted base)·qty: what the guests saved
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
-  notAccepted: number   // Shows that ended without «Бариста: принято», less those accepted later
+  notAccepted: number   // Shows that ended without «Бариста: удерживайте», less those accepted later
   notSaved: number      // orders the server refused (send_failed), less those it stored since
 }
 

@@ -389,7 +389,7 @@ export const UI = {
   aimFull: l('Отпустите!', 'Жіберіңіз!', 'Let go!'),
   thanks: l('Спасибо!', 'Рахмет!', 'Thank you!'),
   thanksName: l('Спасибо, {n}!', 'Рахмет, {n}!', 'Thank you, {n}!'),
-  // m9's thank-you after «Бариста: принято». The name opens the line and takes no ending in any language (an ending
+  // m9's thank-you after «Бариста: удерживайте». The name opens the line and takes no ending in any language (an ending
   // depends on the name: «Заказ Ани», not «Заказ Аня»)
   orderIn: l('Заказ принят', 'Тапсырыс қабылданды', 'Your order is in'),
   orderInName: l('{n}, заказ принят', '{n}, тапсырыс қабылданды', '{n}, your order is in'),
@@ -398,7 +398,7 @@ export const UI = {
   newOrder: l('Новый заказ', 'Жаңа тапсырыс', 'New order'),
   restartAsk: l('Начать заново?', 'Қайта бастайсыз ба?', 'Start over?'),
   baristaOnly: l('Эту кнопку нажимает бариста', 'Бұл түймені бариста басады', 'For the barista only'),
-  // «Бариста: принято» could not queue the order (storage full): the Show stays, the barista takes it from the screen
+  // «Бариста: удерживайте» could not queue the order (storage full): the Show stays, the barista takes it from the screen
   saveFailed: l('Не удалось сохранить заказ. Позовите бариста', 'Тапсырыс сақталмады. Баристаны шақырыңыз', "Couldn't save the order. Please call the barista"),
   // «Принять» in «Последние заказы» could not queue it (the staff screen reads .ru)
   notSavedFull: l('Не сохранено: память iPad заполнена', 'Сақталмады: iPad жады толы', "Not saved: the iPad's storage is full"),

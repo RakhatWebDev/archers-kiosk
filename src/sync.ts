@@ -225,7 +225,7 @@ export function start(): () => void {
  * Throws only when the order cannot be built (a size without an id: rpcArgs), before anything is written.
  */
 export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): string | null {
-  // accepted: now, the moment «Бариста: принято» or «Принять» queues it (server clock when known)
+  // accepted: now, the moment «Бариста: удерживайте» or «Принять» queues it (server clock when known)
   const args = rpcArgs({ ...o, id: o.id ?? uuid(), accepted: serverNow() })
   try {
     writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
