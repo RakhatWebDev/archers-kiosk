@@ -6,6 +6,7 @@ import { HOLD_DRAW_MS } from '../src/fx/aim'
 import { HOLD_ACCEPT_MS } from '../src/orderFlow'
 
 const OUTBOX = 'ak.outbox.v1'
+const NOON = new Date('2026-12-08T12:00:00+05:00')   // a Tuesday the sample hours keep open, whatever the real time
 const NAME = 'Ана'
 
 type Row = { id: string; name: string | null }
@@ -54,7 +55,7 @@ async function tap(target: Locator) {
 
 /** From a fresh page to the details, filled in: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
 async function orderUpToDetails(page: Page, clock = true) {
-  if (clock) await page.clock.install()   // time flows as usual; the tests jump it past a sync tick
+  if (clock) await page.clock.install({ time: NOON })   // time flows from NOON; the tests jump it past a sync tick
   await page.goto('/#/dev-kiosk')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await tap(button('Русский'))
