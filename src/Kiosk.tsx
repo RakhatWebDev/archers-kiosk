@@ -1345,7 +1345,10 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
       host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, footRef.current!],
       reveal: true, label: bowLabel(name, tenge(total)), texts: aimTexts,
       blocked: () => cb.current.blocked(),
-      onShot: () => flushSync(() => setSent(true)),
+      onShot: () => { // an assistive tap (a short press, then its click) shoots via fire(): no «Держите до выстрела» then
+        clearTimeout(holdOnTm)
+        flushSync(() => { setSent(true); setHoldOn(false) })
+      },
       onDone: (h) => cb.current.onDone(h),
       onHoldShort: () => { // a press let go before the shot: the caption asks for a hold, 1.6 s (a repeat starts it again)
         clearTimeout(holdOnTm)

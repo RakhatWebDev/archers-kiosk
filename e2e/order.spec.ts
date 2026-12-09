@@ -53,8 +53,8 @@ async function tap(target: Locator) {
 }
 
 /** From a fresh page to the details, filled in: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
-async function orderUpToDetails(page: Page) {
-  await page.clock.install()   // time flows as usual; the tests jump it past a sync tick
+async function orderUpToDetails(page: Page, clock = true) {
+  if (clock) await page.clock.install()   // time flows as usual; the tests jump it past a sync tick
   await page.goto('/#/dev-kiosk')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await tap(button('Русский'))
@@ -121,6 +121,23 @@ test('a plain tap on «Показать бариста» sends nothing and asks 
   await expect(page.getByText('Удерживайте, чтобы заказать')).toBeVisible({ timeout: 3000 })   // the caption comes back
   await holdToOrder(page)
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
+})
+
+test('a short press is timed by its lift, not by when a busy page gets to it', async ({ page }) => {
+  await orderUpToDetails(page, false)   // the real clock: a faked one replays the stalled frames before the lift
+  const confirm = page.getByRole('button', { name: /^Показать бариста · / })
+  await page.waitForTimeout(400)
+  await confirm.hover()
+  await page.mouse.down()
+  await page.waitForTimeout(200)
+  const busy = page.evaluate(() => { const end = performance.now() + 1500; while (performance.now() < end); })   // a stall
+  await page.waitForTimeout(100)
+  await page.mouse.up()   // lifted ~300 ms in; the page handles it only after the stall
+  await busy
+  await expect(page.getByText('Держите до выстрела')).toBeVisible()
+  await page.waitForTimeout(HOLD_DRAW_MS)
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
+  await expect(confirm).toBeVisible()
 })
 
 test('offline, the order waits in the outbox and is sent once when the kiosk is back online', async ({ page, context }) => {
