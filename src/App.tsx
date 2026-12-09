@@ -1,8 +1,8 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react'
 import Kiosk from './Kiosk'
 import Login from './Login'
-import { useSession } from './session'
-import { gate } from './gate'
+import { useSession, type SessionState } from './session'
+import { gate, type Gate } from './gate'
 import { Mark } from './Drink'
 import { UI } from './data'
 
@@ -29,11 +29,20 @@ export default function App() {
   // dev server only: headless checks without a session or network
   if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense fallback={<Blank />}><DevKiosk /></Suspense>
   if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense fallback={<Blank />}><DevAdmin /></Suspense>
-  if (g === 'login') return <Login session={session} />
+  return <Screen g={g} session={session} ranAsKiosk={ranAsKiosk} />
+}
+
+/**
+ * The screen for a gate, App's only child (exported for App.test). 'kiosk' and 'kiosk-signed-out' are one element of
+ * one type at one position, so the kiosk keeps its state (cart, screen) through TOKEN_REFRESHED and a sign-out;
+ * offline it works on its cached menu. backToKiosk: a tap on the signed-out notice's link must not strand the iPad on
+ * the staff form (Guided Access has no back gesture).
+ */
+export function Screen({ g, session, ranAsKiosk }: { g: Gate; session: SessionState; ranAsKiosk: boolean }): ReactElement {
+  if (g === 'login') return <Login session={session} backToKiosk={ranAsKiosk} />
   if (g === 'blank') return <Blank />
   if (g === 'admin') return <Suspense fallback={<Blank />}><Admin /></Suspense>
   if (g === 'not-connected') return <NotConnected />
-  // One branch, so the kiosk keeps its state through TOKEN_REFRESHED and a sign-out; offline it works on its cached menu.
   return <Kiosk signedOut={g === 'kiosk-signed-out'} />
 }
 

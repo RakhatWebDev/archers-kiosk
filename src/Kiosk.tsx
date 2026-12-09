@@ -18,6 +18,7 @@ import { Morph } from './Morph'
 import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
+import { signedBackIn } from './gate'
 import { ARM_MS, acceptId, acceptOrder, leaveShow, notAccepted, showNo, tapAction, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
 import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
@@ -300,7 +301,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   // signed in again while mounted (e.g. from another tab): send what queued meanwhile at once
   const wasOut = useRef(signedOut)
   useEffect(() => {
-    if (wasOut.current && !signedOut) sync()
+    if (signedBackIn(wasOut.current, signedOut)) sync()
     wasOut.current = signedOut
   }, [signedOut])
   useEffect(() => void (splashSaid.current = closedKey(status)))

@@ -7,8 +7,11 @@ import type { SessionState } from './session'
 
 const HOME: Record<string, string> = { kiosk: '#/', admin: '#/admin' }
 
-/** Staff sign-in, Russian only. */
-export default function Login({ session }: { session: SessionState }) {
+/**
+ * Staff sign-in, Russian only. backToKiosk: this page ran as the kiosk (App.tsx), so while nobody is signed in a link
+ * leads back to it: a guest who taps the signed-out notice's link must not leave the iPad on this form.
+ */
+export default function Login({ session, backToKiosk = false }: { session: SessionState; backToKiosk?: boolean }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -65,6 +68,7 @@ export default function Login({ session }: { session: SessionState }) {
             <button className="btn-primary" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
             <p className="text-sm text-muted">На iPad входите из той иконки «Домой», с которой будет работать киоск: у неё своё хранилище.</p>
             <p className="text-sm text-muted">На планшете-витрине входите только под аккаунтом киоска.</p>
+            {backToKiosk && <a className="btn-outline text-center" href="#/">Назад к киоску</a>}
           </form>
         )}
       </main>

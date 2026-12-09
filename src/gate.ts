@@ -16,3 +16,6 @@ export function gate(route: string, session: SessionState, ranAsKiosk: boolean):
   if (session === 'offline' || role === 'kiosk') return 'kiosk'
   return session === null && ranAsKiosk ? 'kiosk-signed-out' : 'not-connected'
 }
+
+/** The kiosk's session came back while it stayed mounted (Kiosk.tsx): send what the outbox queued meanwhile at once. */
+export const signedBackIn = (wasSignedOut: boolean, signedOut: boolean) => wasSignedOut && !signedOut
