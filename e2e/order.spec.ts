@@ -151,6 +151,24 @@ test('a stall late in a hold does not shoot ahead of a lift queued behind it', a
   await stalledPress(page, 780, 900)   // the stalled frame alone would take the draw past full
 })
 
+// the real clock: a faked one would run the hold's timer during the stall, ahead of the lift
+test('a short press on «Бариста: удерживайте» is timed by its lift, not by when a busy page gets to it', async ({ page }) => {
+  await orderUpToDetails(page, false)
+  await holdToOrder(page)
+  const button = page.getByRole('button', { name: BARISTA, exact: true })
+  await button.hover()   // waits until the printed card has stopped
+  await page.mouse.down()
+  await page.waitForTimeout(200)
+  const busy = page.evaluate(() => { const end = performance.now() + 1500; while (performance.now() < end); })
+  await page.waitForTimeout(100)
+  await page.mouse.up()   // at ~300 ms, queued behind the stall that runs past HOLD_ACCEPT_MS
+  await busy
+  await page.waitForTimeout(HOLD_ACCEPT_MS)
+  await expect(page.getByText(`${NAME}, заказ принят`)).toHaveCount(0)
+  await expect(button).toBeVisible()
+  expect(await queued(page)).toEqual([])
+})
+
 test('offline, the order waits in the outbox and is sent once when the kiosk is back online', async ({ page, context }) => {
   await orderUpToShow(page)
   const before = await orders(page)

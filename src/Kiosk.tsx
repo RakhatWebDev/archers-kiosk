@@ -697,8 +697,9 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   // «Бариста: удерживайте»: one finger held HOLD_ACCEPT_MS accepts while the fill inside the button shows the time (a
   // guest tapping on, with one finger or two, never does). An early lift nudges the line above; sliding off (> 10 px), a
   // cancel, a lost capture or a second finger drop the press quietly. The click after a pointer press never acts: only
-  // a keyboard's or VoiceOver's click (detail 0) accepts, at once.
-  const press = useRef({ id: null as number | null, x: 0, y: 0, at: 0, timer: 0 })
+  // a keyboard's or VoiceOver's click (detail 0) accepts, at once. A busy page must not turn a short press into an accept:
+  // the lift is timed by its event timeStamp, and a timer that fires late lets a queued lift or cancel run first.
+  const press = useRef({ id: null as number | null, x: 0, y: 0, at: 0, ts: 0, timer: 0 })
   const acceptBtn = useRef<HTMLButtonElement>(null)
   function endPress(keepFill = false) {
     clearTimeout(press.current.timer)
@@ -709,10 +710,16 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const p = press.current
     if (p.id !== null) return endPress() // a second finger: never an accept
     if (e.button > 0 || accepting.current) return
-    Object.assign(p, { id: e.pointerId, x: e.clientX, y: e.clientY, at: clock() })
+    Object.assign(p, { id: e.pointerId, x: e.clientX, y: e.clientY, at: clock(), ts: e.timeStamp })
     try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* a scripted pointer has nothing to capture */ }
     e.currentTarget.dataset.hold = ''
-    p.timer = window.setTimeout(() => pressEnd(HOLD_ACCEPT_MS), HOLD_ACCEPT_MS)
+    p.timer = window.setTimeout(holdDue, HOLD_ACCEPT_MS)
+  }
+  // more than 100 ms late (a stall): wait one more task, so a lift or a cancel queued behind the stall is handled first
+  function holdDue() {
+    const p = press.current
+    if (clock() - p.at > HOLD_ACCEPT_MS + 100) p.timer = window.setTimeout(() => pressEnd(HOLD_ACCEPT_MS), 0)
+    else pressEnd(HOLD_ACCEPT_MS)
   }
   function pressEnd(heldMs: number) {
     const { x, y } = press.current
@@ -728,7 +735,11 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
       const p = press.current
       if (e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) endPress()
     },
-    onPointerUp: (e: PE<HTMLButtonElement>) => void (e.pointerId === press.current.id && pressEnd(clock() - press.current.at)),
+    // when the finger lifted, not when a busy page got to it; an odd timeStamp origin can only shorten the hold
+    onPointerUp: (e: PE<HTMLButtonElement>) => {
+      const p = press.current
+      if (e.pointerId === p.id) pressEnd(Math.min(e.timeStamp - p.ts, clock() - p.at))
+    },
     onPointerCancel: pressOff,
     onLostPointerCapture: pressOff,
     onClick: (e: ME<HTMLButtonElement>) => void (e.detail === 0 && holdAction({ accepting: accepting.current, heldMs: HOLD_ACCEPT_MS }) === 'accept' && accepted(null)),
