@@ -186,7 +186,7 @@ check('anon cannot call RPCs', async () => {
 // override it understands, a chat id the bot can use.
 check('owner settings sane', async () => {
   const all = await readSettings()
-  expectEq(await call(service(), 'hours_valid', { p_hours: all.hours }), true, 'hours valid')
+  expectEq(await call(service(), 'hours_valid', { p: all.hours }), true, 'hours valid')
   const o = all.hours_override as { kind?: unknown; until?: unknown } | null
   if (o !== null && !(typeof o === 'object' && ['closed', 'open_until'].includes(String(o.kind))
     && (o.until === null || (typeof o.until === 'string' && !Number.isNaN(Date.parse(o.until))))))
