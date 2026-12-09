@@ -27,23 +27,37 @@ const FAILED: Record<Exclude<StaffAnswer, 'ok' | 'pin'>, string> = {
   error: 'Не сохранено. Попробуйте ещё раз',
 }
 
-export function Staff({ status, onClose, onAccept }: { status: KioskStatus; onClose: () => void; onAccept: (e: Entry) => string | null }) {
+/**
+ * The kiosk's session ended (App.tsx gate): guests still order, the orders queue in the outbox and go once staff sign
+ * the kiosk in again. Staff only: on the splash and the staff screen, never on a guest's order screens.
+ */
+export function SignedOutNotice({ className }: { className: string }) {
+  return (
+    <p role="status" lang="ru" className={className}>
+      Киоск вышел из аккаунта — войдите <span className="whitespace-nowrap">(<a href="#/login" className="underline">Вход для персонала</a>)</span>
+    </p>
+  )
+}
+
+type StaffProps = { status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null }
+
+export function Staff({ status, signedOut, onClose, onAccept }: StaffProps) {
   const [pin, setPin] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
-  if (pin === null) return <PinPad note={why} onClose={onClose} onOpen={(p) => { setWhy(null); setPin(p) }} />
+  if (pin === null) return <PinPad note={why} signedOut={signedOut} onClose={onClose} onOpen={(p) => { setWhy(null); setPin(p) }} />
   // the server knows another PIN (changed in the admin since this iPad cached it): back to the pad with the new one
   const rejected = () => {
     setWhy('PIN сменили в админке. Введите новый')
     setPin(null)
     sync()
   }
-  return <StaffTabs pin={pin} status={status} onClose={onClose} onAccept={onAccept} onRejected={rejected} />
+  return <StaffTabs pin={pin} status={status} signedOut={signedOut} onClose={onClose} onAccept={onAccept} onRejected={rejected} />
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The kiosk's own digit pad, on the night ground like its keyboard. note: why the pad is back (a changed PIN). */
-function PinPad({ note, onClose, onOpen }: { note: string | null; onClose: () => void; onOpen: (pin: string) => void }) {
+function PinPad({ note, signedOut, onClose, onOpen }: { note: string | null; signedOut: boolean; onClose: () => void; onOpen: (pin: string) => void }) {
   const [digits, setDigits] = useState('')
   const [msg, setMsg] = useState<string | null>(note)
   const [busy, setBusy] = useState(false)
@@ -111,6 +125,7 @@ function PinPad({ note, onClose, onOpen }: { note: string | null; onClose: () =>
         <button className="btn-outline" onClick={onClose}>Закрыть</button>
       </div>
       <div className="pin-main">
+        {signedOut && <SignedOutNotice className="pin-out" />}
         <h1 className="t-title">Введите PIN</h1>
         <div ref={dots} className="pin-dots" aria-label={`Введено цифр: ${digits.length}`} role="img">
           {Array.from({ length: Math.max(PIN_MIN, digits.length) }, (_, i) => <i key={i} className={i < digits.length ? 'is-on' : ''} />)}
@@ -136,9 +151,9 @@ function PinPad({ note, onClose, onOpen }: { note: string | null; onClose: () =>
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-type TabsProps = { pin: string; status: KioskStatus; onClose: () => void; onAccept: (e: Entry) => string | null; onRejected: () => void }
+type TabsProps = { pin: string; status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null; onRejected: () => void }
 
-function StaffTabs({ pin, status, onClose, onAccept, onRejected }: TabsProps) {
+function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: TabsProps) {
   const [tab, setTab] = useState<Tab>('orders')
   const [msg, setMsg] = useState<{ text: string; ok: boolean; n: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // what is being saved: one write at a time
@@ -167,6 +182,7 @@ function StaffTabs({ pin, status, onClose, onAccept, onRejected }: TabsProps) {
         </nav>
         <button className="btn-outline" onClick={onClose}>Закрыть</button>
       </header>
+      {signedOut && <SignedOutNotice className="stf-msg is-alert" />}
       {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
       {tab === 'orders' && <Orders onClose={onClose} onAccept={onAccept} />}
       {tab === 'stop' && <StopList busy={busy} save={save} />}

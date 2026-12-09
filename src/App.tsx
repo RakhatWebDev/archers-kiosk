@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react'
 import Kiosk from './Kiosk'
 import Login from './Login'
 import { useSession } from './session'
+import { gate } from './gate'
 import { Mark } from './Drink'
 import { UI } from './data'
 
@@ -15,7 +16,11 @@ const DevAdmin = import.meta.env.DEV ? lazy(() => import('./dev/DevAdmin')) : ()
 // Routes: / kiosk (role kiosk), #/login staff sign-in, #/admin (role admin). Old #/bar and #/demo land on the kiosk.
 export default function App() {
   const [route, setRoute] = useState(location.hash)
+  const [ranAsKiosk, setRanAsKiosk] = useState(false)
   const session = useSession()
+  const g = gate(route, session, ranAsKiosk)
+  // once the kiosk ran on this page, a sign-out keeps it (gate.ts); set during render, React's «adjust state on a change»
+  if (g === 'kiosk' && !ranAsKiosk) setRanAsKiosk(true)
   useEffect(() => {
     const f = () => setRoute(location.hash)
     addEventListener('hashchange', f)
@@ -24,12 +29,12 @@ export default function App() {
   // dev server only: headless checks without a session or network
   if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense fallback={<Blank />}><DevKiosk /></Suspense>
   if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense fallback={<Blank />}><DevAdmin /></Suspense>
-  if (route === '#/login') return <Login session={session} />
-  if (session === undefined) return <Blank />
-  const role = session && session !== 'offline' ? session.user.app_metadata.role : undefined
-  if (route === '#/admin') return role === 'admin' ? <Suspense fallback={<Blank />}><Admin /></Suspense> : <Login session={session} />
-  // One branch, so the kiosk keeps its state through TOKEN_REFRESHED; offline it works on its cached menu.
-  return session === 'offline' || role === 'kiosk' ? <Kiosk /> : <NotConnected />
+  if (g === 'login') return <Login session={session} />
+  if (g === 'blank') return <Blank />
+  if (g === 'admin') return <Suspense fallback={<Blank />}><Admin /></Suspense>
+  if (g === 'not-connected') return <NotConnected />
+  // One branch, so the kiosk keeps its state through TOKEN_REFRESHED and a sign-out; offline it works on its cached menu.
+  return <Kiosk signedOut={g === 'kiosk-signed-out'} />
 }
 
 // The app's empty background: what shows while the session or a lazy screen loads, so nothing flashes.

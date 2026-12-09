@@ -11,7 +11,7 @@ import { photoFiles } from './photos'
 import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { Receipt } from './StaffOrders'
-import { Staff } from './Staff'
+import { SignedOutNotice, Staff } from './Staff'
 import { Keyboard } from './Keyboard'
 import { typeChar } from './typeChar'
 import { Morph } from './Morph'
@@ -90,7 +90,8 @@ function fadeSheet(out: boolean) {
   })
 }
 
-export default function Kiosk() {
+/** signedOut: the session ended after this page ran as the kiosk (App.tsx gate); orders queue until staff sign in. */
+export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const status = useSyncExternalStore(subscribe, getStatus) // a new object after every menu re-read and outbox write
   const [lang, setLang] = useState<Lang>('ru')
   const [screen, setScreen] = useState<Screen>('splash')
@@ -296,6 +297,12 @@ export default function Kiosk() {
   }
 
   useEffect(() => start(), [])
+  // signed in again while mounted (e.g. from another tab): send what queued meanwhile at once
+  const wasOut = useRef(signedOut)
+  useEffect(() => {
+    if (wasOut.current && !signedOut) sync()
+    wasOut.current = signedOut
+  }, [signedOut])
   useEffect(() => void (splashSaid.current = closedKey(status)))
   // Opening and closing act on the idle splash only (a guest mid-order finishes): it looks again every OPEN_TICK_MS,
   // and the state bails out of the render while nothing changed.
@@ -721,7 +728,7 @@ export default function Kiosk() {
     >
       {(screen === 'splash' || held) && (
         <div className={held ? 'absolute inset-0' : 'h-full'} inert={held || staff || undefined}>
-          <Splash closed={closedNow(status) ? closedLines(status) : null} live={!staff} onLang={chooseLang} hold={hold} />
+          <Splash closed={closedNow(status) ? closedLines(status) : null} live={!staff} signedOut={signedOut} onLang={chooseLang} hold={hold} />
         </div>
       )}
 
@@ -942,7 +949,7 @@ export default function Kiosk() {
 
       <div ref={fxLayer} className="fx-layer" aria-hidden="true" />
 
-      {staff && <Staff status={status} onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
+      {staff && <Staff status={status} signedOut={signedOut} onClose={() => { setStaff(false); hush() }} onAccept={staffAccept} />}
 
       {askNew && (
         <Dialog title={t('restartAsk')}>
@@ -1112,7 +1119,7 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
  *  «Закрыть сейчас» or the admin: «Мы закрыты. Откроемся…»), per language; null = open. m1 «Витрина» fills the
  *  React-empty layer while `live` (not under the staff screen); closed and untouched for REST_MS, it rests on a still
  *  frame until it opens or a finger touches the screen. */
-function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> | null; live: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
+function Splash({ closed, live, signedOut, onLang, hold }: { closed: Record<Lang, string> | null; live: boolean; signedOut: boolean; onLang: (l: Lang, x: number, y: number) => void; hold: Hold }) {
   const layer = useRef<HTMLDivElement>(null)
   const cb = useRef({ closed: !!closed, onLang })
   useEffect(() => void (cb.current = { closed: !!closed, onLang }))
@@ -1191,6 +1198,8 @@ function Splash({ closed, live, onLang, hold }: { closed: Record<Lang, string> |
             ))}
           </nav>
         )}
+        {/* for staff, in the bottom margin (no layout shift): the kiosk still takes orders, they wait in the outbox */}
+        {signedOut && <SignedOutNotice className="pointer-events-auto absolute inset-x-6 bottom-1 md:bottom-4 text-on-dark-2 text-sm md:text-base font-semibold [&_a]:py-2" />}
       </div>
     </div>
   )
