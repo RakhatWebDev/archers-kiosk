@@ -1,5 +1,5 @@
-// The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql and
-// 20261209000300_quality.sql: the dev routes and later tests trust it, so its answers are pinned here.
+// The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql,
+// 20261209000300_quality.sql and 20261209000400_pilot.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
 import { rowsToMenu, type MenuRows } from '../menuRows'
@@ -206,6 +206,36 @@ it('place_order: 22023 for unknown or repeated ids, price_changed for an old kio
   // the discount of the priced_at moment: Раф −15% always in the sample discounts
   const raf = await ok('place_order', place({ p_lines: [line('raf')], p_expected_total: Math.floor(price('raf') * 0.85 / 10) * 10 }))
   expect(raf).not.toHaveProperty('mismatch')
+})
+
+it('place_order dates the order by p_accepted_at within [now − 48 h, now + 5 min], else by now', async () => {
+  // accepted offline Wednesday 04:50, sent 06:00: Tuesday's order, the next number of Tuesday
+  now = Date.parse('2026-12-09T06:00:00+05:00')
+  const accepted = '2026-12-09T04:50:00+05:00'
+  const late = place({ p_lines: [line('latte')], p_expected_total: price('latte'), p_accepted_at: accepted })
+  expect(await ok('place_order', late)).toMatchObject({ status: 'ok', biz_day: '2026-12-08', number: 4 })
+  const stored = ((await db.from('orders').select('*').eq('id', late.p_id)).data as Record<string, unknown>[])[0]
+  expect([stored.accepted_at, stored.created_at]).toEqual([new Date(Date.parse(accepted)).toISOString(), new Date(now).toISOString()])
+  const day = async (p_accepted_at: unknown) =>
+    ((await ok('place_order', place({ p_lines: [line('latte')], p_expected_total: price('latte'), p_accepted_at }))) as { biz_day: string }).biz_day
+  expect(await day(new Date(now - 48 * 3600_000).toISOString())).toBe('2026-12-07')
+  expect(await day(new Date(now - 48 * 3600_000 - 1).toISOString())).toBe('2026-12-09')
+  expect(await day(new Date(now + 300_000).toISOString())).toBe('2026-12-09')
+  expect(await day('2001-01-01T00:00:00Z')).toBe('2026-12-09')
+  expect(await day(null)).toBe('2026-12-09')
+  // text Postgres cannot cast is refused before the call
+  expect((await call('place_order', place({ p_lines: [line('latte')], p_expected_total: price('latte'), p_accepted_at: 'вчера' }))).error)
+    .toMatchObject({ code: '22007' })
+  // a retry with another time keeps the first answer
+  expect(await ok('place_order', { ...late, p_accepted_at: new Date(now).toISOString() })).toMatchObject({ biz_day: '2026-12-08', number: 4 })
+})
+
+it('place_order on a database before migration E: PGRST202 for p_accepted_at, the old arguments still work', async () => {
+  const old = createFakeDb({ delay: 0, oldDb: true, now: T0, clock: () => now })
+  const args = place({ p_lines: [line('latte')], p_expected_total: price('latte') })
+  expect((await old.rpc('place_order', { ...args, p_accepted_at: new Date(now).toISOString() })).error).toMatchObject({ code: 'PGRST202' })
+  expect((await old.from('orders').select('*').eq('id', args.p_id)).data).toEqual([])
+  expect((await old.rpc('place_order', args)).data).toMatchObject({ status: 'ok' })
 })
 
 it('hours and «Закрыть сейчас»: set_hours, set_override', async () => {

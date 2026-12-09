@@ -11,8 +11,10 @@ export const REQUEST_MS = 10_000   // one Supabase call, auth step included (syn
 // priced_at (ISO): the moment the line's price was fixed (CartLine.at); place_order applies the discount of that moment.
 // It sits inside p_lines because an old place_order ignores unknown line keys, and a job queued by an older build has none.
 // p_kiosk_no: the number the guest was shown (orders.ts nextKioskNo); a job queued by an older build has none.
+// p_accepted_at (ISO, server clock): the moment the order was accepted; place_order takes its business day from it
+// (20261209000400_pilot.sql). A job queued by an older build has none; a database without it answers PGRST202 (callJob).
 export type PlaceArgs = { p_id: string; p_lines: { product_id: string; size_id: number; modifier_ids: string[]; qty: number; priced_at?: string }[]
-  p_name: string | null; p_here: boolean; p_comment: string | null; p_expected_total: number; p_kiosk_no?: number }
+  p_name: string | null; p_here: boolean; p_comment: string | null; p_expected_total: number; p_kiosk_no?: number; p_accepted_at?: string }
 export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable' | 'not_accepted' | 'client_error'; p_order: string | null; p_detail: Record<string, unknown> }
 // attempts: calls the server answered without taking the job (see settle)
 export type Job = { id: string; fn: 'place_order'; args: PlaceArgs; repriced?: true; attempts?: number }
@@ -29,8 +31,11 @@ export function uuid(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
 }
 
-/** total: the figure the guest was shown, when it is not the cart's current sum (a recovered order; see staffAccept). */
-export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): PlaceArgs {
+/**
+ * total: the figure the guest was shown, when it is not the cart's current sum (a recovered order; see staffAccept).
+ * accepted: the moment (ms, server clock) the order was accepted.
+ */
+export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number; accepted?: number }): PlaceArgs {
   const args: PlaceArgs = {
     p_id: o.id,
     p_lines: o.lines.map((l) => {
@@ -45,6 +50,7 @@ export function rpcArgs(o: { id: string; lines: CartLine[]; name: string; here: 
     p_expected_total: o.total ?? cartTotal(o.lines),
   }
   if (o.no !== undefined) args.p_kiosk_no = o.no
+  if (o.accepted !== undefined) args.p_accepted_at = new Date(o.accepted).toISOString()
   return args
 }
 
@@ -57,7 +63,10 @@ export function within<T>(ms: number, p: PromiseLike<T>): Promise<T | 'timeout'>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const KINDS: unknown[] = ['send_failed', 'price_changed', 'unavailable', 'not_accepted', 'client_error']
 const ARG_KEYS = { place_order: ['p_id', 'p_lines', 'p_name', 'p_here', 'p_comment', 'p_expected_total'], log_kiosk_event: ['p_kind', 'p_order', 'p_detail'] }
-const OPTIONAL_KEYS: Record<Job['fn'], string[]> = { place_order: ['p_kiosk_no'], log_kiosk_event: [] }
+const OPTIONAL_KEYS: Record<Job['fn'], string[]> = { place_order: ['p_kiosk_no', 'p_accepted_at'], log_kiosk_event: [] }
+// what Date.toISOString writes: text Postgres reads as a timestamptz (anything else would be 22007 on every flush)
+const ISO_MS = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/
+const isIso = (v: unknown) => typeof v === 'string' && ISO_MS.test(v) && Number.isFinite(Date.parse(v))
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isUuid = (v: unknown) => typeof v === 'string' && UUID.test(v)
 const isCount = (v: unknown, lo: number) => Number.isInteger(v) && (v as number) >= lo
@@ -70,7 +79,7 @@ function wellFormed(j: unknown): j is Job {
   if (j.attempts !== undefined && !isCount(j.attempts, 0)) return false
   return j.fn === 'place_order'
     ? a.p_id === j.id && Array.isArray(a.p_lines) && typeof a.p_here === 'boolean' && Number.isInteger(a.p_expected_total)
-      && (a.p_kiosk_no === undefined || isCount(a.p_kiosk_no, 1))
+      && (a.p_kiosk_no === undefined || isCount(a.p_kiosk_no, 1)) && (a.p_accepted_at === undefined || isIso(a.p_accepted_at))
     : KINDS.includes(a.p_kind) && (a.p_order === null || isUuid(a.p_order)) && isObj(a.p_detail)
 }
 
@@ -235,6 +244,16 @@ export function settle(job: Job, a: Answer): Settled {
     // paused and unavailable come only from a server before 20261209000000_menu_editor.sql: the order was accepted
     default: return retry(typeof d?.status === 'string' ? d.status.slice(0, 40) : 'unknown')
   }
+}
+
+/**
+ * One call of a job. A place_order with p_accepted_at that the database cannot match (PGRST202: before
+ * 20261209000400_pilot.sql) is sent again at once without it, so the order is stored (dated by its arrival, as before).
+ */
+export async function callJob(job: Job, rpc: (fn: Job['fn'], args: Record<string, unknown>) => Promise<Answer>): Promise<Answer> {
+  const a = await rpc(job.fn, job.args)
+  if (job.fn !== 'place_order' || job.args.p_accepted_at === undefined || typeof a !== 'object' || a.error?.code !== 'PGRST202') return a
+  return rpc(job.fn, Object.fromEntries(Object.entries(job.args).filter(([k]) => k !== 'p_accepted_at')))
 }
 
 /**

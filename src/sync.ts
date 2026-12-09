@@ -5,7 +5,7 @@ import { serverNow, setClockOffset, setMenu, type CartLine } from './data'
 import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
 import {
-  OUTBOX_KEY, REQUEST_MS, drain, pendingOrders, pushJob, readOutbox as readStored, rpcArgs, uuid, within, writeOutbox as writeStored,
+  OUTBOX_KEY, REQUEST_MS, callJob, drain, pendingOrders, pushJob, readOutbox as readStored, rpcArgs, uuid, within, writeOutbox as writeStored,
   type EventArgs, type Job,
 } from './outbox'
 import { isPinLocal, type PinLocal } from './pin'
@@ -192,7 +192,8 @@ async function beat() {
 const flush = singleFlight(async () => {
   // the offline #/dev-kiosk sends into the shared fake, so its orders and events reach #/dev-admin's report
   const fake = import.meta.env.DEV && location.hash === '#/dev-kiosk' ? (await import('./dev/fakeDb')).devDb() : null
-  await drain({ read: readOutbox, write: writeOutbox, call: async (job) => (fake ? await fake.rpc(job.fn, job.args) : guarded(() => supabase.rpc(job.fn, job.args))) })
+  await drain({ read: readOutbox, write: writeOutbox,
+    call: (job) => callJob(job, async (fn, args) => (fake ? await fake.rpc(fn, args) : guarded(() => supabase.rpc(fn, args)))) })
 })
 
 /** Re-read the menu and flush the outbox. */
@@ -223,7 +224,8 @@ export function start(): () => void {
  * Throws only when the order cannot be built (a size without an id: rpcArgs), before anything is written.
  */
 export function accept(o: { id?: string; lines: CartLine[]; name: string; here: boolean; note: string; total?: number; no?: number }): string | null {
-  const args = rpcArgs({ ...o, id: o.id ?? uuid() })
+  // accepted: now, the moment «Бариста: принято» or «Принять» queues it (server clock when known)
+  const args = rpcArgs({ ...o, id: o.id ?? uuid(), accepted: serverNow() })
   try {
     writeOutbox(pushJob(readOutbox(), { id: args.p_id, fn: 'place_order', args }))
   } catch {

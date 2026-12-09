@@ -206,4 +206,10 @@ describe('Общие векторы (те же гоняет db-check проти�
     it(`окно: ${w.name} — правило проходит проверку`, () => expect(D.validateRule(w.rule).ok).toBe(true))
   }
   for (const b of V.bizDay) check(`bizDay(${b.at}) = ${b.day}`, () => D.bizDay(Date.parse(b.at)), b.day)
+  for (const a of V.acceptanceTime) {
+    check(`acceptanceTime: ${a.name}`, () => {
+      const t = D.acceptanceTime(a.at === null ? null : Date.parse(a.at), Date.parse(a.now))
+      return [t, D.bizDay(t)]
+    }, [Date.parse(a.use), a.day])
+  }
 })

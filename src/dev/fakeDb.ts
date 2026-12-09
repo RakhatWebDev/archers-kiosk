@@ -1,15 +1,15 @@
 // fake-db-dev-only: an in-memory Supabase stand-in for the offline #/dev-admin and #/dev-kiosk (and tests).
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lt / order / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
-// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql; 20261209000300_quality.sql
-// drops only RPCs the fake never had); and storage.from('menu-photos') with object URLs. A refused call changes nothing,
-// like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
+// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql;
+// 20261209000300_quality.sql drops only RPCs the fake never had); and storage.from('menu-photos') with object URLs. A
+// refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
 // itself (its retry included). DEV and tests only: no production code imports it.
 import type { Db } from '../admin/ui'
 import { SEED, serverNow, type L } from '../data'
-import { bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
+import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
@@ -63,7 +63,8 @@ export const DEV_PIN = '4321'
 const DEV_PIN_LOCAL = { salt: 'LxVsw6aJzZx9/c141wajgQ==', iterations: 210000, hash: 'fbL+Do9oMf/AJmr6w9fEgFc0uohj5UwhPUcZfI4HP9U=' }
 
 export type FakeOptions = {
-  /** An old database: no product_discounts table and no set_discount (the client must hide discounts). */
+  /** An old database: no product_discounts table, no set_discount (the client must hide discounts), no place_order
+   *  p_accepted_at (PGRST202, as PostgREST answers an unknown argument). */
   oldDb?: boolean
   /** Stop-listed product or modifier ids at the start. */
   off?: string[]
@@ -141,7 +142,8 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   }
   const order = (id: string, minAgo: number, items: ReturnType<typeof item>[], mismatch = false) => ({
     id, biz_day: day, number: 0, status: 'unpaid', here: true, name: 'Гость', comment: null, created_at: iso(minAgo),
-    total: items.reduce((s, x) => s + x.unit_price * x.qty, 0), ...(o.oldDb ? {} : { price_mismatch: mismatch }), order_items: items,
+    total: items.reduce((s, x) => s + x.unit_price * x.qty, 0), ...(o.oldDb ? {} : { price_mismatch: mismatch, accepted_at: iso(minAgo) }),
+    order_items: items,
   })
   const orders: Row[] = [
     order('00000000-0000-4000-8000-000000000001', 90, [item('latte', 0, 2), item('espresso', 0, 1)]),
@@ -438,6 +440,8 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     // shortcut: no rate limit (max_orders_per_min).
     place_order(a) {
       if (typeof a.p_id !== 'string') bad('id')
+      // an old database has no such argument: PostgREST finds no function to call
+      if ('p_accepted_at' in a && o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.place_order(p_accepted_at, ...)'))
       // idempotency first: a retry of an accepted order gets the same answer
       const found = st.orders.find((y) => y.id === a.p_id)
       if (found) return { status: 'ok', id: found.id, number: found.number, total: found.total, biz_day: found.biz_day }
@@ -447,6 +451,11 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       const lines = Array.isArray(a.p_lines) ? a.p_lines as Row[] : []
       if (lines.length < 1 || lines.length > 30) bad('lines')
       const now = clock()
+      // timestamptz: text Postgres cannot read is refused before the call (22007); null or absent is none
+      const given = a.p_accepted_at ?? null
+      const atMs = given === null ? null : typeof given === 'string' ? isoTime(given) : null
+      if (given !== null && atMs === null) throw new Refused(err('22007', 'invalid input syntax for type timestamp with time zone'))
+      const accepted = acceptanceTime(atMs, now)
       let total = 0, priced = false
       const prices: { index: number; unit_price: number }[] = []
       const items: Row[] = []
@@ -489,11 +498,11 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         else return { status: 'price_changed', total, lines: prices }
       }
       const stored = mismatch ? expected as number : total
-      const biz = bizDay(now)
+      const biz = bizDay(accepted)
       const number = Math.max(0, ...st.orders.filter((y) => y.biz_day === biz).map((y) => y.number as number)) + 1
       st.orders.push({ id: a.p_id, biz_day: biz, number, status: 'unpaid', here: a.p_here, name: a.p_name ?? null, comment: a.p_comment ?? null,
         created_at: at(), total: stored, kiosk_user: null, price_mismatch: mismatch, order_items: items,
-        kiosk_no: int(a.p_kiosk_no, 1, 9999) ? a.p_kiosk_no : null })
+        kiosk_no: int(a.p_kiosk_no, 1, 9999) ? a.p_kiosk_no : null, accepted_at: new Date(accepted).toISOString() })
       if (mismatch) event('price_changed', a.p_id, { server: total, kiosk: expected, kept: true })
       if (offProducts.size || offMods.size) {
         event('unavailable', a.p_id, { product_ids: [...offProducts].sort(), modifier_ids: [...offMods].sort(), kept: true })

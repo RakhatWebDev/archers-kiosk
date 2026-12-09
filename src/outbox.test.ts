@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { lineKey, SEED, setMenu, type CartLine, type Menu } from './data'
 import {
-  DETAIL_MAX, LOST_KEY, MAX_ATTEMPTS, OUTBOX_KEY, drain, jsonbBytes, orderFailed, parseOutbox, pendingOrders, pushJob, readOutbox, rpcArgs,
+  DETAIL_MAX, LOST_KEY, MAX_ATTEMPTS, OUTBOX_KEY, callJob, drain, jsonbBytes, orderFailed, parseOutbox, pendingOrders, pushJob, readOutbox, rpcArgs,
   settle, uuid, within, writeOutbox, type Answer, type EventArgs, type Job, type PlaceArgs,
 } from './outbox'
 
@@ -271,6 +271,44 @@ it('client_error events and the kiosk number are well-formed; attempts must be a
   setMenu(IDS)
   expect(rpcArgs({ id: 'X', lines: [latte([], 1)], name: '', here: true, note: '', no: 7 }).p_kiosk_no).toBe(7)
   expect('p_kiosk_no' in rpcArgs({ id: 'X', lines: [latte([], 1)], name: '', here: true, note: '' })).toBe(false)
+})
+
+it('carries the moment of acceptance; a job queued by an older build (none) still parses, a malformed one is not sent', () => {
+  setMenu(IDS)
+  const args = rpcArgs({ id: A, lines: [latte([], 1)], name: '', here: true, note: '', accepted: Date.UTC(2026, 11, 7, 23, 50) })
+  setMenu(SEED)
+  expect(args.p_accepted_at).toBe('2026-12-07T23:50:00.000Z')
+  expect('p_accepted_at' in ARGS).toBe(false)
+  const stamped: Job = { ...job, args: { ...job.args, p_accepted_at: args.p_accepted_at } }
+  expect(parseOutbox(JSON.stringify([stamped, jobB]))).toEqual([stamped, jobB])
+  for (const p_accepted_at of ['вчера', '2026-12-07', '2026-13-45T25:00:00.000Z', 1765151400000, null])
+    expect(parseOutbox(JSON.stringify([{ ...stamped, args: { ...stamped.args, p_accepted_at } }])), String(p_accepted_at)).toEqual([])
+})
+
+it('a database before migration E (PGRST202) gets the order again at once without p_accepted_at; nothing else is resent', async () => {
+  const stamped: Job = { ...job, args: { ...job.args, p_accepted_at: '2026-12-07T23:50:00.000Z' } }
+  const sent: Record<string, unknown>[] = []
+  const oldDb = async (_fn: string, args: Record<string, unknown>) => {
+    sent.push(args)
+    return 'p_accepted_at' in args ? answer(null, { code: 'PGRST202', message: 'Could not find the function' }) : ok
+  }
+  expect(await callJob(stamped, oldDb)).toEqual(ok)
+  expect(sent).toEqual([stamped.args, job.args])
+  // a new database: one call
+  sent.length = 0
+  expect(await callJob(stamped, async (_fn, args) => (sent.push(args), ok))).toEqual(ok)
+  expect(sent).toHaveLength(1)
+  // PGRST202 for a job without the argument, an event, no session: answered as it came
+  const missing = answer(null, { code: 'PGRST202', message: 'Could not find the function' })
+  for (const [j, a] of [[job, missing], [{ id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'client_error', p_order: null, p_detail: {} } }, missing],
+    [stamped, 'no_session'], [stamped, 'timeout']] as [Job, Answer][]) {
+    sent.length = 0
+    expect(await callJob(j, async (_fn, args) => (sent.push(args), a))).toEqual(a)
+    expect(sent).toHaveLength(1)
+  }
+  // the retry's own refusal is what settles the job
+  expect(await callJob(stamped, async (_fn, args) => ('p_accepted_at' in args ? missing : answer(null, { code: '22023', message: 'invalid_input: name' }))))
+    .toEqual(answer(null, { code: '22023', message: 'invalid_input: name' }))
 })
 
 /** An outbox in memory and a server that answers per job. */

@@ -36,6 +36,15 @@ export function almaty(t: number | Date) {
 /** The business day (YYYY-MM-DD) of a moment: the Almaty date, turning at 05:00, not at midnight. */
 export const bizDay = (t: number | Date) => almaty(ms(t) - DAY_CUTOFF_HOUR * 3600000).ymd
 
+export const ACCEPT_PAST_MS = 48 * 3600000   // how old an order's moment of acceptance may be and still be believed
+export const ACCEPT_AHEAD_MS = 5 * 60000     // how far ahead of the server (an iPad clock running fast)
+/**
+ * The moment an order's business day is taken from (public.acceptance_time in place_order): the kiosk's moment of
+ * acceptance `at` when within [now − 48 h, now + 5 min], bounds included; else (none, a wrong clock, a forged call) now.
+ */
+export const acceptanceTime = (at: number | null | undefined, now: number) =>
+  typeof at === 'number' && at >= now - ACCEPT_PAST_MS && at <= now + ACCEPT_AHEAD_MS ? at : now
+
 /** The moment (ms) an Almaty day-of-week and minute happen in the same Almaty week (Monday-based) as `t`. */
 export function almatyMoment(t: number | Date, dow: number, min: number) {
   const a = almaty(t), v = ms(t)

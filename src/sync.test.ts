@@ -201,3 +201,21 @@ it('staff writes: the server answer, offline, or an error; an ok re-reads the me
   await vi.advanceTimersByTimeAsync(60_000)
   expect(await slow).toBe('offline')
 })
+
+it('sends the moment of acceptance (server clock) with the order; a database without it gets the order without it', async () => {
+  const { setMenu, SEED, lineKey, setClockOffset } = await import('./data')
+  setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 1000 + i })) })) })
+  setClockOffset(-60_000)   // the iPad runs a minute fast
+  const sync = await import('./sync')
+  rpc.mockImplementation(async (_fn, args) => (args && 'p_accepted_at' in args
+    ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } } as never
+    : { data: { status: 'ok' }, error: null } as never))
+  sync.accept({ lines: [{ key: lineKey('latte', 0, []), pid: 'latte', size: 0, mods: [], qty: 1, at: Date.now() }], name: '', here: true, note: '' })
+  await vi.advanceTimersByTimeAsync(0)
+  const sent = calls('place_order')
+  expect(sent).toHaveLength(2)
+  expect(sent[0]).toMatchObject({ p_accepted_at: '2026-12-08T09:59:00.000Z' })
+  expect(sent[1]).not.toHaveProperty('p_accepted_at')
+  expect(sync.getStatus().pending).toBe(0)
+  setClockOffset(0)
+})
