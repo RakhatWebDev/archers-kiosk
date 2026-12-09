@@ -123,8 +123,8 @@ Out of scope: the «Бариста: принято» button (the owner is still 
 
 ### Whole-branch review, then Task 9: verification and RESULT
 
-- [ ] Whole-branch review per RUN.md (four lenses); fix blockers and should-fixes.
-- [ ] Task 9: tsc, oxlint, vitest, vite build, `npm run test:sql`, the Playwright spec; a browser pass over every
+- [x] Whole-branch review per RUN.md (four lenses); fix blockers and should-fixes.
+- [x] Task 9: tsc, oxlint, vitest, vite build, `npm run test:sql`, the Playwright spec; a browser pass over every
   changed screen. Write `docs/superpowers/plans/2026-12-09-pilot-polish.RESULT.md` with `Status: DONE`, what changed
   per item, KK strings for the proofreader, open issues, and owner steps: apply migration E (`--dry-run` first) →
   `npm run db:check` → deploy → healthchecks.io setup → what to look at on the iPad.
