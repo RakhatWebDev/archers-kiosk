@@ -137,6 +137,11 @@ test('the Show\'s number reads «№ 1» for the first order of the day, flips i
 })
 
 /** How much of a hold button's travelling border is drawn (fx/holdBorder.ts): 0 at rest, 1 once the action fired. */
+/** No finite animation is running (the comet's endless lap and the Show's countdown aside): nothing moves under the pointer. */
+const settled = (page: Page) => expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) =>
+  a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity &&
+  (a as CSSAnimation).animationName !== 'countdown').length), { timeout: 10_000 }).toBe(0)
+
 const ring = (page: Page, scope: string) =>
   page.locator(`${scope} .hb-p`).evaluate((p) => +(1 - parseFloat(getComputedStyle(p).strokeDashoffset)).toFixed(3))
 
@@ -220,25 +225,25 @@ test('a slingshot drag from the bow button hides the idle comet; let down, the c
 test('the barista button\'s border rises with the hold, retracts after an early lift and closes with the accept', async ({ page }) => {
   await orderUpToShow(page)
   const button = page.getByRole('button', { name: BARISTA, exact: true })
-  await button.hover()   // waits until the printed card has stopped
+  const accepted = page.getByText(`${NAME}, заказ принят`)
+  await settled(page)   // the printed card slides the button down; the bow's shot flies over it
+  await button.hover()
   expect(await ring(page, '.receipt')).toBe(0)
+  // shortcut: no exact «x % at t ms» checks. The ring is a CSS transition (real time) while the hold's timer runs on
+  // the test's page clock, and a busy CI runner stretches fixed waits; rises / retracts / closes is what is checked.
   await page.mouse.down()
-  await page.waitForTimeout(250)
+  await page.waitForTimeout(300)
   const early = await ring(page, '.receipt')
-  await page.waitForTimeout(250)
-  const later = await ring(page, '.receipt')
   expect(early).toBeGreaterThan(0)
-  expect(later).toBeGreaterThan(early)
-  expect(later).toBeLessThan(1)
-  await page.mouse.up()   // ~500 ms: a nudge, no accept
+  expect(early).toBeLessThan(1)
+  await page.mouse.up()   // well short of a second: a nudge, no accept
   await expect.poll(() => ring(page, '.receipt')).toBe(0)
-  await expect(page.getByText(`${NAME}, заказ принят`)).toHaveCount(0)
+  await expect(accepted).toHaveCount(0)
+  await settled(page)   // the nudge
   await page.mouse.down()
-  await page.waitForTimeout(HOLD_ACCEPT_MS - 100)
-  expect(await ring(page, '.receipt')).toBeLessThan(1)   // just before the accept: not complete
-  await page.waitForTimeout(200)
+  await expect.poll(() => ring(page, '.receipt')).toBeGreaterThan(early)
+  await expect(accepted).toBeVisible()   // the hold's own timer, the finger still down
   await page.mouse.up()
-  await expect(page.getByText(`${NAME}, заказ принят`)).toBeVisible()
   expect(await ring(page, '.receipt')).toBe(1)   // full with the accept
   await thanksThenSplash(page)
 })

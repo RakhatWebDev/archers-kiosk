@@ -117,7 +117,8 @@ test('a quick tab and back before the swap: the grid and the ribbon come back fu
   await expect(ribbon(page)).toBeVisible()
   await page.waitForTimeout(1000)   // the entrance is over
   // the swap timer waits on the page clock: paused, the leave fades (real time) run out before the return tap
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+  // a step ahead: the page clock flows on while this call travels, so «now» would already be past when it lands
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 200)
   await page.getByRole('button', { name: 'Лимонады', exact: true }).tap()
   await page.getByRole('button', { name: 'Кофе', exact: true }).tap()
   await page.clock.runFor(1000)
