@@ -36,6 +36,7 @@ import { cold } from './fx/cold'
 import { reduced } from './fx/loop'
 import { ease } from './fx/motion'
 import { bowLabel, createAim, type Aim, type Hit } from './fx/aim'
+import { holdBorder, showDraw } from './fx/holdBorder'
 import { reveal, still } from './fx/reveal'
 import { thanks } from './fx/beans'
 import { vitrina, vitrinaSig } from './fx/vitrina'
@@ -760,6 +761,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
       return setSaveFailed((n) => n + 1)
     }
     setSaveFailed(0)
+    button.dataset.done = '' // the ring closes only now, with the accept (index.css .hb)
     setIdle(null)
     setThanking(true)
     const b = button.getBoundingClientRect()
@@ -1017,16 +1019,19 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
                   <Receipt className="prn-paper" e={{ ...snapshot({ id: '', name, here: !!here, note, lines, no: shownNo ?? undefined }), saving, total }}>
                     {/* the guest's language: it tells the guest not to tap; the button itself is the barista's, in Russian */}
                     <p ref={onlyBarista} className="barista-only">{t('baristaOnly')}</p>
-                    {/* a pointer hold of HOLD_ACCEPT_MS (the fill) or a keyboard's click: baristaHold above */}
-                    <button
-                      ref={acceptBtn}
-                      lang="ru"
-                      {...baristaHold}
-                      className="btn-primary hold-accept w-full min-h-18 text-2xl mt-2"
-                      style={{ '--hold': `${HOLD_ACCEPT_MS}ms` } as CSSProperties}
-                    >
-                      Бариста: удерживайте
-                    </button>
+                    {/* a pointer hold of HOLD_ACCEPT_MS (the fill) or a keyboard's click: baristaHold above. The ring round it
+                        runs on the same data-hold and --hold as the fill (CSS only), so the two always agree */}
+                    <div className="relative mt-2" style={{ '--hold': `${HOLD_ACCEPT_MS}ms` } as CSSProperties}>
+                      <button
+                        ref={acceptBtn}
+                        lang="ru"
+                        {...baristaHold}
+                        className="btn-primary hold-accept w-full min-h-18 text-2xl"
+                      >
+                        Бариста: удерживайте
+                      </button>
+                      <HoldRing />
+                    </div>
                     {/* not queued (storage full): the barista takes the order from this screen */}
                     {saveFailed > 0 && <p key={saveFailed} role="alert" lang={lang} className="text-primary font-semibold text-center mt-2">{t('saveFailed')}</p>}
                   </Receipt>
@@ -1337,6 +1342,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const hostRef = useRef<HTMLDivElement>(null)
   const footRef = useRef<HTMLElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const ringRef = useRef<SVGSVGElement>(null)
+  const confirmBox = useRef<HTMLDivElement>(null)
   const pickLine = useRef<HTMLParagraphElement>(null)
   // «Прицел»: one bow per details screen. A press on «Удерживайте, чтобы заказать» brings the bow, arrow and target in and
   // draws the string; held HOLD_DRAW_MS it shoots by itself; let go sooner, the string snaps back and the button says
@@ -1352,7 +1359,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   useEffect(() => {
     let holdOnTm = 0
     const a = createAim({
-      host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, footRef.current!],
+      // the button steps back with the form while the string is drawn (its box: the button keeps its own locked look);
+      // the ring beside it stays lit, it is the draw's progress
+      host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, confirmBox.current!],
       reveal: true, label: bowLabel(name, tenge(total)), texts: aimTexts,
       blocked: () => cb.current.blocked(),
       onShot: () => { // an assistive tap (a short press, then its click) shoots via fire(): no «Держите до выстрела» then
@@ -1360,6 +1369,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         flushSync(() => { setSent(true); setHoldOn(false) })
       },
       onDone: (h) => cb.current.onDone(h),
+      onDraw: (u) => void (ringRef.current && showDraw(ringRef.current, u)), // the ring follows the bow's own draw
       onHoldShort: () => { // a press let go before the shot: the button asks for a hold, 1.6 s (a repeat starts it again)
         clearTimeout(holdOnTm)
         setHoldOn(true)
@@ -1509,20 +1519,41 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         {here === null && <p ref={pickLine} className="pick-where">{t('pickWhere')}</p>}
         {/* fx/aim.ts owns the press: a hold shoots at full draw, a drag pulls the string, sliding back under 40 px sends
             nothing. Locked (no «Здесь / С собой» yet) a tap only nudges the line above. */}
-        <button
-          ref={confirmRef}
-          onClick={() => void (here === null && nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']))}
-          onContextMenu={(e) => e.preventDefault()} // a long press is the gesture, not a menu
-          aria-disabled={here === null || undefined}
-          className="btn-primary w-full"
-        >
-          {/* the tray: «Далее» grew into this panel; its words become «Удерживайте, чтобы заказать · N ₸» letter by letter
-              (the button is held, not tapped: it says so itself), «Держите до выстрела» for a moment after a short press.
-              No letter glides: a letter crossing between words left one split («Пока зать») until it landed */}
-          <Morph glide={false} text={said ? `${t(holdOn ? 'holdOn' : 'holdToOrder')} · ${tenge(total)}` : t('next')} />
-        </button>
+        <div className="relative">
+          <div ref={confirmBox}>
+            <button
+              ref={confirmRef}
+              onClick={() => void (here === null && nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']))}
+              onContextMenu={(e) => e.preventDefault()} // a long press is the gesture, not a menu
+              aria-disabled={here === null || undefined}
+              className="btn-primary w-full"
+            >
+              {/* the tray: «Далее» grew into this panel; its words become «Удерживайте, чтобы заказать · N ₸» letter by letter
+                  (the button is held, not tapped: it says so itself), «Держите до выстрела» for a moment after a short press.
+                  No letter glides: a letter crossing between words left one split («Пока зать») until it landed */}
+              <Morph glide={false} text={said ? `${t(holdOn ? 'holdOn' : 'holdToOrder')} · ${tenge(total)}` : t('next')} />
+            </button>
+          </div>
+          {/* the travelling border: a comet at rest, the bow's draw while held (onDraw); locked, a dim ring only */}
+          <HoldRing ref={ringRef} lock={here === null} />
+        </div>
       </footer>
     </div>
+  )
+}
+
+/** The travelling border round a hold button (fx/holdBorder.ts): the svg goes beside its button, in a relative wrapper
+ *  (the barista's right after it: index.css reads its data-hold). Decoration only: the button says what to do. */
+function HoldRing({ ref, lock }: { ref?: RefObject<SVGSVGElement | null>; lock?: boolean }) {
+  const own = useRef<SVGSVGElement>(null)
+  const el = ref ?? own
+  useEffect(() => holdBorder(el.current!), [el])
+  return (
+    <svg ref={el} className="hb" aria-hidden="true" data-lock={lock || undefined}>
+      <path className="hb-t" />
+      <path className="hb-c" pathLength={1} />
+      <path className="hb-p" pathLength={1} />
+    </svg>
   )
 }
 

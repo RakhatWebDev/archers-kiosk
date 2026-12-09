@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { C, D, G, HOLD_DRAW_MS, MIN_PULL, PULL, STAGE, TEXTS, aimOf, arcFrom, bez, bowLabel, chipLine, fitBox, give, holdDraw, prog, releaseKind, shotEnd, tipOf, ungive } from './aim'
+import { C, D, G, HOLD_DRAW_MS, MIN_PULL, PULL, STAGE, TEXTS, aimOf, arcFrom, bez, bowLabel, chipLine, drawShare, fitBox, give, holdDraw, prog, releaseKind, shotEnd, tipOf, ungive } from './aim'
 
 const VIEWS = [
   [820, 1180], // iPad portrait
@@ -105,6 +105,14 @@ describe('the release', () => {
     expect(holdDraw(80, HOLD_DRAW_MS / 2)).toBeCloseTo(80 + (PULL - 80) / 2) // a press mid-snap draws on
     expect(holdDraw(0, HOLD_DRAW_MS)).toBe(PULL)
     expect(holdDraw(0, HOLD_DRAW_MS * 30)).toBe(PULL) // a stalled frame (hidden tab) never overdraws
+  })
+  it('the button\'s ring follows the same clock: linear over HOLD_DRAW_MS, never full before the shot', () => {
+    expect(drawShare(0)).toBe(0)
+    expect(drawShare(-16)).toBe(0)
+    expect(drawShare(HOLD_DRAW_MS / 4)).toBeCloseTo(0.25)
+    expect(drawShare(HOLD_DRAW_MS / 2)).toBeCloseTo(0.5)
+    for (const ms of [HOLD_DRAW_MS - 1, HOLD_DRAW_MS, HOLD_DRAW_MS + 250, HOLD_DRAW_MS * 30]) expect(drawShare(ms)).toBeLessThan(1) // a stalled frame waits for its lift
+    expect(drawShare(HOLD_DRAW_MS)).toBeGreaterThan(0.98)
   })
   it('the chip says pull further, let go, then let go!; keep holding while the button draws', () => {
     expect(chipLine(10)).toBe(TEXTS.pull)

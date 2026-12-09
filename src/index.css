@@ -300,6 +300,25 @@ h1, h2 { text-wrap: balance; }
     transform: scaleX(0); transform-origin: left;
   }
   .receipt .hold-accept[data-hold]::before { transform: none; transition: transform var(--hold) linear; }
+  /* The travelling border (fx/holdBorder.ts) round both hold buttons: a ring 6 px out, three paths from the top centre,
+     clockwise, pathLength 1. Only stroke-dashoffset moves. At rest a 12 % comet laps it in 3.5 s over a faint track;
+     held, the progress grows (the bow: --hb-o from its own draw, per frame; the barista: the fill's data-hold and
+     --hold, to 99 % only); it closes when the action fires (data-done); let go, it retracts in 200 ms. The barista's
+     wine fill stays: at arm's length the fill is the signal, the ring is the invitation and its echo.
+     Wine on the white receipt, cream on the wine details footer. Locked (data-lock): no comet, a dimmer track. */
+  .hb {
+    position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); overflow: visible;
+    pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2.5px; color: var(--color-primary);
+  }
+  .details .hb { color: var(--color-cream); }
+  .hb-t { opacity: .16; }
+  .hb-c { stroke-dasharray: .12 .88; stroke-linecap: round; opacity: .85; animation: hb-lap 3.5s linear infinite; }
+  .hb-p { stroke-dasharray: 1 1; stroke-dashoffset: var(--hb-o, 1); transition: stroke-dashoffset 200ms var(--ease-out); }
+  .hb[data-held] .hb-p { transition: none; }
+  [data-hold] + .hb .hb-p { stroke-dashoffset: .01; transition: stroke-dashoffset calc(var(--hold) * .99) linear; }
+  :is(.hb[data-done], [data-done] + .hb) .hb-p { stroke-dashoffset: 0; transition: none; }
+  :is(.hb:is([data-held], [data-done], [data-off], [data-lock]), :is([data-hold], [data-done]) + .hb) .hb-c { display: none; }
+  .hb[data-lock] .hb-t { opacity: .1; }
   /* SHOW_MS as a bar on the compositor (--d from the TS constant), over a track the barista can see */
   .countdown { height: 6px; border-radius: var(--r-pill); background: var(--line-ctl); overflow: hidden; }
   .countdown > span { display: block; height: 100%; background: var(--color-primary); transform-origin: left; animation: countdown var(--d) linear; }
@@ -793,6 +812,7 @@ h1, h2 { text-wrap: balance; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes dialog-in { from { opacity: 0; transform: scale(.96); } }
 @keyframes so-rise { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes hb-lap { to { stroke-dashoffset: -1; } }
 @keyframes hold-turn { from { transform: rotate(0deg); } to { transform: rotate(180deg); } }
 @keyframes hold-in { from { opacity: 0; scale: .8; } }
 
@@ -802,6 +822,10 @@ h1, h2 { text-wrap: balance; }
   /* time, not motion: the barista's 2-minute bar and the «Бариста» hold fill keep their real length */
   .countdown > span { animation-duration: var(--d) !important; }
   .receipt .hold-accept[data-hold]::before { transition-duration: var(--hold) !important; }
+  /* the travelling border: no comet; a press lights half the ring at once, the action the whole of it */
+  .hb-c { display: none; }
+  :is(.hb[data-held], [data-hold] + .hb) .hb-p { stroke-dashoffset: .5 !important; }
+  :is(.hb[data-done], [data-done] + .hb) .hb-p { stroke-dashoffset: 0 !important; }
   /* a press is only the deeper tone: nothing scales, a card photo darkens instead of leaning in */
   :root { --press-scale: 1; --press-wide: 1; --lean: 1; }
   .card-photo:active:not(:disabled, [aria-disabled="true"]) img, li:has(> .card-name:active:not(:disabled, [aria-disabled="true"])) .card-photo img { filter: brightness(.9); }

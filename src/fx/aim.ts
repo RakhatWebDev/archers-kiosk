@@ -10,7 +10,9 @@
 // glint just before full) and looses at full draw, once, from the full string, with no release needed; a lift before that
 // (by its event timeStamp) snaps back, nothing sent, and onHoldShort says so. A finger that moves > 14 px from the button
 // takes the string over as the slingshot. A keyboard / VoiceOver activation of the button (click with detail 0) draws and
-// shoots by itself at once. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer (no rAF).
+// shoots by itself at once. onDraw reports the button's draw as a share of HOLD_DRAW_MS from the same clock (the
+// button's travelling border, fx/holdBorder.ts): rising while held, 1 only at the shot, 0 when the press ends without
+// one. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer (no rAF).
 // Reduced motion: the string still follows the finger and the hold still takes HOLD_DRAW_MS, but no tremble, sparks,
 // march, ghost, flight or camera: the arrow is shown in the target and onDone comes at 700 ms with { calm: true }.
 //
@@ -22,6 +24,7 @@
 //     onHoldShort })
 //   a.reset() · a.fire() · a.fit() · a.dispose() · a.label(s) · a.bind({ dim, texts }) · a.state · a.world
 // onLand / onDone get { world, center, size, k, calm }: center and size are the target in CLIENT px.
+import { HELD_MAX } from './holdBorder'
 import { reduced as osReduced } from './loop'
 
 export const STAGE = { w: 820, h: 1180 } // the design box
@@ -100,6 +103,8 @@ export function shotEnd(pull: P) {
 }
 /** The string's length `ms` into a hold on the button that began with it at d0: linear to full at HOLD_DRAW_MS. */
 export const holdDraw = (d0: number, ms: number) => d0 + (PULL - d0) * clamp(ms / HOLD_DRAW_MS)
+/** The same draw as a share for the button's ring: linear to HELD_MAX, never 1 before the shot (a stalled frame waits). */
+export const drawShare = (ms: number) => Math.min(HELD_MAX, clamp(ms / HOLD_DRAW_MS))
 /** What a lift does: a press on the button shoots only at full draw (held ms ≥ HOLD_DRAW_MS: a lift in the frame that
  *  reaches it still shoots), so earlier it snaps back; a pull past 40 px looses; less snaps back. */
 export function releaseKind(o: { cancelled: boolean; btn: boolean; dragged: boolean; d: number; held?: number }): 'loose' | 'cancel' {
@@ -142,11 +147,12 @@ export type AimOpts = {
   onLand?: (o: Hit) => void
   onDone?: (o: Hit) => void
   onHoldShort?: () => void // a press on the confirm button let go before full draw: nothing sent
+  onDraw?: (u: number) => void // the button's own draw: drawShare while held, 1 at its shot, 0 otherwise (on change only)
 }
 export type Aim = ReturnType<typeof createAim>
 
 export function createAim(o: AimOpts) {
-  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone, onHoldShort } = o
+  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone, onHoldShort, onDraw } = o
   let confirm = o.confirm ?? null
   let dim = o.dim ?? []
   let texts = o.texts ?? TEXTS
@@ -186,7 +192,9 @@ export function createAim(o: AimOpts) {
   let sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number; col: string }[] = []
   let ghost = { on: false, t0: 0 }, ghostTimer = 0
   let shotOnce = false, live = false
-  let raf = 0, last = 0, acc = 0, stalled = false
+  let raf = 0, last = 0, acc = 0, stalled = false, drawn = 0
+  /** the button's draw, as onDraw sees it */
+  function setDrawn(u: number) { if (u !== drawn) { drawn = u; onDraw?.(u) } }
   const anims: Animation[] = [], timers: number[] = []
   const T = (el: Element, k: Keyframe[], opt: KeyframeAnimationOptions) => { const a = el.animate(k, { fill: 'both', ...opt }); anims.push(a); return a }
   const later = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms))
@@ -230,6 +238,7 @@ export function createAim(o: AimOpts) {
     if (grab) grab.ms += Math.min(GAP, dt)
     stalled = dt > GAP // a lift may be queued behind this frame: the self-shot waits a frame for it
     while (acc >= STEP) { step(STEP, now); acc -= STEP }
+    if (state === 'aim' && grab?.btn && !grab.dragged) setDrawn(drawShare(grab.ms))
     draw(now)
     if (alive(now) && !raf && state !== 'dead') raf = requestAnimationFrame(frame)
     if (!raf && state === 'idle') free()
@@ -434,7 +443,7 @@ export function createAim(o: AimOpts) {
     if (!grab || e.pointerId !== grab.id || state !== 'aim') return
     const pt = toBox(e)
     grab.moved = Math.max(grab.moved, Math.hypot(pt.x - grab.px, pt.y - grab.py))
-    if (grab.btn && !grab.dragged && grab.moved > 14) { grab.dragged = true; regrab(pt) } // the finger takes over from the button's own draw
+    if (grab.btn && !grab.dragged && grab.moved > 14) { grab.dragged = true; regrab(pt); setDrawn(0) } // the finger takes over from the button's own draw
     if (grab.dragged) setPull(pt)
   }
   function release(e: PointerEvent, cancelled: boolean) {
@@ -449,6 +458,7 @@ export function createAim(o: AimOpts) {
     if (kind === 'loose') return short ? fullDraw() : loose() // a hold whose full draw came with the lift, before its frame
     stats.cancels++
     state = 'cancel'; notch = 0; glinted = false // nothing sent: the string snaps home, the dots retract
+    setDrawn(0)
     tapped = !cancelled && g.moved < 12 && held < 400
     run()
     if (short && !cancelled) onHoldShort?.()
@@ -480,6 +490,7 @@ export function createAim(o: AimOpts) {
   function fullDraw() {
     const a = BASE + LOFT
     pv.x = -Math.cos(a) * PULL; pv.y = -Math.sin(a) * PULL; pv.vx = pv.vy = 0
+    setDrawn(1)
     loose()
   }
   function loose() {
@@ -553,6 +564,7 @@ export function createAim(o: AimOpts) {
     ghostOff()
     state = 'idle'; grab = null; fly = null; sparks = []; autoD = 0; notch = 0; glinted = false; side = 1
     pv.x = pv.y = pv.vx = pv.vy = tp.x = tp.y = 0; pr.x = pr.v = 0
+    setDrawn(0)
     head.style.opacity = hole.style.opacity = ''
     world.style.visibility = ''
     for (const n of dim) n.style.opacity = ''

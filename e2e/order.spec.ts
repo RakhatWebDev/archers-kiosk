@@ -122,6 +122,50 @@ test('a plain tap on «Удерживайте, чтобы заказать» sen
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
 })
 
+/** How much of a hold button's travelling border is drawn (fx/holdBorder.ts): 0 at rest, 1 once the action fired. */
+const ring = (page: Page, scope: string) =>
+  page.locator(`${scope} .hb-p`).evaluate((p) => +(1 - parseFloat(getComputedStyle(p).strokeDashoffset)).toFixed(3))
+
+test('the bow button\'s border follows the draw and retracts after an early lift', async ({ page }) => {
+  await orderUpToDetails(page)
+  expect(await ring(page, '.details')).toBe(0)
+  const confirm = page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })
+  await page.waitForTimeout(400)
+  await confirm.hover()
+  await page.mouse.down()
+  await page.waitForTimeout(250)
+  const early = await ring(page, '.details')
+  await page.waitForTimeout(250)
+  const later = await ring(page, '.details')
+  expect(early).toBeGreaterThan(0)
+  expect(later).toBeGreaterThan(early)
+  expect(later).toBeLessThan(1)
+  await page.mouse.up()   // ~500 ms: before full draw, nothing is sent
+  await expect.poll(() => ring(page, '.details')).toBe(0)
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
+})
+
+test('the barista button\'s border rises with the hold, retracts after an early lift and closes with the accept', async ({ page }) => {
+  await orderUpToShow(page)
+  const button = page.getByRole('button', { name: BARISTA, exact: true })
+  await button.hover()   // waits until the printed card has stopped
+  expect(await ring(page, '.receipt')).toBe(0)
+  await page.mouse.down()
+  await page.waitForTimeout(250)
+  const early = await ring(page, '.receipt')
+  await page.waitForTimeout(250)
+  const later = await ring(page, '.receipt')
+  expect(early).toBeGreaterThan(0)
+  expect(later).toBeGreaterThan(early)
+  expect(later).toBeLessThan(1)
+  await page.mouse.up()   // ~500 ms: a nudge, no accept
+  await expect.poll(() => ring(page, '.receipt')).toBe(0)
+  await expect(page.getByText(`${NAME}, заказ принят`)).toHaveCount(0)
+  await acceptAsBarista(page)
+  expect(await ring(page, '.receipt')).toBe(1)   // full only with the accept
+  await thanksThenSplash(page)
+})
+
 /** A press lifted at `liftAt` ms while the page is stalled for 1.5 s from `stallAt` ms: the lift is handled only after it. */
 async function stalledPress(page: Page, stallAt: number, liftAt: number) {
   const confirm = page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })
