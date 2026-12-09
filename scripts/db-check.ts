@@ -859,6 +859,7 @@ orderCheck('place_order stores kiosk_no', async () => {
 const HV = JSON.parse(readFileSync(new URL('../src/hours.vectors.json', import.meta.url), 'utf8')) as {
   open: { name: string; hours: unknown; override: unknown; at: string; open: boolean }[]
   next: { name: string; hours: unknown; at: string; next: string | null }[]
+  valid: { name: string; hours: unknown; ok: boolean }[]
 }
 
 // Sets an owner setting (service role, no journal row; `keep` leaves it) for the duration of fn, then puts back the
@@ -896,12 +897,13 @@ const redArrow = async (p_available: boolean) => {
 }
 const redArrowBack = () => redArrow(redArrowFound ?? true)
 
-check('hours: hours_open() and next_opening() match the vectors', async () => {
+check('hours: hours_open(), next_opening() and hours_valid() match the vectors', async () => {
   const sb = await readAs('testkiosk')
   for (const v of HV.open)
     expectEq(await call(sb, 'hours_open', { p_hours: v.hours, p_override: v.override, p_at: v.at }), v.open, v.name)
   for (const v of HV.next)
     expectEq(ms(await call<string | null>(sb, 'next_opening', { p_hours: v.hours, p_at: v.at })), ms(v.next), v.name)
+  for (const v of HV.valid) expectEq(await call(sb, 'hours_valid', { p: v.hours }), v.ok, v.name)
 })
 
 writeCheck('hours: set_hours validates and is admin-only', () => withOwnerSetting('hours_override', keep, async () => {

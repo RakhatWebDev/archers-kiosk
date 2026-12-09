@@ -29,6 +29,52 @@ describe('Векторы: следующее открытие (общие с SQL
   }
 })
 
+describe('Векторы: график читается (общие с SQL)', () => {
+  for (const v of V.valid) it(v.name, () => expect(H.validateHours(v.hours).ok).toBe(v.ok))
+})
+
+describe('Выходные дни', () => {
+  const week = allDays(open(480, 1320))
+  it('ошибка выходных дней — под ключом -2', () => {
+    expect(H.validateHours({ ...week, closed: ['2027-02-30'] }).errors).toEqual({ [-2]: 'Выходные дни — даты, например 2026-12-31' })
+    expect(H.validateHours({ ...week, closed: ['2027-01-02', '2027-01-01'] }).errors).toEqual({ [-2]: 'Выходные дни — по порядку, без повторов' })
+    expect(H.validateHours({ ...week, closed: Array.from({ length: 61 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10)) }).errors)
+      .toEqual({ [-2]: 'Выходных дней — не больше 60' })
+  })
+  it('текст «закрыто» в выходной день: открытие на следующий день', () => {
+    const h = { ...week, closed: ['2026-12-08'] }
+    expect(H.closedText(h, TUE(12), 'ru')).toBe('Мы закрыты. Откроемся завтра в 08:00')
+    expect(H.closedText(h, MON(23), 'ru')).toBe('Мы закрыты. Откроемся в среду в 08:00')
+  })
+  it('текст «закрыто» больше чем на неделю вперёд — с датой, а не днём недели', () => {
+    const h = { ...week, closed: Array.from({ length: 10 }, (_, i) => `2026-12-${String(8 + i).padStart(2, '0')}`) }
+    expect(H.closedText(h, TUE(12), 'ru')).toBe('Мы закрыты. Откроемся 18 декабря в 08:00')
+    expect(H.closedText(h, TUE(12), 'kk')).toBe('Біз жабықпыз. Ашылу уақыты: 18 желтоқсан 08:00')
+    expect(H.closedText(h, TUE(12), 'en')).toBe('We are closed. We open on 18 December at 08:00')
+    // a week ahead is still the weekday
+    const w = { ...week, closed: Array.from({ length: 6 }, (_, i) => `2026-12-${String(8 + i).padStart(2, '0')}`) }
+    expect(H.closedText(w, MON(23), 'ru')).toBe('Мы закрыты. Откроемся в понедельник в 08:00')
+  })
+  it('«Закрыть сейчас» перед долгими выходными (больше недели) — до отмены: сервер не примет срок дальше 8 дней', () => {
+    const h = { ...allDays({ mode: '24h', from: 0, to: 0 } as H.Day), closed: ['2026-12-16'] }
+    expect(H.nextOpening(h, MON(12))).toBe(at(2026, 12, 17, 5, 0))
+    expect(H.closeNow(h, MON(12))).toEqual({ kind: 'closed', until: null })
+    expect(H.closeNowWarn(h, MON(12))).toBe('Киоск будет закрыт, пока кто-нибудь не нажмёт «Отменить». Закрыть?')
+    // within a week: until that opening
+    expect(H.closeNow(h, at(2026, 12, 10, 12, 0))).toEqual({ kind: 'closed', until: new Date(at(2026, 12, 17, 5, 0)).toISOString() })
+  })
+  it('когда закроемся: круглосуточно до выходного дня — в 05:00 его утра', () => {
+    const h = { ...allDays({ mode: '24h', from: 0, to: 0 } as H.Day), closed: ['2026-12-20'] }
+    expect(H.closesAt(h, null, MON(12))).toBe(at(2026, 12, 20, 5, 0))
+    expect(H.closesAt(H.ALWAYS_OPEN, null, MON(12))).toBeNull()
+  })
+  it('прошедшие даты ничего не меняют', () => {
+    const h = { ...week, closed: ['2026-12-01'] }
+    expect(H.isOpen(h, null, MON(12))).toBe(true)
+    expect(H.nextOpening(h, MON(23))).toBe(TUE(8))
+  })
+})
+
 describe('Проверка графика', () => {
   it('открытие в 04:00 — ошибка', () => {
     const r = H.validateHours(oneDay(open(240, 1320)))

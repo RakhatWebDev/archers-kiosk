@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bigChange, bizDay, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
+import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -305,11 +305,25 @@ it('journal: opening hours and «Закрыть сейчас» / «Работа�
   const was: Hours = { days: [...week.days.slice(0, 6), open(600, 1200)] }
   const h = ev('hours', 'hours', was, week)
   expect(eventText(h, menu, rows)).toBe('Режим работы: Вс 10:00–20:00 → выходной')
-  expect(at(h)).toEqual({ fn: 'set_hours', args: { p_hours: was }, needsConfirm: false })
+  // a schedule from before closed dates goes back with none, or set_hours would keep today's
+  expect(at(h)).toEqual({ fn: 'set_hours', args: { p_hours: { ...was, closed: [] } }, needsConfirm: false })
   expect(eventText(ev('hours', 'hours', week, { days: week.days.map(() => ({ mode: '24h', from: 0, to: 0 })) }), menu, rows))
     .toBe('Режим работы: график изменён (7 дней)')
   expect(at(ev('hours', 'hours', week, was))).toBeNull()   // rows have `week`: already as before
   expect(at(ev('hours', 'hours', { days: [] }, week))).toBeNull()   // nothing valid to put back
+
+  // closed dates (the event is on 07.12): added, removed; a date dropped as past is not «убрали»
+  const dates = (closed: string[]) => ({ ...week, closed })
+  expect(eventText(ev('hours', 'hours', week, dates(['2026-12-31', '2027-01-01'])), menu, rows))
+    .toBe('Режим работы: выходные дни: добавили 31.12.2026, 01.01.2027')
+  expect(eventText(ev('hours', 'hours', dates(['2026-12-06', '2026-12-31']), dates([])), menu, rows))
+    .toBe('Режим работы: выходные дни: убрали 31.12.2026')
+  expect(eventText(ev('hours', 'hours', dates(['2026-12-06']), week), menu, rows)).toBe('Режим работы: сохранили без изменений')
+  expect(eventText(ev('hours', 'hours', was, dates(['2026-12-31'])), menu, rows))
+    .toBe('Режим работы: Вс 10:00–20:00 → выходной; выходные дни: добавили 31.12.2026')
+  // the rows have `week` without dates: going back to the dates is a change, going back to none is not
+  expect(at(ev('hours', 'hours', dates(['2026-12-31']), week))).toEqual({ fn: 'set_hours', args: { p_hours: dates(['2026-12-31']) }, needsConfirm: false })
+  expect(at(ev('hours', 'hours', week, dates(['2026-12-31'])))).toBeNull()
 
   const closedRows = seedRows({ hours: week, override: { kind: 'closed', until: isoAt(8, 8) } })
   const close = ev('hours', 'override', null, { kind: 'closed', until: isoAt(8, 8) })
@@ -359,4 +373,19 @@ it('journal: stop-list through the PIN, PIN and Telegram (no «Вернуть» 
     .toMatchObject({ fn: 'set_paused', args: { p_paused: false } })
   // and never puts it back on: «Закрыть сейчас» took its place
   expect(revertPlan(ev('pause', 'kiosk_paused', null, false), false, AT(7, 10))).toBeNull()
+})
+
+it('«Выходные дни»: add a date in order; past, repeated, empty, the 61st refused; the list shows the weekday', () => {
+  const today = '2026-12-09'
+  expect(addClosed(['2027-01-01'], '2026-12-31', today)).toEqual({ list: ['2026-12-31', '2027-01-01'], err: '' })
+  expect(addClosed([], today, today)).toEqual({ list: [today], err: '' })
+  expect(addClosed([], '2026-12-08', today).err).toBe('Эта дата уже прошла')
+  expect(addClosed(['2026-12-31'], '2026-12-31', today).err).toBe('Эта дата уже в списке')
+  expect(addClosed([], '', today).err).toBe('Выберите дату')
+  const sixty = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10))
+  expect(addClosed(sixty, '2026-12-31', today).err).toBe('Не больше 60 выходных дней')
+  // past dates in the list do not count: they drop off on save
+  expect(addClosed(['2026-12-01', ...sixty.slice(1)], '2026-12-31', today).err).toBe('')
+  expect(closedDateText('2026-12-31')).toBe('31.12.2026, чт')
+  expect(closedDateText('2027-01-04')).toBe('04.01.2027, пн')
 })

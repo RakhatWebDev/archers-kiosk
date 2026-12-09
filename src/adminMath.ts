@@ -1,8 +1,8 @@
 // Admin decisions, pure: price input checks, the business-day report, the journal's words and its «Вернуть», plain
 // error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
 import { serverNow, tenge, type L, type Menu } from './data'
-import { DAYS, almaty, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
-import { closedText, closesAt, endHm, isOpen, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
+import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
+import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
@@ -65,6 +65,21 @@ export function draftHours(d: HoursDraft): Hours {
       return { mode: x.mode, from: time(x.from, x.mode === 'open'), to: to === 0 ? 1440 : to }
     }),
   }
+}
+
+/** «Выходные дни»: the list with `ymd` added, in order, or why not. today: the current business day (bizDay). */
+export function addClosed(list: string[], ymd: string, today: string): { list: string[]; err: string } {
+  if (!isYmd(ymd)) return { list, err: 'Выберите дату' }
+  if (ymd < today) return { list, err: 'Эта дата уже прошла' }
+  if (list.includes(ymd)) return { list, err: 'Эта дата уже в списке' }
+  if (list.filter((x) => x >= today).length >= MAX_CLOSED) return { list, err: `Не больше ${MAX_CLOSED} выходных дней` }
+  return { list: [...list, ymd].sort(), err: '' }
+}
+
+/** «31.12.2026, чт»: a closed date as the list shows it. */
+export function closedDateText(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  return `${ymd.split('-').reverse().join('.')}, ${DAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7].toLowerCase()}`
 }
 
 /** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away (the day
@@ -220,8 +235,11 @@ const changed = (a: Obj, b: Obj, keys: readonly string[]) =>
 const sameAs = (a: unknown, b: unknown, keys: readonly string[]) => isObj(a) && isObj(b) && !changed(a, b, keys).length
 
 const dayKey = (d: unknown) => (isObj(d) ? (d.mode === 'open' ? `open ${d.from} ${d.to}` : String(d.mode)) : '?')
+/** A schedule's closed dates; none when it has no list (a schedule from before them). */
+const closedOf = (h: Obj): string[] => (Array.isArray(h.closed) ? h.closed.map(String) : [])
 const sameHours = (a: unknown, b: unknown) =>
   isObj(a) && isObj(b) && Array.isArray(a.days) && Array.isArray(b.days) && a.days.map(dayKey).join() === b.days.map(dayKey).join()
+  && closedOf(a).join() === closedOf(b).join()
 
 /** An override as it acts at `now`: {kind, until} while in force, else null (none, run out, or a PIN cancel row). */
 function liveOverride(v: unknown, now: number): Override {
@@ -335,7 +353,8 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     } else return null
   } else if (e.kind === 'hours' && e.ref === 'hours') {
     if (!validateHours(e.before).ok) return null
-    call = { fn: 'set_hours', args: { p_hours: e.before } }
+    // a schedule from before closed dates had none: say so, or set_hours keeps the ones stored now
+    call = { fn: 'set_hours', args: { p_hours: { ...(e.before as Obj), closed: closedOf(e.before as Obj) } } }
     isTarget = (v) => sameHours(v, e.before)
     isAfter = (v) => sameHours(v, e.after)
   } else if (e.kind === 'hours' && e.ref === 'override') {
@@ -354,6 +373,18 @@ const dayText = (d: unknown) => {
   if (d.mode === 'closed') return 'выходной'
   if (d.mode === '24h') return 'круглосуточно'
   return typeof d.from === 'number' && typeof d.to === 'number' ? `${fmtTime(d.from)}–${fmtEnd(d.to)}` : '—'
+}
+const ddmmyyyy = (ymd: string) => ymd.split('-').reverse().join('.')
+/** «выходные дни: добавили 31.12.2026; убрали 01.01.2027»; null when the closed dates did not change. Dates that only
+ *  dropped off as past by the save at `at` are not «убрали». */
+function closedDatesText(before: Obj, after: Obj, at: string): string | null {
+  const b = closedOf(before), a = closedOf(after)
+  const today = Number.isFinite(Date.parse(at)) ? bizDay(Date.parse(at)) : ''
+  const added = a.filter((x) => !b.includes(x))
+  const removed = b.filter((x) => !a.includes(x) && x >= today)
+  const parts = [added.length ? `добавили ${added.map(ddmmyyyy).join(', ')}` : '', removed.length ? `убрали ${removed.map(ddmmyyyy).join(', ')}` : '']
+    .filter(Boolean)
+  return parts.length ? `выходные дни: ${parts.join('; ')}` : null
 }
 const nDays = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'день' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'дня' : 'дней'}`
 /** «до 08:00 09.12». end: the until is a closing («Работать дольше»), so midnight is «24:00» of the day before;
@@ -415,9 +446,11 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
       const a = after && Array.isArray(after.days) ? after.days : []
       if (!b || b.length !== a.length) return 'Режим работы: график изменён'
       const days = a.map((_, i) => i).filter((i) => dayKey(b[i]) !== dayKey(a[i]))
-      if (!days.length) return 'Режим работы: сохранили без изменений'
-      if (days.length > 2) return `Режим работы: график изменён (${nDays(days.length)})`
-      return `Режим работы: ${days.map((i) => `${DAYS[i]} ${dayText(b[i])} → ${dayText(a[i])}`).join('; ')}`
+      const closed = closedDatesText(before!, after ?? {}, e.at)
+      if (!days.length) return `Режим работы: ${closed ?? 'сохранили без изменений'}`
+      const text = days.length > 2 ? `график изменён (${nDays(days.length)})`
+        : days.map((i) => `${DAYS[i]} ${dayText(b[i])} → ${dayText(a[i])}`).join('; ')
+      return `Режим работы: ${text}${closed ? `; ${closed}` : ''}`
     }
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'

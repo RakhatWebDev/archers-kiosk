@@ -9,6 +9,15 @@
 -- 2. The milkshake «Пломбир» reads «Ice cream» in English («Plombir» means nothing to an English guest), its
 --    description «Milkshake with vanilla ice cream». Only where the text is still the seed's: an owner's edit in the
 --    menu editor stays. Russian and Kazakh are unchanged.
+-- 3. Closed dates: the hours setting gains an optional `closed` list of business days (YYYY-MM-DD, at most 60, sorted,
+--    unique) when the coffee shop does not open, whatever their weekday says. hours_valid, hours_open, next_opening
+--    and ops_tick (the opening alert follows hours_open; the day summary of a closed date is sent only when it had
+--    orders, as for a weekday off) honour it. Same names and signatures: no new setting.
+--
+-- Backward compatibility: an old cached kiosk ignores the key (its validateHours reads only days). An old cached
+-- admin saves hours without the key: set_hours keeps the stored closed dates then. A kiosk of this build against a
+-- database without this migration simply has no closed dates (the old set_hours drops the key; the admin hides the
+-- list, src/admin/Settings.tsx).
 --
 -- Backward compatibility: an old cached kiosk calls place_order with 6 or 7 named arguments; they resolve to the new
 -- function through the defaults and get today's behaviour (accepted = now()). A kiosk of this build against a database
@@ -258,3 +267,357 @@ update public.products set name = jsonb_set(name, '{en}', '"Ice cream"')
  where id = 'shake-plombir' and name ->> 'en' = 'Plombir';
 update public.products set description = jsonb_set(description, '{en}', '"Milkshake with vanilla ice cream"')
  where id = 'shake-plombir' and description ->> 'en' = 'Milkshake with creamy plombir ice cream';
+
+-- Closed dates ---------------------------------------------------------------------------------------
+
+-- validateHours().ok in src/hours.ts: the body of 20261209000100_hours_ops.sql plus the optional `closed` list. CREATE
+-- OR REPLACE keeps its privileges (hours_open and next_opening run as the caller).
+create or replace function public.hours_valid(p jsonb) returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_day  jsonb;
+  v_from numeric;
+  v_to   numeric;
+  v_c    jsonb;
+  v_y    int;
+  v_m    int;
+  v_d    int;
+  v_last int;
+  v_prev text;
+begin
+  if jsonb_typeof(p) is distinct from 'object' or jsonb_typeof(p -> 'days') is distinct from 'array'
+     or jsonb_array_length(p -> 'days') <> 7 then
+    return false;
+  end if;
+  for v_day in select e from jsonb_array_elements(p -> 'days') as t(e) loop
+    if jsonb_typeof(v_day) <> 'object' or jsonb_typeof(v_day -> 'mode') is distinct from 'string' then
+      return false;
+    end if;
+    continue when v_day ->> 'mode' in ('closed', '24h');
+    if v_day ->> 'mode' <> 'open' or jsonb_typeof(v_day -> 'from') is distinct from 'number'
+       or jsonb_typeof(v_day -> 'to') is distinct from 'number' then
+      return false;
+    end if;
+    v_from := (v_day ->> 'from')::numeric;
+    v_to := (v_day ->> 'to')::numeric;
+    if v_from <> trunc(v_from) or v_to <> trunc(v_to) or v_from < 300 or v_from >= 1440
+       or not ((v_to > v_from and v_to <= 1440) or (v_to >= 0 and v_to <= 300)) then
+      return false;
+    end if;
+  end loop;
+  -- closed: optional; when present, at most 60 dates that exist, YYYY-MM-DD, each after the one before
+  if p ? 'closed' then
+    if jsonb_typeof(p -> 'closed') <> 'array' or jsonb_array_length(p -> 'closed') > 60 then
+      return false;
+    end if;
+    for v_c in select e from jsonb_array_elements(p -> 'closed') as t(e) loop
+      if jsonb_typeof(v_c) <> 'string' or (v_c #>> '{}') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
+        return false;
+      end if;
+      v_y := substr(v_c #>> '{}', 1, 4)::int;
+      v_m := substr(v_c #>> '{}', 6, 2)::int;
+      v_d := substr(v_c #>> '{}', 9, 2)::int;
+      v_last := case when v_m = 2 then case when (v_y % 4 = 0 and v_y % 100 <> 0) or v_y % 400 = 0 then 29 else 28 end
+                     when v_m in (4, 6, 9, 11) then 30 else 31 end;
+      -- the same fixed-width form, so text order is date order
+      if v_y < 1 or v_m < 1 or v_m > 12 or v_d < 1 or v_d > v_last or (v_c #>> '{}') <= v_prev collate "C" then
+        return false;
+      end if;
+      v_prev := v_c #>> '{}';
+    end loop;
+  end if;
+  return true;
+end;
+$$;
+
+-- The open interval of business day p_day (from its 05:00) under valid hours, in business-day minutes; null when its
+-- weekday is a day off or it is a closed date. daySpan() in src/hours.ts.
+create function public.hours_day_span(p_hours jsonb, p_day date) returns int[]
+language sql
+stable
+set search_path = ''
+as $$
+  select case when coalesce((p_hours -> 'closed') ? to_char(p_day, 'YYYY-MM-DD'), false) then null
+              else public.hours_span(p_hours -> 'days' -> (extract(isodow from p_day)::int - 1)) end
+$$;
+
+-- Like hours_span: a pure helper of hours_open / next_opening, which run as the caller (the kiosk, the admin).
+-- Supabase's default privileges grant EXECUTE to anon too, so revoking from public alone is not enough.
+revoke execute on function public.hours_day_span(jsonb, date) from public, anon;
+grant execute on function public.hours_day_span(jsonb, date) to authenticated;
+
+-- isOpen() in src/hours.ts: the body of 20261209000100_hours_ops.sql, with closed dates.
+create or replace function public.hours_open(p_hours jsonb, p_override jsonb, p_at timestamptz) returns boolean
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_kind  text := public.override_kind(p_override, p_at);
+  v_local timestamp := (p_at at time zone 'UTC') + interval '5 hours';
+  v_day   date := (v_local - interval '5 hours')::date;
+  v_l     int := floor(extract(epoch from v_local - v_day::timestamp) / 60);
+  v_span  int[];
+begin
+  if p_at is null then
+    return null;
+  end if;
+  if v_kind is not null then
+    return v_kind = 'open_until';
+  end if;
+  if not public.hours_valid(p_hours) then
+    return true;
+  end if;
+  v_span := public.hours_day_span(p_hours, v_day);
+  return v_span is not null and v_span[1] <= v_l and v_l < v_span[2];
+end;
+$$;
+
+-- nextOpening() in src/hours.ts: the body of 20261209000100_hours_ops.sql, with closed dates. A weekly schedule
+-- repeats, so today's rule plus the next 7 days hold every opening there is; each closed date can take away one
+-- week's, so it looks 7 days further for each.
+create or replace function public.next_opening(p_hours jsonb, p_at timestamptz) returns timestamptz
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_day  date := (p_at at time zone 'UTC')::date;   -- the business day: its 05:00 Almaty is 00:00 UTC
+  v_span int[];
+  v_prev int[];
+  v_when timestamptz;
+begin
+  if p_at is null or not public.hours_valid(p_hours) then
+    return null;
+  end if;
+  for k in 0..7 * (1 + coalesce(jsonb_array_length(p_hours -> 'closed'), 0)) loop
+    v_span := public.hours_day_span(p_hours, v_day + k);
+    continue when v_span is null;
+    -- opening right at 05:00 is no opening when the day before runs to 05:00
+    v_prev := public.hours_day_span(p_hours, v_day + k - 1);
+    continue when v_span[1] = 300 and v_prev[2] is not distinct from 1740;
+    v_when := ((v_day + k)::timestamp + make_interval(mins => v_span[1]) - interval '5 hours') at time zone 'UTC';
+    if v_when > p_at then
+      return v_when;
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+
+-- set_hours: the body of 20261209000100_hours_ops.sql, storing {days, closed}. closed: dates before today's business
+-- day drop off; without the key (an old cached admin) the stored dates stay; an empty list is not stored, so a
+-- schedule without closed dates reads as before. CREATE OR REPLACE keeps its privileges (authenticated, admin inside).
+create or replace function public.set_hours(p_hours jsonb) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_before jsonb;
+  v_after  jsonb;
+  v_closed jsonb;
+begin
+  if public.app_role() <> 'admin' then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if not coalesce(public.hours_valid(p_hours), false) then
+    raise exception 'invalid_input: hours' using errcode = '22023';
+  end if;
+
+  select value into v_before from public.settings where key = 'hours' for update;
+  v_closed := case when p_hours ? 'closed' then p_hours -> 'closed'
+                   when public.hours_valid(v_before) and v_before ? 'closed' then v_before -> 'closed'
+                   else '[]' end;
+  select coalesce(jsonb_agg(e order by n), '[]') into v_closed
+    from jsonb_array_elements(v_closed) with ordinality as t(e, n)
+   where (e #>> '{}') >= to_char((now() at time zone 'UTC')::date, 'YYYY-MM-DD') collate "C";
+
+  -- a closed or 24h day keeps its whole-minute from/to, so the form can bring the times back
+  v_after := jsonb_build_object('days', (
+    select jsonb_agg(jsonb_build_object('mode', e ->> 'mode',
+             'from', case when jsonb_typeof(e -> 'from') = 'number' and (e ->> 'from')::numeric between 0 and 1440
+                               and (e ->> 'from')::numeric = trunc((e ->> 'from')::numeric)
+                          then (e ->> 'from')::numeric::int else 0 end,
+             'to', case when jsonb_typeof(e -> 'to') = 'number' and (e ->> 'to')::numeric between 0 and 1440
+                             and (e ->> 'to')::numeric = trunc((e ->> 'to')::numeric)
+                        then (e ->> 'to')::numeric::int else 0 end) order by n)
+      from jsonb_array_elements(p_hours -> 'days') with ordinality as t(e, n)))
+    || case when jsonb_array_length(v_closed) > 0 then jsonb_build_object('closed', v_closed) else '{}' end;
+
+  update public.settings set value = v_after where key = 'hours';
+  insert into public.admin_events (actor, kind, ref, before, after)
+  values (auth.uid(), 'hours', 'hours', v_before, v_after);
+end;
+$$;
+
+-- ops_tick: the body of 20261209000300_quality.sql; the day summary reads a day's rule through hours_day_span, so a
+-- closed date counts as a day off (its summary only when it had orders). The opening alert follows hours_open.
+create or replace function public.ops_tick(
+  p_now timestamptz default now(),
+  p_dry boolean default false,
+  p_device text default 'kiosk-1',
+  p_hours jsonb default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_test     boolean := p_dry and p_hours is not null;
+  v_hours    jsonb := case when v_test then p_hours else (select value from public.settings where key = 'hours') end;
+  v_override jsonb := case when not v_test then (select value from public.settings where key = 'hours_override') end;
+  v_paused   boolean := not v_test and coalesce((select value from public.settings where key = 'kiosk_paused') = 'true', false);
+  v_open     boolean := not v_paused and public.hours_open(v_hours, v_override, p_now);
+  -- open 15 minutes ago too: the alert needs 15 minutes of silence inside opening hours
+  v_open_15  boolean := v_open and public.hours_open(v_hours, v_override, p_now - interval '15 minutes');
+  v_local    timestamp := (p_now at time zone 'UTC') + interval '5 hours';
+  v_day      date := (v_local - interval '5 hours')::date;
+  v_l        int := floor(extract(epoch from v_local - v_day::timestamp) / 60);
+  v_dev      public.devices;
+  v_state    jsonb;
+  v_last_day date;
+  v_span     int[];
+  v_off      text;
+  v_msgs     jsonb := '[]';
+  v_set      jsonb := '{}';    -- ops_state rows to write, key → value (json null = delete)
+  v_msg      jsonb;
+  v_sent     jsonb;
+  v_orders   int;
+  v_total    bigint;
+  v_ref      record;
+  v_order    jsonb;
+  -- refused-order alerts this tick may still send: 5 a tick, 20 a business day
+  v_room     int := greatest(0, least(5, 20 - (select count(*) from public.ops_state
+                                                 where key like 'refused:%' and value @> '{"alerted": true}'
+                                                   and at >= v_day::timestamp at time zone 'UTC')));
+  v_more     int := 0;
+begin
+  -- a manual run and the cron run do not both send
+  perform pg_advisory_xact_lock(hashtextextended('ops_tick', 0));
+  select * into v_dev from public.devices where id = p_device;
+
+  -- offline / online
+  if v_dev.id is not null then
+    v_state := (select value from public.ops_state where key = 'offline:' || p_device);
+    if v_dev.last_seen < p_now - interval '15 minutes' then
+      if v_open_15 and v_state is null then
+        v_msgs := v_msgs || jsonb_build_object('key', 'offline', 'text',
+          '⚠️ Киоск не на связи с ' || to_char((v_dev.last_seen at time zone 'UTC') + interval '5 hours', 'HH24:MI'));
+        v_set := v_set || jsonb_build_object('offline:' || p_device, jsonb_build_object('since', v_dev.last_seen));
+      end if;
+    elsif v_state is not null then
+      v_msgs := v_msgs || jsonb_build_object('key', 'online', 'text', '✅ Киоск снова на связи');
+      v_set := v_set || jsonb_build_object('offline:' || p_device, null);
+    end if;
+
+    -- pending
+    v_state := (select value from public.ops_state where key = 'pending:' || p_device);
+    if v_dev.pending > 0 and v_dev.pending_since < p_now - interval '10 minutes' then
+      if (v_state ->> 'since')::timestamptz is distinct from v_dev.pending_since then
+        v_msgs := v_msgs || jsonb_build_object('key', 'pending', 'text', '⚠️ Неотправленные заказы: ' || v_dev.pending);
+        v_set := v_set || jsonb_build_object('pending:' || p_device, jsonb_build_object('since', v_dev.pending_since));
+      end if;
+    elsif coalesce(v_dev.pending, 0) = 0 and v_state is not null then
+      v_set := v_set || jsonb_build_object('pending:' || p_device, null);
+    end if;
+  end if;
+
+  -- refused
+  for v_ref in
+    select e.order_id, min(e.at) as first_at
+      from public.kiosk_events e
+     where e.kind = 'send_failed' and e.order_id is not null
+       and e.at >= p_now - interval '1 day' and e.at <= p_now
+       and not exists (select 1 from public.orders o where o.id = e.order_id)
+       and not exists (select 1 from public.ops_state s where s.key = 'refused:' || e.order_id)
+     group by e.order_id
+     order by min(e.at), e.order_id
+  loop
+    v_order := case when v_room > 0 or v_ref.first_at > p_now - interval '15 minutes'
+                    then public.refused_order(v_ref.order_id) end;
+    continue when v_order is null and v_ref.first_at > p_now - interval '15 minutes';
+    if v_room > 0 then
+      v_msgs := v_msgs || jsonb_build_object('key', 'refused', 'text', public.refused_text(v_order));
+      v_set := v_set || jsonb_build_object('refused:' || v_ref.order_id,
+                                           jsonb_build_object('at', v_ref.first_at, 'alerted', true));
+      v_room := v_room - 1;
+    else
+      v_more := v_more + 1;
+      v_set := v_set || jsonb_build_object('refused:' || v_ref.order_id, jsonb_build_object('at', v_ref.first_at));
+    end if;
+  end loop;
+  if v_more > 0 then
+    v_msgs := v_msgs || jsonb_build_object('key', 'refused_more', 'text',
+      '⚠️ И ещё ' || v_more || case when v_more % 10 = 1 and v_more % 100 <> 11 then ' заказ не сохранён сервером'
+                                   when v_more % 10 between 2 and 4 and v_more % 100 not between 12 and 14
+                                     then ' заказа не сохранены сервером'
+                                   else ' заказов не сохранены сервером' end);
+  end if;
+
+  -- opening
+  v_last_day := (select (value ->> 'day')::date from public.ops_state where key = 'opening');
+  if v_open and v_last_day is distinct from v_day then
+    v_set := v_set || jsonb_build_object('opening', jsonb_build_object('day', v_day));
+    select string_agg(n, ', ' order by g, s, i) into v_off from (
+      select name ->> 'ru', 1, sort, id from public.products where not available and not archived
+      union all
+      select name ->> 'ru', 2, sort, id from public.modifiers where not available and not archived
+    ) as x(n, g, s, i);
+    if v_off is not null then
+      v_msgs := v_msgs || jsonb_build_object('key', 'opening', 'text', '☕ Открылись. Сегодня нет: ' || v_off);
+    end if;
+  end if;
+
+  -- summary
+  v_last_day := (select (value ->> 'day')::date from public.ops_state where key = 'summary');
+  if v_last_day is null or v_last_day < v_day - 1 then
+    -- yesterday ran to 05:00 or was opened off schedule; a broken schedule counts as 24h; a closed date as a day off
+    v_span := case when public.hours_valid(v_hours) then public.hours_day_span(v_hours, v_day - 1)
+                   else array[300, 1740] end;
+    if v_span is not null or exists (select 1 from public.orders where biz_day = v_day - 1) then
+      v_msgs := v_msgs || jsonb_build_object('key', 'summary', 'text', public.day_summary(v_day - 1));
+      v_set := v_set || jsonb_build_object('summary', public.summary_state(v_day - 1));
+    end if;
+  end if;
+  if (v_last_day is null or v_last_day < v_day) and not v_open and public.hours_valid(v_hours) then
+    v_span := public.hours_day_span(v_hours, v_day);
+    if v_l >= v_span[2] then
+      v_msgs := v_msgs || jsonb_build_object('key', 'summary', 'text', public.day_summary(v_day));
+      v_set := v_set || jsonb_build_object('summary', public.summary_state(v_day));
+    end if;
+  end if;
+  -- today's summary went out and orders of the day arrived since: once closed again, the corrected summary
+  v_sent := (select value from public.ops_state where key = 'summary');
+  if v_last_day = v_day and not v_open and v_sent ? 'orders' then
+    select count(*), coalesce(sum(total), 0) into v_orders, v_total from public.orders where biz_day = v_day;
+    if v_orders <> (v_sent ->> 'orders')::int or v_total <> (v_sent ->> 'total')::bigint then
+      v_msgs := v_msgs || jsonb_build_object('key', 'summary_fix', 'text',
+        regexp_replace(public.day_summary(v_day), '^([^\n]*)', '\1 (уточнено)'));
+      v_set := v_set || jsonb_build_object('summary', public.summary_state(v_day));
+    end if;
+  end if;
+
+  if not p_dry then
+    -- earlier messages first; pg_net's answers for them came in after the tick that sent them
+    begin
+      perform public.tg_retry(p_now);
+    exception when others then
+      raise warning 'tg_retry: % %', sqlstate, sqlerrm;
+    end;
+    for v_msg in select e from jsonb_array_elements(v_msgs) as t(e) loop
+      perform public.tg_send(v_msg ->> 'text');
+    end loop;
+    delete from public.ops_state where key in (select k from jsonb_each(v_set) as t(k, v) where jsonb_typeof(v) = 'null');
+    insert into public.ops_state (key, value, at)
+    select k, v, p_now from jsonb_each(v_set) as t(k, v) where jsonb_typeof(v) <> 'null'
+    on conflict (key) do update set value = excluded.value, at = excluded.at;
+    -- refused orders older than the 1-day window can never come back
+    delete from public.ops_state where key like 'refused:%' and at < p_now - interval '2 days';
+  end if;
+  return jsonb_build_object('messages', v_msgs);
+end;
+$$;

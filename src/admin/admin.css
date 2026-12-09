@@ -410,6 +410,10 @@
 .adm .a-hours-row:last-child { border-bottom: 0; }
 .adm .a-hours-day { font-weight: 600; }
 .adm .a-hours-times { margin-top: 0; flex-wrap: nowrap; }
+.adm .a-closed-h { margin: 18px 0 4px; font-size: 16px; font-weight: 600; }
+.adm .a-closed { display: grid; gap: 2px; margin-top: 8px; }
+.adm .a-closed li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--a-line); font-variant-numeric: tabular-nums; }
+.adm .a-closed-past { color: var(--color-muted); }
 .adm .a-hours-times label { grid-template-columns: auto 1fr; align-items: center; gap: 6px; font-size: 13px; }
 .adm .a-hours-times input { min-width: 112px; width: auto; } /* auto: a 12-hour locale's «08:00 AM» is wider */
 .adm .a-hours-err { grid-column: 2 / -1; margin-top: 0; }

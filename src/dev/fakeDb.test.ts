@@ -238,6 +238,24 @@ it('place_order on a database before migration E: PGRST202 for p_accepted_at, th
   expect((await old.rpc('place_order', args)).data).toMatchObject({ status: 'ok' })
 })
 
+it('closed dates (20261209000400_pilot.sql): stored, past ones dropped, kept for an old admin, hours_valid knows them', async () => {
+  const days = Array.from({ length: 7 }, () => ({ mode: 'open', from: 480, to: 1320 }))
+  // T0 is Tuesday 2026-12-08 12:00: business day 2026-12-08
+  await ok('set_hours', { p_hours: { days, closed: ['2026-12-07', '2026-12-08', '2026-12-31'] } })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-08', '2026-12-31'] })
+  expect((await journal())[0]).toMatchObject({ kind: 'hours', after: { days, closed: ['2026-12-08', '2026-12-31'] } })
+  expect(rowsToMenu(db.rows(), T0).hours).not.toBeNull()
+  // an old cached admin sends no key: the dates stay
+  await ok('set_hours', { p_hours: { days } })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-08', '2026-12-31'] })
+  // an empty list clears them, and no key is stored
+  await ok('set_hours', { p_hours: { days, closed: [] } })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days })
+  await refused('set_hours', { p_hours: { days, closed: ['2026-12-31', '2026-12-30'] } }, 'invalid_input: hours')
+  expect((await call('hours_valid', { p: { days, closed: 'x' } })).data).toBe(false)
+  expect((await call('hours_valid', { p: { days, closed: ['2026-12-31'] } })).data).toBe(true)
+})
+
 it('hours and «Закрыть сейчас»: set_hours, set_override', async () => {
   const hours = { days: Array.from({ length: 7 }, (_, i) => (i === 6 ? { mode: 'closed', from: 480, to: 1320 } : { mode: 'open', from: 480, to: 120 })) }
   await ok('set_hours', { p_hours: hours })

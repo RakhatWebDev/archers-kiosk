@@ -8,6 +8,9 @@
 // - `open`: from ∈ [300, 1440) and either to ∈ (from, 1440], or to ∈ [0, 300], closing after midnight (to' = to + 1440).
 //   Open when from ≤ L < to'.
 // - `24h`: open the whole business day, 05:00 to 05:00. `closed`: never.
+// - Closed dates: `closed` lists business days (YYYY-MM-DD, the day from its 05:00 to the next 05:00) when the
+//   coffee shop does not open, whatever their weekday says: at most 60, sorted, no repeats. A day before a closed date
+//   keeps its own rule, including a closing after midnight. Optional: a schedule without it has none.
 // - Override: `closed` while active → closed; `open_until` while active → open; inactive (until passed) → schedule.
 //   until null = until cancelled.
 // - No hours (an old database) or broken hours = always open: a bad setting must not shut the kiosk.
@@ -18,8 +21,8 @@ import type { Lang } from './data'
 export type DayMode = 'closed' | 'open' | '24h'
 /** from/to: minutes since Almaty midnight, used only when mode = 'open'. */
 export type Day = { mode: DayMode; from: number; to: number }
-/** days: length 7, index 0 = Monday. */
-export type Hours = { days: Day[] }
+/** days: length 7, index 0 = Monday. closed: closed business days, YYYY-MM-DD, sorted, unique, at most MAX_CLOSED. */
+export type Hours = { days: Day[]; closed?: string[] }
 /** until: an ISO timestamptz; null = until cancelled. */
 export type Override = { kind: 'closed' | 'open_until'; until: string | null } | null
 
@@ -27,14 +30,32 @@ export const ALWAYS_OPEN: Hours = { days: Array.from({ length: 7 }, () => ({ mod
 
 const CUT = DAY_CUTOFF_HOUR * 60 // 300: the business day turns at 05:00
 const MIN_MS = 60000
+const DAY_MS = 1440 * MIN_MS
+export const MAX_CLOSED = 60
 const ms = (t: number | Date) => (t instanceof Date ? t.getTime() : Number(t))
 const isInt = (v: unknown): v is number => Number.isInteger(v)
 
-/** Errors by day index; -1 = the schedule itself (not 7 days). Russian, for the admin form. */
+/** A calendar date as YYYY-MM-DD that exists (no 30 February). public.hours_valid checks the same. */
+export function isYmd(s: unknown): s is string {
+  const m = typeof s === 'string' ? /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(s) : null
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const last = mo === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(mo) ? 30 : 31
+  return y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= last
+}
+
+/** Errors by day index; -1 = the schedule itself (not 7 days); -2 = the closed dates. Russian, for the admin form. */
 export function validateHours(h: unknown): { ok: boolean; errors: Record<number, string> } {
   const errors: Record<number, string> = {}
   const days = h && typeof h === 'object' ? (h as { days?: unknown }).days : undefined
   if (!Array.isArray(days) || days.length !== 7) return { ok: false, errors: { [-1]: 'В графике должно быть 7 дней' } }
+  if ('closed' in (h as object)) {
+    const c = (h as { closed?: unknown }).closed
+    if (!Array.isArray(c) || !c.every(isYmd)) errors[-2] = 'Выходные дни — даты, например 2026-12-31'
+    else if (c.length > MAX_CLOSED) errors[-2] = `Выходных дней — не больше ${MAX_CLOSED}`
+    else if (c.some((x, i) => i > 0 && c[i - 1] >= x)) errors[-2] = 'Выходные дни — по порядку, без повторов'
+  }
   days.forEach((d: unknown, i) => {
     const x = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>
     if (x.mode === 'closed' || x.mode === '24h') return
@@ -55,6 +76,17 @@ function span(d: Day): [number, number] | null {
   return [d.from, d.to > d.from ? d.to : d.to + 1440]
 }
 
+/** The open interval of the business day starting at `start` (its 05:00, ms) with weekday `dow`; null when closed by
+ *  its rule or listed in h.closed. That 05:00 is 00:00 UTC, so the UTC date is the business day. */
+function daySpan(h: Hours, dow: number, start: number): [number, number] | null {
+  if (h.closed?.includes(new Date(start).toISOString().slice(0, 10))) return null
+  return span(h.days[dow])
+}
+
+/** How many days ahead the next opening or closing can be: a weekly schedule repeats, so today's rule plus the next
+ *  7 days hold every one there is; each closed date can take away one week's. public.next_opening scans as far. */
+const horizon = (h: Hours) => 7 * (1 + (h.closed?.length ?? 0))
+
 /** The business day of a moment: its weekday (0 = Monday), L (minutes, 300…1739) and the ms of its 05:00 start. */
 function businessDayOf(v: number) {
   const a = almaty(v)
@@ -72,25 +104,24 @@ export function overrideActive(o: Override, t: number | Date): boolean {
 /** h null = ALWAYS_OPEN (an old database without hours). */
 export function isOpen(h: Hours | null, o: Override, t: number | Date): boolean {
   if (overrideActive(o, t)) return o!.kind === 'open_until'
-  const { dow, L } = businessDayOf(ms(t))
-  const s = span(valid(h).days[dow])
+  const { dow, L, start } = businessDayOf(ms(t))
+  const s = daySpan(valid(h), dow, start)
   return !!s && s[0] <= L && L < s[1]
 }
 
 /** The next moment (ms) after t when the schedule turns from closed to open; null = it never does (never closes). */
 export function nextOpening(h: Hours | null, t: number | Date): number | null {
   const v = ms(t)
-  const { days } = valid(h)
+  const hv = valid(h)
   const { dow, start } = businessDayOf(v)
-  // a weekly schedule repeats, so today's rule plus the next 7 days hold every opening there is
-  for (let k = 0; k <= 7; k++) {
-    const d = (dow + k) % 7
-    const s = span(days[d])
+  for (let k = 0; k <= horizon(hv); k++) {
+    const day = start + k * DAY_MS
+    const s = daySpan(hv, (dow + k) % 7, day)
     if (!s) continue
-    // opening right at 05:00 is no opening when the previous day's rule runs to 05:00 (24h, or «до 05:00»)
-    const prev = span(days[(d + 6) % 7])
+    // opening right at 05:00 is no opening when the previous day runs to 05:00 (24h, or «до 05:00»)
+    const prev = daySpan(hv, (dow + k + 6) % 7, day - DAY_MS)
     if (s[0] === CUT && prev && prev[1] === 1440 + CUT) continue
-    const when = start + k * 1440 * MIN_MS + (s[0] - CUT) * MIN_MS
+    const when = day + (s[0] - CUT) * MIN_MS
     if (when > v) return when
   }
   return null
@@ -109,12 +140,12 @@ export function closesAt(h: Hours | null, o: Override, t: number | Date): number
     if (!isOpen(h, null, u)) return u
     from = u
   }
-  const { days } = valid(h)
+  const hv = valid(h)
   const { dow, start } = businessDayOf(from)
-  for (let k = 0; k <= 7; k++) {
-    const s = span(days[(dow + k) % 7])
+  for (let k = 0; k <= horizon(hv); k++) {
+    const s = daySpan(hv, (dow + k) % 7, start + k * DAY_MS)
     if (!s) continue
-    const end = start + k * 1440 * MIN_MS + (s[1] - CUT) * MIN_MS
+    const end = start + k * DAY_MS + (s[1] - CUT) * MIN_MS
     if (end > from && !isOpen(h, null, end)) return end
   }
   return null
@@ -126,6 +157,12 @@ const WEEKDAY: Record<Lang, string[]> = {
   // kk: no case ending after the time, so its vowel harmony never depends on the hour
   kk: ['дүйсенбі', 'сейсенбі', 'сәрсенбі', 'бейсенбі', 'жұма', 'сенбі', 'жексенбі'],
   en: ['on Monday', 'on Tuesday', 'on Wednesday', 'on Thursday', 'on Friday', 'on Saturday', 'on Sunday'],
+}
+// a date more than a week ahead (closed dates): «5 января», «5 қаңтар» (no case ending after the number), «5 January»
+const MONTH: Record<Lang, string[]> = {
+  ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
+  kk: ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 }
 const WHEN: Record<Lang, [string, string, (day: string, time: string) => string]> = {
   ru: ['сегодня', 'завтра', (day, time) => `Откроемся ${day} в ${time}`],
@@ -158,10 +195,14 @@ export function nextTime(t: number | Date, min: number): number {
 export const endHm = (t: number | Date) => fmtEnd(almaty(t).min)
 
 const iso = (v: number) => new Date(v).toISOString()
-/** «Закрыть сейчас»: closed until the schedule's next opening; until cancelled when it never opens (every day 24h). */
+/** The furthest «Закрыть сейчас» sets a time: the server takes up to 8 days (write_override); a day less for a clock
+ *  that runs fast. Without closed dates the next opening is never further than this. */
+const CLOSE_NOW_MAX_MS = 7 * DAY_MS
+/** «Закрыть сейчас»: closed until the schedule's next opening; until cancelled when it never opens (every day 24h) or
+ *  only more than a week ahead (closed dates). */
 export function closeNow(h: Hours | null, t: number | Date): Override {
   const next = nextOpening(h, t)
-  return { kind: 'closed', until: next === null ? null : iso(next) }
+  return { kind: 'closed', until: next === null || next - ms(t) > CLOSE_NOW_MAX_MS ? null : iso(next) }
 }
 /** «Работать дольше: до ЧЧ:ММ»: open until the next time the clocks show it (always within a day, as the server asks). */
 export const workLonger = (t: number | Date, min: number): Override => ({ kind: 'open_until', until: iso(nextTime(t, min)) })
@@ -204,11 +245,13 @@ export function closedText(h: Hours | null, t: number | Date, lang: Lang, o: Ove
   return `${CLOSED[lang]}. ${WHEN[lang][2](dayWord(t, next, lang), almaty(next).hm)}`
 }
 
-/** The day of `next` as seen at t: «сегодня», «завтра» or «в пятницу» (by the calendar, as the splash says it). */
+/** The day of `next` as seen at t: «сегодня», «завтра» or «в пятницу» (by the calendar, as the splash says it); more
+ *  than a week ahead, where a weekday would be the wrong one, the date: «5 января». */
 function dayWord(t: number | Date, next: number, lang: Lang): string {
   const a = almaty(t), b = almaty(next)
   const days = Math.round((Date.UTC(b.y, b.m - 1, b.day) - Date.UTC(a.y, a.m - 1, a.day)) / 86400000)
   const [today, tomorrow] = WHEN[lang]
+  if (days > 7) return lang === 'en' ? `on ${b.day} ${MONTH.en[b.m - 1]}` : `${b.day} ${MONTH[lang][b.m - 1]}`
   return days === 0 ? today : days === 1 ? tomorrow : WEEKDAY[lang][b.dow]
 }
 

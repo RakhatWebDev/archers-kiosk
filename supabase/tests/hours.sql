@@ -1,7 +1,7 @@
 -- Opening hours, the staff PIN and the Telegram chat setting (20261209000100_hours_ops.sql) on a throwaway database,
 -- one transaction rolled back:
 --
---   1. hours_open() and next_opening() against src/hours.vectors.json (the TS tests' vectors), fed in by
+--   1. hours_open(), next_opening() and hours_valid() against src/hours.vectors.json (the TS tests' vectors), fed in by
 --      scripts/sql-test.ts as the psql variable hours_vectors
 --   2. set_hours validates, saves and journals; set_override validates, saves and journals; admin only
 --   3. the PIN: set, wrong PINs counted, locked after 5, the staff RPCs, journal rows via pin, hashes closed
@@ -43,6 +43,10 @@ begin
   for x in select jsonb_array_elements(d -> 'next') from v loop
     perform pg_temp.eq(public.next_opening(p_hours := nullif(x -> 'hours', 'null'), p_at := (x ->> 'at')::timestamptz),
                        (x ->> 'next')::timestamptz, x ->> 'name');
+    n := n + 1;
+  end loop;
+  for x in select jsonb_array_elements(d -> 'valid') from v loop
+    perform pg_temp.eq(public.hours_valid(p := x -> 'hours'), (x ->> 'ok')::boolean, x ->> 'name');
     n := n + 1;
   end loop;
   perform pg_temp.eq(n > 0, true, 'vectors read');

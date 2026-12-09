@@ -515,8 +515,15 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       if (!validateHours(h).ok) bad('hours')
       // a closed or 24h day keeps its whole-minute from/to, so the form can bring the times back
       const keep = (v: unknown) => (int(v, 0, 1440) ? v : 0)
-      const after = { days: ((h as Row).days as Row[]).map((d) => ({ mode: d.mode, from: keep(d.from), to: keep(d.to) })) }
       const row = setting('hours')
+      // 20261209000400_pilot.sql: closed dates before today's business day drop off; without the key (an old cached
+      // admin) the stored ones stay; an empty list is not stored
+      const before = row.value as Row | null
+      const given = 'closed' in (h as Row) ? (h as Row).closed : validateHours(before).ok ? before?.closed : undefined
+      const today = new Date(clock()).toISOString().slice(0, 10)   // the business day: its 05:00 Almaty is 00:00 UTC
+      const closed = ((given ?? []) as string[]).filter((x) => x >= today)
+      const after = { days: ((h as Row).days as Row[]).map((d) => ({ mode: d.mode, from: keep(d.from), to: keep(d.to) })),
+        ...(closed.length ? { closed } : {}) }
       log('hours', 'hours', row.value, after)
       row.value = after
     },
@@ -531,6 +538,8 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('pin', 'pin', null, null)   // never the PIN, nor its hashes
     },
     staff_pin_local: () => st.pin?.local ?? null,
+    // 20261209000400_pilot.sql: hours_valid knows closed dates (the admin asks before it shows them)
+    hours_valid: ({ p }) => validateHours(p).ok,
     staff_set_available(a) {
       const status = staffCheck(a.p_pin)
       if (status === 'ok') setAvailable(a, 'pin')
