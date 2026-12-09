@@ -1751,7 +1751,8 @@ type StepperProps = { value: number; onDec: () => void; onInc: () => void; min?:
 
 function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) {
   return (
-    <div className="stepper">
+    // data-nodrag: a slightly missed «−» / «+» on a cart line (the count between them) is neither a swipe nor an edit
+    <div className="stepper" data-nodrag>
       <button onClick={onDec} disabled={value <= min} aria-label="−1">
         {/* in the cart the last cup's «−» removes the line: a trash can says so */}
         {value === 1 && min === 0 ? (
@@ -2188,7 +2189,11 @@ function DrinkView(props: ViewProps) {
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >
             <span>{p.off ? UI.soldOut[lang] : !edit ? UI.add[lang] : saved ? UI.save[lang] : UI.noMore[lang]}</span>
-            <Odo className="tabular-nums" value={unit * n} suffix={PRICE_SUFFIX} text={tenge(unit * n)} />
+            {/* editing a line of several cups: the sizes show one cup's price, so the total says how many */}
+            <span className="flex items-baseline gap-2 whitespace-nowrap">
+              {edit && n > 1 && <span className="text-sm font-medium opacity-80 tabular-nums" data-cups>{n} × {tenge(unit)}</span>}
+              <Odo className="tabular-nums" value={unit * n} suffix={PRICE_SUFFIX} text={tenge(unit * n)} />
+            </span>
           </button>
         </div>
       </div>

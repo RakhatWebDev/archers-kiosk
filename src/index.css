@@ -725,7 +725,10 @@ h1, h2 { text-wrap: balance; }
 .sheet .panel-in .opt.m5 { touch-action: none; }
 .opt.m5 { position: relative; overflow: hidden; }
 .sheet .opt.m5, .m5-ghost .opt.m5 { background-color: var(--color-bg); }
-.sheet .opt.m5[aria-pressed="true"], .m5-ghost .opt.m5[aria-pressed="true"] { color: var(--tile-on-fg); border-color: var(--tile-on-line); }
+/* the label follows the fill: data-on (fx/extras.ts, written with the fill at the touch) once drawn, else aria-pressed */
+.sheet .opt.m5:is([data-on="1"], [aria-pressed="true"]:not([data-on="0"])),
+.m5-ghost .opt.m5:is([data-on="1"], [aria-pressed="true"]:not([data-on="0"])) { color: var(--tile-on-fg); border-color: var(--tile-on-line); }
+.sheet .opt.m5[aria-pressed="true"][data-on="0"], .m5-ghost .opt.m5[aria-pressed="true"][data-on="0"] { color: inherit; border-color: var(--line-ctl); }
 .opt.m5 > span:not(.m5-fill) { position: relative; }
 /* fx/extras.ts clips the fill inline from the first tap on; until then aria-pressed shows it whole or not at all */
 .m5-fill { position: absolute; inset: 0; background: var(--tile-on-bg); pointer-events: none; clip-path: circle(0 at 50% 50%); }

@@ -24,7 +24,7 @@ function fillOf(opt: HTMLElement) {
   if (!f.dataset.on) {
     const on = opt.getAttribute('aria-pressed') === 'true'
     const w = opt.offsetWidth, h = opt.offsetHeight
-    f.dataset.on = on ? '1' : '0'
+    f.dataset.on = opt.dataset.on = on ? '1' : '0'
     f.style.clipPath = `circle(${on ? radius(w, h, w / 2, h / 2) : 0}px at ${w / 2}px ${h / 2}px)`
   }
   return f
@@ -32,7 +32,9 @@ function fillOf(opt: HTMLElement) {
 function setFill(opt: HTMLElement, on: boolean, pt: Pt) {
   const f = fillOf(opt)
   if (!f || (f.dataset.on === '1') === on) return
-  f.dataset.on = on ? '1' : '0'
+  // the option's data-on sets its label colour (index.css): the text turns with the fill at the touch, not at the
+  // commit (aria-pressed, on lift or 180 ms later), so a label never sits on its own colour meanwhile
+  f.dataset.on = opt.dataset.on = on ? '1' : '0'
   const w = opt.offsetWidth, h = opt.offsetHeight
   if (reduced()) {
     freeze(f)

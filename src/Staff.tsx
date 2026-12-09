@@ -10,6 +10,7 @@ import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
 import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
 import { reduced } from './fx/loop'
+import { tooFresh } from './gesture'
 import type { Entry } from './orders'
 
 const PIN_MIN = 4
@@ -269,6 +270,10 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   const [until, setUntil] = useState(() => longerGuess(hours, override, now))
   // a button that needs a second tap: «Закрыть сейчас» (always), «Работать дольше» through the night
   const [sure, setSure] = useState<'close' | 'longer' | null>(null)
+  // the confirming tap lands on the same button: a double tap, or a second tap within 350 ms, is not a confirmation
+  const armedAt = useRef(0)
+  const arm = (what: 'close' | 'longer') => { armedAt.current = performance.now(); setSure(what) }
+  const statusLine = useRef<HTMLParagraphElement>(null)
   const manual = overrideActive(override, now)
   // the old admin «Пауза» (kiosk_paused): only the admin lifts it
   const pausedOld = status.oldPause
@@ -284,12 +289,15 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   // every day 24h: no next opening, so «Закрыть сейчас» lasts until someone presses «Отменить»
   const forever = closeNow(hours, now)?.until === null
   async function close() {
-    if (sure !== 'close') return setSure('close')
+    if (sure !== 'close') return arm('close')
+    if (tooFresh(armedAt.current, performance.now())) return
     setSure(null)
-    await save('close', 'staff_set_override', { p_override: closeNow(hours, serverNow()) }, 'Киоск закрыт')
+    // the card (and the focused button) goes once the kiosk is closed: the status line takes the focus
+    if (await save('close', 'staff_set_override', { p_override: closeNow(hours, serverNow()) }, 'Киоск закрыт')) statusLine.current?.focus()
   }
   async function longer() {
-    if (longerOvernight(serverNow(), until) && sure !== 'longer') return setSure('longer')
+    if (longerOvernight(serverNow(), until) && sure !== 'longer') return arm('longer')
+    if (sure === 'longer' && tooFresh(armedAt.current, performance.now())) return
     setSure(null)
     const e = longerEnd(serverNow(), until)
     await save('longer', 'staff_set_override', { p_override: workLonger(serverNow(), until) },
@@ -297,7 +305,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
   }
   return (
     <div className="ord-list stf-hours">
-      <p className={`stf-now${open ? ' is-open' : ''}`}><i aria-hidden="true" />{state}</p>
+      <p ref={statusLine} tabIndex={-1} className={`stf-now${open ? ' is-open' : ''}`}><i aria-hidden="true" />{state}</p>
       {!open && !pausedOld && status.ready && <p className="stf-hint">Гость видит на заставке: «{closedText(hours, now, 'ru', override)}». Начатый заказ гость заканчивает.</p>}
 
       {open && (
