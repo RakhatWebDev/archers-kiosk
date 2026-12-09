@@ -1,6 +1,6 @@
 # Прогресс: анимации по референсам (5 пунктов)
 
-Lock: none
+Lock: 2026-12-09T19:23:38Z
 
 План: `docs/superpowers/plans/2026-12-10-motion-refs.md`. Порядок работы в облаке: `docs/ops/RUN.md`.
 Решения прошлых работ: `git show c9043b9:docs/ops/PROGRESS.md` (8 пунктов перед пилотом), `git show a7d20eb:docs/ops/PROGRESS.md` (удержание вместо касания).
