@@ -198,11 +198,18 @@ const iso = (v: number) => new Date(v).toISOString()
 /** The furthest «Закрыть сейчас» sets a time: the server takes up to 8 days (write_override); a day less for a clock
  *  that runs fast. Without closed dates the next opening is never further than this. */
 const CLOSE_NOW_MAX_MS = 7 * DAY_MS
-/** «Закрыть сейчас»: closed until the schedule's next opening; until cancelled when it never opens (every day 24h) or
- *  only more than a week ahead (closed dates). */
+/**
+ * «Закрыть сейчас»: closed until the schedule's next opening. When that is more than a week ahead (closed dates), the
+ * override ends a week from now if the schedule is closed by then: no opening lies between, so the schedule keeps the
+ * kiosk closed up to that opening and it reopens by itself. Until cancelled only when the schedule never opens (every
+ * day 24h) or is still open a week from now (24h days up to a long run of closed dates).
+ */
 export function closeNow(h: Hours | null, t: number | Date): Override {
   const next = nextOpening(h, t)
-  return { kind: 'closed', until: next === null || next - ms(t) > CLOSE_NOW_MAX_MS ? null : iso(next) }
+  if (next === null) return { kind: 'closed', until: null }
+  if (next - ms(t) <= CLOSE_NOW_MAX_MS) return { kind: 'closed', until: iso(next) }
+  const cap = ms(t) + CLOSE_NOW_MAX_MS
+  return { kind: 'closed', until: isOpen(h, null, cap) ? null : iso(cap) }
 }
 /** «Работать дольше: до ЧЧ:ММ»: open until the next time the clocks show it (always within a day, as the server asks). */
 export const workLonger = (t: number | Date, min: number): Override => ({ kind: 'open_until', until: iso(nextTime(t, min)) })
@@ -262,6 +269,15 @@ function dayWord(t: number | Date, next: number, lang: Lang): string {
 export function closeNowUntil(h: Hours | null, t: number | Date): string | null {
   const next = reopensAt(h, closeNow(h, t), t)
   return next === null ? null : `${almaty(next).hm} ${dayWord(t, next, 'ru')}`
+}
+
+/**
+ * Why a «Закрыть сейчас» at t would last until cancelled (closeNow sets until null), in staff Russian, for the
+ * explanations on the staff screen and the admin's dialog. Meaningful only then.
+ */
+export function closeNowForeverWhy(h: Hours | null, t: number | Date): string {
+  if (nextOpening(h, t) !== null) return 'Следующее открытие по графику — больше чем через неделю'
+  return isOpen(h, null, t) ? 'По графику киоск работает круглосуточно' : 'По графику киоск больше не откроется'
 }
 
 /** The staff screen's question before «Закрыть сейчас» at t: until when guests cannot order. */

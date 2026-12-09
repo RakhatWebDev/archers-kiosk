@@ -5,7 +5,7 @@
 // only: closing the screen, or the idle reset, forgets it.
 import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
-import { closeNow, closeNowWarn, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
+import { closeNow, closeNowForeverWhy, closeNowWarn, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
 import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
@@ -304,7 +304,7 @@ function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | 
         <section className="stf-card">
           <h2 className="stf-h">Закрыть сейчас</h2>
           <p className="stf-hint">{forever
-            ? 'По графику киоск работает круглосуточно, поэтому сам он не откроется: только по кнопке «Отменить» здесь или в админке.'
+            ? `${closeNowForeverWhy(hours, now)}, поэтому сам он не откроется: только по кнопке «Отменить» здесь или в админке.`
             : 'Киоск перестанет принимать новые заказы до следующего открытия по графику.'} Начатый заказ гость заканчивает.</p>
           {sure === 'close' && <p className="stf-warn" role="alert">{closeNowWarn(hours, now)}</p>}
           <div className="stf-acts">

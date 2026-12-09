@@ -5,7 +5,7 @@ import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
 import { describeRule, discounted, isActive, type Rule } from './discount'
 import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, refusedToCheck, report, type Call, type NotAccepted, type ReportRow, type SendFailed } from './adminMath'
-import { closeNow as closeNowOverride, closeNowUntil, overrideActive } from './hours'
+import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
 import { Mark } from './Drink'
 import DiscountPanel, { StatusChip } from './admin/DiscountPanel'
 import DrinkPanel, { type RawProduct } from './admin/DrinkPanel'
@@ -115,7 +115,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         title: 'Закрыть киоск сейчас?',
         text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${until
           ? `Новые заказы не принимаются до ${until}, потом киоск откроется сам по графику.`
-          : 'По графику киоск работает круглосуточно, поэтому он откроется, только когда вы нажмёте «Отменить закрытие».'}`,
+          : `${closeNowForeverWhy(data.hours, t)}, поэтому он откроется, только когда вы нажмёте «Отменить закрытие».`}`,
         yes: 'Закрыть',
       }))) return
       const was = inForce()

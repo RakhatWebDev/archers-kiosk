@@ -60,8 +60,26 @@ describe('Выходные дни', () => {
     expect(H.nextOpening(h, MON(12))).toBe(at(2026, 12, 17, 5, 0))
     expect(H.closeNow(h, MON(12))).toEqual({ kind: 'closed', until: null })
     expect(H.closeNowWarn(h, MON(12))).toBe('Киоск будет закрыт, пока кто-нибудь не нажмёт «Отменить». Закрыть?')
+    expect(H.closeNowForeverWhy(h, MON(12))).toBe('Следующее открытие по графику — больше чем через неделю')
+    expect(H.closeNowForeverWhy(H.ALWAYS_OPEN, MON(12))).toBe('По графику киоск работает круглосуточно')
+    expect(H.closeNowForeverWhy(allDays({ mode: 'closed', from: 0, to: 0 } as H.Day), MON(12))).toBe('По графику киоск больше не откроется')
     // within a week: until that opening
     expect(H.closeNow(h, at(2026, 12, 10, 12, 0))).toEqual({ kind: 'closed', until: new Date(at(2026, 12, 17, 5, 0)).toISOString() })
+  })
+  it('«Закрыть сейчас» перед долгими выходными при обычном графике — на неделю, дальше держит график, откроется сам', () => {
+    // 08:00–22:00 every day, New Year holidays 31.12–08.01: tapped on 30.12 at 20:00, the next opening is 09.01 08:00
+    const h = { ...week, closed: Array.from({ length: 9 }, (_, i) => new Date(Date.UTC(2026, 11, 31 + i)).toISOString().slice(0, 10)) }
+    const t = at(2026, 12, 30, 20, 0)
+    expect(H.nextOpening(h, t)).toBe(at(2027, 1, 9, 8, 0))
+    const o = H.closeNow(h, t)
+    expect(o).toEqual({ kind: 'closed', until: new Date(at(2027, 1, 6, 20, 0)).toISOString() })
+    expect(H.reopensAt(h, o, t)).toBe(at(2027, 1, 9, 8, 0))
+    expect(H.closeNowUntil(h, t)).toBe('08:00 9 января')
+    expect(H.closeNowWarn(h, t)).toBe('Гости не смогут заказывать до 08:00 9 января. Закрыть?')
+    expect(H.closedText(h, at(2027, 1, 7, 12, 0), 'ru', o)).toBe('Мы закрыты. Откроемся в субботу в 08:00')
+    // the override has run out; the schedule opens the kiosk by itself on the first working day
+    expect(H.isOpen(h, o, at(2027, 1, 8, 12, 0))).toBe(false)
+    expect(H.isOpen(h, o, at(2027, 1, 9, 9, 0))).toBe(true)
   })
   it('когда закроемся: круглосуточно до выходного дня — в 05:00 его утра', () => {
     const h = { ...allDays({ mode: '24h', from: 0, to: 0 } as H.Day), closed: ['2026-12-20'] }
