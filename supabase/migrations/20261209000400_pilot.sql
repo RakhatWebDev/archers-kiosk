@@ -413,8 +413,9 @@ begin
 end;
 $$;
 
--- set_hours: the body of 20261209000100_hours_ops.sql, storing {days, closed}. closed: dates before today's business
--- day drop off; without the key (an old cached admin) the stored dates stay; an empty list is not stored, so a
+-- set_hours: the body of 20261209000100_hours_ops.sql, storing {days, closed}. closed: dates before yesterday's business
+-- day drop off (yesterday's stays: ops_tick reads it while yesterday's summary is due, and next_opening for a day
+-- running to 05:00); without the key (an old cached admin) the stored dates stay; an empty list is not stored, so a
 -- schedule without closed dates reads as before. CREATE OR REPLACE keeps its privileges (authenticated, admin inside).
 create or replace function public.set_hours(p_hours jsonb) returns void
 language plpgsql
@@ -439,7 +440,7 @@ begin
                    else '[]' end;
   select coalesce(jsonb_agg(e order by n), '[]') into v_closed
     from jsonb_array_elements(v_closed) with ordinality as t(e, n)
-   where (e #>> '{}') >= to_char((now() at time zone 'UTC')::date, 'YYYY-MM-DD') collate "C";
+   where (e #>> '{}') >= to_char((now() at time zone 'UTC')::date - 1, 'YYYY-MM-DD') collate "C";
 
   -- a closed or 24h day keeps its whole-minute from/to, so the form can bring the times back
   v_after := jsonb_build_object('days', (

@@ -389,8 +389,10 @@ it('«Выходные дни»: add a date in order; past, repeated, empty, the
   expect(addClosed([], '', today).err).toBe('Выберите дату')
   const sixty = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10))
   expect(addClosed(sixty, '2026-12-31', today).err).toBe('Не больше 60 выходных дней')
-  // past dates in the list do not count: they drop off on save
-  expect(addClosed(['2026-12-01', ...sixty.slice(1)], '2026-12-31', today).err).toBe('')
+  // dates set_hours drops do not count and leave the list; yesterday's stays (keptClosed) and counts
+  expect(addClosed(['2026-12-01', ...sixty.slice(1)], '2026-12-31', today)).toEqual({ list: ['2026-12-31', ...sixty.slice(1)], err: '' })
+  expect(addClosed(['2026-12-08', ...sixty.slice(1)], '2026-12-31', today).err).toBe('Не больше 60 выходных дней')
+  expect(addClosed(['2026-12-08'], '2026-12-31', today).list).toEqual(['2026-12-08', '2026-12-31'])
   expect(closedDateText('2026-12-31')).toBe('31.12.2026, чт')
   expect(closedDateText('2027-01-04')).toBe('04.01.2027, пн')
 })

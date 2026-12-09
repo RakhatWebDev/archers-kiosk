@@ -2,7 +2,7 @@
 // error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
 import { serverNow, tenge, type L, type Menu } from './data'
 import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
-import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
+import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
@@ -67,13 +67,17 @@ export function draftHours(d: HoursDraft): Hours {
   }
 }
 
-/** «Выходные дни»: the list with `ymd` added, in order, or why not. today: the current business day (bizDay). */
+/**
+ * «Выходные дни»: the list to save with `ymd` added, in order (the dates set_hours drops already gone: keptClosed), or
+ * why not. today: the current business day (bizDay).
+ */
 export function addClosed(list: string[], ymd: string, today: string): { list: string[]; err: string } {
   if (!isYmd(ymd)) return { list, err: 'Выберите дату' }
   if (ymd < today) return { list, err: 'Эта дата уже прошла' }
   if (list.includes(ymd)) return { list, err: 'Эта дата уже в списке' }
-  if (list.filter((x) => x >= today).length >= MAX_CLOSED) return { list, err: `Не больше ${MAX_CLOSED} выходных дней` }
-  return { list: [...list, ymd].sort(), err: '' }
+  const kept = keptClosed(list, today)
+  if (kept.length >= MAX_CLOSED) return { list, err: `Не больше ${MAX_CLOSED} выходных дней` }
+  return { list: [...kept, ymd].sort(), err: '' }
 }
 
 /** «31.12.2026, чт»: a closed date as the list shows it. */

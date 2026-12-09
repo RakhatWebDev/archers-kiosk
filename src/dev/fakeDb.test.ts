@@ -241,13 +241,14 @@ it('place_order on a database before migration E: PGRST202 for p_accepted_at, th
 it('closed dates (20261209000400_pilot.sql): stored, past ones dropped, kept for an old admin, hours_valid knows them', async () => {
   const days = Array.from({ length: 7 }, () => ({ mode: 'open', from: 480, to: 1320 }))
   // T0 is Tuesday 2026-12-08 12:00: business day 2026-12-08
-  await ok('set_hours', { p_hours: { days, closed: ['2026-12-07', '2026-12-08', '2026-12-31'] } })
-  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-08', '2026-12-31'] })
-  expect((await journal())[0]).toMatchObject({ kind: 'hours', after: { days, closed: ['2026-12-08', '2026-12-31'] } })
+  // the day before yesterday drops off; yesterday stays (ops_tick reads it for yesterday's summary)
+  await ok('set_hours', { p_hours: { days, closed: ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-31'] } })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-07', '2026-12-08', '2026-12-31'] })
+  expect((await journal())[0]).toMatchObject({ kind: 'hours', after: { days, closed: ['2026-12-07', '2026-12-08', '2026-12-31'] } })
   expect(rowsToMenu(db.rows(), T0).hours).not.toBeNull()
   // an old cached admin sends no key: the dates stay
   await ok('set_hours', { p_hours: { days } })
-  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-08', '2026-12-31'] })
+  expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days, closed: ['2026-12-07', '2026-12-08', '2026-12-31'] })
   // an empty list clears them, and no key is stored
   await ok('set_hours', { p_hours: { days, closed: [] } })
   expect(rowsToMenu(db.rows(), T0).hours).toEqual({ days })

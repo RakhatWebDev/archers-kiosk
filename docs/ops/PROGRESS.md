@@ -1,6 +1,6 @@
 # Прогресс: доводка перед пилотом (8 пунктов)
 
-Lock: 2026-12-09T12:02Z
+Lock: 2026-12-09T12:22Z
 
 План: `docs/superpowers/plans/2026-12-09-pilot-polish.md`. Порядок работы в облаке: `docs/ops/RUN.md`.
 Решения прошлых работ: `git show 3617dd0:docs/ops/PROGRESS.md` (меню, часы, Telegram), `git show 5e19548:docs/ops/PROGRESS.md` (11 пунктов).

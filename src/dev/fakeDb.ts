@@ -11,7 +11,7 @@ import type { Db } from '../admin/ui'
 import { healthcheckUrlOk } from '../adminMath'
 import { SEED, serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
-import { validateHours } from '../hours'
+import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
@@ -518,12 +518,12 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       // a closed or 24h day keeps its whole-minute from/to, so the form can bring the times back
       const keep = (v: unknown) => (int(v, 0, 1440) ? v : 0)
       const row = setting('hours')
-      // 20261209000400_pilot.sql: closed dates before today's business day drop off; without the key (an old cached
+      // 20261209000400_pilot.sql: closed dates before yesterday's business day drop off; without the key (an old cached
       // admin) the stored ones stay; an empty list is not stored
       const before = row.value as Row | null
       const given = 'closed' in (h as Row) ? (h as Row).closed : validateHours(before).ok ? before?.closed : undefined
       const today = new Date(clock()).toISOString().slice(0, 10)   // the business day: its 05:00 Almaty is 00:00 UTC
-      const closed = ((given ?? []) as string[]).filter((x) => x >= today)
+      const closed = keptClosed((given ?? []) as string[], today)
       const after = { days: ((h as Row).days as Row[]).map((d) => ({ mode: d.mode, from: keep(d.from), to: keep(d.to) })),
         ...(closed.length ? { closed } : {}) }
       log('hours', 'hours', row.value, after)

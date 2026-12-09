@@ -45,6 +45,17 @@ export function isYmd(s: unknown): s is string {
   return y >= 1 && mo >= 1 && mo <= 12 && d >= 1 && d <= last
 }
 
+/**
+ * The closed dates set_hours keeps when saved on business day `today`: from yesterday on. Yesterday's stays because
+ * ops_tick reads it until yesterday's summary is settled (a closed date with no orders sends none) and the opening
+ * rule reads the day before. public.set_hours drops the same ones.
+ */
+export function keptClosed(list: string[], today: string): string[] {
+  const [y, m, d] = today.split('-').map(Number)
+  const from = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10)
+  return list.filter((x) => x >= from)
+}
+
 /** Errors by day index; -1 = the schedule itself (not 7 days); -2 = the closed dates. Russian, for the admin form. */
 export function validateHours(h: unknown): { ok: boolean; errors: Record<number, string> } {
   const errors: Record<number, string> = {}

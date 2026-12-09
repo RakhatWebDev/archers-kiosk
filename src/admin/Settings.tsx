@@ -1,9 +1,9 @@
 // «Настройки»: today (close now, work longer, cancel), the weekly opening hours, the barista's PIN, the Telegram
 // group and the outside watchdog (healthchecks.io). Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, bizDay, DAYS, fmtTime, parseTime } from '../discount'
-import { ALWAYS_OPEN, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { ALWAYS_OPEN, keptClosed, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
 import { addClosed, closedDateText, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
@@ -30,8 +30,10 @@ export default function Settings({ db, rows, hours, override, oldPause, now, bus
   return (
     <main className="a-settings">
       <Today hours={hours} override={override} oldPause={oldPause} now={now} busy={busy} ask={ask} run={run} actions={actions} />
-      {/* key: a schedule changed elsewhere (the journal's «Вернуть») starts the form again from it */}
-      <HoursForm key={JSON.stringify(raw.value)} db={db} hours={hours} broken={raw.value !== null && !hours} busy={busy} run={run} />
+      {/* key: a schedule changed elsewhere (the journal's «Вернуть») starts the form again from it; a closed date saved
+          below leaves the days and a draft of them alone */}
+      <HoursForm key={JSON.stringify(hours?.days ?? raw.value)} hours={hours} broken={raw.value !== null && !hours} busy={busy} run={run} />
+      <ClosedDates db={db} hours={hours} busy={busy} run={run} />
       <PinForm db={db} rev={rev} run={run} />
       <Telegram db={db} rev={rev} busy={busy} ask={ask} run={run} />
       <Watchdog db={db} rev={rev} busy={busy} ask={ask} run={run} />
@@ -110,46 +112,24 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
   )
 }
 
-function HoursForm({ db, hours, broken, busy, run }: { db: Db; hours: Hours | null; broken: boolean; busy: boolean; run: Run }) {
+function HoursForm({ hours, broken, busy, run }: { hours: Hours | null; broken: boolean; busy: boolean; run: Run }) {
   const [start] = useState(() => hoursDraft(hours))
   const [d, setD] = useState<HoursDraft>(start)
-  const [startClosed] = useState(() => hours?.closed ?? [])
-  const [closed, setClosed] = useState(startClosed)
-  const [pick, setPick] = useState('')
-  const [pickErr, setPickErr] = useState('')
-  // a database without migration E drops the dates on save: ask whether hours_valid knows them (it refuses a broken
-  // list there); undefined while asking, and on no answer assume it does
-  const [canClose, setCanClose] = useState<boolean>()
   const [tried, setTried] = useState(false)
   const id = useId()
-  useEffect(() => {
-    let live = true
-    db.rpc('hours_valid', { p: { ...ALWAYS_OPEN, closed: 'x' } })
-      .then(({ data, error }) => live && setCanClose(error ? true : data !== true))
-    return () => void (live = false)
-  }, [db])
-  const today = bizDay(serverNow())
-  const dirty = JSON.stringify(d) !== JSON.stringify(start) || JSON.stringify(closed) !== JSON.stringify(startClosed)
-  // past dates drop off on save
-  const next: Hours = { ...draftHours(d), closed: closed.filter((x) => x >= today) }
+  const dirty = JSON.stringify(d) !== JSON.stringify(start)
+  // no `closed` key: set_hours keeps the stored closed dates («Выходные дни» saves those itself)
+  const next = draftHours(d)
   const v = validateHours(next)
   const err = (i: number) => (tried ? v.errors[i] ?? '' : '')
   const set = (i: number, p: Partial<HoursDraft[number]>) => setD((x) => x.map((row, j) => (j === i ? { ...row, ...p } : row)))
 
-  function add() {
-    const r = addClosed(closed, pick, today)
-    setPickErr(r.err)
-    if (r.err) return
-    setClosed(r.list)
-    setPick('')
-  }
   function save(e: FormEvent) {
     e.preventDefault()
     setTried(true)
     if (!v.ok) return
-    // undo: the dates as they were too (a schedule without the key keeps the stored ones)
     void run([{ fn: 'set_hours', args: { p_hours: next } }], 'График сохранён',
-      hours ? [{ fn: 'set_hours', args: { p_hours: { ...hours, closed: hours.closed ?? [] } } }] : undefined)
+      hours ? [{ fn: 'set_hours', args: { p_hours: { days: hours.days } } }] : undefined)
   }
   return (
     <section className="a-set" aria-labelledby={`${id}-h`}>
@@ -181,35 +161,78 @@ function HoursForm({ db, hours, broken, busy, run }: { db: Db; hours: Hours | nu
         <p className="a-err" role="alert">{tried ? v.errors[-1] ?? '' : ''}</p>
         <p className="a-hint">Время по Алматы. Закрыться можно после полуночи, но не позже 05:00: в 05:00 начинается новый рабочий день.
           «До 00:00» — до полуночи.</p>
-        <h3 className="a-closed-h" id={`${id}-c`}>Выходные дни</h3>
-        {canClose === false ? <p className="a-old-db" role="note">Выходные дни появятся после обновления базы.</p> : <>
+        <div className="a-set-acts">
+          <button type="button" className="a-btn a-btn-ghost" onClick={() => setD((x) => x.map((row) => ({ ...row, mode: '24h' })))}>Круглосуточно все дни</button>
+          {dirty && <button type="button" className="a-btn a-btn-ghost" onClick={() => { setD(start); setTried(false) }}>Сбросить</button>}
+          <button type="submit" className="a-btn a-btn-primary" disabled={busy || !dirty}>Сохранить</button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+/**
+ * «Выходные дни»: every «Добавить» and «Убрать» saves at once (set_hours with the stored days), with «Отменить» in the
+ * toast, so a date in the list is a date in the schedule: nothing is lost on a tab change.
+ */
+function ClosedDates({ db, hours, busy, run }: { db: Db; hours: Hours | null; busy: boolean; run: Run }) {
+  const [pick, setPick] = useState('')
+  const [pickErr, setPickErr] = useState('')
+  // a database without migration E drops the dates on save: ask whether hours_valid knows them (it refuses a broken
+  // list there); undefined while asking, and on no answer assume it does
+  const [canClose, setCanClose] = useState<boolean>()
+  const field = useRef<HTMLInputElement>(null)
+  const id = useId()
+  useEffect(() => {
+    let live = true
+    db.rpc('hours_valid', { p: { ...ALWAYS_OPEN, closed: 'x' } })
+      .then(({ data, error }) => live && setCanClose(error ? true : data !== true))
+    return () => void (live = false)
+  }, [db])
+  const today = bizDay(serverNow())
+  const list = hours?.closed ?? []
+  const save = (next: string[], text: string) => hours
+    ? run([{ fn: 'set_hours', args: { p_hours: { days: hours.days, closed: next } } }], text,
+      [{ fn: 'set_hours', args: { p_hours: { days: hours.days, closed: list } } }])
+    : Promise.resolve(false)
+
+  async function add() {
+    const r = addClosed(list, pick, today)
+    setPickErr(r.err)
+    if (r.err) return
+    if (await save(r.list, `Выходной день ${closedDateText(pick)} сохранён`)) setPick('')
+  }
+  function remove(x: string) {
+    // the button goes with its row: keep the keyboard in this section
+    field.current?.focus()
+    void save(keptClosed(list.filter((y) => y !== x), today), `${closedDateText(x)} — снова по графику`)
+  }
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>Выходные дни</h2>
+      {canClose === false ? <p className="a-old-db" role="note">Выходные дни появятся после обновления базы.</p>
+        : !hours ? <p className="a-hint">Выходные дни можно задать, когда график сохранён.</p> : <>
           <p className="a-hint">Дни, когда киоск закрыт, даже если по графику рабочий: праздники, санитарный день. День — с 05:00 до
-            05:00 следующего утра. Прошедшие даты уходят из списка при сохранении.</p>
-          {closed.length > 0 && (
-            <ul className="a-closed" aria-labelledby={`${id}-c`}>
-              {closed.map((x) => (
+            05:00 следующего утра. Дата сохраняется сразу, как только вы её добавили или убрали. Прошедшие даты уходят из списка сами.</p>
+          {list.length > 0 && (
+            <ul className="a-closed" aria-labelledby={`${id}-h`}>
+              {list.map((x) => (
                 <li key={x}>
                   <span>{closedDateText(x)}{x < today && <span className="a-closed-past"> — прошла</span>}</span>
-                  <button type="button" className="a-btn a-btn-ghost a-btn-sm" aria-label={`Убрать ${closedDateText(x)}`}
-                    onClick={() => setClosed((c) => c.filter((y) => y !== x))}>Убрать</button>
+                  <button type="button" className="a-btn a-btn-ghost a-btn-sm" aria-label={`Убрать ${closedDateText(x)}`} disabled={busy}
+                    onClick={() => remove(x)}>Убрать</button>
                 </li>
               ))}
             </ul>
           )}
           <div className="a-time-row">
-            <label>Дата<input type="date" min={today} value={pick} aria-invalid={pickErr ? true : undefined} aria-describedby={`${id}-ce`}
+            <label>Дата<input ref={field} type="date" min={today} value={pick} aria-invalid={pickErr ? true : undefined} aria-describedby={`${id}-ce`}
               onChange={(e) => { setPick(e.target.value); setPickErr('') }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }} /></label>
-            <button type="button" className="a-btn a-btn-outline" onClick={add}>Добавить</button>
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void add() } }} /></label>
+            <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void add()}>Добавить</button>
           </div>
-          <p className="a-err" id={`${id}-ce`} role="alert">{pickErr || (tried ? v.errors[-2] ?? '' : '')}</p>
+          <p className="a-err" id={`${id}-ce`} role="alert">{pickErr}</p>
         </>}
-        <div className="a-set-acts">
-          <button type="button" className="a-btn a-btn-ghost" onClick={() => setD((x) => x.map((row) => ({ ...row, mode: '24h' })))}>Круглосуточно все дни</button>
-          {dirty && <button type="button" className="a-btn a-btn-ghost" onClick={() => { setD(start); setClosed(startClosed); setPick(''); setPickErr(''); setTried(false) }}>Сбросить</button>}
-          <button type="submit" className="a-btn a-btn-primary" disabled={busy || !dirty}>Сохранить</button>
-        </div>
-      </form>
     </section>
   )
 }

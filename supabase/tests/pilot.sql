@@ -182,20 +182,22 @@ do $$
 declare
   v_days  jsonb := (select jsonb_agg('{"mode": "open", "from": 480, "to": 1320}'::jsonb) from generate_series(1, 7));
   v_today text := to_char((now() at time zone 'UTC')::date, 'YYYY-MM-DD');
-  v_past  text := to_char((now() at time zone 'UTC')::date - 1, 'YYYY-MM-DD');
+  v_yest  text := to_char((now() at time zone 'UTC')::date - 1, 'YYYY-MM-DD');
+  v_past  text := to_char((now() at time zone 'UTC')::date - 2, 'YYYY-MM-DD');
   v_next  text := to_char((now() at time zone 'UTC')::date + 3, 'YYYY-MM-DD');
   v_since bigint := (select coalesce(max(id), 0) from public.admin_events);
   bad     jsonb;
 begin
-  -- yesterday's business day drops off, today's and later stay, in order
-  perform public.set_hours(jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_past, v_today, v_next)));
+  -- the day before yesterday drops off; yesterday (ops_tick still reads it for yesterday's summary), today and later
+  -- stay, in order
+  perform public.set_hours(jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_past, v_yest, v_today, v_next)));
   perform pg_temp.eq((select value from public.settings where key = 'hours'),
-                     jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_today, v_next)), 'closed stored, past dropped');
+                     jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_yest, v_today, v_next)), 'closed stored, past dropped');
   perform pg_temp.eq((select after from public.admin_events where id > v_since and kind = 'hours'),
-                     jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_today, v_next)), 'closed journalled');
+                     jsonb_build_object('days', v_days, 'closed', jsonb_build_array(v_yest, v_today, v_next)), 'closed journalled');
   -- an old cached admin saves without the key: the dates stay
   perform public.set_hours(jsonb_build_object('days', v_days));
-  perform pg_temp.eq((select value -> 'closed' from public.settings where key = 'hours'), jsonb_build_array(v_today, v_next),
+  perform pg_temp.eq((select value -> 'closed' from public.settings where key = 'hours'), jsonb_build_array(v_yest, v_today, v_next),
                      'old admin keeps closed dates');
   -- an empty list clears them; nothing of the key is stored
   perform public.set_hours(jsonb_build_object('days', v_days, 'closed', '[]'::jsonb));
@@ -209,6 +211,31 @@ begin
     perform pg_temp.refused(format('select public.set_hours(%L)', jsonb_build_object('days', v_days, 'closed', bad)),
                             '22023', 'invalid_input: hours', 'set_hours closed ' || left(bad::text, 40));
   end loop;
+end;
+$$;
+
+-- the morning after a closed date the owner saves the schedule: yesterday's date stays, so the next tick still sends no
+-- summary of it (pruned, its weekday would say open and a 0-order «Итоги дня» would go out)
+do $$
+declare
+  v_days jsonb := (select jsonb_agg('{"mode": "open", "from": 480, "to": 1320}'::jsonb) from generate_series(1, 7));
+  v_day  date := (now() at time zone 'UTC')::date;
+begin
+  perform pg_temp.act('admin');
+  perform public.set_hours(jsonb_build_object('days', v_days, 'closed', jsonb_build_array(to_char(v_day - 1, 'YYYY-MM-DD'))));
+  perform public.set_hours(jsonb_build_object('days', v_days));
+  perform public.set_hours(jsonb_build_object('days', v_days, 'closed', jsonb_build_array(to_char(v_day - 1, 'YYYY-MM-DD'))));
+  perform pg_temp.act('owner');
+  delete from public.orders where biz_day = v_day - 1;
+  delete from public.ops_state where key = 'summary';
+  insert into public.ops_state (key, value, at) values ('summary', jsonb_build_object('day', v_day - 2), now());
+  perform pg_temp.eq((select coalesce(array_agg(m ->> 'key'), '{}') from jsonb_array_elements(
+                        public.ops_tick(p_now := now(), p_dry := true, p_device := 'no-such-kiosk') -> 'messages') as m
+                      where m ->> 'key' = 'summary' and m ->> 'text' like '%' || to_char(v_day - 1, 'DD.MM') || '%'), '{}'::text[], 'schedule saved the day after a closed date: no summary of it');
+  update public.settings set value = jsonb_build_object('days', v_days) where key = 'hours';
+  perform pg_temp.eq((select count(*) from jsonb_array_elements(
+                        public.ops_tick(p_now := now(), p_dry := true, p_device := 'no-such-kiosk') -> 'messages') as m
+                      where m ->> 'key' = 'summary' and m ->> 'text' like '%' || to_char(v_day - 1, 'DD.MM') || '%'), 1::bigint, 'the same without the date: the summary (the test bites)');
 end;
 $$;
 
