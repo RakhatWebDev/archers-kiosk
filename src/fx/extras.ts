@@ -1,6 +1,7 @@
 // m5 «Добавки в чашку» (from prototype/motion/moments/m5.js), client px.
-//   fill: every option has a wine layer (React renders span.m5-fill) clipped to a circle: a pick opens it from the touch
+//   fill: every option has a cream layer (React renders span.m5-fill) clipped to a circle: a pick opens it from the touch
 //     point (260 ms), the options this tap unpicks close theirs flowing toward the new pick. Reduced: a 200 ms crossfade.
+//     A pick made without a tap (Enter, VoiceOver) is drawn by settleFills, from the option's centre.
 //   pour: a picked syrup or milk sends a 16 px drop in its colour on an arc into the cup's surface, then a ripple (520 ms).
 //   carry: an option dragged onto the cup (a ghost at 1:1 with a lagging tilt) pours in; elsewhere it springs home
 //     on «касание». The hosts (fx layer, the cup's surface layer) are React-empty divs.
@@ -63,6 +64,19 @@ export function syncFills(panel: HTMLElement, src: HTMLElement, pt: Pt, isOn: (i
   for (const o of panel.querySelectorAll<HTMLElement>('.opt[data-mod]')) {
     const p = o === src ? pt : { x: clamp(sx - o.offsetLeft, 0, o.offsetWidth), y: clamp(sy - o.offsetTop, 0, o.offsetHeight) }
     setFill(o, isOn(o.dataset.mod!), p)
+  }
+}
+
+/** A fill drawn ('1' on, '0' off) out of step with its option's aria-pressed. Never drawn (undefined): the CSS shows it. */
+export const lags = (on: string | undefined, pressed: string | null) => on !== undefined && (on === '1') !== (pressed === 'true')
+
+/** Every fill in `panel` that lags its option's aria-pressed (a pick made without a tap) follows it, from the centre:
+ *  the inline clip from an earlier tap would otherwise beat the CSS and hide the label on its new colour. */
+export function settleFills(panel: HTMLElement) {
+  for (const o of panel.querySelectorAll<HTMLElement>('.opt[data-mod]')) {
+    const f = o.querySelector<HTMLElement>(':scope > .m5-fill')
+    const pressed = o.getAttribute('aria-pressed')
+    if (f && lags(f.dataset.on, pressed)) setFill(o, pressed === 'true', centre(o))
   }
 }
 

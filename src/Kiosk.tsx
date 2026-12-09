@@ -25,7 +25,7 @@ import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { ANCHORS, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
-import { carry, centre, local, pour, syncFills } from './fx/extras'
+import { carry, centre, local, pour, settleFills, syncFills } from './fx/extras'
 import { Odo } from './Odo'
 import { caught, holder, rise, token, toss } from './fx/toCart'
 import { swipeLine, type Line } from './fx/cartFx'
@@ -1771,7 +1771,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const now = serverNow()
   const pct = pctAt(p, now)
 
-  // m5: an option answers on the touch (its wine fill opens from the finger, a drop flies into the cup); the choice is
+  // m5: an option answers on the touch (its cream fill opens from the finger, a drop flies into the cup); the choice is
   // committed on the lift or after 180 ms, so a press that becomes a carry is undone before the price ever rolls
   const panelEl = useRef<HTMLDivElement>(null)
   const fxHost = useRef<HTMLDivElement>(null)
@@ -1812,6 +1812,12 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
     const pr = press.current
     if (pr) { clearTimeout(pr.timer); removeEventListener('pointerup', pr.go) }
   }, [])
+  // a pick made without a tap (Enter, VoiceOver: onClick with detail 0) moves no fill itself: the fills follow aria-pressed
+  // here, before paint, so the label never sits on its own colour. A tap's fills already match by the time it commits.
+  const pickedKey = picked.join()
+  useLayoutEffect(() => {
+    if (panelEl.current && !(press.current && !press.current.done)) settleFills(panelEl.current)
+  }, [pickedKey, panel])
   // m5: an option can be carried onto the cup (bound while its panel is open)
   useEffect(() => {
     const el = panelEl.current
