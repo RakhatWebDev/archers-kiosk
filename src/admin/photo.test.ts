@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { photoPath, toWebp, uploadPhoto } from './photo'
+import { carriesFiles, droppedFile, photoPath, toWebp, uploadPhoto } from './photo'
 import { createFakeDb } from '../dev/fakeDb'
 
 const file = (bytes: number, type: string, name = 'x') => new File([new Uint8Array(bytes)], name, { type })
@@ -74,5 +74,25 @@ describe('uploadPhoto', () => {
   it('throws upload when Storage refuses the file', async () => {
     const db = createFakeDb({ delay: 0 })
     await expect(uploadPhoto(db, new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'image/webp' }), 'latte')).rejects.toThrow('upload')
+  })
+})
+
+describe('a drop on the photo area', () => {
+  const png = file(100, 'image/png', 'cup.png')
+  const txt = file(100, 'text/plain', 'notes.txt')
+  it('counts only drags that carry files, not text or a dragged element', () => {
+    expect(carriesFiles({ types: ['Files'] })).toBe(true)
+    expect(carriesFiles({ types: ['text/plain', 'text/uri-list'] })).toBe(false)
+    expect(carriesFiles({ types: [] })).toBe(false)
+    expect(carriesFiles(null)).toBe(false)
+  })
+  it('hands pick() the first file, whatever it is: its own checks say what is wrong', () => {
+    expect(droppedFile({ types: ['Files'], files: [png] })).toBe(png)
+    expect(droppedFile({ types: ['Files'], files: [txt, png] })).toBe(txt)
+    expect(droppedFile({ types: ['Files'], files: [] })).toBeUndefined()
+    expect(droppedFile({ types: ['text/plain'], files: [png] })).toBeUndefined()
+  })
+  it('a dropped text file fails the same check as a picked one', async () => {
+    await expect(toWebp(droppedFile({ types: ['Files'], files: [txt] })!)).rejects.toThrow('photo')
   })
 })

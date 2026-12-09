@@ -317,7 +317,10 @@
 @media (max-width: 420px) { .adm .a-p-guest { grid-template-columns: 150px 1fr; } }
 
 /* drink editor */
-.adm .a-photo { display: flex; align-items: flex-start; gap: 16px; }
+.adm .a-photo { position: relative; display: flex; align-items: flex-start; gap: 16px; border-radius: var(--a-r-md); outline: 2px dashed transparent; outline-offset: 6px; transition: outline-color .15s; }
+/* a file dragged over the photo area (a computer's mouse; the iPad has no drag): the dashed brand outline and the hint */
+.adm .a-photo.is-over { outline-color: var(--color-primary); }
+.adm .a-photo-drop { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: 8px; border-radius: var(--a-r-md); background: color-mix(in oklab, var(--a-tint) 92%, transparent); color: var(--color-primary); font-weight: 600; text-align: center; pointer-events: none; }
 .adm .a-photo-box { flex: none; width: 112px; height: 140px; border-radius: var(--a-r-md); background: #E6D8C4; overflow: hidden; display: grid; place-items: center; padding: 8px; text-align: center; font-size: 12px; color: var(--color-muted); }
 .adm .a-photo-box img { width: calc(100% + 16px); height: calc(100% + 16px); margin: -8px; object-fit: cover; }
 .adm .a-photo-acts { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

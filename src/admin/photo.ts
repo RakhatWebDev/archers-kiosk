@@ -51,3 +51,16 @@ export async function uploadPhoto(db: Db, blob: Blob, productId?: string): Promi
   if (error) throw new Error('upload')
   return bucket.getPublicUrl(path).data.publicUrl
 }
+
+/** What a drag or a drop hands over: DataTransfer's own shape, so the helpers below test without a browser. */
+type Transfer = { types: ArrayLike<string>; files?: ArrayLike<File> }
+
+/** A drag that carries files from the computer, not text or a dragged element of the page. */
+export const carriesFiles = (t: Transfer | null | undefined) => !!t && Array.from(t.types).includes('Files')
+
+/**
+ * The file a drop on the photo area hands to pick(): the first one, whatever it is, so pick()'s own checks (toWebp)
+ * say what is wrong with it. Several files at once: only the first is used, as the file input takes one.
+ */
+export const droppedFile = (t: Transfer | null | undefined): File | undefined =>
+  carriesFiles(t) ? t?.files?.[0] : undefined

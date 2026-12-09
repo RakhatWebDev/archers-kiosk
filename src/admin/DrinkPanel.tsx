@@ -1,10 +1,10 @@
 // The drink editor: a new drink in a category, or an existing one. Names and descriptions (ru required), photo, sizes,
 // badge, add-on groups, the barista's name. Saving is one save_product call (after the photo upload, if any).
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
 import { defaultTicket, type CatId, type L, type Menu } from '../data'
 import { errText, num, parsePrice, type Call } from '../adminMath'
 import type { MenuRows } from '../menuRows'
-import { toWebp, uploadPhoto } from './photo'
+import { carriesFiles, droppedFile, toWebp, uploadPhoto } from './photo'
 import { photoUrl, useModalKeys, type AskFn, type Db } from './ui'
 
 export type RawProduct = MenuRows['products'][number]
@@ -74,6 +74,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const [broken, setBroken] = useState<string | null>(null)   // the preview src that failed to load
+  const [over, setOver] = useState(false)   // a file is being dragged over the photo area
+  const depth = useRef(0)   // dragenter minus dragleave: moving over the area's own children must not blink the outline
   const box = useRef<HTMLElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -123,6 +125,36 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
       setReading(false)
     }
   }
+
+  // A file dropped on the photo area goes the way of «Загрузить фото»: pick(), its checks and its error text.
+  // Only drags of files from the computer count; text or a dragged element of the page is left alone.
+  const drag = {
+    onDragEnter: (e: DragEvent) => {
+      if (!carriesFiles(e.dataTransfer)) return
+      e.preventDefault()
+      depth.current++
+      setOver(true)
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!carriesFiles(e.dataTransfer)) return
+      e.preventDefault()   // without it the browser refuses the drop
+      e.dataTransfer.dropEffect = reading || busy ? 'none' : 'copy'
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!carriesFiles(e.dataTransfer)) return
+      depth.current = Math.max(0, depth.current - 1)
+      if (!depth.current) setOver(false)
+    },
+    onDrop: (e: DragEvent) => {
+      if (!carriesFiles(e.dataTransfer)) return
+      e.preventDefault()
+      depth.current = 0
+      setOver(false)
+      if (!reading && !busy) void pick(droppedFile(e.dataTransfer))   // the button is disabled then: so is the drop
+    },
+  }
+  // a file dropped anywhere else on the panel (or its scrim) must not open in the tab and lose the edit
+  const keep = (e: DragEvent) => { if (carriesFiles(e.dataTransfer)) e.preventDefault() }
 
   async function save() {
     setTried(true)
@@ -179,8 +211,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
 
   return (
     <>
-      <div className="a-scrim" onClick={close} />
-      <aside ref={box} className="a-panel" role="dialog" aria-modal="true" aria-labelledby="a-panel-title">
+      <div className="a-scrim" onClick={close} onDragOver={keep} onDrop={keep} />
+      <aside ref={box} className="a-panel" role="dialog" aria-modal="true" aria-labelledby="a-panel-title" onDragOver={keep} onDrop={keep}>
         <div className="a-p-head">
           <div>
             <p className="a-p-kicker">{raw ? 'Напиток' : `Новый напиток · ${catName}`}</p>
@@ -191,7 +223,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
         <div className="a-p-body">
           <div className="a-p-sec">
             <h3>Фото</h3>
-            <div className="a-photo">
+            <div className={`a-photo${over ? ' is-over' : ''}`} {...drag}>
+              {over && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
               <div className="a-photo-box">
                 {hasPreview
                   ? <img key={preview} src={preview} alt="" onError={() => setBroken(preview)} />
