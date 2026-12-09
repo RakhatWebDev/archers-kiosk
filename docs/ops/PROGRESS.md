@@ -1,6 +1,6 @@
 # Прогресс: удержание вместо касания (2 пункта)
 
-Lock: none
+Lock: 2026-12-09T13:09:36Z
 
 План: `docs/superpowers/plans/2026-12-09-hold-gestures.md`. Порядок работы в облаке: `docs/ops/RUN.md`.
 Решения прошлых работ: `git show 3617dd0:docs/ops/PROGRESS.md` (меню, часы, Telegram), `git show 5e19548:docs/ops/PROGRESS.md` (11 пунктов), `git show c9043b9:docs/ops/PROGRESS.md` (8 пунктов перед пилотом).
