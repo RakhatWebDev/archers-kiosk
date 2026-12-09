@@ -1,6 +1,6 @@
-# Cloud run: hold gestures (2 items)
+# Cloud run: motion references (5 items)
 
-What to build: `docs/superpowers/plans/2026-12-09-hold-gestures.md` (Tasks 1-2, whole-branch review, Task 3). The plan builds on the spec
+What to build: `docs/superpowers/plans/2026-12-10-motion-refs.md` (Tasks 1-5, whole-branch review, Task 6). The plan builds on the spec
 `docs/superpowers/specs/2026-12-08-menu-editor-hours-ops-design.md` (approved by the owner). Read both fully before any
 work. This file only says HOW the run goes in the cloud; where it differs from the plan about tools or environment,
 this file wins.
@@ -10,8 +10,8 @@ this file wins.
 A fresh session starts every 3 hours and may stop at any moment (usage limits). Nobody answers questions mid-run.
 Decide within the spec and the plan, and record each decision in `docs/ops/PROGRESS.md` under «Decisions taken».
 
-1. `git fetch origin && git checkout ops4 && git pull --ff-only origin ops4`.
-2. If `docs/superpowers/plans/2026-12-09-hold-gestures.RESULT.md` exists and contains the line `Status: DONE`,
+1. `git fetch origin && git checkout ops5 && git pull --ff-only origin ops5`.
+2. If `docs/superpowers/plans/2026-12-10-motion-refs.RESULT.md` exists and contains the line `Status: DONE`,
    stop at once. Change nothing.
 3. Read `docs/ops/PROGRESS.md`. Its `Lock:` line holds a UTC ISO time. If that time is less than 90 minutes old,
    another session is working: stop at once and change nothing.
@@ -35,7 +35,7 @@ Decide within the spec and the plan, and record each decision in `docs/ops/PROGR
    - it is committed and pushed.
 
    Then update PROGRESS.md: status, commit hash, check counts, the reviewer's verdict and open issues.
-8. At the very end (after Task 3):
+8. At the very end (after Task 6):
    - make sure the RESULT file has `Status: DONE` and the owner steps;
    - clear `Lock:` to `none`;
    - commit, push.
@@ -57,14 +57,14 @@ For every task, in plan order:
 3. **Fix loop.** Findings go back to an implementer and are re-reviewed by a fresh reviewer. Stop after 3 rounds:
    record what is left as an open issue.
 
-After Task 2, before Task 3: **a whole-branch review** by a fresh reviewer over `git diff app..ops4`, from four
+After Task 5, before Task 6: **a whole-branch review** by a fresh reviewer over `git diff app..ops5`, from four
 lenses:
 - money/time/SQL, including the hours vectors and backward compatibility both ways;
 - guest and barista logic holes;
 - admin UX and security: PIN, RLS, Storage policies, no DEV code or secrets in `dist/`;
 - motion/perf/a11y of the new screens.
 
-Fix every blocker and should-fix, then run Task 3.
+Fix every blocker and should-fix, then run Task 6.
 
 If neither the Agent nor the Workflow tool is available, do each role yourself in sequence. Write the review as a
 separate pass with the diff in front of you, and record it in PROGRESS.md.
@@ -89,7 +89,7 @@ separate pass with the diff in front of you, and record it in PROGRESS.md.
 
 ## Hard rules
 
-- Work only on branch `ops4`. Push only `ops4`.
+- Work only on branch `ops5`. Push only `ops5`.
   - **Never push `app` or `main`**: last time a cloud run fast-forwarded `app`, and that broke the owner's flow.
   - Never force-push, never merge, never rebase shared history.
 - Never deploy.
