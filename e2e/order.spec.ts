@@ -123,21 +123,32 @@ test('a plain tap on «Показать бариста» sends nothing and asks 
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
 })
 
-test('a short press is timed by its lift, not by when a busy page gets to it', async ({ page }) => {
-  await orderUpToDetails(page, false)   // the real clock: a faked one replays the stalled frames before the lift
+/** A press lifted at `liftAt` ms while the page is stalled for 1.5 s from `stallAt` ms: the lift is handled only after it. */
+async function stalledPress(page: Page, stallAt: number, liftAt: number) {
   const confirm = page.getByRole('button', { name: /^Показать бариста · / })
   await page.waitForTimeout(400)
   await confirm.hover()
   await page.mouse.down()
-  await page.waitForTimeout(200)
-  const busy = page.evaluate(() => { const end = performance.now() + 1500; while (performance.now() < end); })   // a stall
-  await page.waitForTimeout(100)
-  await page.mouse.up()   // lifted ~300 ms in; the page handles it only after the stall
+  await page.waitForTimeout(stallAt)
+  const busy = page.evaluate(() => { const end = performance.now() + 1500; while (performance.now() < end); })
+  await page.waitForTimeout(liftAt - stallAt)
+  await page.mouse.up()
   await busy
   await expect(page.getByText('Держите до выстрела')).toBeVisible()
   await page.waitForTimeout(HOLD_DRAW_MS)
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
   await expect(confirm).toBeVisible()
+}
+
+// the real clock in both: a faked one replays the stalled frames before the lift
+test('a short press is timed by its lift, not by when a busy page gets to it', async ({ page }) => {
+  await orderUpToDetails(page, false)
+  await stalledPress(page, 200, 300)
+})
+
+test('a stall late in a hold does not shoot ahead of a lift queued behind it', async ({ page }) => {
+  await orderUpToDetails(page, false)
+  await stalledPress(page, 780, 900)   // the stalled frame alone would take the draw past full
 })
 
 test('offline, the order waits in the outbox and is sent once when the kiosk is back online', async ({ page, context }) => {

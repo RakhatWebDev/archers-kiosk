@@ -6,10 +6,11 @@
 //   after release (ms)  0 onShot · flight F = 450–650 (harder pull = faster) · F impact → onLand, 70 hit-stop ·
 //   F+70 shake, quiver, ripples, camera punch-in to 1.6× · F+560 onDone: the guest ending takes over `world`.
 // A short pull (< 40 px) snaps back, nothing sent. Held on the confirm button, the string draws itself to full over
-// HOLD_DRAW_MS (elapsed ms, not frames; a stall counts 250 ms at most: notch ticks, a glint just before full) and looses at
-// full draw, once, from the full string, with no release needed; a lift before that (by its event timeStamp) snaps back,
-// nothing sent, and onHoldShort says so. A finger that moves > 14 px from the button takes the string over as the
-// slingshot. A keyboard / VoiceOver activation of the button (click with detail 0) draws and shoots by itself at once. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer.
+// HOLD_DRAW_MS (elapsed ms, not frames; a stall counts 250 ms at most and never shoots on its own frame: notch ticks, a
+// glint just before full) and looses at full draw, once, from the full string, with no release needed; a lift before that
+// (by its event timeStamp) snaps back, nothing sent, and onHoldShort says so. A finger that moves > 14 px from the button
+// takes the string over as the slingshot. A keyboard / VoiceOver activation of the button (click with detail 0) draws and
+// shoots by itself at once. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer (no rAF).
 // Reduced motion: the string still follows the finger and the hold still takes HOLD_DRAW_MS, but no tremble, sparks,
 // march, ghost, flight or camera: the arrow is shown in the target and onDone comes at 700 ms with { calm: true }.
 //
@@ -178,14 +179,14 @@ export function createAim(o: AimOpts) {
   const pv = { x: 0, y: 0, vx: 0, vy: 0 } // the drawn string (pull vector, box px), sprung
   const tp = { x: 0, y: 0 } // where the finger wants it
   const pr = { x: 0, v: 0 } // presence: the target and the chip come in with the press
-  let grab: { id: number; x0: number; y0: number; px: number; py: number; ms: number; te: number; d0: number; btn: boolean; dragged: boolean; moved: number } | null = null
+  let grab: { id: number; x0: number; y0: number; px: number; py: number; ms: number; t0: number; te: number; d0: number; btn: boolean; dragged: boolean; moved: number } | null = null
   let K = 1, dpr = 0
   let autoD = 0, notch = 0, tickT = -1e9, glintT = -1e9, glinted = false, side = 1, tapped = false
   let fly: { t0: number; F: number; ang: number; d: number; snap: S1; dots: ReturnType<typeof dotsOn>; calm: boolean } | null = null
   let sparks: { x: number; y: number; vx: number; vy: number; age: number; life: number; col: string }[] = []
   let ghost = { on: false, t0: 0 }, ghostTimer = 0
   let shotOnce = false, live = false
-  let raf = 0, last = 0, acc = 0
+  let raf = 0, last = 0, acc = 0, stalled = false
   const anims: Animation[] = [], timers: number[] = []
   const T = (el: Element, k: Keyframe[], opt: KeyframeAnimationOptions) => { const a = el.animate(k, { fill: 'both', ...opt }); anims.push(a); return a }
   const later = (ms: number, f: () => void) => timers.push(window.setTimeout(f, ms))
@@ -227,6 +228,7 @@ export function createAim(o: AimOpts) {
     // a held draw counts elapsed ms, so slow frames do not slow it; a stall (a busy page, a hidden tab) counts as GAP at
     // most, so a lift that came during it, handled late, still finds the bow unshot (the lift is timed by its timeStamp)
     if (grab) grab.ms += Math.min(GAP, dt)
+    stalled = dt > GAP // a lift may be queued behind this frame: the self-shot waits a frame for it
     while (acc >= STEP) { step(STEP, now); acc -= STEP }
     draw(now)
     if (alive(now) && !raf && state !== 'dead') raf = requestAnimationFrame(frame)
@@ -268,7 +270,7 @@ export function createAim(o: AimOpts) {
       spring(sx, tp.x, k, c, h); spring(sy, tp.y, k, c, h)
       pv.x = sx.x; pv.vx = sx.v; pv.y = sy.x; pv.vy = sy.v
       if (state === 'auto' && Math.hypot(pv.x, pv.y) >= PULL * 0.7) return loose()
-      if (held >= HOLD_DRAW_MS) return fullDraw() // it shoots by itself; the lift after it lands on 'fly'
+      if (held >= HOLD_DRAW_MS && !stalled) return fullDraw() // it shoots by itself; the lift after it lands on 'fly'
     }
     spring(pr, state === 'aim' || state === 'auto' || state === 'fly' ? 1 : 0, 600, 49, h)
     for (const s of sparks) { s.age += h; s.x += s.vx * h; s.y += s.vy * h; s.vx *= 1 - 3.2 * h; s.vy *= 1 - 3.2 * h }
@@ -402,8 +404,8 @@ export function createAim(o: AimOpts) {
     if (ghost.on || state === 'idle') { pv.x = pv.y = pv.vx = pv.vy = 0; side = 1 } // the ghost's pull is not the guest's
     ghostOff()
     // a press mid-snap draws on from where the string is
-    // ms: the draw's time so far (frame()); te: when the finger came down by the events' own clock, which times the lift
-    grab = { id: e.pointerId, x0: 0, y0: 0, px: pt.x, py: pt.y, ms: 0, te: e.timeStamp, d0: Math.hypot(pv.x, pv.y), btn, dragged: !btn, moved: 0 }
+    // ms: the draw's time so far (frame()); te / t0: when the finger came down by the events' clock / by this page's
+    grab = { id: e.pointerId, x0: 0, y0: 0, px: pt.x, py: pt.y, ms: 0, t0: performance.now(), te: e.timeStamp, d0: Math.hypot(pv.x, pv.y), btn, dragged: !btn, moved: 0 }
     regrab(pt)
     state = 'aim'; tapped = false
     setLive(true)
@@ -440,7 +442,9 @@ export function createAim(o: AimOpts) {
     const g = grab
     grab = null
     const short = g.btn && !g.dragged
-    const held = e.timeStamp - g.te // when the finger lifted: a stalled page must not turn a short press into a shot
+    // when the finger lifted: a stalled page must not turn a short press into a shot (and an odd timeStamp origin can only
+    // make the press shorter)
+    const held = Math.min(e.timeStamp - g.te, performance.now() - g.t0)
     const kind = releaseKind({ cancelled, btn: g.btn, dragged: g.dragged, d: Math.hypot(pv.x, pv.y), held })
     if (kind === 'loose') return short ? fullDraw() : loose() // a hold whose full draw came with the lift, before its frame
     stats.cancels++
