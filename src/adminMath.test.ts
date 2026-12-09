@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, eventText, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
+import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, eventText, healthcheckUrlOk, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -368,6 +368,11 @@ it('journal: stop-list through the PIN, PIN and Telegram (no «Вернуть» 
   expect(eventText(ev('telegram', 'telegram_chat_id', null, '-1001234567890'), menu, rows)).toBe('Telegram: chat id -1001234567890')
   expect(eventText(ev('telegram', 'telegram_chat_id', '-100123', null), menu, rows)).toBe('Telegram: chat id убрали')
   expect(at(ev('telegram', 'telegram_chat_id', '-100123', '-100456'))).toBeNull()
+  // the watchdog: only whether a URL is set is journaled (the barista reads the journal)
+  expect(eventText(ev('healthcheck', 'healthcheck_url', false, true), menu, rows)).toBe('Сторож: адрес задали')
+  expect(eventText(ev('healthcheck', 'healthcheck_url', true, true), menu, rows)).toBe('Сторож: адрес заменили')
+  expect(eventText(ev('healthcheck', 'healthcheck_url', true, false), menu, rows)).toBe('Сторож: адрес убрали')
+  expect(at(ev('healthcheck', 'healthcheck_url', false, true))).toBeNull()
   // the old «Пауза» reads the old setting only
   expect(revertPlan(ev('pause', 'kiosk_paused', null, true), currentOf(ev('pause', 'kiosk_paused', null, true), menu, true, rows), AT(7, 10)))
     .toMatchObject({ fn: 'set_paused', args: { p_paused: false } })
@@ -388,4 +393,12 @@ it('«Выходные дни»: add a date in order; past, repeated, empty, the
   expect(addClosed(['2026-12-01', ...sixty.slice(1)], '2026-12-31', today).err).toBe('')
   expect(closedDateText('2026-12-31')).toBe('31.12.2026, чт')
   expect(closedDateText('2027-01-04')).toBe('04.01.2027, пн')
+})
+
+it('healthcheckUrlOk: a healthchecks.io ping URL only (set_healthcheck_url in 20261209000400_pilot.sql)', () => {
+  for (const ok of ['https://hc-ping.com/0f6b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b', 'https://hc-ping.com/AbC_12-x/kiosk-cron',
+    `https://hc-ping.com/${'a'.repeat(180)}`]) expect(healthcheckUrlOk(ok), ok).toBe(true)
+  for (const bad of ['', 'http://hc-ping.com/abc', 'https://hc-ping.com/', 'https://hc-ping.com.evil.io/abc', 'https://evil.io/hc-ping.com/abc',
+    'https://hc-ping.com/abc?x=1', 'https://hc-ping.com/a/b/c', 'https://hc-ping.com/a b', 'https://healthchecks.io/abc',
+    ' https://hc-ping.com/abc', `https://hc-ping.com/${'a'.repeat(181)}`]) expect(healthcheckUrlOk(bad), bad).toBe(false)
 })

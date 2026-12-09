@@ -346,6 +346,25 @@ it('Telegram: set_telegram_chat, tg_test says what is missing', async () => {
   expect(await ok('tg_test')).toEqual({ token: false, chat: false })
 })
 
+it('the watchdog (20261209000400_pilot.sql): set_healthcheck_url validates, clears, journals only whether one is set', async () => {
+  const url = 'https://hc-ping.com/0f6b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b'
+  expect(await ok('healthcheck_url')).toBeNull()
+  await refused('set_healthcheck_url', { p_url: 'https://evil.io/abc' }, 'invalid_input: url')
+  await ok('set_healthcheck_url', { p_url: ` ${url} ` })
+  expect(await ok('healthcheck_url')).toBe(url)
+  const n = (await journal()).length
+  await ok('set_healthcheck_url', { p_url: url })   // the same again: no journal row
+  expect(await journal()).toHaveLength(n)
+  await ok('set_healthcheck_url', { p_url: '' })
+  expect(await ok('healthcheck_url')).toBeNull()
+  expect((await journal()).slice(0, 2).map((e) => [e.kind, e.ref, e.before, e.after]))
+    .toEqual([['healthcheck', 'healthcheck_url', true, false], ['healthcheck', 'healthcheck_url', false, true]])
+  // a database before migration E has neither
+  const old = createFakeDb({ delay: 0, oldDb: true })
+  expect((await old.rpc('healthcheck_url')).error).toMatchObject({ code: 'PGRST202' })
+  expect((await old.rpc('set_healthcheck_url', { p_url: url })).error).toMatchObject({ code: 'PGRST202' })
+})
+
 it('log_kiosk_event takes client_error', async () => {
   await ok('log_kiosk_event', { p_kind: 'client_error', p_order: null, p_detail: { where: 'window', msg: 'boom' } })
   expect((await db.from('kiosk_events').select('*').eq('kind', 'client_error')).data).toHaveLength(1)

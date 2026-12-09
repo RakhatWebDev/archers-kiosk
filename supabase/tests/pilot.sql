@@ -8,6 +8,9 @@
 --   4. the plombir shake's English name and description; Russian and Kazakh as seeded
 --   5. closed dates: set_hours stores, prunes past dates, keeps them for an old admin, refuses a broken list; ops_tick
 --      sends no opening alert and no summary on a closed date without orders (the vectors: hours.sql)
+--   6. the outside watchdog: set_healthcheck_url validates (hc-ping.com only), clears, journals without the URL, is
+--      the admin's alone; the URL is read only through healthcheck_url (admin); ops_tick pings it with a GET when set,
+--      not in a dry run, and a failing or missing pg_net never fails the tick
 
 begin;
 \ir _helpers.psql
@@ -241,6 +244,103 @@ begin
   -- hours_day_span runs as the caller of hours_open / next_opening, like hours_span
   perform pg_temp.eq(has_function_privilege('authenticated', 'public.hours_day_span(jsonb, date)', 'execute'), true,
                      'hours_day_span callable');
+end;
+$$;
+
+-- 6. The outside watchdog ---------------------------------------------------------------------------
+
+select pg_temp.act('admin');
+do $$
+declare
+  bad    text;
+  v_since bigint := (select coalesce(max(id), 0) from public.admin_events);
+  v_url  text := 'https://hc-ping.com/0f6b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b';
+begin
+  perform pg_temp.eq(public.healthcheck_url(), null::text, 'none at first');
+  foreach bad in array array['http://hc-ping.com/abc', 'https://hc-ping.com/', 'https://hc-ping.com.evil.io/abc',
+                             'https://evil.io/hc-ping.com/abc', 'https://hc-ping.com/abc?x=1', 'https://hc-ping.com/a/b/c',
+                             'https://hc-ping.com/a b', 'https://healthchecks.io/abc',
+                             'https://hc-ping.com/' || repeat('a', 181)] loop
+    perform pg_temp.refused(format('select public.set_healthcheck_url(%L)', bad), '22023', 'invalid_input: url', 'url ' || left(bad, 40));
+  end loop;
+  perform public.set_healthcheck_url('  ' || v_url || ' ');
+  perform pg_temp.eq(public.healthcheck_url(), v_url, 'saved, trimmed');
+  perform public.set_healthcheck_url(v_url);   -- the same again: nothing to journal
+  perform public.set_healthcheck_url('https://hc-ping.com/AbC_12-x/kiosk-cron');
+  perform pg_temp.eq(public.healthcheck_url(), 'https://hc-ping.com/AbC_12-x/kiosk-cron', 'ping key and slug');
+  perform public.set_healthcheck_url('https://hc-ping.com/' || repeat('a', 180));
+  perform public.set_healthcheck_url(null);
+  perform pg_temp.eq(public.healthcheck_url(), null::text, 'cleared by null');
+  perform public.set_healthcheck_url(v_url);
+  perform public.set_healthcheck_url('');
+  perform pg_temp.eq(public.healthcheck_url(), null::text, 'cleared by empty');
+  perform public.set_healthcheck_url('');      -- already none: nothing to journal
+  -- the journal says only whether a URL was set: the barista reads admin_events too
+  perform pg_temp.eq((select jsonb_agg(jsonb_build_array(actor = pg_temp.uid('admin'), ref, before, after) order by id)
+                        from public.admin_events where id > v_since and kind = 'healthcheck'),
+                     '[[true, "healthcheck_url", false, true], [true, "healthcheck_url", true, true],
+                       [true, "healthcheck_url", true, true], [true, "healthcheck_url", true, false],
+                       [true, "healthcheck_url", false, true], [true, "healthcheck_url", true, false]]'::jsonb, 'journal');
+  perform pg_temp.refused('select url from public.healthcheck', '42501', 'permission denied for table healthcheck', 'admin reads the table');
+end;
+$$;
+
+do $$
+declare
+  v_role text;
+begin
+  foreach v_role in array array['barista', 'kiosk', 'testkiosk'] loop
+    perform pg_temp.act(v_role);
+    perform pg_temp.refused('select public.set_healthcheck_url('''')', '42501', 'forbidden', v_role || ' set_healthcheck_url');
+    perform pg_temp.refused('select public.healthcheck_url()', '42501', 'forbidden', v_role || ' healthcheck_url');
+    perform pg_temp.refused('select url from public.healthcheck', '42501', 'permission denied for table healthcheck', v_role || ' reads the table');
+  end loop;
+  perform pg_temp.act('anon');
+  perform pg_temp.refused('select public.healthcheck_url()', '42501', 'permission denied for function healthcheck_url', 'anon healthcheck_url');
+  perform pg_temp.refused('select public.set_healthcheck_url('''')', '42501', 'permission denied for function set_healthcheck_url',
+                          'anon set_healthcheck_url');
+end;
+$$;
+
+-- ops_tick pings (as pg_cron runs it: the owner)
+select pg_temp.act('owner');
+create function pg_temp.pings() returns bigint
+language sql
+as $$ select count(*) from net.http_request_queue where method = 'GET' $$;
+
+do $$
+declare
+  v_url  text := 'https://hc-ping.com/0f6b1c2a-3d4e-4f50-8a6b-7c8d9e0f1a2b';
+  v_tick jsonb;
+begin
+  delete from public.healthcheck;
+  delete from net.http_request_queue;
+  perform public.ops_tick(p_now := now());
+  perform pg_temp.eq(pg_temp.pings(), 0::bigint, 'no URL: no ping');
+
+  insert into public.healthcheck (url) values (v_url);
+  perform public.ops_tick(p_now := now(), p_dry := true);
+  perform pg_temp.eq(pg_temp.pings(), 0::bigint, 'dry run: no ping');
+  perform public.ops_tick(p_now := now());
+  perform pg_temp.eq((select jsonb_agg(jsonb_build_array(url, body) order by id) from net.http_request_queue where method = 'GET'),
+                     jsonb_build_array(jsonb_build_array(v_url, null)), 'one GET to the URL');
+
+  -- pg_net failing: the tick goes on and still records its state
+  create or replace function net.http_get(url text, params jsonb default '{}', headers jsonb default '{}',
+                                          timeout_milliseconds int default 5000) returns bigint
+  language plpgsql as $f$ begin raise exception 'pg_net is down'; end; $f$;
+  insert into public.ops_state (key, value, at) values ('refused:db-check', '{}', now() - interval '3 days');
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq(v_tick ? 'messages', true, 'failing ping: the tick answers');
+  perform pg_temp.eq(pg_temp.pings(), 1::bigint, 'failing ping: nothing queued');
+  perform pg_temp.eq(exists (select 1 from public.ops_state where key = 'refused:db-check'), false, 'failing ping: the tick did its work');
+
+  -- pg_net missing altogether
+  drop function net.http_get(text, jsonb, jsonb, int);
+  insert into public.ops_state (key, value, at) values ('refused:db-check', '{}', now() - interval '3 days');
+  v_tick := public.ops_tick(p_now := now());
+  perform pg_temp.eq(v_tick ? 'messages', true, 'no pg_net: the tick answers');
+  perform pg_temp.eq(exists (select 1 from public.ops_state where key = 'refused:db-check'), false, 'no pg_net: the tick did its work');
 end;
 $$;
 

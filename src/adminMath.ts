@@ -184,7 +184,7 @@ export function dayRange(day: string): [string, string] {
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
 export type Call = {
   fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
-    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_staff_pin' | 'set_telegram_chat'
+    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
   args: Record<string, unknown>
 }
 /**
@@ -296,7 +296,7 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
  * - hours → before; an override → the one before if it is still in force, else none;
- * - pin, telegram: none (the PIN is never logged; a chat id is typed again).
+ * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again).
  * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
  * back (unknown kind or thing, no before, or the value already is the one it would set). now: overrides end by the clock.
  */
@@ -454,9 +454,17 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
     }
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
+    case 'healthcheck': return `Сторож: адрес ${e.after !== true ? 'убрали' : e.before === true ? 'заменили' : 'задали'}`
     default: return `${e.kind}: ${e.ref ?? ''}`
   }
 }
+
+// ---- the outside watchdog ----
+
+/** A healthchecks.io ping URL as set_healthcheck_url (20261209000400_pilot.sql) takes it: https://hc-ping.com/ then a
+ *  check's uuid or a ping key and a slug, at most 200 characters, nothing else. */
+export const healthcheckUrlOk = (url: string) =>
+  url.length <= 200 && /^https:\/\/hc-ping\.com\/[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)?$/.test(url)
 
 // ---- errors ----
 

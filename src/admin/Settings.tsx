@@ -1,10 +1,10 @@
-// «Настройки»: today (close now, work longer, cancel), the weekly opening hours, the barista's PIN and the Telegram
-// group. Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
+// «Настройки»: today (close now, work longer, cancel), the weekly opening hours, the barista's PIN, the Telegram
+// group and the outside watchdog (healthchecks.io). Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, bizDay, DAYS, fmtTime, parseTime } from '../discount'
 import { ALWAYS_OPEN, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
-import { addClosed, closedDateText, draftHours, errText, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
+import { addClosed, closedDateText, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type Call, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
 import type { AskFn, Db } from './ui'
@@ -34,6 +34,7 @@ export default function Settings({ db, rows, hours, override, oldPause, now, bus
       <HoursForm key={JSON.stringify(raw.value)} db={db} hours={hours} broken={raw.value !== null && !hours} busy={busy} run={run} />
       <PinForm db={db} rev={rev} run={run} />
       <Telegram db={db} rev={rev} busy={busy} ask={ask} run={run} />
+      <Watchdog db={db} rev={rev} busy={busy} ask={ask} run={run} />
     </main>
   )
 }
@@ -329,6 +330,62 @@ function Telegram({ db, rev, busy, ask, run }: { db: Db; rev: number; busy: bool
       <div role="status" aria-live="polite">
         {test?.text.map((t) => <p key={t} className={test.ok ? 'a-set-ok' : 'a-err'}>{t}</p>)}
       </div>
+    </section>
+  )
+}
+
+/** «Сторож»: the healthchecks.io ping URL every ops_tick pings (20261209000400_pilot.sql). Read through
+ *  healthcheck_url(), the admin's alone; a database without that migration has neither RPC (PGRST202). */
+function Watchdog({ db, rev, busy, ask, run }: { db: Db; rev: number; busy: boolean; ask: AskFn; run: Run }) {
+  const [saved, setSaved] = useState<string | null>()   // undefined: loading
+  const [load, setLoad] = useState<'ok' | 'old' | { error: string }>('ok')
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  const id = useId()
+  useEffect(() => {
+    let live = true
+    db.rpc('healthcheck_url').then(({ data, error }) => {
+      if (!live) return
+      if (error) {
+        return setLoad(error.code === 'PGRST202' || error.code === '42883' ? 'old'
+          : { error: error.code === '42501' ? 'нет прав' : 'обновите страницу' })
+      }
+      const s = typeof data === 'string' ? data : null
+      setLoad('ok')
+      setSaved(s)
+      setUrl(s ?? '')
+    }, () => { if (live) setLoad({ error: 'нет связи с сервером' }) })
+    return () => void (live = false)
+  }, [db, rev])
+  const dirty = saved !== undefined && url.trim() !== (saved ?? '')
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    const u = url.trim()
+    if (u && !healthcheckUrlOk(u)) return setErr('Нужен адрес вида https://hc-ping.com/… — скопируйте Ping URL проверки в healthchecks.io')
+    setErr('')
+    if (!u && !(await ask({ title: 'Убрать сторожа?', yes: 'Убрать',
+      text: 'Сервер перестанет отмечаться в healthchecks.io, и тот сообщит в группу, что сервер молчит. Удалите проверку и там.' }))) return
+    void run([{ fn: 'set_healthcheck_url', args: { p_url: u } }], u ? 'Адрес сторожа сохранён' : 'Сторож отключён',
+      [{ fn: 'set_healthcheck_url', args: { p_url: saved ?? '' } }], (er) => { setErr(`Не сохранилось: ${errText(er)}`); return true })
+  }
+  return (
+    <section className="a-set" aria-labelledby={`${id}-h`}>
+      <h2 id={`${id}-h`}>Сторож</h2>
+      <p className="a-hint a-set-lead">Если сервер или его проверки по расписанию остановятся, сообщения выше перестанут приходить, и никто
+        этого не заметит. Сторож — бесплатный сервис healthchecks.io: сервер отмечается у него каждые 5 минут, а когда отметки
+        пропадают, healthchecks.io сам пишет в Telegram. Как подключить — в инструкции владельца, раздел «Сторож».</p>
+      {load === 'old' ? <p className="a-old-db" role="note">Сторож появится после обновления базы.</p> : <>
+        <form className="a-set-hc" onSubmit={save} noValidate>
+          <label className="a-field"><span>Ping URL проверки</span>
+            <input type="url" inputMode="url" autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="https://hc-ping.com/…"
+              value={url} disabled={saved === undefined} aria-invalid={err ? true : undefined} aria-describedby={`${id}-e`}
+              onChange={(e) => { setUrl(e.target.value); setErr('') }} /></label>
+          <button type="submit" className="a-btn a-btn-primary" disabled={busy || !dirty}>Сохранить</button>
+        </form>
+        <p className="a-err" id={`${id}-e`} role="alert">{err || (typeof load === 'object' ? `Не загрузилось: ${load.error}` : '')}</p>
+        {saved === null && !dirty && <p className="a-hint">Сторож не подключён.</p>}
+      </>}
     </section>
   )
 }

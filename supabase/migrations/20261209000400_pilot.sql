@@ -13,6 +13,11 @@
 --    unique) when the coffee shop does not open, whatever their weekday says. hours_valid, hours_open, next_opening
 --    and ops_tick (the opening alert follows hours_open; the day summary of a closed date is sent only when it had
 --    orders, as for a weekday off) honour it. Same names and signatures: no new setting.
+-- 4. The outside watchdog: an admin sets a healthchecks.io ping URL (set_healthcheck_url, https://hc-ping.com/… only);
+--    every ops_tick that runs to its end pings it with a GET through pg_net. If Supabase or its cron stops, the pings
+--    stop and healthchecks.io alerts the Telegram group. The URL lives in its own closed table (not in settings, which
+--    every role reads: whoever holds it can keep the check green); the admin reads it through healthcheck_url().
+--    A failing ping (pg_net missing, a bad answer) never fails the tick.
 --
 -- Backward compatibility: an old cached kiosk ignores the key (its validateHours reads only days). An old cached
 -- admin saves hours without the key: set_hours keeps the stored closed dates then. A kiosk of this build against a
@@ -454,8 +459,74 @@ begin
 end;
 $$;
 
+-- The outside watchdog ------------------------------------------------------------------------------
+
+-- At most one row: the ping URL of the healthchecks.io check; no row = no ping. Same rule as healthcheckUrlOk() in
+-- src/adminMath.ts.
+create table public.healthcheck (
+  id  boolean primary key default true check (id),
+  url text not null check (url ~ '^https://hc-ping\.com/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?$' and length(url) <= 200)
+);
+-- No policies and no grants: only the functions below (as their owner) and the service role touch it.
+alter table public.healthcheck enable row level security;
+revoke all on public.healthcheck from anon, authenticated;
+
+-- p_url: the check's ping URL; null or '' removes it. Journaled as whether a URL is set (the barista reads the
+-- journal); saving the same URL again journals nothing.
+create function public.set_healthcheck_url(p_url text) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_url    text := nullif(btrim(p_url), '');
+  v_before text;
+begin
+  if public.app_role() <> 'admin' then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  if v_url !~ '^https://hc-ping\.com/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)?$' or length(v_url) > 200 then
+    raise exception 'invalid_input: url' using errcode = '22023';
+  end if;
+
+  select url into v_before from public.healthcheck for update;
+  if v_before is not distinct from v_url then
+    return;
+  end if;
+  delete from public.healthcheck;
+  if v_url is not null then
+    insert into public.healthcheck (url) values (v_url);
+  end if;
+  insert into public.admin_events (actor, kind, ref, before, after)
+  values (auth.uid(), 'healthcheck', 'healthcheck_url', to_jsonb(v_before is not null), to_jsonb(v_url is not null));
+end;
+$$;
+
+-- The admin's «Настройки → Сторож»: the URL saved, or null.
+create function public.healthcheck_url() returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if public.app_role() <> 'admin' then
+    raise exception 'forbidden' using errcode = '42501';
+  end if;
+  return (select url from public.healthcheck);
+end;
+$$;
+
+revoke execute on function public.set_healthcheck_url(text), public.healthcheck_url() from public, anon;
+grant execute on function public.set_healthcheck_url(text), public.healthcheck_url() to authenticated;
+
+alter table public.admin_events drop constraint admin_events_kind_check,
+  add constraint admin_events_kind_check check (kind in ('price', 'available', 'pause', 'discount', 'product',
+                                                         'modifier', 'group', 'hours', 'pin', 'telegram', 'healthcheck'));
+
 -- ops_tick: the body of 20261209000300_quality.sql; the day summary reads a day's rule through hours_day_span, so a
--- closed date counts as a day off (its summary only when it had orders). The opening alert follows hours_open.
+-- closed date counts as a day off (its summary only when it had orders). The opening alert follows hours_open. At its
+-- end (not in a dry run) the healthcheck ping.
 create or replace function public.ops_tick(
   p_now timestamptz default now(),
   p_dry boolean default false,
@@ -495,6 +566,7 @@ declare
                                                  where key like 'refused:%' and value @> '{"alerted": true}'
                                                    and at >= v_day::timestamp at time zone 'UTC')));
   v_more     int := 0;
+  v_ping     text;
 begin
   -- a manual run and the cron run do not both send
   perform pg_advisory_xact_lock(hashtextextended('ops_tick', 0));
@@ -617,6 +689,16 @@ begin
     on conflict (key) do update set value = excluded.value, at = excluded.at;
     -- refused orders older than the 1-day window can never come back
     delete from public.ops_state where key like 'refused:%' and at < p_now - interval '2 days';
+    -- the outside watchdog: only a tick that got this far pings (pg_net sends it after the commit; a tick that fails
+    -- rolls the ping back, so healthchecks.io alerts). Its own failure is only a warning.
+    begin
+      v_ping := (select url from public.healthcheck);
+      if v_ping is not null then
+        perform net.http_get(url := v_ping, timeout_milliseconds := 10000);
+      end if;
+    exception when others then
+      raise warning 'healthcheck ping: % %', sqlstate, sqlerrm;
+    end;
   end if;
   return jsonb_build_object('messages', v_msgs);
 end;

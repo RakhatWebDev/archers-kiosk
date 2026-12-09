@@ -2,7 +2,7 @@
 -- the migrations): the API roles with Supabase's default privileges, auth.jwt()/auth.uid() from the
 -- request.jwt.claims setting (as PostgREST sets it), the storage tables the menu-photos bucket needs, the realtime
 -- publication, pgcrypto in schema extensions, and stand-ins for pg_cron (cron.job), pg_net (a request queue and
--- _http_response that a test fills in place of the network) and Vault (vault.decrypted_secrets).
+-- _http_response that a test fills in place of the network; http_post and http_get) and Vault (vault.decrypted_secrets).
 --
 -- Never run this against a real project: it is for a local or CI database only.
 --
@@ -163,6 +163,20 @@ language sql
 as $$
   insert into net.http_request_queue (method, url, headers, body, timeout_milliseconds)
   values ('POST', url, headers, body, timeout_milliseconds)
+  returning id
+$$;
+
+-- pg_net's GET (the healthcheck ping): queued the same way, no body.
+create or replace function net.http_get(
+  url text,
+  params jsonb default '{}',
+  headers jsonb default '{}',
+  timeout_milliseconds int default 5000
+) returns bigint
+language sql
+as $$
+  insert into net.http_request_queue (method, url, headers, body, timeout_milliseconds)
+  values ('GET', url, headers, null, timeout_milliseconds)
   returning id
 $$;
 

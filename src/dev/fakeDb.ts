@@ -8,6 +8,7 @@
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
 // itself (its retry included). DEV and tests only: no production code imports it.
 import type { Db } from '../admin/ui'
+import { healthcheckUrlOk } from '../adminMath'
 import { SEED, serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { validateHours } from '../hours'
@@ -171,6 +172,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     devices: [] as Row[],
     pin: { pin: DEV_PIN, local: DEV_PIN_LOCAL } as { pin: string; local: typeof DEV_PIN_LOCAL } | null,
     attempts: null as { fails: number; last: number } | null,   // the one kiosk user's wrong PINs
+    healthcheck: null as string | null,   // public.healthcheck: the watchdog's ping URL
   }
   const files: Record<string, string> = {}   // menu-photos path → object URL
 
@@ -585,6 +587,19 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       row.value = chat
     },
     tg_test: () => ({ token: !!o.tgToken, chat: typeof setting('telegram_chat_id').value === 'string' }),
+    // 20261209000400_pilot.sql: the outside watchdog's ping URL; the journal says only whether one is set
+    healthcheck_url() {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.healthcheck_url'))
+      return st.healthcheck
+    },
+    set_healthcheck_url({ p_url }) {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_healthcheck_url'))
+      const url = typeof p_url === 'string' ? btrim(p_url) || null : null
+      if (url !== null && !healthcheckUrlOk(url)) bad('url')
+      if (url === st.healthcheck) return
+      log('healthcheck', 'healthcheck_url', st.healthcheck !== null, url !== null)
+      st.healthcheck = url
+    },
   }
 
   const photos = (bucket: string) => ({
