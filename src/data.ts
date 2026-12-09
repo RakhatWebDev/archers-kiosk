@@ -112,7 +112,7 @@ export const SEED: Menu = {
     { id: 'green-arrow', cat: 'smoothie', name: l('Зелёная стрела', 'Жасыл жебе', 'Green Arrow'), desc: l('Фирменный зелёный смузи', 'Фирмалық жасыл смузи', 'Our signature green smoothie'), sizes: one(1690, 450), art: { v: 'tall', c: ['#7FAF3B'], g: 'kiwi' } },
     { id: 'berry-target', cat: 'smoothie', name: l('Ягодная мишень', 'Жидек нысанасы', 'Berry Target'), desc: l('Фирменный ягодный смузи', 'Фирмалық жидекті смузи', 'Our signature berry smoothie'), sizes: one(1690, 450), art: { v: 'tall', c: ['#9B2747'], g: 'berry' } },
     // Милкшейки
-    { id: 'shake-plombir', cat: 'shake', name: l('Пломбир', 'Пломбир', 'Plombir'), desc: l('Молочный коктейль с пломбиром', 'Пломбир қосылған сүт коктейлі', 'Milkshake with creamy plombir ice cream'), sizes: one(1590, 450), art: { v: 'tall', c: ['#F3E9D8'], top: true } },
+    { id: 'shake-plombir', cat: 'shake', name: l('Пломбир', 'Пломбир', 'Ice cream'), desc: l('Молочный коктейль с пломбиром', 'Пломбир қосылған сүт коктейлі', 'Milkshake with vanilla ice cream'), sizes: one(1590, 450), art: { v: 'tall', c: ['#F3E9D8'], top: true } },
     { id: 'shake-choc', cat: 'shake', name: l('Шоколадный', 'Шоколадты', 'Chocolate'), desc: l('Шоколадный молочный коктейль', 'Шоколадты сүт коктейлі', 'Chocolate milkshake'), sizes: one(1590, 450), art: { v: 'tall', c: ['#6B3F2A'], top: true } },
     { id: 'shake-straw', cat: 'shake', name: l('Клубничный', 'Құлпынай', 'Strawberry'), desc: l('Клубничный молочный коктейль', 'Құлпынайлы сүт коктейлі', 'Strawberry milkshake'), sizes: one(1590, 450), art: { v: 'tall', c: ['#F08FA0'], top: true, g: 'berry' } },
     { id: 'shake-banana', cat: 'shake', name: l('Банановый', 'Банан', 'Banana'), desc: l('Банановый молочный коктейль', 'Бананды сүт коктейлі', 'Banana milkshake'), sizes: one(1590, 450), art: { v: 'tall', c: ['#F3DE8A'], top: true } },
@@ -359,6 +359,10 @@ export const UI = {
   aimFull: l('Отпустите!', 'Жіберіңіз!', 'Let go!'),
   thanks: l('Спасибо!', 'Рахмет!', 'Thank you!'),
   thanksName: l('Спасибо, {n}!', 'Рахмет, {n}!', 'Thank you, {n}!'),
+  // m9's thank-you after «Бариста: принято». The name opens the line and takes no ending in any language (an ending
+  // depends on the name: «Заказ Ани», not «Заказ Аня»)
+  orderIn: l('Заказ принят', 'Тапсырыс қабылданды', 'Your order is in'),
+  orderInName: l('{n}, заказ принят', '{n}, тапсырыс қабылданды', '{n}, your order is in'),
   pickWhere: l('Выберите: здесь или с собой', 'Таңдаңыз: осында ма, өзіңізбен бе', 'Choose: for here or to go'),
   editOrder: l('Изменить заказ', 'Тапсырысты өзгерту', 'Change order'),
   newOrder: l('Новый заказ', 'Жаңа тапсырыс', 'New order'),

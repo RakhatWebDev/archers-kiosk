@@ -21,7 +21,11 @@ export function Receipt({ e, children, className = '' }: { e: Pick<Entry, 'name'
       <ul className="mt-4 space-y-3">
         {e.lines.map((l, i) => (
           <li key={i}>
-            <p className="font-semibold">{l.qty}× {l.name}{l.ml ? <>{' '}<span className="font-normal whitespace-nowrap">{l.ml} мл</span></> : null}</p>
+            {/* the line's price on the right, so the barista can check the total line by line */}
+            <p className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 font-semibold">{l.qty}× {l.name}{l.ml ? <>{' '}<span className="font-normal whitespace-nowrap">{l.ml} мл</span></> : null}</span>
+              {l.sum !== undefined && <span className="rc-price">{tenge(l.sum)}</span>}
+            </p>
             {l.mods.map((m, j) => <p key={j} className="pl-7">+ {m}</p>)}
             {l.disc && <p className="rc-disc">{l.disc}</p>}
           </li>

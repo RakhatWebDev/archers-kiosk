@@ -5,6 +5,7 @@
 --   2. place_order dates an order by p_accepted_at: biz_day and the number of that day, accepted_at stored,
 --      created_at the arrival; a time out of bounds (or none) is now(); a retry keeps the first answer
 --   3. old signatures: 6 and 7 named arguments still place orders (accepted = now()); one place_order only
+--   4. the plombir shake's English name and description; Russian and Kazakh as seeded
 
 begin;
 \ir _helpers.psql
@@ -161,6 +162,13 @@ $$;
 -- only the kiosk places orders, with the new argument too
 select pg_temp.act('barista');
 select pg_temp.refused(format('select pg_temp.place_at(%L)', now()), '42501', 'forbidden', 'barista place_order');
+
+-- 4. «Пломбир» in English ------------------------------------------------------------------------------
+
+select pg_temp.eq((select (name, description) from public.products where id = 'shake-plombir'),
+                  ('{"ru":"Пломбир","kk":"Пломбир","en":"Ice cream"}'::jsonb,
+                   '{"ru":"Молочный коктейль с пломбиром","kk":"Пломбир қосылған сүт коктейлі","en":"Milkshake with vanilla ice cream"}'::jsonb),
+                  'plombir in English');
 
 \echo pilot.sql: all checks passed
 rollback;

@@ -43,3 +43,15 @@ it('draws a letter by spring progress with its own fade window', () => {
   expect(at(l, 0.75)).toMatchObject({ o: 1, s: 1 })
   expect(at(l, 1)).toMatchObject({ x: 0, y: 0, o: 1, s: 1 })
 })
+
+it('glide false: no shared letter crosses the label, the new phrase rises in place and the old fades («Далее» → «Показать»)', () => {
+  const ls = pair(drawn('Далее'), boxes('Показать'), false)
+  expect(ls).toHaveLength(8 + 5)
+  const risen = ls.slice(0, 8)
+  // «а» is in both, yet it rises where it ends, like every other new letter: the word is never missing a letter mid-way
+  for (const l of risen) expect(l).toMatchObject({ t0: 0.15, a: { x: l.b.x, o: 0, s: 0.6 } })
+  for (const l of ls.slice(8)) expect(l.b).toMatchObject({ x: l.a.x, o: 0 })
+  expect(ls.slice(8).map((l) => l.key)).toEqual(['Д0', 'а0', 'л0', 'е0', 'е1'])
+  // a mid-morph retarget: an invisible old copy is still dropped
+  expect(pair([{ ch: 'а', key: 'а0', x: 0, y: 0, h: 20, o: 0, s: 0.6 }], boxes('а'), false)).toHaveLength(1)
+})

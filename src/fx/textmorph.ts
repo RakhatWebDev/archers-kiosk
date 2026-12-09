@@ -1,6 +1,7 @@
 // textmorph (from prototype/motion/core/textmorph.js): a label's text morphs letter by letter on «посадка».
 //   morph(el, text)        → a Promise that resolves when el is plain text again; a second call retargets mid-morph
-//   morphAll([[el, t], …]) many labels at once (a language switch): the reads are batched (3 layouts in all)
+//   morphAll([[el, t, glide?], …]) many labels at once (a language switch): the reads are batched (3 layouts in all);
+//                          glide false: no shared letter glides (see pair)
 //   finish(el)             jump to the end now (a screen change, an unmount)
 // el holds plain text only (React renders it empty; src/Morph.tsx's useMorph sets the text).
 // Letters are keyed by character + occurrence («а0», «а1», …): a key in both texts glides from its old box to its new
@@ -46,10 +47,16 @@ export function keyed(text: string): { ch: string; key: string; i: number }[] {
 /**
  * Pairs the drawn old letters with the new ones (pure): a key in both glides (the most visible old copy wins), a new
  * key rises in from .35 of its height below, an old key that is still visible fades out 20 % of its height up.
+ * glide false: nothing glides, every new letter rises in its own place and every old one fades where it stands (a
+ * different phrase: a shared letter crossing the label leaves a hole in the word it lands in, «Пока зать»).
  */
-export function pair(from: (Measured & { o: number; s: number })[], to: Measured[]): Letter[] {
+export function pair(from: (Measured & { o: number; s: number })[], to: Measured[], glide = true): Letter[] {
   const pool = new Map<string, Measured & { o: number; s: number }>()
-  for (const l of from) if (!((pool.get(l.key)?.o ?? -1) >= l.o)) pool.set(l.key, l)
+  const gone: (Measured & { o: number; s: number })[] = []
+  for (const l of from) {
+    if (!glide) gone.push(l)
+    else if (!((pool.get(l.key)?.o ?? -1) >= l.o)) pool.set(l.key, l)
+  }
   const letters: Letter[] = []
   for (const t of to) {
     const f = pool.get(t.key)
@@ -59,7 +66,7 @@ export function pair(from: (Measured & { o: number; s: number })[], to: Measured
       ? { ch: t.ch, key: t.key, h: t.h, a: { x: f.x, y: f.y, o: f.o, s: f.s }, b, t0: 0, t1: 0.5 }
       : { ch: t.ch, key: t.key, h: t.h, a: { x: t.x, y: t.y + t.h * 0.35, o: 0, s: 0.6 }, b, t0: 0.15, t1: 0.6 })
   }
-  for (const f of pool.values()) {
+  for (const f of [...pool.values(), ...gone]) {
     if (f.o > 0.01) letters.push({ ch: f.ch, key: f.key, h: f.h, a: { x: f.x, y: f.y, o: f.o, s: f.s }, b: { x: f.x, y: f.y - f.h * 0.2, o: 0, s: 0.6 }, t0: 0, t1: 0.45 })
   }
   return letters
@@ -121,24 +128,24 @@ export const morphing = (el: HTMLElement) => live.has(el)
 /** Morph el's text to `text`. Resolves when el is plain text again. */
 export const morph = (el: HTMLElement, text: string, opts?: { spring?: Spring }) => morphAll([[el, text]], opts)[0]
 
-type Job = { el: HTMLElement; text: string; i: number; st?: State; mid?: boolean; pos?: string; inline?: boolean; from?: (Measured & { o: number; s: number })[]; w0?: number; h0?: number; to?: ReturnType<typeof measure> }
+type Job = { el: HTMLElement; text: string; i: number; glide: boolean; st?: State; mid?: boolean; pos?: string; inline?: boolean; from?: (Measured & { o: number; s: number })[]; w0?: number; h0?: number; to?: ReturnType<typeof measure> }
 
 /** Morph several labels together; reads and writes are batched across all of them. One Promise per pair. */
-export function morphAll(pairs: [HTMLElement, string][], { spring = SPRING.settle }: { spring?: Spring } = {}): Promise<void>[] {
+export function morphAll(pairs: [HTMLElement, string, boolean?][], { spring = SPRING.settle }: { spring?: Spring } = {}): Promise<void>[] {
   const out: Promise<void>[] = []
   const jobs: Job[] = []
   const instant: [HTMLElement, string][] = []
   // 1 · reads: who moves
-  pairs.forEach(([el, text], i) => {
+  pairs.forEach(([el, text, glide = true], i) => {
     const st = live.get(el)
     if ((st ? st.text : el.textContent) === text) out[i] = st ? st.done : Promise.resolve()
     else if (reduced() || !el.isConnected || !el.offsetWidth) {
       instant.push([el, text])
       out[i] = Promise.resolve()
-    } else if (st) jobs.push({ el, text, i, st, mid: true })
+    } else if (st) jobs.push({ el, text, i, glide, st, mid: true })
     else {
       const cs = getComputedStyle(el)
-      jobs.push({ el, text, i, pos: cs.position, inline: cs.display === 'inline' })
+      jobs.push({ el, text, i, glide, pos: cs.position, inline: cs.display === 'inline' })
     }
   })
   // 2 · writes: instant swaps; a running morph stops where it is drawn; a fresh label becomes a morph
@@ -183,7 +190,7 @@ export function morphAll(pairs: [HTMLElement, string][], { spring = SPRING.settl
 function start(j: Job, spring: Spring) {
   const { el, text } = j
   const st = j.st!
-  const letters = pair(j.from!, j.to!.letters)
+  const letters = pair(j.from!, j.to!.letters, j.glide)
   const sr = document.createElement('span')
   sr.style.cssText = HIDE
   sr.textContent = text

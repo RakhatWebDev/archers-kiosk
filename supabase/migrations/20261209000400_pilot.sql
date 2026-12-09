@@ -6,6 +6,9 @@
 --    stores the moment the day was taken from; created_at stays the arrival time (the rate limit counts by it).
 --    So a late order (an outbox flushed after the day turned) can join a business day whose summary already went out:
 --    ops_tick does not send that summary again.
+-- 2. The milkshake «Пломбир» reads «Ice cream» in English («Plombir» means nothing to an English guest), its
+--    description «Milkshake with vanilla ice cream». Only where the text is still the seed's: an owner's edit in the
+--    menu editor stays. Russian and Kazakh are unchanged.
 --
 -- Backward compatibility: an old cached kiosk calls place_order with 6 or 7 named arguments; they resolve to the new
 -- function through the defaults and get today's behaviour (accepted = now()). A kiosk of this build against a database
@@ -248,3 +251,10 @@ $$;
 -- Supabase's default privileges grant EXECUTE to anon too, so revoking from public alone is not enough.
 revoke execute on function public.place_order(uuid, jsonb, text, boolean, text, int, int, timestamptz) from public, anon;
 grant execute on function public.place_order(uuid, jsonb, text, boolean, text, int, int, timestamptz) to authenticated;
+
+-- «Пломбир» in English ------------------------------------------------------------------------------
+
+update public.products set name = jsonb_set(name, '{en}', '"Ice cream"')
+ where id = 'shake-plombir' and name ->> 'en' = 'Plombir';
+update public.products set description = jsonb_set(description, '{en}', '"Milkshake with vanilla ice cream"')
+ where id = 'shake-plombir' and description ->> 'en' = 'Milkshake with creamy plombir ice cream';

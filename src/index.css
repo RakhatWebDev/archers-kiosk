@@ -482,6 +482,7 @@ h1, h2 { text-wrap: balance; }
 .sheet-pct { margin-top: 6px; font-size: 16px; line-height: 1.4; color: rgb(251 246 236 / .8); }
 .cart-save { min-height: 24px; margin-bottom: 4px; text-align: right; font-weight: 500; color: var(--color-primary); font-variant-numeric: tabular-nums; }
 /* the barista card: «1 390 → 1 110 ₸ · скидка 20%» under a line; «Без скидки» and «Скидка» over «Итого» */
+.rc-price { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rc-disc { padding-left: 1.75rem; font-size: 18px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .rc-sum { display: grid; gap: 2px; margin-bottom: 6px; font-size: 20px; color: var(--color-muted); }
 .rc-sum p { display: flex; justify-content: space-between; gap: 12px; }
@@ -719,13 +720,16 @@ h1, h2 { text-wrap: balance; }
 .m4-copy :is(.is-disc, .was) { color: var(--tile-on-fg); }
 .sizes.m4 .tile[aria-pressed="true"] { background-color: var(--color-sheet); color: var(--color-ink); box-shadow: none; border-color: var(--line-ctl); }
 
-/* S4m · m5: a chosen option fills with wine from the finger; the drop, the ripple and a carried option */
+/* S4m · m5: a chosen option fills with cream from the finger (as a chosen size tile: about 14:1 against an unchosen
+   option's night, the wine was 1.4:1); the drop, the ripple and a carried option */
 .sheet .panel-in .opt.m5 { touch-action: none; }
 .opt.m5 { position: relative; overflow: hidden; }
 .sheet .opt.m5, .m5-ghost .opt.m5 { background-color: var(--color-bg); }
-.sheet .opt.m5[aria-pressed="true"], .m5-ghost .opt.m5[aria-pressed="true"] { color: var(--color-on-dark); border-color: rgb(239 227 207 / .55); }
+.sheet .opt.m5[aria-pressed="true"], .m5-ghost .opt.m5[aria-pressed="true"] { color: var(--tile-on-fg); border-color: var(--tile-on-line); }
 .opt.m5 > span:not(.m5-fill) { position: relative; }
-.m5-fill { position: absolute; inset: 0; background: var(--color-primary); pointer-events: none; }
+/* fx/extras.ts clips the fill inline from the first tap on; until then aria-pressed shows it whole or not at all */
+.m5-fill { position: absolute; inset: 0; background: var(--tile-on-bg); pointer-events: none; clip-path: circle(0 at 50% 50%); }
+.opt[aria-pressed="true"] > .m5-fill { clip-path: none; }
 .m5-fx { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
 .m5-ghost { position: absolute; pointer-events: none; will-change: transform; color: var(--color-ink); }
 .m5-ghost > .opt { width: 100%; height: 100%; box-shadow: 0 22px 40px -14px rgb(0 0 0 / .7); }

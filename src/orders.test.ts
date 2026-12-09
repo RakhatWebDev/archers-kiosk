@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, acceptCart, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { SEED, addLine, setMenu, type CartLine } from './data'
-import { bizDay } from './discount'
+import { bizDay, discounted } from './discount'
 import { ruleFromRow } from './discount'
 import { rpcArgs } from './outbox'
 
@@ -32,7 +32,7 @@ const entry = (over: Partial<Entry> = {}): Entry => ({ ...snapshot({ id: 'e1', n
 it('snapshot: the barista card as shown, with the raw cart and its moments', () => {
   const e = entry()
   expect(e).toMatchObject({ id: 'e1', at: NOW, day: bizDay(NOW), name: 'Аня', here: true, total: 2 * (1290 + 690), saving: 0, status: 'shown' })
-  expect(e.lines).toEqual([{ qty: 2, name: 'Латте', ml: 350, mods: ['Овсяное молоко'], disc: null }])
+  expect(e.lines).toEqual([{ qty: 2, name: 'Латте', ml: 350, mods: ['Овсяное молоко'], disc: null, sum: 2 * (1290 + 690) }])
   expect(e.cart[0]).toMatchObject({ pid: 'latte', size: 0, mods: ['m-oat'], qty: 2, at: NOW })
 })
 
@@ -44,6 +44,25 @@ it('snapshot: a discounted line carries «1 390 → 1 180 ₸ · скидка 15
   expect(e.lines[0].disc!.replace(/[\u202f\u00a0]/g, ' ')).toBe('1 390 → 1 180 ₸ · скидка 15%')
   expect(e.total).toBe(1180)
   expect(e.saving).toBe(210)
+  expect(e.lines[0].sum).toBe(1180)
+})
+
+it('snapshot: every line carries its own sum (qty × cup, discount and add-ons in), and the sums make the total', () => {
+  const menu = structuredClone(SEED)
+  menu.products.find((p) => p.id === 'raf')!.disc = ruleFromRow({ enabled: true, pct: 15, mode: 'always', days: [], from_min: 0, to_min: 60 })
+  setMenu(menu)
+  const lines = addLine(addLine(addLine([], 'raf', 1, ['m-oat'], 3, NOW), 'latte', 0, [], 2, NOW), 'espresso', 0, [], 1, NOW)
+  const e = snapshot({ id: 's', name: '', here: true, note: '', lines }, NOW)
+  // Раф 450: 1 590 − 15 % = 1 352 (rounded as discounted()), the oat milk full price
+  expect(e.lines.map((l) => l.sum)).toEqual([3 * (discounted(1590, 15) + 690), 2 * 1290, 650])
+  expect(e.lines.reduce((s, l) => s + l.sum!, 0)).toBe(e.total)
+})
+
+it('a stored line may lack its sum (saved before it); a bad sum is refused', () => {
+  const e = entry()
+  const { sum: _s, ...old } = e.lines[0]
+  expect(isEntry({ ...e, lines: [old] })).toBe(true)
+  for (const sum of [-1, 1.5, '2780', null]) expect(isEntry({ ...e, lines: [{ ...old, sum }] }), String(sum)).toBe(false)
 })
 
 it('transitions: shown → accepted | missed | changed; missed and changed → accepted; accepted is final', () => {

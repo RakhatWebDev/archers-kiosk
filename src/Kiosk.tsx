@@ -689,7 +689,8 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const scr = showScreen.current
     if (!scr) return reset()
     thanksStop.current = thanks({
-      screen: scr, button: e.currentTarget, name,
+      screen: scr, button: e.currentTarget, lang,
+      text: name.trim() ? fill(t('orderInName'), { n: name.trim() }) : t('orderIn'),
       x: key ? b.left + b.width / 2 : e.clientX, y: key ? b.top + b.height / 2 : e.clientY,
       commit: () => flushSync(reset),
     })
@@ -714,6 +715,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     return acceptOrder(o, acceptDeps).ok ? null : UI.notSavedFull.ru
   }
   const hold = useHold(() => { setStaff(true); hush() })
+  const behind = open ? true : undefined // the menu under an open drink sheet
 
   return (
     <div
@@ -738,7 +740,8 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
           {/* m2: the ground warms or cools with the category */}
           <div ref={warm} aria-hidden="true" className="m2-tint m2-warm" style={{ opacity: TONE[curCat.id]?.[0] ?? 0 }} />
           <div ref={cool} aria-hidden="true" className="m2-tint m2-cool" style={{ opacity: TONE[curCat.id]?.[1] ?? 0 }} />
-          <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2">
+          {/* the drink sheet open over it: the menu behind is inert (no focus, no screen reader), the sheet is a dialog */}
+          <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2" inert={behind}>
             {/* held 1.5 s: the staff PIN pad */}
             <div {...hold} className={`${hold.className} flex items-center gap-2 text-primary`}>
               <Mark className="w-10 md:w-12" />
@@ -750,7 +753,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
               <LangSwitch lang={lang} onChange={setLang} />
             </div>
           </header>
-          <nav className="no-scrollbar overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')}>
+          <nav className="no-scrollbar overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')} inert={behind}>
             <div ref={tabRow} className="tabs-row">
               {CATS.map((c) => (
                 <button
@@ -771,7 +774,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
             </div>
           </nav>
           {/* key: a new category starts at the top instead of keeping the old scroll */}
-          <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36">
+          <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36" inert={behind}>
             {/* the tab above already shows the category: the heading is for screen readers, the photos start higher */}
             <h1 className="sr-only">{gridCat.name[lang]}</h1>
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
@@ -781,7 +784,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
             </ul>
           </main>
           {lines.length > 0 && (
-            <button onClick={() => go('cart')} className="cart-bar">
+            <button onClick={() => go('cart')} className="cart-bar" inert={behind}>
               {/* m6: the numbers roll when the drink lands (held until then); a first bar's label shows with it */}
               <span className="cb-l flex items-baseline gap-3" style={barHold?.first ? { opacity: 0 } : undefined}>
                 <span className="cb-count">
@@ -799,7 +802,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
             </button>
           )}
           {/* stays mounted, so a screen reader hears each quick add */}
-          <div role="status">
+          <div role="status" inert={behind}>
             {/* gone from the cart (cleared, pruned by a menu re-read): nothing left to undo */}
             {added && lines.some((l) => l.key === added.key) && (
               <button
@@ -1408,8 +1411,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >
-          {/* the tray: «Далее» grew into this panel; its words become «Показать бариста · N ₸» letter by letter */}
-          <Morph text={said ? `${t('confirm')} · ${tenge(total)}` : t('next')} />
+          {/* the tray: «Далее» grew into this panel; its words become «Показать бариста · N ₸» letter by letter. No letter
+              glides: «Далее»'s «а» crossing into «Показать» left the word split («Пока зать») until it landed */}
+          <Morph glide={false} text={said ? `${t('confirm')} · ${tenge(total)}` : t('next')} />
         </button>
       </footer>
     </div>

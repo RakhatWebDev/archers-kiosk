@@ -4,7 +4,7 @@
 //   140    the guest's ending steps back (opacity, −10 px, 260 ms).
 //   300    the wine disc, scale .6 → 1 + opacity (300 ms out); 520 the cream check draws (400 ms); 920 a pop 1 → 1.08 → 1
 //          on «посадка».
-//   420    «Заказ {Имя} принят» / «Заказ принят» (Russian Prata: the barista reads it) rises under it.
+//   420    «{Имя}, заказ принят» / «Заказ принят» in the guest's language (Prata) rises under it.
 //   700    40 beans fly in from every edge onto two rings round the disc, 1.4 s each with 0-300 ms delays, a quarter-turn
 //          tumble; one canvas whose loop stops when the last one lands.
 //   3300   the Show is cloned into a fixed layer (the live beans canvas moves into the clone), commit() resets the kiosk
@@ -161,12 +161,13 @@ export type Thanks = {
   button: HTMLElement // «Бариста: принято»
   x: number // the touch, client px (keyboard / VoiceOver: the button's centre)
   y: number
-  name: string
+  text: string // «{Имя}, заказ принят» / «Заказ принят», in the guest's language
+  lang: string
   commit: () => void // resets the kiosk to the splash, synchronously
 }
 
 /** Plays the thank-you; returns dispose (removes every layer, stops the loop, cancels the timers). */
-export function thanks({ screen, button, x, y, name, commit }: Thanks) {
+export function thanks({ screen, button, x, y, text, lang, commit }: Thanks) {
   const calm = reduced()
   const timers: number[] = []
   const anims: Animation[] = []
@@ -203,13 +204,15 @@ export function thanks({ screen, button, x, y, name, commit }: Thanks) {
   layer.innerHTML = '<canvas class="m9-beans" aria-hidden="true"></canvas>' +
     `<div class="m9-disc" style="left:${geo.c.x - d / 2}px;top:${geo.c.y - d / 2}px;width:${d}px;height:${d}px">` +
     '<svg viewBox="0 0 132 132" aria-hidden="true"><path class="m9-check" d="M41 68.5L58.5 86L92 50.5"/></svg></div>' +
-    `<p class="m9-thanks t-display" role="status" lang="ru" style="top:${geo.textTop}px"></p>`
-  layer.querySelector('.m9-thanks')!.textContent = name.trim() ? `Заказ ${name.trim()} принят` : 'Заказ принят'
+    `<p class="m9-thanks t-display" role="status" style="top:${geo.textTop}px"></p>`
+  const said = layer.querySelector<HTMLElement>('.m9-thanks')!
+  said.lang = lang
+  said.textContent = text
   screen.append(layer)
   const canvas = layer.querySelector('canvas')!
   const disc = layer.querySelector('.m9-disc')!
   const check = layer.querySelector<SVGPathElement>('.m9-check')!
-  const words = layer.querySelector('.m9-thanks')!
+  const words = said
   const L = check.getTotalLength?.() || 80
   check.style.strokeDasharray = `${L.toFixed(2)} ${(L + 40).toFixed(2)}` // a gap longer than the path: no round-cap dot before it draws
 

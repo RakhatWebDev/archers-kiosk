@@ -382,3 +382,16 @@ it('the discount end, the splash ring and the syrup tile read in three languages
   expect(UI.noSyrup).toEqual({ ru: 'Без сиропа', kk: 'Сиропсыз', en: 'No syrup' })
   expect(UI.noExtra).toEqual({ ru: 'Без добавок', kk: 'Қосымшасыз', en: 'No extras' })
 })
+
+it('the thank-you never inflects the name: it opens the line, a comma after it, in every language', () => {
+  expect(UI.orderInName).toEqual({ ru: '{n}, заказ принят', kk: '{n}, тапсырыс қабылданды', en: '{n}, your order is in' })
+  expect(UI.orderIn).toEqual({ ru: 'Заказ принят', kk: 'Тапсырыс қабылданды', en: 'Your order is in' })
+  for (const s of Object.values(UI.orderInName)) expect(s).toMatch(/^\{n\}, \p{Ll}/u)
+  expect(fill(UI.orderInName.kk, { n: 'Әлия' })).toBe('Әлия, тапсырыс қабылданды')
+})
+
+it('the plombir shake reads «Ice cream» in English; Russian and Kazakh keep «Пломбир»', () => {
+  const p = productById['shake-plombir']
+  expect(p.name).toEqual({ ru: 'Пломбир', kk: 'Пломбир', en: 'Ice cream' })
+  expect(p.desc).toEqual({ ru: 'Молочный коктейль с пломбиром', kk: 'Пломбир қосылған сүт коктейлі', en: 'Milkshake with vanilla ice cream' })
+})

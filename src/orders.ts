@@ -4,7 +4,7 @@
 // server answers, so it cannot be this history.
 import { PCT_MAX, PRICE_MAX, bizDay, discounted } from './discount'
 import {
-  cartSaving, cartTotal, lineBase, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, type CartLine,
+  cartSaving, cartTotal, lineBase, linePct, lineSize, modById, productById, serverNow, tenge, ticketMod, ticketName, unitPrice, type CartLine,
 } from './data'
 
 export const ORDERS_KEY = 'ak.orders.v1'
@@ -16,8 +16,12 @@ export const STATUS_RU: Record<Status, string> = { shown: 'на экране', a
 // accepted is final; missed and changed can still be accepted by staff
 const NEXT: Record<Status, Status[]> = { shown: ['accepted', 'missed', 'changed'], missed: ['accepted'], changed: ['accepted'], accepted: [] }
 
-/** One line of the barista card as it was shown. disc: «1 390 → 1 110 ₸ · скидка 20%» (per cup, size price only). */
-export type OrderLine = { qty: number; name: string; ml: number | null; mods: string[]; disc: string | null }
+/**
+ * One line of the barista card as it was shown. disc: «1 390 → 1 110 ₸ · скидка 20%» (per cup, size price only).
+ * sum: what the line costs (qty × the cup with its add-ons, discount in); the sums add up to the card's total. Lines
+ * saved before it have none (the card then shows no price on them).
+ */
+export type OrderLine = { qty: number; name: string; ml: number | null; mods: string[]; disc: string | null; sum?: number }
 /**
  * id: the place_order p_id. day: the business day it was shown. lines: the card's text (a later menu edit does not
  * change history). cart: the raw lines with their moments, so «Принять» sends the same order at the same prices.
@@ -33,7 +37,7 @@ const str = (v: unknown): v is string => typeof v === 'string'
 const int = (v: unknown, lo = 0) => Number.isInteger(v) && (v as number) >= lo
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isLine = (l: unknown) => isObj(l) && int(l.qty, 1) && str(l.name) && (l.ml === null || Number.isFinite(l.ml))
-  && Array.isArray(l.mods) && l.mods.every(str) && (l.disc === null || str(l.disc))
+  && Array.isArray(l.mods) && l.mods.every(str) && (l.disc === null || str(l.disc)) && (l.sum === undefined || int(l.sum))
 export const isCartLine = (c: unknown): c is CartLine => isObj(c) && str(c.key) && str(c.pid) && int(c.size) && int(c.qty, 1)
   && Array.isArray(c.mods) && c.mods.every(str) && Number.isFinite(c.at)
   && (c.pct === undefined || (int(c.pct) && (c.pct as number) <= PCT_MAX)) && (c.base === undefined || (int(c.base) && (c.base as number) <= PRICE_MAX))
@@ -103,6 +107,7 @@ export function snapshot(o: { id: string; name: string; here: boolean; note: str
         ml: lineSize(l)?.ml ?? null,
         mods: l.mods.map((m) => ticketMod(modById[m])),
         disc: pct ? `${tenge(list).slice(0, -2)} → ${tenge(discounted(list, pct))} · скидка ${pct}%` : null,
+        sum: unitPrice(l) * l.qty,
       }
     }),
     cart: o.lines.map((l) => ({ ...l, mods: [...l.mods] })),

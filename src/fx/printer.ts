@@ -1,4 +1,4 @@
-// The order card «prints» like a thermal receipt printer under «Спасибо, <имя>!» (port of prototype/motion/fx/printer.js).
+// The order card «prints» like a thermal receipt printer under «<имя>, заказ принят» (port of prototype/motion/fx/printer.js).
 // React renders the whole printer: div.prn > (div.prn-slot, div.prn-feed > .receipt.prn-paper); this module only animates
 // it (the prototype wrapped the card itself, which React must own).
 //   0-160    the slot opens: scaleX .4 → 1, opacity 0 → 1 (ease.out).
