@@ -317,7 +317,7 @@ h1, h2 { text-wrap: balance; }
   .hb[data-held] .hb-p { transition: none; }
   [data-hold] + .hb .hb-p { stroke-dashoffset: .01; transition: stroke-dashoffset calc(var(--hold) * .99) linear; }
   :is(.hb[data-done], [data-done] + .hb) .hb-p { stroke-dashoffset: 0; transition: none; }
-  :is(.hb:is([data-held], [data-done], [data-off], [data-lock]), :is([data-hold], [data-done]) + .hb) .hb-c { display: none; }
+  :is(.hb:is([data-held], [data-done], [data-off], [data-lock], [data-live]), :is([data-hold], [data-done]) + .hb) .hb-c { display: none; }
   .hb[data-lock] .hb-t { opacity: .1; }
   /* SHOW_MS as a bar on the compositor (--d from the TS constant), over a track the barista can see */
   .countdown { height: 6px; border-radius: var(--r-pill); background: var(--line-ctl); overflow: hidden; }

@@ -1,7 +1,8 @@
 // The travelling border on the two hold buttons (after Aceternity's «moving border», our own code): a thin ring 6 px
 // round the button, three SVG paths with pathLength=1 from the top centre, clockwise (ringPath): a faint track, a comet,
 // the progress. Everything that moves is stroke-dashoffset in index.css (.hb):
-//   at rest   a 12 % comet laps the ring in 3.5 s (a CSS animation, no rAF); none while locked, held or off screen
+//   at rest   a 12 % comet laps the ring in 3.5 s (a CSS animation, no rAF); none while locked, held, live (the bow
+//             is out: a slingshot drag, the keyboard's draw) or off screen
 //   held      the progress grows 0 → HELD_MAX over the hold, full only once the action has fired
 //   let go    it retracts in 200 ms and the comet comes back
 // Who drives the progress: the bow by its own draw (createAim onDraw → showDraw, per frame of the bow's loop), the

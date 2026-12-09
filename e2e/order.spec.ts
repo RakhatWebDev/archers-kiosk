@@ -145,6 +145,64 @@ test('the bow button\'s border follows the draw and retracts after an early lift
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
 })
 
+/** Notes (by the page's clock) when the bow button's border first closes; read it with doneAt(). */
+const watchDone = (page: Page) => page.evaluate(() => {
+  const w = window as unknown as { hbDone: number | null }, svg = document.querySelector('.details .hb')!
+  w.hbDone = null
+  new MutationObserver(() => { if (w.hbDone === null && svg.hasAttribute('data-done')) w.hbDone = performance.now() })
+    .observe(svg, { attributes: true, attributeFilter: ['data-done'] })
+})
+const doneAt = (page: Page) => page.evaluate(() => (window as unknown as { hbDone: number | null }).hbDone)
+const now = (page: Page) => page.evaluate(() => performance.now())
+
+test('the bow button\'s border is never complete before the shot and closes with it', async ({ page }) => {
+  await orderUpToDetails(page)
+  await watchDone(page)
+  const confirm = page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })
+  await page.waitForTimeout(400)
+  await confirm.hover()
+  const t0 = await now(page)
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_DRAW_MS - 100)
+  expect(await ring(page, '.details')).toBeLessThan(1)
+  expect(await doneAt(page)).toBeNull()
+  await page.waitForTimeout(400)
+  await page.mouse.up()
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
+  expect(await doneAt(page)).toBeGreaterThanOrEqual(t0 + HOLD_DRAW_MS)   // closed by the shot, not before it
+})
+
+test('a keyboard shot of the bow closes its border too', async ({ page }) => {
+  await orderUpToDetails(page)
+  await watchDone(page)
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / }).focus()
+  await page.keyboard.press('Enter')   // a click with detail 0: the bow draws and shoots by itself
+  await expect.poll(() => doneAt(page)).not.toBeNull()
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
+})
+
+test('a slingshot drag from the bow button hides the idle comet; let down, the comet comes back and nothing closes', async ({ page }) => {
+  await orderUpToDetails(page)
+  await watchDone(page)
+  const comet = () => page.locator('.details .hb-c').evaluate((c) => getComputedStyle(c).display)
+  expect(await comet()).not.toBe('none')
+  const box = (await page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / }).boundingBox())!
+  const x = box.x + box.width / 2, y = box.y + box.height / 2
+  await page.waitForTimeout(400)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y - 60, { steps: 6 })   // > 14 px: the finger takes the string
+  expect(await comet()).toBe('none')
+  await expect.poll(() => ring(page, '.details')).toBe(0)   // the button's own draw is over: it retracts
+  expect(await comet()).toBe('none')   // still out of the way while the finger holds the string
+  await page.mouse.move(x, y, { steps: 6 })   // back under 40 px: let go, nothing is sent
+  await page.mouse.up()
+  await expect.poll(comet).not.toBe('none')
+  expect(await doneAt(page)).toBeNull()
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
+})
+
 test('the barista button\'s border rises with the hold, retracts after an early lift and closes with the accept', async ({ page }) => {
   await orderUpToShow(page)
   const button = page.getByRole('button', { name: BARISTA, exact: true })
@@ -161,8 +219,13 @@ test('the barista button\'s border rises with the hold, retracts after an early 
   await page.mouse.up()   // ~500 ms: a nudge, no accept
   await expect.poll(() => ring(page, '.receipt')).toBe(0)
   await expect(page.getByText(`${NAME}, заказ принят`)).toHaveCount(0)
-  await acceptAsBarista(page)
-  expect(await ring(page, '.receipt')).toBe(1)   // full only with the accept
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_ACCEPT_MS - 100)
+  expect(await ring(page, '.receipt')).toBeLessThan(1)   // just before the accept: not complete
+  await page.waitForTimeout(200)
+  await page.mouse.up()
+  await expect(page.getByText(`${NAME}, заказ принят`)).toBeVisible()
+  expect(await ring(page, '.receipt')).toBe(1)   // full with the accept
   await thanksThenSplash(page)
 })
 

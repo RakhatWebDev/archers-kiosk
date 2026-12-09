@@ -1359,8 +1359,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   useEffect(() => {
     let holdOnTm = 0
     const a = createAim({
-      // the button steps back with the form while the string is drawn (its box: the button keeps its own locked look);
-      // the ring beside it stays lit, it is the draw's progress
+      // the button steps back with the form while the string is drawn. Its box, not the footer: the ring beside it must
+      // stay lit (it is the draw's progress), and not the button itself, whose inline opacity would undo its locked look
       host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, confirmBox.current!],
       reveal: true, label: bowLabel(name, tenge(total)), texts: aimTexts,
       blocked: () => cb.current.blocked(),
@@ -1370,6 +1370,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
       },
       onDone: (h) => cb.current.onDone(h),
       onDraw: (u) => void (ringRef.current && showDraw(ringRef.current, u)), // the ring follows the bow's own draw
+      onLive: (on) => void ringRef.current?.toggleAttribute('data-live', on), // no idle comet while the bow is out
       onHoldShort: () => { // a press let go before the shot: the button asks for a hold, 1.6 s (a repeat starts it again)
         clearTimeout(holdOnTm)
         setHoldOn(true)

@@ -11,8 +11,9 @@
 // (by its event timeStamp) snaps back, nothing sent, and onHoldShort says so. A finger that moves > 14 px from the button
 // takes the string over as the slingshot. A keyboard / VoiceOver activation of the button (click with detail 0) draws and
 // shoots by itself at once. onDraw reports the button's draw as a share of HOLD_DRAW_MS from the same clock (the
-// button's travelling border, fx/holdBorder.ts): rising while held, 1 only at the shot, 0 when the press ends without
-// one. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer (no rAF).
+// button's travelling border, fx/holdBorder.ts): rising while held, 1 at any shot (the hold's, a slingshot's, the
+// keyboard's), 0 when the press ends without one; onLive says when the bow is out under a finger or drawing by itself
+// (the border's idle comet steps aside). Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer (no rAF).
 // Reduced motion: the string still follows the finger and the hold still takes HOLD_DRAW_MS, but no tremble, sparks,
 // march, ghost, flight or camera: the arrow is shown in the target and onDone comes at 700 ms with { calm: true }.
 //
@@ -147,12 +148,13 @@ export type AimOpts = {
   onLand?: (o: Hit) => void
   onDone?: (o: Hit) => void
   onHoldShort?: () => void // a press on the confirm button let go before full draw: nothing sent
-  onDraw?: (u: number) => void // the button's own draw: drawShare while held, 1 at its shot, 0 otherwise (on change only)
+  onDraw?: (u: number) => void // the button's own draw: drawShare while held, 1 at a shot, 0 otherwise (on change only)
+  onLive?: (on: boolean) => void // the string is being drawn (a finger, a hold or the keyboard's auto draw)
 }
 export type Aim = ReturnType<typeof createAim>
 
 export function createAim(o: AimOpts) {
-  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone, onHoldShort, onDraw } = o
+  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone, onHoldShort, onDraw, onLive } = o
   let confirm = o.confirm ?? null
   let dim = o.dim ?? []
   let texts = o.texts ?? TEXTS
@@ -206,6 +208,7 @@ export function createAim(o: AimOpts) {
     if (live === on) return
     live = on
     world.classList.toggle('is-live', on)
+    onLive?.(on)
     // the dimmed form takes no touch while the string is drawn: a palm or a 2nd finger must not change the order being sent
     for (const n of dim) { n.style.willChange = on ? 'opacity' : ''; n.style.pointerEvents = on ? 'none' : '' }
   }
@@ -490,7 +493,6 @@ export function createAim(o: AimOpts) {
   function fullDraw() {
     const a = BASE + LOFT
     pv.x = -Math.cos(a) * PULL; pv.y = -Math.sin(a) * PULL; pv.vx = pv.vy = 0
-    setDrawn(1)
     loose()
   }
   function loose() {
@@ -498,6 +500,7 @@ export function createAim(o: AimOpts) {
     const end = Math.atan2(C.y - c.P1.y, C.x - c.P1.x), F = Math.round(650 - 200 * u * u)
     const fl = (fly = { t0: now, F, ang: p.ang, d: p.d, snap: { x: p.d, v: 0 }, dots: dotsOn(c, 26, 0), calm: reduced() })
     state = 'fly'; stats.shots++; shotOnce = true; notch = 0; glinted = false; grab = null
+    setDrawn(1) // every loose is a shot: the border closes with it, however the string was drawn
     pv.x = pv.y = pv.vx = pv.vy = tp.x = tp.y = 0 // the string is fly.snap now
     pr.x = 1; pr.v = 0
     setLive(false)
