@@ -383,12 +383,11 @@ export const UI = {
   total: l('Итого', 'Барлығы', 'Total'),
   next: l('Далее', 'Әрі қарай', 'Continue'),
   back: l('Назад', 'Артқа', 'Back'),
-  confirm: l('Показать бариста', 'Баристаға көрсету', 'Show the barista'),
   aimPull: l('Тяните дальше', 'Әрі қарай тартыңыз', 'Pull further'),
   aimGo: l('Отпустите — заказ полетит', 'Жіберіңіз — тапсырыс ұшады', 'Let go — the order flies'),
   aimFull: l('Отпустите!', 'Жіберіңіз!', 'Let go!'),
-  aimHold: l('Держите…', 'Ұстап тұрыңыз…', 'Keep holding…'), // the bow's chip while «Показать бариста» is held
-  // under «Показать бариста»: the bow shoots on a hold, not a tap; a short press swaps in holdOn for a moment
+  aimHold: l('Держите…', 'Ұстап тұрыңыз…', 'Keep holding…'), // the bow's chip while «Удерживайте, чтобы заказать» is held
+  // the bow's button: it shoots on a hold, not a tap; a short press swaps in holdOn for a moment
   holdToOrder: l('Удерживайте, чтобы заказать', 'Тапсырыс беру үшін басып тұрыңыз', 'Press and hold to order'),
   holdOn: l('Держите до выстрела', 'Атылғанша ұстап тұрыңыз', 'Hold until it shoots'),
   thanks: l('Спасибо!', 'Рахмет!', 'Thank you!'),

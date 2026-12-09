@@ -332,7 +332,7 @@ it('the discount signature changes only when a window opens or closes', () => {
 })
 
 it('new guest strings exist in all three languages and keep their placeholders', () => {
-  for (const k of ['confirm', 'pickWhere', 'editOrder', 'newOrder', 'restartAsk', 'baristaOnly', 'until', 'pctUntil', 'pctToday', 'youSave', 'notToday', 'justOut'] as const) {
+  for (const k of ['holdToOrder', 'holdOn', 'pickWhere', 'editOrder', 'newOrder', 'restartAsk', 'baristaOnly', 'until', 'pctUntil', 'pctToday', 'youSave', 'notToday', 'justOut'] as const) {
     const v = UI[k]
     const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join()
     for (const l of ['kk', 'en'] as const) {

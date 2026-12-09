@@ -1,5 +1,5 @@
 // One guest order through the kiosk, end to end, on the dev server's #/dev-kiosk (the in-memory fake DB): splash →
-// size chip → cart → «Оформить» → details → «Показать бариста» (held) → «Бариста: удерживайте» → thank-you → splash, then the
+// size chip → cart → «Оформить» → details → «Удерживайте, чтобы заказать» (held) → «Бариста: удерживайте» → thank-you → splash, then the
 // fake holds the order once. The offline variant keeps it in the outbox until the browser is back online.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { HOLD_DRAW_MS } from '../src/fx/aim'
@@ -31,9 +31,9 @@ async function acceptAsBarista(page: Page) {
   await page.mouse.up()
 }
 
-/** The guest's hold on «Показать бариста»: the bow draws HOLD_DRAW_MS and shoots by itself, before the lift. */
+/** The guest's hold on «Удерживайте, чтобы заказать»: the bow draws HOLD_DRAW_MS and shoots by itself, before the lift. */
 async function holdToOrder(page: Page) {
-  const confirm = page.getByRole('button', { name: /^Показать бариста · / })
+  const confirm = page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })
   await confirm.waitFor()
   await page.waitForTimeout(400)   // the quiet window after a screen change, as in tap()
   await confirm.hover()
@@ -63,10 +63,10 @@ async function orderUpToDetails(page: Page, clock = true) {
   await tap(button('Далее'))
   await tap(button('Здесь'))
   for (const key of NAME.toUpperCase()) await tap(button(key))   // the keycaps carry capitals; the case is CSS
-  await expect(button(/^Показать бариста · 1 190 ₸/)).toBeVisible()
+  await expect(button(/^Удерживайте, чтобы заказать · 1 190 ₸/)).toBeVisible()
 }
 
-/** ...and on to the Show: the guest holds «Показать бариста». */
+/** ...and on to the Show: the guest holds «Удерживайте, чтобы заказать». */
 async function orderUpToShow(page: Page) {
   await orderUpToDetails(page)
   await holdToOrder(page)
@@ -110,22 +110,20 @@ test('a plain tap on «Бариста: удерживайте» accepts nothing;
   await expect.poll(() => added(page, before)).toEqual([{ id: expect.any(String), name: NAME }])
 })
 
-test('a plain tap on «Показать бариста» sends nothing and asks for a hold; a hold then shoots', async ({ page }) => {
+test('a plain tap on «Удерживайте, чтобы заказать» sends nothing and asks for a hold; a hold then shoots', async ({ page }) => {
   await orderUpToDetails(page)
-  await expect(page.getByText('Удерживайте, чтобы заказать')).toBeVisible()
-  await tap(page.getByRole('button', { name: /^Показать бариста · / }))
-  await expect(page.getByText('Держите до выстрела')).toBeVisible()
+  await tap(page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / }))
+  await expect(page.getByRole('button', { name: /^Держите до выстрела · / })).toBeVisible()
   await page.waitForTimeout(HOLD_DRAW_MS + 300)   // no shot comes later either
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /^Показать бариста · / })).toBeVisible()
-  await expect(page.getByText('Удерживайте, чтобы заказать')).toBeVisible({ timeout: 3000 })   // the caption comes back
+  await expect(page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })).toBeVisible({ timeout: 3000 })   // the words come back
   await holdToOrder(page)
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
 })
 
 /** A press lifted at `liftAt` ms while the page is stalled for 1.5 s from `stallAt` ms: the lift is handled only after it. */
 async function stalledPress(page: Page, stallAt: number, liftAt: number) {
-  const confirm = page.getByRole('button', { name: /^Показать бариста · / })
+  const confirm = page.getByRole('button', { name: /^Удерживайте, чтобы заказать · / })
   await page.waitForTimeout(400)
   await confirm.hover()
   await page.mouse.down()
@@ -134,7 +132,7 @@ async function stalledPress(page: Page, stallAt: number, liftAt: number) {
   await page.waitForTimeout(liftAt - stallAt)
   await page.mouse.up()
   await busy
-  await expect(page.getByText('Держите до выстрела')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Держите до выстрела · / })).toBeVisible()
   await page.waitForTimeout(HOLD_DRAW_MS)
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
   await expect(confirm).toBeVisible()

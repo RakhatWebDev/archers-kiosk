@@ -753,7 +753,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const button = acceptBtn.current
     if (!button) return
     accepting.current = true
-    const r = acceptOrder({ id: acceptId(entryId.current, uuid), lines, name, here: here!, note, no: orderNo.current ?? undefined }, acceptDeps) // here is set: «Показать бариста» needs it
+    const r = acceptOrder({ id: acceptId(entryId.current, uuid), lines, name, here: here!, note, no: orderNo.current ?? undefined }, acceptDeps) // here is set: «Удерживайте, чтобы заказать» needs it
     if (!r.ok) {
       accepting.current = false
       delete button.dataset.hold
@@ -1319,7 +1319,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const [field, setField] = useState<'name' | 'note'>('name')
   const [noteOpen, setNoteOpen] = useState(note !== '')
   const [laid, setLaid] = useState(0) // «Придумать имя»: its letters are laid down one after another
-  const [said, setSaid] = useState(false) // 200 ms in, «Далее» morphs into «Показать бариста · N ₸»
+  const [said, setSaid] = useState(false) // 200 ms in, «Далее» morphs into «Удерживайте, чтобы заказать · N ₸»
   useEffect(() => {
     const tm = setTimeout(() => setSaid(true), 200)
     return () => clearTimeout(tm)
@@ -1338,10 +1338,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const footRef = useRef<HTMLElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const pickLine = useRef<HTMLParagraphElement>(null)
-  const holdLine = useRef<HTMLParagraphElement>(null)
-  // «Прицел»: one bow per details screen. A press on «Показать бариста» brings the bow, arrow and target in and draws the
-  // string; held HOLD_DRAW_MS it shoots by itself (the caption under the button says so); let go sooner, the string snaps
-  // back and the caption says «Держите до выстрела» for a moment. Dragging from the button pulls it like a slingshot;
+  // «Прицел»: one bow per details screen. A press on «Удерживайте, чтобы заказать» brings the bow, arrow and target in and
+  // draws the string; held HOLD_DRAW_MS it shoots by itself; let go sooner, the string snaps back and the button says
+  // «Держите до выстрела» for a moment. Dragging from the button pulls it like a slingshot;
   // Enter or VoiceOver shoots at once. From the shot (onShot) the form is inert: no «Назад», no typing, no second shot.
   // Nothing is recorded until the barista accepts.
   const [sent, setSent] = useState(false)
@@ -1361,10 +1360,9 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
         flushSync(() => { setSent(true); setHoldOn(false) })
       },
       onDone: (h) => cb.current.onDone(h),
-      onHoldShort: () => { // a press let go before the shot: the caption asks for a hold, 1.6 s (a repeat starts it again)
+      onHoldShort: () => { // a press let go before the shot: the button asks for a hold, 1.6 s (a repeat starts it again)
         clearTimeout(holdOnTm)
         setHoldOn(true)
-        nudge(holdLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4'])
         holdOnTm = window.setTimeout(() => setHoldOn(false), 1600)
       },
     })
@@ -1430,7 +1428,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
       const on = document.activeElement
       if (e.key === 'Enter' && (!on || on === document.body || !on.closest('button, a, input, textarea'))) {
         e.preventDefault()
-        bow.current?.fire() // Enter on the focused «Показать бариста» clicks it (detail 0): the bow fires that itself
+        bow.current?.fire() // Enter on the focused «Удерживайте, чтобы заказать» clicks it (detail 0): the bow fires that itself
       } else if (e.key === 'Backspace') {
         e.preventDefault()
         if (on?.closest('.btn-back')) rootRef.current?.focus({ preventScroll: true }) // a later Enter shoots, not «Назад»
@@ -1518,12 +1516,11 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >
-          {/* the tray: «Далее» grew into this panel; its words become «Показать бариста · N ₸» letter by letter. No letter
-              glides: «Далее»'s «а» crossing into «Показать» left the word split («Пока зать») until it landed */}
-          <Morph glide={false} text={said ? `${t('confirm')} · ${tenge(total)}` : t('next')} />
+          {/* the tray: «Далее» grew into this panel; its words become «Удерживайте, чтобы заказать · N ₸» letter by letter
+              (the button is held, not tapped: it says so itself), «Держите до выстрела» for a moment after a short press.
+              No letter glides: a letter crossing between words left one split («Пока зать») until it landed */}
+          <Morph glide={false} text={said ? `${t(holdOn ? 'holdOn' : 'holdToOrder')} · ${tenge(total)}` : t('next')} />
         </button>
-        {/* the bow's button is held, not tapped: say so (its line is kept from the start, so nothing jumps at 200 ms) */}
-        <p ref={holdLine} role="status" className="hold-hint">{said && t(holdOn ? 'holdOn' : 'holdToOrder')}</p>
       </footer>
     </div>
   )
