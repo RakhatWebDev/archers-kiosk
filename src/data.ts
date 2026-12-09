@@ -387,6 +387,10 @@ export const UI = {
   aimPull: l('Тяните дальше', 'Әрі қарай тартыңыз', 'Pull further'),
   aimGo: l('Отпустите — заказ полетит', 'Жіберіңіз — тапсырыс ұшады', 'Let go — the order flies'),
   aimFull: l('Отпустите!', 'Жіберіңіз!', 'Let go!'),
+  aimHold: l('Держите…', 'Ұстап тұрыңыз…', 'Keep holding…'), // the bow's chip while «Показать бариста» is held
+  // under «Показать бариста»: the bow shoots on a hold, not a tap; a short press swaps in holdOn for a moment
+  holdToOrder: l('Удерживайте, чтобы заказать', 'Тапсырыс беру үшін басып тұрыңыз', 'Press and hold to order'),
+  holdOn: l('Держите до выстрела', 'Атылғанша ұстап тұрыңыз', 'Hold until it shoots'),
   thanks: l('Спасибо!', 'Рахмет!', 'Thank you!'),
   thanksName: l('Спасибо, {n}!', 'Рахмет, {n}!', 'Thank you, {n}!'),
   // m9's thank-you after «Бариста: удерживайте». The name opens the line and takes no ending in any language (an ending

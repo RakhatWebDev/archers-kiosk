@@ -1327,24 +1327,36 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const footRef = useRef<HTMLElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const pickLine = useRef<HTMLParagraphElement>(null)
+  const holdLine = useRef<HTMLParagraphElement>(null)
   // «Прицел»: one bow per details screen. A press on «Показать бариста» brings the bow, arrow and target in and draws the
-  // string; dragging from the button pulls it like a slingshot; a plain tap, Enter or VoiceOver shoots by itself. From the
-  // release (onShot) the form is inert: no «Назад», no typing, no second shot. Nothing is recorded until the barista accepts.
+  // string; held HOLD_DRAW_MS it shoots by itself (the caption under the button says so); let go sooner, the string snaps
+  // back and the caption says «Держите до выстрела» for a moment. Dragging from the button pulls it like a slingshot;
+  // Enter or VoiceOver shoots at once. From the shot (onShot) the form is inert: no «Назад», no typing, no second shot.
+  // Nothing is recorded until the barista accepts.
   const [sent, setSent] = useState(false)
+  const [holdOn, setHoldOn] = useState(false)
   const bow = useRef<Aim | null>(null)
   const cb = useRef({ blocked, onDone })
   useLayoutEffect(() => void (cb.current = { blocked, onDone }))
-  const aimTexts = { pull: t('aimPull'), go: t('aimGo'), full: t('aimFull') }
+  const aimTexts = { pull: t('aimPull'), go: t('aimGo'), full: t('aimFull'), hold: t('aimHold') }
   useEffect(() => {
+    let holdOnTm = 0
     const a = createAim({
       host: hostRef.current!, surface: rootRef.current!, confirm: confirmRef.current, dim: [formRef.current!, footRef.current!],
       reveal: true, label: bowLabel(name, tenge(total)), texts: aimTexts,
       blocked: () => cb.current.blocked(),
       onShot: () => flushSync(() => setSent(true)),
       onDone: (h) => cb.current.onDone(h),
+      onHoldShort: () => { // a press let go before the shot: the caption asks for a hold, 1.6 s (a repeat starts it again)
+        clearTimeout(holdOnTm)
+        setHoldOn(true)
+        nudge(holdLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4'])
+        holdOnTm = window.setTimeout(() => setHoldOn(false), 1600)
+      },
     })
     bow.current = a
     return () => {
+      clearTimeout(holdOnTm)
       a.dispose()
       bow.current = null
     }
@@ -1483,11 +1495,12 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
       <footer ref={footRef} className="border-t border-on-dark/15 px-5 md:px-10 py-4">
         {/* until «Здесь / С собой» is picked; a tap on the locked confirm nudges it */}
         {here === null && <p ref={pickLine} className="pick-where">{t('pickWhere')}</p>}
-        {/* fx/aim.ts owns the press: a tap shoots, a drag pulls the string, sliding back under 40 px sends nothing.
-            Locked (no «Здесь / С собой» yet) a tap only nudges the line above. */}
+        {/* fx/aim.ts owns the press: a hold shoots at full draw, a drag pulls the string, sliding back under 40 px sends
+            nothing. Locked (no «Здесь / С собой» yet) a tap only nudges the line above. */}
         <button
           ref={confirmRef}
           onClick={() => void (here === null && nudge(pickLine.current, calm(), ['#E7D9C4', '#FBF6EC', '#E7D9C4']))}
+          onContextMenu={(e) => e.preventDefault()} // a long press is the gesture, not a menu
           aria-disabled={here === null || undefined}
           className="btn-primary w-full"
         >
@@ -1495,6 +1508,8 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
               glides: «Далее»'s «а» crossing into «Показать» left the word split («Пока зать») until it landed */}
           <Morph glide={false} text={said ? `${t('confirm')} · ${tenge(total)}` : t('next')} />
         </button>
+        {/* the bow's button is held, not tapped: say so (its line is kept from the start, so nothing jumps at 200 ms) */}
+        <p ref={holdLine} role="status" className="hold-hint">{said && t(holdOn ? 'holdOn' : 'holdToOrder')}</p>
       </footer>
     </div>
   )

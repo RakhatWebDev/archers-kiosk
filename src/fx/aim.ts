@@ -5,17 +5,20 @@
 // close-up of the roundel.
 //   after release (ms)  0 onShot · flight F = 450–650 (harder pull = faster) · F impact → onLand, 70 hit-stop ·
 //   F+70 shake, quiver, ripples, camera punch-in to 1.6× · F+560 onDone: the guest ending takes over `world`.
-// A short pull (< 40 px) snaps back, nothing sent. A plain tap on the confirm button draws and shoots by itself; a keyboard /
-// VoiceOver activation of it (click with detail 0) does the same. Without `reveal` a ghost finger shows the pull twice,
-// then rests 6 s on a timer (no rAF).
-// Reduced motion: the string still follows the finger, but no tremble, sparks, march, ghost, flight or camera: the arrow
-// is shown in the target and onDone comes at 700 ms with { calm: true }.
+// A short pull (< 40 px) snaps back, nothing sent. Held on the confirm button, the string draws itself to full over
+// HOLD_DRAW_MS (by the clock, not by frames: notch ticks, a glint just before full) and looses at full draw, once, with no
+// release needed; a lift before that snaps back, nothing sent, and onHoldShort says so. A finger that moves > 14 px from
+// the button takes the string over as the slingshot. A keyboard / VoiceOver activation of the button (click with detail 0)
+// draws and shoots by itself at once. Without `reveal` a ghost finger shows the pull twice, then rests 6 s on a timer.
+// Reduced motion: the string still follows the finger and the hold still takes HOLD_DRAW_MS, but no tremble, sparks,
+// march, ghost, flight or camera: the arrow is shown in the target and onDone comes at 700 ms with { calm: true }.
 //
 // The prototype drew on its fixed 820×1180 stage. Here the bow keeps that design box (all the numbers below are in it), and
 // the box is fitted into `host`, a React-empty fixed layer: uniform scale k = min(w/820, h/1180), centred (fitBox). So the
 // geometry comes from the host's rect on any viewport; pointer coordinates map back through the box's rect.
 //
-//   const a = createAim({ host, surface, confirm, dim, label, texts, logo, reduced, reveal, blocked, onShot, onLand, onDone })
+//   const a = createAim({ host, surface, confirm, dim, label, texts, logo, reduced, reveal, blocked, onShot, onLand, onDone,
+//     onHoldShort })
 //   a.reset() · a.fire() · a.fit() · a.dispose() · a.label(s) · a.bind({ dim, texts }) · a.state · a.world
 // onLand / onDone get { world, center, size, k, calm }: center and size are the target in CLIENT px.
 import { reduced as osReduced } from './loop'
@@ -26,6 +29,8 @@ export const G = { x: 330, y: 872 } // the bow's grip
 const L = 230, REST = 46, MIN = 40, FAR = 0.8
 export const PULL = 190
 export const MIN_PULL = MIN
+export const HOLD_DRAW_MS = 1000 // a press on the confirm button draws the string to full in this long, then it shoots
+const GLINT = 140 // ms the glint on the arrowhead plays: a held draw starts it this long before full
 const BASE = Math.atan2(C.y - G.y, C.x - G.x)
 const LOFT = -0.2 // the resting aim is a little above the line: the arrow falls into the target
 const CLAMP = 0.95 // the aim never turns more than ±55° off the target: pull any way, it still goes up
@@ -35,7 +40,7 @@ const STEP = 1 / 240
 const GP = 3000, GHOST_END = GP + 1850, GHOST_REST = 6000 // two pulls (the 2nd's fade ends at +1850), then 6 s of nothing
 const OUT = 'cubic-bezier(.23,1,.32,1)'
 const INK = '#F6EEE2', GOLD = '#C9A46A'
-export const TEXTS = { pull: 'Тяните дальше', go: 'Отпустите — заказ полетит', full: 'Отпустите!' }
+export const TEXTS = { pull: 'Тяните дальше', go: 'Отпустите — заказ полетит', full: 'Отпустите!', hold: 'Держите…' }
 const ARROW = '<svg viewBox="0 0 250 28"><path class="aim-vane" d="M17 14 L3 5.5 L27 5.5 L54 14 L27 22.5 L3 22.5 Z"/><path class="aim-edge" d="M14 14 H232"/><path class="aim-shaft" d="M14 14 H232"/><path class="aim-head" d="M250 14 L223 6 L229.5 14 L223 22 Z"/></svg>'
 
 type P = { x: number; y: number }
@@ -91,14 +96,18 @@ export function shotEnd(pull: P) {
   const c = arcFrom(tipOf(ang, Math.hypot(pull.x, pull.y)))
   return bez(c.P0, c.P1, c.P2, prog(1))
 }
-/** What a lift does: a plain tap or hold on the button shoots by itself; a pull past 40 px looses; less snaps back. */
-export function releaseKind(o: { cancelled: boolean; btn: boolean; dragged: boolean; d: number }): 'auto' | 'loose' | 'cancel' {
-  if (!o.cancelled && o.btn && !o.dragged) return 'auto'
-  if (!o.cancelled && o.d >= MIN) return 'loose'
-  return 'cancel'
+/** The string's length `ms` into a hold on the button that began with it at d0: linear to full at HOLD_DRAW_MS. */
+export const holdDraw = (d0: number, ms: number) => d0 + (PULL - d0) * clamp(ms / HOLD_DRAW_MS)
+/** What a lift does: a press on the button shoots only at full draw (held ms ≥ HOLD_DRAW_MS: a lift in the frame that
+ *  reaches it still shoots), so earlier it snaps back; a pull past 40 px looses; less snaps back. */
+export function releaseKind(o: { cancelled: boolean; btn: boolean; dragged: boolean; d: number; held?: number }): 'loose' | 'cancel' {
+  if (o.cancelled) return 'cancel'
+  if (o.btn && !o.dragged) return (o.held ?? 0) >= HOLD_DRAW_MS ? 'loose' : 'cancel'
+  return o.d >= MIN ? 'loose' : 'cancel'
 }
-/** The chip line under the name for drawn length d. */
-export const chipLine = (d: number, texts: Texts = TEXTS) => (d < MIN ? texts.pull : d / PULL > 0.95 ? texts.full : texts.go)
+/** The chip line under the name for drawn length d; «keep holding» while the button draws it. */
+export const chipLine = (d: number, texts: Texts = TEXTS, hold = false) =>
+  (hold ? texts.hold : d < MIN ? texts.pull : d / PULL > 0.95 ? texts.full : texts.go)
 /** The chip's first line: «Айгерим · 4 020 ₸», or just the total. */
 export const bowLabel = (name: string, total: string) => [name.trim(), total].filter(Boolean).join(' · ')
 
@@ -119,7 +128,7 @@ function dotsOn(c: { P0: P; P1: P; P2: P }, gap: number, phase: number) {
 export type AimOpts = {
   host: HTMLElement // React-empty fixed layer: the fitted box (world + ghost) goes in here
   surface: HTMLElement // pointer listeners and capture; gets .aim-surface
-  confirm?: HTMLElement | null // a tap on it shoots by itself; while it is (aria-)disabled nothing can be drawn
+  confirm?: HTMLElement | null // held, it draws and shoots by itself; while it is (aria-)disabled nothing can be drawn
   dim?: HTMLElement[] // step back while the string is drawn
   label?: string
   texts?: Texts
@@ -130,11 +139,12 @@ export type AimOpts = {
   onShot?: (o: { calm: boolean }) => void
   onLand?: (o: Hit) => void
   onDone?: (o: Hit) => void
+  onHoldShort?: () => void // a press on the confirm button let go before full draw: nothing sent
 }
 export type Aim = ReturnType<typeof createAim>
 
 export function createAim(o: AimOpts) {
-  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone } = o
+  const { host, surface, logo = '/brand/logo-round.svg', reduced = osReduced, reveal = false, blocked = () => false, onShot, onLand, onDone, onHoldShort } = o
   let confirm = o.confirm ?? null
   let dim = o.dim ?? []
   let texts = o.texts ?? TEXTS
@@ -167,7 +177,7 @@ export function createAim(o: AimOpts) {
   const pv = { x: 0, y: 0, vx: 0, vy: 0 } // the drawn string (pull vector, box px), sprung
   const tp = { x: 0, y: 0 } // where the finger wants it
   const pr = { x: 0, v: 0 } // presence: the target and the chip come in with the press
-  let grab: { id: number; x0: number; y0: number; px: number; py: number; t0: number; btn: boolean; dragged: boolean; moved: number } | null = null
+  let grab: { id: number; x0: number; y0: number; px: number; py: number; t0: number; d0: number; btn: boolean; dragged: boolean; moved: number } | null = null
   let K = 1, dpr = 0
   let autoD = 0, notch = 0, tickT = -1e9, glintT = -1e9, glinted = false, side = 1, tapped = false
   let fly: { t0: number; F: number; ang: number; d: number; snap: S1; dots: ReturnType<typeof dotsOn>; calm: boolean } | null = null
@@ -237,8 +247,13 @@ export function createAim(o: AimOpts) {
     if (state === 'fly') {
       spring(fly!.snap, 0, 900, 19.2, h) // released: the string twangs past rest once and settles
     } else {
-      if (state === 'auto' || (state === 'aim' && grab?.btn && !grab.dragged)) {
-        autoD = Math.min(PULL * (state === 'auto' ? 0.78 : 0.86), autoD + PULL * 3.6 * h)
+      const held = state === 'aim' && grab?.btn && !grab.dragged ? Math.max(0, now - grab.t0) : -1 // the button's own draw, by the clock
+      if (held >= 0) {
+        const d = holdDraw(grab!.d0, held), a = BASE + LOFT
+        tp.x = -Math.cos(a) * d; tp.y = -Math.sin(a) * d
+        tick(d / PULL, 1 - GLINT / HOLD_DRAW_MS)
+      } else if (state === 'auto') {
+        autoD = Math.min(PULL * 0.78, autoD + PULL * 3.6 * h)
         const a = BASE + LOFT
         tp.x = -Math.cos(a) * autoD; tp.y = -Math.sin(a) * autoD
       } else if (ghost.on) ghostPull(now)
@@ -248,6 +263,7 @@ export function createAim(o: AimOpts) {
       spring(sx, tp.x, k, c, h); spring(sy, tp.y, k, c, h)
       pv.x = sx.x; pv.vx = sx.v; pv.y = sy.x; pv.vy = sy.v
       if (state === 'auto' && Math.hypot(pv.x, pv.y) >= PULL * 0.7) return loose()
+      if (held >= HOLD_DRAW_MS) return loose() // full draw: it shoots by itself; the lift after it lands on 'fly'
     }
     spring(pr, state === 'aim' || state === 'auto' || state === 'fly' ? 1 : 0, 600, 49, h)
     for (const s of sparks) { s.age += h; s.x += s.vx * h; s.y += s.vy * h; s.vx *= 1 - 3.2 * h; s.vy *= 1 - 3.2 * h }
@@ -309,8 +325,8 @@ export function createAim(o: AimOpts) {
     }
     drawBow(p, p.d, reveal ? show : 1)
     if (reveal) arrow.style.opacity = show.toFixed(3) // at rest the keyboard is there: the bow comes with the press
-    if (now - glintT < 140 && !calm) {
-      const k = 1 - (now - glintT) / 140, r = ctx.createRadialGradient(p.tip.x, p.tip.y, 0, p.tip.x, p.tip.y, 34)
+    if (now - glintT < GLINT && !calm) {
+      const k = 1 - (now - glintT) / GLINT, r = ctx.createRadialGradient(p.tip.x, p.tip.y, 0, p.tip.x, p.tip.y, 34)
       r.addColorStop(0, 'rgba(255,250,240,.95)'); r.addColorStop(1, 'rgba(255,250,240,0)')
       ctx.globalAlpha = k; ctx.fillStyle = r; ctx.beginPath(); ctx.arc(p.tip.x, p.tip.y, 34, 0, Math.PI * 2); ctx.fill()
       ext(p.tip.x, p.tip.y, 35)
@@ -320,7 +336,7 @@ export function createAim(o: AimOpts) {
     for (const n of dim) n.style.opacity = op
     target.style.opacity = chip.style.opacity = show.toFixed(3)
     target.style.transform = calm ? '' : `scale(${(0.9 + 0.1 * show).toFixed(4)})`
-    const txt = chipLine(p.d, texts)
+    const txt = chipLine(p.d, texts, !!grab?.btn && !grab.dragged)
     if (chipS.textContent !== txt) chipS.textContent = txt
     if (ghost.on) {
       const g = (now - ghost.t0) % GP
@@ -380,9 +396,9 @@ export function createAim(o: AimOpts) {
     try { surface.setPointerCapture(e.pointerId) } catch { /* a scripted pointer has nothing to capture */ }
     if (ghost.on || state === 'idle') { pv.x = pv.y = pv.vx = pv.vy = 0; side = 1 } // the ghost's pull is not the guest's
     ghostOff()
-    grab = { id: e.pointerId, x0: 0, y0: 0, px: pt.x, py: pt.y, t0: performance.now(), btn, dragged: !btn, moved: 0 }
+    // a press mid-snap draws on from where the string is
+    grab = { id: e.pointerId, x0: 0, y0: 0, px: pt.x, py: pt.y, t0: performance.now(), d0: Math.hypot(pv.x, pv.y), btn, dragged: !btn, moved: 0 }
     regrab(pt)
-    autoD = Math.hypot(pv.x, pv.y) // a press mid-snap draws on from where the string is
     state = 'aim'; tapped = false
     setLive(true)
     if (!btn) setPull(pt)
@@ -397,10 +413,14 @@ export function createAim(o: AimOpts) {
     const rx = pt.x - grab!.x0, ry = pt.y - grab!.y0, m = Math.hypot(rx, ry), u = give(m / PULL)
     const g = m > 0 ? (PULL * u) / m : 0
     tp.x = rx * g; tp.y = ry * g
+    tick(u)
+  }
+  /** the drawn share u passes a notch: a pop and a 4 ms buzz; near full, the glint on the head */
+  function tick(u: number, glintAt = 0.97) {
     const n = Math.floor(clamp(u) * 8 + 1e-6)
     if (n > notch) { tickT = performance.now(); navigator.vibrate?.(4) }
     notch = n
-    if (u > 0.97 && !glinted) { glinted = true; glintT = performance.now() } else if (u < 0.9) glinted = false
+    if (u > glintAt && !glinted) { glinted = true; glintT = performance.now() } else if (u < Math.min(0.9, glintAt - 0.05)) glinted = false
   }
   function move(e: PointerEvent) {
     if (!grab || e.pointerId !== grab.id || state !== 'aim') return
@@ -413,22 +433,24 @@ export function createAim(o: AimOpts) {
     if (!grab || e.pointerId !== grab.id || state !== 'aim') return
     const g = grab
     grab = null
-    const kind = releaseKind({ cancelled, btn: g.btn, dragged: g.dragged, d: Math.hypot(pv.x, pv.y) })
-    if (kind === 'auto') { stats.taps++; state = 'auto'; run(); return } // a plain tap or hold on the button
-    if (kind === 'loose') return loose()
+    const short = g.btn && !g.dragged
+    const kind = releaseKind({ cancelled, btn: g.btn, dragged: g.dragged, d: Math.hypot(pv.x, pv.y), held: performance.now() - g.t0 })
+    if (kind === 'loose') return loose() // a slingshot let go, or a hold whose full draw came with the lift, before its frame
     stats.cancels++
     state = 'cancel'; notch = 0; glinted = false // nothing sent: the string snaps home, the dots retract
     tapped = !cancelled && g.moved < 12 && performance.now() - g.t0 < 400
     run()
+    if (short && !cancelled) onHoldShort?.()
   }
-  const stats = { shots: 0, cancels: 0, taps: 0 }
+  const stats = { shots: 0, cancels: 0 }
   const up = (e: PointerEvent) => release(e, false), cancel = (e: PointerEvent) => release(e, true)
-  /** a keyboard / VoiceOver / Switch Control activation of the confirm button: the same path as a plain tap */
+  /** a keyboard / VoiceOver / Switch Control activation of the confirm button: it draws and shoots at once (no hold) */
   const key = (e: MouseEvent) => { if (e.detail === 0) fire() }
   function fire() {
-    if (state !== 'idle' || off() || blocked()) return
+    // also mid-snap: an assistive tap may arrive as a short press (snapping back) and then its click
+    if ((state !== 'idle' && state !== 'cancel') || off() || blocked()) return
     ghostOff()
-    state = 'auto'; autoD = 0; tapped = false
+    state = 'auto'; autoD = Math.hypot(pv.x, pv.y); tapped = false
     setLive(true)
     run()
   }

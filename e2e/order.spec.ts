@@ -1,7 +1,8 @@
 // One guest order through the kiosk, end to end, on the dev server's #/dev-kiosk (the in-memory fake DB): splash →
-// size chip → cart → «Оформить» → details → «Показать бариста» → «Бариста: удерживайте» → thank-you → splash, then the
+// size chip → cart → «Оформить» → details → «Показать бариста» (held) → «Бариста: удерживайте» → thank-you → splash, then the
 // fake holds the order once. The offline variant keeps it in the outbox until the browser is back online.
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { HOLD_DRAW_MS } from '../src/fx/aim'
 import { HOLD_ACCEPT_MS } from '../src/orderFlow'
 
 const OUTBOX = 'ak.outbox.v1'
@@ -30,6 +31,17 @@ async function acceptAsBarista(page: Page) {
   await page.mouse.up()
 }
 
+/** The guest's hold on «Показать бариста»: the bow draws HOLD_DRAW_MS and shoots by itself, before the lift. */
+async function holdToOrder(page: Page) {
+  const confirm = page.getByRole('button', { name: /^Показать бариста · / })
+  await confirm.waitFor()
+  await page.waitForTimeout(400)   // the quiet window after a screen change, as in tap()
+  await confirm.hover()
+  await page.mouse.down()
+  await page.waitForTimeout(HOLD_DRAW_MS + 300)
+  await page.mouse.up()
+}
+
 /**
  * A guest's tap. The kiosk ignores a tap within 350 ms of a screen change (gesture.ts tooFresh: the second half of a
  * double tap), so the test waits as long as a person would before tapping on.
@@ -40,8 +52,8 @@ async function tap(target: Locator) {
   await target.click()
 }
 
-/** From a fresh page to the Show: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
-async function orderUpToShow(page: Page) {
+/** From a fresh page to the details, filled in: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
+async function orderUpToDetails(page: Page) {
   await page.clock.install()   // time flows as usual; the tests jump it past a sync tick
   await page.goto('/#/dev-kiosk')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
@@ -51,9 +63,15 @@ async function orderUpToShow(page: Page) {
   await tap(button('Далее'))
   await tap(button('Здесь'))
   for (const key of NAME.toUpperCase()) await tap(button(key))   // the keycaps carry capitals; the case is CSS
-  await tap(button(/^Показать бариста · 1 190 ₸/))
+  await expect(button(/^Показать бариста · 1 190 ₸/)).toBeVisible()
+}
+
+/** ...and on to the Show: the guest holds «Показать бариста». */
+async function orderUpToShow(page: Page) {
+  await orderUpToDetails(page)
+  await holdToOrder(page)
   await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
-  await expect(button(BARISTA)).toBeVisible()
+  await expect(page.getByRole('button', { name: BARISTA, exact: true })).toBeVisible()
 }
 
 /** After the thank-you the kiosk is back on the splash. */
@@ -90,6 +108,19 @@ test('a plain tap on «Бариста: удерживайте» accepts nothing;
   await acceptAsBarista(page)
   await thanksThenSplash(page)
   await expect.poll(() => added(page, before)).toEqual([{ id: expect.any(String), name: NAME }])
+})
+
+test('a plain tap on «Показать бариста» sends nothing and asks for a hold; a hold then shoots', async ({ page }) => {
+  await orderUpToDetails(page)
+  await expect(page.getByText('Удерживайте, чтобы заказать')).toBeVisible()
+  await tap(page.getByRole('button', { name: /^Показать бариста · / }))
+  await expect(page.getByText('Держите до выстрела')).toBeVisible()
+  await page.waitForTimeout(HOLD_DRAW_MS + 300)   // no shot comes later either
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Показать бариста · / })).toBeVisible()
+  await expect(page.getByText('Удерживайте, чтобы заказать')).toBeVisible({ timeout: 3000 })   // the caption comes back
+  await holdToOrder(page)
+  await expect(page.getByRole('heading', { name: `Спасибо, ${NAME}!` })).toBeVisible()
 })
 
 test('offline, the order waits in the outbox and is sent once when the kiosk is back online', async ({ page, context }) => {

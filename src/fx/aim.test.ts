@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { C, D, G, MIN_PULL, PULL, STAGE, TEXTS, aimOf, arcFrom, bez, bowLabel, chipLine, fitBox, give, prog, releaseKind, shotEnd, tipOf, ungive } from './aim'
+import { C, D, G, HOLD_DRAW_MS, MIN_PULL, PULL, STAGE, TEXTS, aimOf, arcFrom, bez, bowLabel, chipLine, fitBox, give, holdDraw, prog, releaseKind, shotEnd, tipOf, ungive } from './aim'
 
 const VIEWS = [
   [820, 1180], // iPad portrait
@@ -80,19 +80,37 @@ describe('aim-assist', () => {
 })
 
 describe('the release', () => {
-  it('a short pull cancels, a long one looses, a plain tap on the button shoots by itself', () => {
+  it('a short pull cancels, a long one looses; a press on the button that has not shot by the lift cancels', () => {
     expect(releaseKind({ cancelled: false, btn: false, dragged: true, d: MIN_PULL - 1 })).toBe('cancel')
+    expect(releaseKind({ cancelled: false, btn: false, dragged: true, d: 20 })).toBe('cancel')
     expect(releaseKind({ cancelled: false, btn: true, dragged: true, d: 12 })).toBe('cancel') // slid off the button
     expect(releaseKind({ cancelled: false, btn: false, dragged: true, d: MIN_PULL })).toBe('loose')
+    expect(releaseKind({ cancelled: false, btn: false, dragged: true, d: 50 })).toBe('loose')
     expect(releaseKind({ cancelled: false, btn: true, dragged: true, d: 120 })).toBe('loose')
-    expect(releaseKind({ cancelled: false, btn: true, dragged: false, d: 0 })).toBe('auto')
+    expect(releaseKind({ cancelled: false, btn: true, dragged: false, d: 0 })).toBe('cancel') // a plain tap
+    expect(releaseKind({ cancelled: false, btn: true, dragged: false, d: 150 })).toBe('cancel') // drawn far, not yet shot
+    expect(releaseKind({ cancelled: false, btn: true, dragged: false, d: 150, held: HOLD_DRAW_MS - 1 })).toBe('cancel')
     expect(releaseKind({ cancelled: true, btn: true, dragged: false, d: 0 })).toBe('cancel') // lostpointercapture
     expect(releaseKind({ cancelled: true, btn: false, dragged: true, d: 150 })).toBe('cancel')
   })
-  it('the chip says pull further, let go, then let go!', () => {
+  it('a lift in the frame the draw reaches full still shoots; a cancel then does not', () => {
+    expect(releaseKind({ cancelled: false, btn: true, dragged: false, d: 170, held: HOLD_DRAW_MS })).toBe('loose')
+    expect(releaseKind({ cancelled: true, btn: true, dragged: false, d: 170, held: HOLD_DRAW_MS + 50 })).toBe('cancel')
+  })
+  it('the button draws the string to full over HOLD_DRAW_MS, from where it was', () => {
+    expect(HOLD_DRAW_MS).toBe(1000)
+    expect(holdDraw(0, 0)).toBe(0)
+    expect(holdDraw(0, -16)).toBe(0) // a frame stamped before the press
+    expect(holdDraw(0, HOLD_DRAW_MS / 2)).toBeCloseTo(PULL / 2)
+    expect(holdDraw(80, HOLD_DRAW_MS / 2)).toBeCloseTo(80 + (PULL - 80) / 2) // a press mid-snap draws on
+    expect(holdDraw(0, HOLD_DRAW_MS)).toBe(PULL)
+    expect(holdDraw(0, HOLD_DRAW_MS * 30)).toBe(PULL) // a stalled frame (hidden tab) never overdraws
+  })
+  it('the chip says pull further, let go, then let go!; keep holding while the button draws', () => {
     expect(chipLine(10)).toBe(TEXTS.pull)
     expect(chipLine(100)).toBe(TEXTS.go)
     expect(chipLine(PULL)).toBe(TEXTS.full)
+    for (const d of [0, 100, PULL]) expect(chipLine(d, TEXTS, true)).toBe(TEXTS.hold)
   })
 })
 
