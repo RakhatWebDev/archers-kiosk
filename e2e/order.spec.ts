@@ -130,7 +130,7 @@ test('the Show\'s number reads «№ 1» for the first order of the day, flips i
   // the cards are up while the card prints (blank) and flips: the number is a split-flap board, not plain text yet
   await expect(no.locator('.flip-card.is-on .flip-h').first()).toBeAttached()
   await expect(no.locator('.flip-card').first()).toHaveAttribute('aria-hidden', 'true')
-  await expect(page.getByText('№ 1', { exact: true })).toBeVisible()   // the real text from the start
+  await expect(page.getByText('№ 1', { exact: true })).toBeVisible()   // matches once the flip ends (the cards' glyphs are in textContent, aria-hidden to readers)
   await expect(no.locator('.flip-card.is-on')).toHaveCount(0, { timeout: 5000 })   // printed, flipped, settled
   await expect(no).toHaveText('№\u00a01')
   await expect(page.getByText('№ 1', { exact: true })).toBeVisible()
