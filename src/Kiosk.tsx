@@ -1340,7 +1340,6 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
   const formRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
-  const footRef = useRef<HTMLElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const ringRef = useRef<SVGSVGElement>(null)
   const confirmBox = useRef<HTMLDivElement>(null)
@@ -1515,7 +1514,7 @@ function Details({ lang, total, here, setHere, name, setName, note, setNote, onB
           />
         </div>
       </div>
-      <footer ref={footRef} className="border-t border-on-dark/15 px-5 md:px-10 py-4">
+      <footer className="border-t border-on-dark/15 px-5 md:px-10 py-4">
         {/* until «Здесь / С собой» is picked; a tap on the locked confirm nudges it */}
         {here === null && <p ref={pickLine} className="pick-where">{t('pickWhere')}</p>}
         {/* fx/aim.ts owns the press: a hold shoots at full draw, a drag pulls the string, sliding back under 40 px sends
