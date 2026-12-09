@@ -147,7 +147,7 @@ let lastNo = { day: '', last: 0 }
 
 /**
  * The guest's order number: 1, 2, 3… within business day `day`, from 1 again on the next. The server's own number
- * exists only after «принято», and the kiosk may be offline; with one kiosk, numbers never collide. Never throws.
+ * exists only after the barista accepts, and the kiosk may be offline; with one kiosk, numbers never collide. Never throws.
  */
 export function nextKioskNo(day: string): number {
   let stored: unknown = null

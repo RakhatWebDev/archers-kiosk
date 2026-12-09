@@ -287,12 +287,12 @@ h1, h2 { text-wrap: balance; }
     padding: 1.75rem 1.75rem 1.5rem; border-radius: var(--r-lg); text-align: left;
     background: var(--color-receipt); border: 1px solid var(--color-receipt-line); box-shadow: var(--shadow-float);
   }
-  /* «Бариста: удерживайте»: the real wine fills a pale button while one finger holds it (--hold, HOLD_ACCEPT_MS from the
-     TS constant), so a full fill is the accept; a lift or a cancel snaps it back at once. The hold is the button's own:
-     no callout, no text selection, no browser pan under it */
+  /* «Бариста: удерживайте»: the real wine fills a lighter wine button (62%, so the cream label stays readable at rest)
+     while one finger holds it (--hold, HOLD_ACCEPT_MS from the TS constant), so a full fill is the accept; a lift or a
+     cancel snaps it back at once. The hold is the button's own: no callout, no text selection, no browser pan under it */
   .receipt .btn-primary { position: relative; overflow: hidden; isolation: isolate; transition: transform var(--m-out) var(--ease-out); }
   .receipt .hold-accept {
-    background: color-mix(in oklab, var(--btn-bg) 35%, var(--color-receipt));
+    background: color-mix(in oklab, var(--btn-bg) 62%, var(--color-receipt));
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: none;
   }
   .receipt .hold-accept::before {
