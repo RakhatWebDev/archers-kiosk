@@ -124,14 +124,16 @@ test('a plain tap on «Удерживайте, чтобы заказать» sen
 
 // The number is the kiosk's own (orders.ts nextKioskNo: localStorage, per business day), not the server's: the fake's
 // seeded orders do not count, and each test starts with fresh storage, so the first order of the day here is № 1.
-test('the Show\'s number reads «№ 1» for the first order of the day and its flap cards go once it has flipped', async ({ page }) => {
+test('the Show\'s number reads «№ 1» for the first order of the day, flips in and its flap cards go', async ({ page }) => {
   await orderUpToShow(page)
-  const no = page.getByRole('img', { name: '№ 1', exact: true })
-  await expect(no).toBeVisible()
-  await expect(no).toHaveAccessibleName('№ 1')
-  await expect(no.locator('.flip-card')).toHaveAttribute('aria-hidden', 'true')
+  const no = page.locator('.rc-no')
+  // the cards are up while the card prints (blank) and flips: the number is a split-flap board, not plain text yet
+  await expect(no.locator('.flip-card.is-on .flip-h').first()).toBeAttached()
+  await expect(no.locator('.flip-card').first()).toHaveAttribute('aria-hidden', 'true')
+  await expect(page.getByText('№ 1', { exact: true })).toBeVisible()   // the real text from the start
   await expect(no.locator('.flip-card.is-on')).toHaveCount(0, { timeout: 5000 })   // printed, flipped, settled
   await expect(no).toHaveText('№\u00a01')
+  await expect(page.getByText('№ 1', { exact: true })).toBeVisible()
 })
 
 /** How much of a hold button's travelling border is drawn (fx/holdBorder.ts): 0 at rest, 1 once the action fired. */

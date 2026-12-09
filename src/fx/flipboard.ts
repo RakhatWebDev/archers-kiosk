@@ -47,7 +47,7 @@ const half = (cls: string, ch: string, z: number) => {
   h.style.zIndex = String(z)
   const g = document.createElement('span')
   g.className = 'flip-g'
-  g.textContent = ch === ' ' ? ' ' : ch
+  g.textContent = ch === ' ' ? '\u00a0' : ch // the blank card keeps its line
   h.append(g)
   return h
 }

@@ -52,11 +52,11 @@ export function Receipt({ e, children, className = '', flip = false }: { e: Pick
   )
 }
 
-/** The number as flipboard() wants it: the real digits are the text (and the name) from the start; the cards over them
- *  are decoration. Each cell is as wide as its digit (tabular figures), so nothing moves when the cards go. */
+/** The number as flipboard() wants it: the real digits are the text from the start, so it reads «№ N» to a screen
+ *  reader and to tests throughout; the cards over them are aria-hidden decoration. Each cell is as wide as its digit (tabular figures), so nothing moves when the cards go. */
 function FlipNo({ no }: { no: number }) {
   return (
-    <span className="rc-no" role="img" aria-label={`№ ${no}`}>
+    <span className="rc-no">
       №{'\u00a0'}
       <span className="flip">
         {[...String(no)].map((ch, i) => (
