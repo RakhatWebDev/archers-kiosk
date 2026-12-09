@@ -338,6 +338,33 @@ h1, h2 { text-wrap: balance; }
   /* the name under a card photo is a tap target too */
   .card-name { min-height: var(--tap); }
 
+  /* «Хиты и сезонное»: a row of 4:5 photo cards (a grid card's photo width, ~2/3 of its height) the finger swipes
+     sideways; native scroll snapping to a card, its overscroll kept to itself (no page or back gesture). It bleeds to
+     the screen edges; the padding above and below leaves room for the m3 lift, which the scroller would clip. */
+  .ribbon { --pad: 1rem; margin: 0 calc(-1 * var(--pad)) 1.25rem; }
+  @media (min-width: 768px) { .ribbon { --pad: 2rem; } }
+  .ribbon-l { padding: 0 var(--pad); font-family: var(--font-display); font-size: var(--t-card); line-height: 1.2; color: var(--color-primary); }
+  .ribbon-row {
+    display: flex; gap: .75rem; padding: .75rem var(--pad); margin-top: -.25rem;
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory; scroll-padding-inline: var(--pad);
+  }
+  .rib-card {
+    flex: 0 0 auto; width: clamp(9.5rem, 29vw, 15rem); scroll-snap-align: start;
+    /* in once as the menu shows it: a short slide from the right, transform and opacity only (reduced: none) */
+    animation: rib-in 420ms var(--ease-out) both; animation-delay: calc(180ms + min(var(--i), 4) * 50ms);
+  }
+  .rib-btn { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: var(--r-lg); background: #E6D8C4; text-align: left; }
+  .rib-face { position: absolute; inset: 0; overflow: hidden; border-radius: var(--r-lg); }
+  .rib-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgb(26 15 18 / .78), rgb(26 15 18 / .35) 32%, rgb(26 15 18 / 0) 58%); }
+  .rib-text { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; padding: .75rem; }
+  .rib-name { color: var(--color-on-dark); }
+  /* the price as a grid card's chip shows it, on the same cream */
+  .rib-price {
+    display: inline-flex; flex-direction: column; align-items: flex-start; padding: .3rem .7rem; line-height: 1.15;
+    border-radius: var(--r-sm); background: var(--color-sheet); color: var(--color-ink); white-space: nowrap;
+  }
+
   /* press: every control answers under the finger, in at once and out soft (iOS), with a deeper tone over its fill */
   .btn-primary, .btn-outline, .btn-ghost, .tab, .seg > button, .chip, .tile, .upsell, .opt,
   .stepper > button, .choice, .count-dec, .toast, .cart-bar {
@@ -825,6 +852,7 @@ h1, h2 { text-wrap: balance; }
 
 @keyframes countdown { from { transform: scaleX(0); } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rib-in { from { opacity: 0; transform: translateX(40px); } }
 @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes steam { 0%, 100% { opacity: 0; transform: translateY(6px); } 50% { opacity: .55; transform: none; } }
 @keyframes panel-in { from { opacity: 0; transform: translateY(16px) scale(.97); } }
@@ -856,6 +884,8 @@ h1, h2 { text-wrap: balance; }
   .hold-ring .hold-b b { animation-delay: calc(var(--ms) / 2) !important; }
   /* m1: a still list instead of the ticker, no grab */
   .m1-ticker { display: none; }
+  /* the ribbon is simply there; it still scrolls */
+  .rib-card { animation: none; }
   /* the ring's three words stand together, still */
   .m1-ring-disc { align-content: center; gap: 2px; font-size: clamp(10px, 1.4vw, 12px); }
   .m1-ring-w { grid-area: auto; opacity: 1; animation: none !important; }

@@ -22,6 +22,7 @@ import { signedBackIn } from './gate'
 import { HOLD_ACCEPT_MS, acceptId, acceptOrder, holdAction, leaveShow, notAccepted, showNo, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
 import { Drink, Mark } from './Drink'
 import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
+import { ribbonDrinks } from './ribbon'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
 import { anchorOf, MOD_COLOR, tintOf } from './fx/anchors'
 import { cupPoint, levels, sizeRig, wave } from './fx/size'
@@ -479,7 +480,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     if (pill.current) movePill(pill.current, tab)
     tint(warm.current, cool.current, c)
     clearTimeout(swap.current)
-    const wait = leave(visible(gridEl.current))
+    const wait = leave([...gridEl.current?.querySelectorAll<HTMLElement>('.rib-card') ?? [], ...visible(gridEl.current)])
     swap.current = window.setTimeout(() => {
       flushSync(() => setShownCat(c))
       // back to the grid that was leaving (a quick tap and return): its cards come back
@@ -561,7 +562,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const b = photo?.getBoundingClientRect()
     flushSync(() => setOpen({ pid: p.id, size: 0 }))
     const parts = sheetParts()
-    const card = photo?.closest<HTMLElement>('.card')
+    const card = photo?.closest<HTMLElement>('.card, .rib-card')
     if (!photo || !b || !parts || !card) return void fadeSheet(false)
     // m3: the card photo flies into the sheet and the drink's colour pours out of the card
     openMorph(parts, card, photo, { x: b.left, y: b.top, w: b.width, h: b.height }, tintOf(p))
@@ -694,7 +695,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     parts.sheet.classList.add('leaving') // its buttons stop answering
     const cur = open
     const target = cardPhoto.current
-    void closeMorph(parts, target?.closest<HTMLElement>('.card') ?? null, target, tintOf(openP)).then(() => {
+    void closeMorph(parts, target?.closest<HTMLElement>('.card, .rib-card') ?? null, target, tintOf(openP)).then(() => {
       flushSync(() => setOpen((o) => (o === cur ? null : o)))
       if (target?.isConnected) landed(target)
     })
@@ -863,6 +864,8 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
           <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36" inert={behind}>
             {/* the tab above already shows the category: the heading is for screen readers, the photos start higher */}
             <h1 className="sr-only">{gridCat.name[lang]}</h1>
+            {/* the first category only: the menu opens on it, the other tabs go straight to their drinks */}
+            {gridCat.id === CATS[0]?.id && <Ribbon lang={lang} onTap={tap} />}
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
               {PRODUCTS.filter((p) => p.cat === gridCat.id).map((p) => (
                 <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onAdd={quick} onDec={decLast} />
@@ -1722,6 +1725,63 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
           </button>
         ))}
       </div>
+    </li>
+  )
+}
+
+/**
+ * «Хиты и сезонное»: a row of photo cards the finger swipes sideways (native scroll, snapping to a card). A tap opens
+ * the drink exactly as its grid card's photo does (onTap: the sheet's flight from this photo, or one cup straight into
+ * the cart for a drink without options); a swipe is the browser's scroll, which cancels the pointer, so no click.
+ * Derived from the live menu at each render: none when fewer than RIBBON_MIN drinks qualify.
+ */
+function Ribbon({ lang, onTap }: { lang: Lang; onTap: (p: Product, photo: HTMLElement | null) => void }) {
+  const drinks = ribbonDrinks(PRODUCTS)
+  if (!drinks.length) return null
+  const now = serverNow()
+  return (
+    <section className="ribbon" aria-labelledby="ribbon-l">
+      <p id="ribbon-l" className="ribbon-l">{UI.ribbon[lang]}</p>
+      <ul className="ribbon-row no-scrollbar">
+        {drinks.map((p, i) => <RibbonCard key={p.id} p={p} i={i} lang={lang} at={now} onTap={onTap} />)}
+      </ul>
+    </section>
+  )
+}
+
+function RibbonCard({ p, i, lang, at, onTap }: { p: Product; i: number; lang: Lang; at: number; onTap: (p: Product, photo: HTMLElement | null) => void }) {
+  const photo = useRef<HTMLDivElement>(null)
+  const badge = p.badge && UI[p.badge][lang]
+  return (
+    <li
+      className="rib-card"
+      style={{ '--i': i } as CSSProperties}
+      // the same lift as a grid card's photo (m3); a swipe that turns into a scroll cancels the pointer and drops it
+      onPointerDown={(e) => {
+        if (e.button > 0 || !photo.current) return
+        if (!isQuick(p)) new Image().src = photoFiles(p, true)[0] // decoded while the finger is down
+        lift(photo.current, 1)
+      }}
+      onPointerUp={() => requestAnimationFrame(() => photo.current && photo.current.style.opacity !== '0' && lift(photo.current, 0))}
+      onPointerCancel={() => photo.current && lift(photo.current, 0)}
+      onPointerLeave={() => photo.current && photo.current.style.opacity !== '0' && lift(photo.current, 0)}
+    >
+      <button
+        onClick={() => onTap(p, photo.current)}
+        className="rib-btn"
+        aria-label={`${p.name[lang]}${badge ? `, ${badge}` : ''}, ${tenge(sizePrice(p, 0, at))}`}
+      >
+        <div ref={photo} className="rib-face">
+          <Photo p={p} className="h-full w-full" />
+          <div className="rib-scrim" aria-hidden="true" />
+          {badge && <span className="badge absolute top-2.5 left-2.5">{badge}</span>}
+          <div className="rib-text" aria-hidden="true">
+            <span className="t-card rib-name">{p.name[lang]}</span>
+            {/* the first size, as its grid card's first chip shows it (and as a tap on a drink without options adds) */}
+            <span className="rib-price"><PriceRows p={p} i={0} lang={lang} at={at} /></span>
+          </div>
+        </div>
+      </button>
     </li>
   )
 }

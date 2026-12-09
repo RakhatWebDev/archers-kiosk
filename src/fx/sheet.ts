@@ -79,7 +79,8 @@ function field(host: HTMLElement, tint: string, cx: number, cy: number) {
 const STEP_BACK = { transform: 'scale(.94)', opacity: 0.4 }
 function neighbours(card: Element) {
   const grid = card.parentElement
-  return grid ? [...grid.querySelectorAll<HTMLElement>(':scope > .card')].filter((c) => c !== card) : []
+  // a grid card's or a ribbon card's own row
+  return grid ? [...grid.querySelectorAll<HTMLElement>(':scope > :is(.card, .rib-card)')].filter((c) => c !== card) : []
 }
 const onScreen = (els: HTMLElement[]) => els.filter((n) => { const r = n.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 })
 const dropM3 = (els: HTMLElement[]) => els.forEach((n) => n.getAnimations().forEach((a) => a.id === 'm3' && a.cancel()))
