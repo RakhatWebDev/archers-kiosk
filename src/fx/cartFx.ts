@@ -1,5 +1,6 @@
 // m7 «Корзина» (from prototype/motion/moments/m7.js), client px. React renders each line as a front plate (.cl-front)
 // over a wine «Убрать» layer (.cl-del); this module moves them.
+//   tap: a press that never moves (on the plate, or on its .cl-edit button; other buttons keep their own taps) is onTap().
 //   swipe: 10 px hysteresis, 1:1, rubber band to the right and past the delete threshold (the trash pops there); the
 //     release projects momentum: past the threshold the plate stops where it is and onOut() crumbles the row (fx/dust),
 //     else it springs back on «бросок». peek(): the hint's 56 px peek. out(): the trash's own exit, the same crumble.
@@ -20,7 +21,7 @@ export const deletes = (x: number, v: number, W: number) => x + project(v) < -th
 
 export type Line = { peek(): void; out(): void; dispose(): void }
 
-export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () => void }): Line {
+export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () => void; onTap?: () => void }): Line {
   const front = li.querySelector<HTMLElement>('.cl-front')!
   const icon = li.querySelector<HTMLElement>('.cl-del svg')
   let x = 0, base = 0, armed = false, gone = false
@@ -46,6 +47,8 @@ export function swipeLine(li: HTMLElement, o: { onStart: () => void; onOut: () =
   }
   const off = drag(li, {
     axis: 'x',
+    ignore: 'button:not(.cl-edit), [data-nodrag]',
+    tap() { if (!gone) o.onTap?.() },
     start() {
       if (gone) return false
       o.onStart()

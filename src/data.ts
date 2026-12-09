@@ -251,6 +251,31 @@ export function stepLine(lines: CartLine[], key: string, d: number, at = serverN
   return lines.flatMap((x) => (x !== l ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : []))
 }
 
+/** The drink can be ordered now in this size with these options (all in the menu, none stop-listed, each its own). */
+function orderable(pid: string, size: number, mods: string[]) {
+  const p = Object.hasOwn(productById, pid) ? productById[pid] : undefined
+  return !!p && !p.off && Number.isInteger(size) && size >= 0 && size < p.sizes.length
+    && mods.every((id) => { const m = Object.hasOwn(modById, id) ? modById[id] : undefined; return !!m && !m.off && !!p.mods?.includes(m.group) })
+}
+
+/**
+ * «Сохранить» on a cart line's drink screen: the line becomes this size and these options and keeps its quantity.
+ * Changed, it is a fresh add of its cups at `at` (that moment's size price and discount, a new moment): it joins the line
+ * addLine would join, there, or else stays in its own place under a free key. Saved unchanged, nothing moves and the
+ * line keeps its own price. null: it cannot be saved (no such line; the drink, size or an option cannot be ordered now;
+ * the joined line would pass MAX_QTY). The cart never gains a line.
+ */
+export function editLine(lines: CartLine[], key: string, size: number, mods: string[], at = serverNow()): CartLine[] | null {
+  const l = lines.find((x) => x.key === key)
+  if (!l || !orderable(l.pid, size, mods)) return null
+  if (lineKey(l.pid, l.size, l.mods) === lineKey(l.pid, size, mods)) return lines
+  const rest = lines.filter((x) => x !== l)
+  const hit = mergeTarget(rest, l.pid, size, mods, at)
+  if (hit) return hit.qty + l.qty > MAX_QTY ? null : rest.map((x) => (x === hit ? { ...x, qty: x.qty + l.qty } : x))
+  const next: CartLine = { key: freeKey(rest, lineKey(l.pid, size, mods), at), pid: l.pid, size, mods: [...mods], qty: l.qty, at, ...snap(l.pid, size, at) }
+  return lines.map((x) => (x === l ? next : x))
+}
+
 /** How many more cups addLine takes for this drink: 0 means nothing would be added. */
 export function room(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()) {
   const hit = mergeTarget(lines, pid, size, mods, at)
@@ -316,6 +341,11 @@ export const tenge = (n: number) => n.toLocaleString('ru-RU').replace(/\s/g, '�
 // ---------- texts ----------
 export const UI = {
   add: l('Добавить', 'Қосу', 'Add'),
+  // a cart line's drink screen: «Сохранить» puts the changes into the line, «Отмена» leaves it as it was
+  save: l('Сохранить', 'Сақтау', 'Save'),
+  cancel: l('Отмена', 'Болдырмау', 'Cancel'),
+  // a cart line's name for a screen reader: it opens the drink screen (d: the drink and size)
+  editChip: l('Изменить {d}', 'Өзгерту: {d}', 'Change {d}'),
   // a menu chip's name for a screen reader: «Добавить Латте 350 мл, 1 290 ₸» (d: the drink, size and price)
   addChip: l('Добавить {d}', 'Қосу: {d}', 'Add {d}'),
   regular: l('Обычное', 'Кәдімгі', 'Regular'),

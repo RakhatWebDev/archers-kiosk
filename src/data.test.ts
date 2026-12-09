@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  CATS, PRODUCTS, MODS, GROUPS, SEED, fill, addLine, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
+  CATS, PRODUCTS, MODS, GROUPS, SEED, fill, addLine, editLine, MAX_QTY, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './typeChar'
@@ -235,6 +235,78 @@ it('room and «+» follow the same rule', () => {
   expect(split.map((l) => [l.qty, unitPrice(l)])).toEqual([[1, 1030], [1, 1290]])
   expect(stepLine(split, key, -1, AFTER)).toEqual([split[1]]) // «−» never splits; at 0 the line goes
   expect(stepLine(one, 'nope', 1)).toBe(one)
+})
+
+// ---------- editing a cart line (its drink screen's «Сохранить») ----------
+it('an edited line keeps its quantity and its place, priced as a fresh add', () => {
+  discountMenu()
+  let c = addLine([], 'raf', 0, [], 1, BEFORE)
+  c = addLine(c, 'latte', 0, [], 3, BEFORE) // full price: before the window
+  c = addLine(c, 'cappuccino', 0, [], 1, BEFORE)
+  const e = editLine(c, c[1].key, 1, ['m-oat'], IN)!
+  expect(e.map((l) => l.pid)).toEqual(['raf', 'latte', 'cappuccino']) // in place: nothing dropped, nothing added
+  expect(e[0]).toBe(c[0])
+  expect(e[2]).toBe(c[2])
+  expect(e[1]).toEqual({ key: 'latte|1|m-oat', pid: 'latte', size: 1, mods: ['m-oat'], qty: 3, at: IN, pct: 20, base: 1390 })
+  expect(e[1]).toEqual({ ...addLine([], 'latte', 1, ['m-oat'], 3, IN)[0] }) // the same line a fresh add makes
+  expect(unitPrice(e[1])).toBe(1110 + 690)
+  expect(cartTotal(e)).toBe(cartTotal(c) - 3 * 1290 + 3 * (1110 + 690))
+  // the window closed since: the edit is priced at the save, full price
+  expect(unitPrice(editLine(addLine([], 'latte', 0, [], 1, IN), 'latte|0', 1, [], AFTER)![0])).toBe(1390)
+})
+
+it('saved unchanged, the line stays as it is, with its own price', () => {
+  discountMenu()
+  const c = addLine([], 'latte', 1, ['s-vanilla', 'm-oat'], 2, IN)
+  expect(editLine(c, c[0].key, 1, ['m-oat', 's-vanilla'], AFTER)).toBe(c) // the order of options does not matter
+  expect(unitPrice(c[0])).toBe(1110 + 690 + 150) // the discount the guest saw is kept
+})
+
+it('an edited line joins an identical line the way a fresh add would', () => {
+  discountMenu()
+  let c = addLine([], 'latte', 1, ['m-oat'], 2, IN)
+  c = addLine(c, 'raf', 0, [], 1, IN)
+  c = addLine(c, 'latte', 0, [], 3, IN)
+  const e = editLine(c, c[2].key, 1, ['m-oat'], IN + 60_000)!
+  expect(e).toEqual([{ ...c[0], qty: 5 }, c[1]]) // one line, at the first one's place and moment, no duplicate
+  expect(cartTotal(e)).toBe(5 * (1110 + 690) + unitPrice(c[1]))
+  expect(new Set(e.map((l) => l.key)).size).toBe(e.length)
+  // the identical line has another price now (its window closed): no merge, a line of its own, as addLine does
+  const split = editLine(c, c[2].key, 1, ['m-oat'], AFTER)!
+  expect(split.map((l) => [l.key, l.qty, unitPrice(l)])).toEqual([
+    ['latte|1|m-oat', 2, 1110 + 690], ['raf|0', 1, unitPrice(c[1])], [`latte|1|m-oat@${AFTER}`, 3, 1390 + 690],
+  ])
+  expect(addLine(c, 'latte', 1, ['m-oat'], 3, AFTER).map((l) => l.key)).toContain(`latte|1|m-oat@${AFTER}`)
+})
+
+it('an edit never passes MAX_QTY nor adds a line', () => {
+  let c = addLine([], 'latte', 1, [], 15)
+  c = addLine(c, 'latte', 0, [], 6)
+  expect(editLine(c, c[1].key, 1, [])).toBeNull() // 15 + 6 > 20: refused, nothing is clamped away
+  c = stepLine(c, c[1].key, -1)
+  expect(editLine(c, c[1].key, 1, [])).toEqual([{ ...c[0], qty: MAX_QTY }])
+  const all = PRODUCTS.flatMap((p) => p.sizes.map((_, i) => [p.id, i] as const))
+  const full = all.slice(0, 30).reduce((x, [pid, i]) => addLine(x, pid, i, []), [] as CartLine[])
+  const e = editLine(full, full[0].key, full[0].size, ['m-oat'])
+  expect(full[0].pid).toBe('espresso') // espresso takes no milk: refused
+  expect(e).toBeNull()
+  const latte = full.findIndex((l) => l.pid === 'latte')
+  const f = editLine(full, full[latte].key, full[latte].size, ['m-oat'])!
+  expect(f).toHaveLength(30)
+  expect(f[latte]).toMatchObject({ pid: 'latte', mods: ['m-oat'], qty: 1 })
+})
+
+it('an edit is refused for a drink, size or option that cannot be ordered now', () => {
+  const c = addLine([], 'latte', 0, [])
+  expect(editLine(c, 'nope', 0, [])).toBeNull()
+  expect(editLine(c, c[0].key, 2, [])).toBeNull()
+  expect(editLine(c, c[0].key, 0, ['gone'])).toBeNull()
+  expect(editLine(c, c[0].key, 0, ['constructor'])).toBeNull()
+  setMenu({ ...SEED, mods: SEED.mods.map((m) => (m.id === 'm-oat' ? { ...m, off: true } : m)) })
+  expect(editLine(c, c[0].key, 0, ['m-oat'])).toBeNull()
+  setMenu({ ...SEED, products: SEED.products.map((p) => (p.id === 'latte' ? { ...p, off: true } : p)) })
+  expect(editLine(c, c[0].key, 1, [])).toBeNull()
+  expect(editLine(c, c[0].key, 0, [])).toBeNull() // a stop-listed line can only be removed
 })
 
 it('the cart bar\'s count and total agree: both leave out a stop-listed line', () => {

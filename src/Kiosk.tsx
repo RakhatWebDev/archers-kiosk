@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Dispatch, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, room, stepLine, cartSums,
+  CATS, PRODUCTS, GROUPS, MODS, UI, MAX_QTY, NAME_MAX, NOTE_MAX, productById, modById, isQuick, addLine, editLine, room, stepLine, cartSums,
   unitPrice, listPrice, sizePrice, pctAt, pctSignature, serverNow, lineOff, lineSize, pruneCart, toggleMod, tenge, drinks, inventName, fill,
   type Lang, type CatId, type CartLine, type Product, type GroupId,
 } from './data'
@@ -62,6 +62,12 @@ const NONE: Record<GroupId, Record<Lang, string>> = { milk: UI.regular, syrup: U
 // The root's safe-area padding (under the camera and the home indicator) takes the screen's own colour.
 const EDGE: Record<Screen, string> = { splash: 'bg-night', menu: 'bg-bg', cart: 'bg-bg', details: 'bg-night', show: 'bg-paper' }
 
+/** A cart line opens its drink screen when there is something to change: never a stop-listed one (it is only removed). */
+const editable = (l: CartLine) => {
+  const p = productById[l.pid]
+  return !lineOff(l) && (p.sizes.length > 1 || !!p.mods?.length)
+}
+
 // acceptOrder's wiring (Show and «Последние заказы»): the outbox, the history, one client_error if not queued
 const acceptDeps: AcceptDeps = {
   queue: accept,
@@ -101,6 +107,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const [held, setHeld] = useState(false) // m2: the splash stays under the menu's opening circle
   const [cart, setCart] = useState<CartLine[]>([])
   const [open, setOpen] = useState<{ pid: string; size: number } | null>(null)
+  const [edit, setEdit] = useState<string | null>(null) // the cart line whose drink screen is open over the cart (its key)
   const [here, setHere] = useState<boolean | null>(null) // the guest answers; no default (audit 13)
   const [name, setName] = useState('')
   const [note, setNote] = useState('')
@@ -277,6 +284,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     setScreen('splash')
     setCart([])
     setOpen(null)
+    setEdit(null)
     setHere(null)
     setName('')
     setNote('')
@@ -567,6 +575,33 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     if (now) flushSync(drop) // the dust's sweep is done: the rows below rise into the gap from this layout
     else drop()
   }
+  // A cart line's drink screen: it fades in over the cart, preset to the line. «Сохранить» puts the change into the line
+  // (editLine: its quantity kept, priced at the tap like a fresh add, joined with an identical line as addLine would) as
+  // the sheet fades out; «Отмена» (or a pull down) only fades it out.
+  function openEdit(key: string) {
+    flushSync(() => setEdit(key))
+    fadeSheet(false)
+    hush()
+  }
+  function closeEdit(key: string, commit?: () => void) {
+    const end = () => {
+      commit?.()
+      setEdit((k) => (k === key ? null : k))
+    }
+    const a = fadeSheet(true)
+    if (!a) return end()
+    a.finished.finally(end)
+  }
+  function saveEdit(key: string, size: number, mods: string[]) {
+    const at = serverNow()
+    // a reset or a re-read meanwhile: editLine finds no line (or refuses) and the cart stays as it is
+    closeEdit(key, () => setCart((c) => editLine(c, key, size, mods, at) ?? c))
+  }
+  // the line open on its drink screen; gone (removed, cleared, a reset), the screen goes with it
+  const editL = screen === 'cart' && edit !== null ? lines.find((l) => l.key === edit) : undefined
+  const editP = editL && productById[editL.pid]
+  if (edit !== null && !editL) setEdit(null)
+
   // a screen change (or a reset) finishes every crumble: its line goes, the dust canvas goes
   useEffect(() => clearDust(), [screen])
   /** A line was touched: a shown hint goes; before it shows, a swipe means it never will, a +/− only restarts the calm. */
@@ -831,7 +866,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
 
       {(screen === 'cart' || screen === 'details' || closing || detailsHeld) && (
         // under the details panel it stays mounted (the tray scales it), inert
-        <div ref={cartEl} className="tray-behind safe absolute inset-0 flex flex-col bg-bg" inert={screen !== 'cart' || undefined}>
+        <div ref={cartEl} className="tray-behind safe absolute inset-0 flex flex-col bg-bg" inert={screen !== 'cart' || !!editL || undefined}>
           {/* the header sits in the list's column, the title on its own line under Back and «Очистить» */}
           <header className="w-full max-w-2xl mx-auto px-4 md:px-8 pt-4">
             <div className="flex items-center justify-between gap-3">
@@ -857,6 +892,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
                     onRemove={(now) => removeLine(l.key, now)}
                     onInc={() => inc(l.key, 1)}
                     onDec={() => inc(l.key, -1)}
+                    onEdit={editable(l) ? () => openEdit(l.key) : undefined}
                   />
                 ))}
               </ul>
@@ -880,6 +916,19 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
             </div>
           </footer>
         </div>
+      )}
+
+      {editL && editP && (
+        <DrinkView
+          key={`edit:${editL.key}`}
+          p={editP}
+          initSize={editL.size}
+          lines={lines}
+          lang={lang}
+          edit={editL}
+          onClose={() => closeEdit(editL.key)}
+          onSave={(size, mods) => saveEdit(editL.key, size, mods)}
+        />
       )}
 
       {/* the tray's layers between the cart and the panel: React-empty, fx/tray.ts paints them */}
@@ -1610,15 +1659,18 @@ type RowProps = {
   onRemove: (now: boolean) => void
   onInc: () => void
   onDec: () => void
+  onEdit?: () => void // the line opens its drink screen (a tap on it, or Enter / VoiceOver on its photo and name)
 }
+
+const INFO = 'flex-1 min-w-0 flex items-center gap-4 text-left' // a cart line's photo and text (a button when it opens)
 
 /** m7: a cart line is a front plate over a wine «Убрать» layer; swiped left past the threshold (or its trash, or
  *  «Убрать» on a sold-out line) it crumbles into coffee dust (fx/dust) and the rows below rise. Dealt in on mount (CSS). */
-function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: RowProps) {
+function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec, onEdit }: RowProps) {
   const li = useRef<HTMLLIElement>(null)
   const api = useRef<Line | null>(null)
-  const cb = useRef({ onSwipe, onRemove, reg, layer })
-  useEffect(() => void (cb.current = { onSwipe, onRemove, reg, layer }))
+  const cb = useRef({ onSwipe, onRemove, reg, layer, onEdit })
+  useEffect(() => void (cb.current = { onSwipe, onRemove, reg, layer, onEdit }))
   useEffect(() => {
     // the swipe past the threshold, the trash («−» at 1) and «Убрать» all crumble the row into coffee dust
     const gone = () => {
@@ -1626,7 +1678,7 @@ function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: Ro
       if (!row || !fx) return cb.current.onRemove(false)
       crumble(row, { layer: fx, done: (rise) => cb.current.onRemove(rise) })
     }
-    const a = swipeLine(li.current!, { onStart: () => cb.current.onSwipe(), onOut: gone })
+    const a = swipeLine(li.current!, { onStart: () => cb.current.onSwipe(), onOut: gone, onTap: () => cb.current.onEdit?.() })
     api.current = a
     cb.current.reg(l.key, a)
     return () => {
@@ -1641,6 +1693,26 @@ function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: Ro
   const off = lineOff(l)
   const unit = unitPrice(l), was = listPrice(l)
   const t = (k: keyof typeof UI) => UI[k][lang]
+  const mods = l.mods.map((m) => modById[m].name[lang])
+  const info = (
+    <>
+      <Photo p={p} className={`w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm) ${off ? 'so-grey' : ''}`} />
+      <div className="flex-1 min-w-0">
+        <p className="t-card">
+          {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
+        </p>
+        {mods.length > 0 && <p className="text-base text-ink/80 mt-1">{mods.join(', ')}</p>}
+        {off ? (
+          <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
+        ) : (
+          <p className="tabular-nums font-semibold text-lg mt-1">
+            {unit < was && <><Was n={was * l.qty} />{' '}</>}
+            <Odo value={unit * l.qty} suffix={PRICE_SUFFIX} text={tenge(unit * l.qty)} />
+          </p>
+        )}
+      </div>
+    </>
+  )
   return (
     <li ref={li} data-key={l.key} className="cart-line cl-deal" style={{ '--i': i } as CSSProperties}>
       <div className="cl-del" aria-hidden="true">
@@ -1650,21 +1722,19 @@ function CartRow({ l, i, lang, reg, layer, onSwipe, onRemove, onInc, onDec }: Ro
         <span>{t('remove')}</span>
       </div>
       <div className="cl-front py-4 flex items-center gap-4">
-        <Photo p={p} className={`w-20 h-25 md:w-24 md:h-30 shrink-0 rounded-(--r-sm) ${off ? 'so-grey' : ''}`} />
-        <div className="flex-1 min-w-0">
-          <p className="t-card">
-            {p.name[lang]} {ml ? <span className="font-ui text-base font-normal text-muted whitespace-nowrap">{ml} {t('ml')}</span> : null}
-          </p>
-          {l.mods.length > 0 && <p className="text-base text-ink/80 mt-1">{l.mods.map((m) => modById[m].name[lang]).join(', ')}</p>}
-          {off ? (
-            <p className="font-semibold text-lg text-primary mt-1">{t('soldOut')}</p>
-          ) : (
-            <p className="tabular-nums font-semibold text-lg mt-1">
-              {unit < was && <><Was n={was * l.qty} />{' '}</>}
-              <Odo value={unit * l.qty} suffix={PRICE_SUFFIX} text={tenge(unit * l.qty)} />
-            </p>
-          )}
-        </div>
+        {/* the photo and the name open the drink screen: a tap is swipeLine's (a press that never moves), so this
+            button answers only Enter / VoiceOver (detail 0); a swipe that starts on it still swipes */}
+        {onEdit ? (
+          <button
+            onClick={(e) => e.detail === 0 && onEdit()}
+            aria-label={[fill(t('editChip'), { d: `${p.name[lang]}${ml ? ` ${ml} ${t('ml')}` : ''}` }), ...mods, tenge(unit * l.qty)].join(', ')}
+            className={`cl-edit ${INFO}`}
+          >
+            {info}
+          </button>
+        ) : (
+          <div className={INFO}>{info}</div>
+        )}
         {off ? (
           <button onClick={out} className="btn-outline shrink-0">
             {t('remove')}
@@ -1729,13 +1799,17 @@ type ViewProps = {
   lines: CartLine[]
   lang: Lang
   onClose: () => void
-  onAdd: (size: number, mods: string[], qty: number, parts: { photo: HTMLElement | null; cup: HTMLElement | null; button: HTMLElement; sheet: HTMLElement | null }) => void
-}
+} & (
+  | { edit?: undefined; onAdd: (size: number, mods: string[], qty: number, parts: { photo: HTMLElement | null; cup: HTMLElement | null; button: HTMLElement; sheet: HTMLElement | null }) => void }
+  // a cart line's drink screen: preset to the line; «Сохранить» (its cups, no stepper) instead of «Добавить», «Отмена» for «Меню»
+  | { edit: CartLine; onSave: (size: number, mods: string[]) => void }
+)
 
 /** The "wow" screen: dark, a big photo, options as tiles laid over the photo. */
-function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
+function DrinkView(props: ViewProps) {
+  const { p, initSize, lines, lang, onClose, edit } = props
   const [size, setSize] = useState(initSize)
-  const [mods, setMods] = useState<string[]>(defaultMods)
+  const [mods, setMods] = useState<string[]>(() => (edit ? [...edit.mods] : defaultMods()))
   const [qty, setQty] = useState(1)
   const [panel, setPanel] = useState<GroupId | null>(null)
   const photo = useRef<HTMLDivElement>(null)
@@ -1756,11 +1830,14 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
   const anchor = ANCHORS[p.id]
   // An option that went into the stop-list (or out of the menu) drops out of the order and its price.
   const picked = mods.filter((id) => modById[id] && !modById[id].off)
-  const unit = unitPrice({ pid: p.id, size, mods: picked })
+  // Editing: what «Сохранить» would make of the cart now (the same array: nothing changed, the line keeps its own price;
+  // null: the line it would join is full). Its cups are the line's.
+  const saved = edit ? editLine(lines, edit.key, size, picked) : null
+  const unit = edit && saved === lines ? unitPrice(edit) : unitPrice({ pid: p.id, size, mods: picked })
   // At MAX_QTY or MAX_LINES the cart takes fewer cups or none: the stepper and «Добавить» say so instead of a silent clamp.
   const left = room(lines, p.id, size, picked)
   const max = Math.max(1, left)
-  const n = Math.min(qty, max)
+  const n = edit ? edit.qty : Math.min(qty, max)
   const bigger = p.sizes[size + 1]
   // at the biggest size the row stays, hidden, with the first size's text: same height, so the photo and the title do not move
   const up = bigger ? size : 0
@@ -2018,7 +2095,7 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
         <div className="absolute inset-0 drink-shade touch-none" />
         {/* a tap outside the open panel closes it; «Меню» comes later, so it stays on top */}
         {panel && <div aria-hidden="true" data-nodrag className="absolute inset-0" onClick={() => setPanel(null)} />}
-        <Back autoFocus label={UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
+        <Back autoFocus label={edit ? UI.cancel[lang] : UI.menu[lang]} onClick={onClose} className="absolute left-4 top-4 md:left-10 md:top-6 bg-night/70" />
         {/* the open panel covers the name: hidden, so its letters do not peek past the panel's rounded corners */}
         <div className={`sheet-head absolute inset-x-0 bottom-0 px-4 md:px-10 pb-3 pointer-events-none ${panel ? 'invisible' : ''}`}>
           {/* the drink went into the stop-list while its sheet was open; neutral words, no «{name} закончился» */}
@@ -2101,13 +2178,16 @@ function DrinkView({ p, initSize, lines, lang, onClose, onAdd }: ViewProps) {
           </div>
         )}
         <div className="flex items-center gap-3">
-          <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />
+          {/* editing keeps the line's cups: the cart's own stepper changes them */}
+          {!edit && <Stepper value={n} min={1} max={max} onDec={() => setQty(Math.max(1, n - 1))} onInc={() => setQty(Math.min(max, n + 1))} />}
           <button
-            onClick={(e) => onAdd(size, picked, n, { photo: photo.current, cup: cup.current, button: e.currentTarget, sheet: sheet.current })}
-            disabled={p.off || left === 0}
+            onClick={(e) => (props.edit
+              ? props.onSave(size, picked)
+              : props.onAdd(size, picked, n, { photo: photo.current, cup: cup.current, button: e.currentTarget, sheet: sheet.current }))}
+            disabled={p.off || (edit ? !saved : left === 0)}
             className="btn-primary flex-1 min-w-0 justify-between px-5 font-bold"
           >
-            <span>{p.off ? UI.soldOut[lang] : UI.add[lang]}</span>
+            <span>{p.off ? UI.soldOut[lang] : !edit ? UI.add[lang] : saved ? UI.save[lang] : UI.noMore[lang]}</span>
             <Odo className="tabular-nums" value={unit * n} suffix={PRICE_SUFFIX} text={tenge(unit * n)} />
           </button>
         </div>
