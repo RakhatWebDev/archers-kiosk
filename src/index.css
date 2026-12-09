@@ -710,6 +710,21 @@ h1, h2 { text-wrap: balance; }
 .m1-g-coffee { background: radial-gradient(ellipse 120% 78% at 50% 44%, color-mix(in oklab, #8A5A3B 40%, #650103) 0%, color-mix(in oklab, #8A5A3B 40%, #650103) 30%, color-mix(in oklab, #8A5A3B 26%, #1A0F12) 68%, #1A0F12 100%); }
 .m1-g-cool { background: radial-gradient(ellipse 120% 78% at 50% 44%, color-mix(in oklab, #557E92 40%, #650103) 0%, color-mix(in oklab, #557E92 40%, #650103) 30%, color-mix(in oklab, #557E92 28%, #1A0F12) 68%, #1A0F12 100%); }
 .m1-g-wine { background: radial-gradient(ellipse 120% 78% at 50% 44%, #7E0B0F 0%, #7E0B0F 30%, #3C0709 68%, #1A0F12 100%); }
+/* the living ground: the radial layers drift very slowly (only transform, one way 48 s, back 48 s: about 1 px a second);
+   the scale keeps the edges off screen at every point of the path. Reduced motion and the resting night splash: no
+   drift, the ground holds its first frame (so a wake starts without a jump).
+   The film grain (src/fx/grain.ts, grey noise around mid-grey) is part of each ground: soft-light inside the ground's
+   own isolated group shades the chapter's colour itself, no new tone. It is painted once with the ground and rides
+   the drift with it: a separate still grain layer blending over the moving ground would cost a blend every frame. */
+.m1-grounds { transform: scale(1.06); animation: m1-drift 48s ease-in-out infinite alternate; }
+@keyframes m1-drift {
+  0% { transform: scale(1.06); }
+  50% { transform: scale(1.1) translate(-2.4%, 1.6%); }
+  100% { transform: scale(1.08) translate(1.6%, -1.2%); }
+}
+.m1-ground { isolation: isolate; }
+.m1-ground::after { content: ''; position: absolute; inset: 0; background: var(--m1-grain) 0 0 / 160px 160px; opacity: .07; mix-blend-mode: soft-light; }
+.m1-layer.is-still .m1-grounds { animation: none; }
 .m1-card {
   position: absolute; left: calc(50% - var(--aw) / 2); top: var(--at); width: var(--aw); aspect-ratio: 4 / 5; overflow: hidden; isolation: isolate;
   border-radius: calc(var(--aw) / 2) calc(var(--aw) / 2) 28px 28px; background: #26171B;
@@ -893,6 +908,8 @@ h1, h2 { text-wrap: balance; }
   .m1-ring-w { grid-area: auto; opacity: 1; animation: none !important; }
   .m1-list { display: block; }
   .m1-card { cursor: default; }
+  /* the ground holds its first frame; the grain is still anyway */
+  .m1-grounds { animation: none; }
 }
 
 /* S4b · the name keyboard (src/Keyboard.tsx, from prototype/motion/core/keyboard.css). On the wine details screen. Every

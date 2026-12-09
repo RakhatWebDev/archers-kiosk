@@ -5,10 +5,13 @@
 // (max 8°) on «посадка» with a gloss, parts the steam and pushes the drops. The drink never changes under a finger.
 // Reduced motion: opacity crossfades, a still list, no tilt, the steam frozen (steam/cold start() draw one frame).
 // rest(true) (the closed splash at night): that same still frame, held: no chapters, no ticker, no steam loop.
+// The ground lives: its radial layers drift very slowly (a CSS transform loop, 2 × 48 s), each with a fine film grain
+// painted into it. The drift stops with reduced motion and at rest (the class .is-still removes it).
 import { productById, PRODUCTS, UI, type Product } from '../data'
 import { anchorOf } from './anchors'
 import { steam } from './steam'
 import { cold } from './cold'
+import { grainUri } from './grain'
 import { clamp, ease, play, reduced, runSpring, SPRING, type SpringRun } from './motion'
 
 export const CHAPTER_MS = 7200
@@ -49,6 +52,7 @@ export function vitrina(root: HTMLElement, o: { photo: (p: Product, big: boolean
   const stage = root.querySelector<HTMLElement>('.m1-stage')!
   const ring = root.querySelector<HTMLElement>('.m1-ring')!
   const copyBox = root.querySelector<HTMLElement>('.m1-copy')!
+  root.style.setProperty('--m1-grain', grainUri())
   let i = 0
   let timer = 0
   let touching = false
