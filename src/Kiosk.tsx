@@ -484,9 +484,10 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     swap.current = window.setTimeout(() => {
       flushSync(() => setShownCat(c))
       // back to the grid that was leaving (a quick tap and return): its cards come back, also the style a second
-      // leave's freeze() wrote into them mid-fade
+      // leave's freeze() wrote into them mid-fade. A fresh ribbon's CSS entrance (rib-in) is kept: only the scripted
+      // leave is undone
       gridEl.current?.querySelectorAll<HTMLElement>('.card, .rib-card').forEach((x) => {
-        x.getAnimations().forEach((a) => a.cancel())
+        x.getAnimations().forEach((a) => { if (!(a instanceof CSSAnimation)) a.cancel() })
         x.style.opacity = ''
         x.style.transform = ''
       })
