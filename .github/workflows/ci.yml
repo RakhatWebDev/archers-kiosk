@@ -55,3 +55,18 @@ jobs:
       - run: npm run test:sql
         env:
           DATABASE_URL: postgres://postgres@localhost:5432/postgres
+
+  # The end-to-end spec (npm run test:e2e, e2e/order.spec.ts): Chromium on the vite dev server's #/dev-kiosk, which
+  # runs on the in-memory fake DB. Placeholder VITE_SUPABASE_* values (playwright.config.ts): no Supabase is touched.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

@@ -190,10 +190,11 @@ async function beat() {
 }
 
 const flush = singleFlight(async () => {
-  // the offline #/dev-kiosk sends into the shared fake, so its orders and events reach #/dev-admin's report
+  // the offline #/dev-kiosk sends into the shared fake, so its orders and events reach #/dev-admin's report. A browser
+  // set offline (DevTools, e2e/order.spec.ts) gets no answer, as a real request would not: the job stays queued.
   const fake = import.meta.env.DEV && location.hash === '#/dev-kiosk' ? (await import('./dev/fakeDb')).devDb() : null
   await drain({ read: readOutbox, write: writeOutbox,
-    call: (job) => callJob(job, async (fn, args) => (fake ? await fake.rpc(fn, args) : guarded(() => supabase.rpc(fn, args)))) })
+    call: (job) => callJob(job, async (fn, args) => (fake ? (navigator.onLine ? await fake.rpc(fn, args) : 'timeout') : guarded(() => supabase.rpc(fn, args)))) })
 })
 
 /** Re-read the menu and flush the outbox. */

@@ -13,6 +13,10 @@ import { devOffset } from './seedRows'
 
 const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 
+// e2e/order.spec.ts reads the fake's orders through this. This module loads on the dev server's #/dev-kiosk only.
+declare global { interface Window { akDevDb?: typeof devDb } }
+window.akDevDb = devDb
+
 export default function DevKiosk() {
   const [, redraw] = useReducer((x: number) => x + 1, 0)
   useEffect(() => {
