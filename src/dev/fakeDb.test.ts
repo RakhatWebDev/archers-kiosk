@@ -411,6 +411,45 @@ it('a Show left unaccepted counts in «Не приняты»: once per order, an
   expect((await dayReport(day)).notAccepted).toBe(1)   // accepted later from «Последние заказы»
 })
 
+it('cancel (20261210000100_cancel_order.sql): the admin any day, the kiosk by PIN today only; the report leaves it out', async () => {
+  const day = bizDay(T0)
+  const id = '00000000-0000-4000-8000-000000000001'   // the seed's № 1: 2 Латте + Эспрессо
+  const before = await dayReport(day)
+  const state = async () => ((await db.from('orders').select('*').eq('id', id)).data as { status: string; cancel_reason: string | null }[])
+    .map((o) => [o.status, o.cancel_reason])[0]
+  await refused('cancel_order', { p_id: id, p_cancel: true, p_reason: 'lost' }, 'invalid_input: reason')
+  await refused('cancel_order', { p_id: id, p_cancel: true }, 'invalid_input: reason')
+  await refused('cancel_order', { p_id: id, p_cancel: null, p_reason: 'no_show' }, 'invalid_input: cancel')
+  await refused('cancel_order', { p_id: crypto.randomUUID(), p_cancel: true, p_reason: 'no_show' }, 'invalid_input: order')
+  await ok('cancel_order', { p_id: id, p_cancel: true, p_reason: 'no_show' })
+  expect(await state()).toEqual(['cancelled', 'no_show'])
+  const n = (await journal()).length
+  await ok('cancel_order', { p_id: id, p_cancel: true, p_reason: 'mistake' })   // a repeat: nothing
+  expect([await state(), (await journal()).length]).toEqual([['cancelled', 'no_show'], n])
+  const r = await dayReport(day)
+  expect(r).toMatchObject({ count: before.count - 1, cancelled: 1, notAccepted: before.notAccepted, notSaved: before.notSaved })
+  expect(r.sum).toBeLessThan(before.sum)
+  await ok('cancel_order', { p_id: id, p_cancel: false })
+  expect(await state()).toEqual(['unpaid', null])
+  expect(await dayReport(day)).toEqual(before)
+
+  // the kiosk: a wrong PIN changes nothing; today's order by PIN; tomorrow it is the owner's
+  expect(await ok('staff_cancel_order', { p_pin: '0000', p_id: id, p_cancel: true, p_reason: 'mistake' })).toEqual({ status: 'pin' })
+  expect(await state()).toEqual(['unpaid', null])
+  expect(await ok('staff_cancel_order', { p_pin: DEV_PIN, p_id: id, p_cancel: true, p_reason: 'out_of_stock' })).toEqual({ status: 'ok' })
+  expect(await state()).toEqual(['cancelled', 'out_of_stock'])
+  expect(await ok('staff_cancel_order', { p_pin: DEV_PIN, p_id: id, p_cancel: false })).toEqual({ status: 'ok' })
+  now = T0 + 86_400_000
+  await refused('staff_cancel_order', { p_pin: DEV_PIN, p_id: id, p_cancel: true, p_reason: 'mistake' }, 'invalid_input: day')
+  await ok('cancel_order', { p_id: id, p_cancel: true, p_reason: 'mistake' })
+  expect((await journal()).slice(0, 4).map((e) => [e.kind, e.ref, e.after])).toEqual([
+    ['order', `order:${id}`, { cancelled: true, reason: 'mistake', no: 1 }],
+    ['order', `order:${id}`, { cancelled: false, no: 1, via: 'pin' }],
+    ['order', `order:${id}`, { cancelled: true, reason: 'out_of_stock', no: 1, via: 'pin' }],
+    ['order', `order:${id}`, { cancelled: false, no: 1 }],
+  ])
+})
+
 it('the seed lies on the clock\'s business day, so a dev clock set to another day still shows it', async () => {
   const later = T0 + 3 * 86_400_000
   const moved = createFakeDb({ delay: 0, clock: () => later })

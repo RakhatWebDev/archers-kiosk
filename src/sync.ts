@@ -236,13 +236,22 @@ export function accept(o: { id?: string; lines: CartLine[]; name: string; here: 
   return args.p_id
 }
 
+/** Order `id` still waits in the outbox (no answer from the server yet). Storage blocked: false, the server tells. */
+export function queued(id: string): boolean {
+  try {
+    return readOutbox().some((j) => j.fn === 'place_order' && j.args.p_id === id)
+  } catch {
+    return false
+  }
+}
+
 /**
  * A staff screen write, PIN included: the server's own answer ('ok', 'pin' = wrong PIN, 'pin_locked'), 'offline' (no
  * answer, or the request never reached it) or 'error' (refused, or an answer this build does not know). Never queued:
  * a stop-list switch or «Закрыть сейчас» that did not happen must say so at once. An 'ok' re-reads the menu.
  */
 export type StaffAnswer = 'ok' | 'pin' | 'pin_locked' | 'offline' | 'error'
-export async function staffCall(fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>): Promise<StaffAnswer> {
+export async function staffCall(fn: 'staff_set_available' | 'staff_set_override' | 'staff_cancel_order', args: Record<string, unknown>): Promise<StaffAnswer> {
   const r = import.meta.env.DEV && location.hash === '#/dev-kiosk'
     ? await (await import('./dev/fakeDb')).devDb().rpc(fn, args)
     : await guarded(() => supabase.rpc(fn, args))

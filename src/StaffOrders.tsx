@@ -1,10 +1,11 @@
 // «Последние заказы»: the first tab of the staff screen (Staff.tsx, behind the PIN). It lists today's orders on this
-// iPad with their status and number, shows each one as the barista card, and «Принять» sends a missed one down the real
-// accept path. Also the barista card itself (<Receipt>), shared with the Show. Port of prototype/motion/core/orders.js.
+// iPad with their status and number, shows each one as the barista card, «Принять» sends a missed one down the real
+// accept path, and «Отменить заказ» / «Вернуть заказ» take an accepted one out of the day's sums and back. Also the
+// barista card itself (<Receipt>), shared with the Show. Port of prototype/motion/core/orders.js.
 import { useState, type ReactNode } from 'react'
 import { almaty } from './discount'
 import { tenge } from './data'
-import { ORDERS_MAX, STATUS_RU, fullTotal, list, type Entry, type OrderLine, type Status } from './orders'
+import { CANCEL_REASONS, ORDERS_MAX, STATUS_RU, fullTotal, list, type CancelReason, type Entry, type OrderLine, type Status } from './orders'
 
 /**
  * The barista card: Russian, big enough to read with the tablet turned at arm's length. children: under the total.
@@ -75,6 +76,7 @@ const NOTE: Record<Status, string> = {
   accepted: 'Бариста принял этот заказ.',
   missed: 'Бариста не принял этот заказ. Проверьте, готовится ли он.',
   changed: 'Гость вернулся и изменил этот заказ. Изменённый заказ — отдельной строкой.',
+  cancelled: 'Заказ отменён — в отчёт и итоги дня не входит.',
 }
 const what = (o: Entry) => o.lines.slice(0, 2).map((l) => l.name).join(', ') + (o.lines.length > 2 ? ` +${o.lines.length - 2}` : '')
 // one rule for the row and the detail's label: the number, then the name; «Без имени» only when there is neither
@@ -88,16 +90,31 @@ const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STA
 
 /**
  * The tab's body inside the staff screen (its .ord column). onAccept(entry) sends the order and returns null, or an
- * error text when it could not be sent (the entry then stays as it was). An open order covers the whole screen.
+ * error text when it could not be sent (the entry then stays as it was). onCancel(entry, cancel, reason) asks the
+ * server to cancel (true) or put back (false) an accepted order: null when done, else the error text. An open order
+ * covers the whole screen.
  */
-export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (e: Entry) => string | null }) {
+export function Orders({ onClose, onAccept, onCancel }: {
+  onClose: () => void; onAccept: (e: Entry) => string | null; onCancel: (e: Entry, cancel: boolean, reason?: CancelReason) => Promise<string | null>
+}) {
   const [, redraw] = useState(0)
   const [openId, setOpenId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)   // «Отменить заказ» opened its reasons
+  const [busy, setBusy] = useState(false)       // a cancel or a restore is on its way: one at a time
   const all = list()
   const missed = all.filter((o) => o.status === 'missed').length
   const o = openId ? all.find((x) => x.id === openId) : undefined
-  const show = (id: string | null) => { setOpenId(id); setError(null) }
+  const show = (id: string | null) => { setOpenId(id); setError(null); setAsking(false) }
+  async function cancel(x: Entry, yes: boolean, reason?: CancelReason) {
+    setBusy(true)
+    const e = await onCancel(x, yes, reason)
+    setBusy(false)
+    setError(e)
+    if (!e) setAsking(false)
+    redraw((n) => n + 1)
+  }
+  const big = 'w-full min-h-18 text-2xl'
   return (
     <>
       <p className="ord-sub stf-pad">
@@ -106,7 +123,7 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
       <ul className="ord-list">
         {all.length ? all.map((x) => (
           <li key={x.id}>
-            <button className="ord-row" onClick={() => show(x.id)}>
+            <button className={`ord-row${x.status === 'cancelled' ? ' is-cancelled' : ''}`} onClick={() => show(x.id)}>
               <span className="ord-time">{almaty(x.at).hm}</span>
               <span className="ord-who">
                 <b><Who o={x} /></b>
@@ -134,10 +151,23 @@ export function Orders({ onClose, onAccept }: { onClose: () => void; onAccept: (
             <Receipt e={o}>
               <p className="barista-only">{NOTE[o.status]}</p>
               {error && <p role="alert" className="text-primary font-semibold text-center mt-2">{error}</p>}
-              {o.status !== 'accepted' && (
+              {o.status !== 'accepted' && o.status !== 'cancelled' && (
                 <button className="btn-primary w-full min-h-18 text-2xl mt-2" onClick={() => { setError(onAccept(o)); redraw((n) => n + 1) }}>
                   Принять
                 </button>
+              )}
+              {o.status === 'accepted' && (asking ? (
+                <div role="group" aria-label="Причина отмены" className="grid gap-3 mt-2">
+                  {(Object.keys(CANCEL_REASONS) as CancelReason[]).map((k) => (
+                    <button key={k} className={`btn-outline ${big}`} disabled={busy} onClick={() => void cancel(o, true, k)}>{CANCEL_REASONS[k].label}</button>
+                  ))}
+                  <button className={`btn-primary ${big}`} disabled={busy} onClick={() => { setAsking(false); setError(null) }}>Не отменять</button>
+                </div>
+              ) : (
+                <button className={`btn-outline ${big} mt-2`} disabled={busy} onClick={() => { setAsking(true); setError(null) }}>Отменить заказ</button>
+              ))}
+              {o.status === 'cancelled' && (
+                <button className={`btn-primary ${big} mt-2`} disabled={busy} onClick={() => void cancel(o, false)}>Вернуть заказ</button>
               )}
             </Receipt>
           </div>

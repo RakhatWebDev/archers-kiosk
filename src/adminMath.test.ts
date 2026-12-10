@@ -55,7 +55,7 @@ it('report counts, sums, averages and ranks the top five', () => {
     o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
     o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
   ])).toEqual({
-    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0,
+    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0,
     top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
   })
 })
@@ -67,7 +67,7 @@ it('report groups by product, keeps the first title and rounds the average', () 
 })
 
 it('an empty day reports zeros', () => {
-  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0 })
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0 })
 })
 
 it('report adds the discounts, the price mismatches and the unaccepted Shows', () => {
@@ -87,6 +87,17 @@ it('report adds the discounts, the price mismatches and the unaccepted Shows', (
   ])
   // 1290 −15% = 1096.5 → 1090: 200 off
   expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3 })
+})
+
+it('report leaves a cancelled order out of every sum; it still was accepted and stored', () => {
+  const rows = [
+    { id: 'a', total: 1110, status: 'unpaid', price_mismatch: false, order_items: [{ product_id: 'latte', title: 'Латте', qty: 1, base_price: 1390, discount_pct: 20 }] },
+    { id: 'b', total: 2580, status: 'cancelled', price_mismatch: true, order_items: [{ product_id: 'raf', title: 'Раф', qty: 2, base_price: 1590, discount_pct: 20 }] },
+  ]
+  expect(report(rows, [{ order_id: 'b' }], [{ order_id: 'b' }])).toEqual({
+    count: 1, sum: 1110, avg: 1110, top: [{ title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
+    notAccepted: 0, notSaved: 0, cancelled: 1,
+  })
 })
 
 it('report counts the refused orders once per id, less the ones stored that day or since', () => {
@@ -373,6 +384,13 @@ it('journal: stop-list through the PIN, PIN and Telegram (no «Вернуть» 
   expect(eventText(ev('healthcheck', 'healthcheck_url', true, true), menu, rows)).toBe('Сторож: адрес заменили')
   expect(eventText(ev('healthcheck', 'healthcheck_url', true, false), menu, rows)).toBe('Сторож: адрес убрали')
   expect(at(ev('healthcheck', 'healthcheck_url', false, true))).toBeNull()
+  // a cancel or a restore (cancel_order, staff_cancel_order): put back in «Отчёт», not here
+  const cancel = ev('order', 'order:00000000-0000-4000-8000-000000000001', null, { cancelled: true, reason: 'no_show', no: 7, via: 'pin' })
+  expect(eventText(cancel, menu, rows)).toBe('Заказ № 7: отменили (гость передумал) · через PIN')
+  expect(eventText(ev('order', 'order:x', null, { cancelled: true, reason: 'out_of_stock', no: 3 }), menu, rows)).toBe('Заказ № 3: отменили (закончился напиток)')
+  expect(eventText(ev('order', 'order:x', null, { cancelled: true, reason: 'toString', no: 3 }), menu, rows)).toBe('Заказ № 3: отменили')
+  expect(eventText(ev('order', 'order:x', null, { cancelled: false, no: 12 }), menu, rows)).toBe('Заказ № 12: вернули')
+  expect(at(cancel)).toBeNull()
   // the old «Пауза» reads the old setting only
   expect(revertPlan(ev('pause', 'kiosk_paused', null, true), currentOf(ev('pause', 'kiosk_paused', null, true), menu, true, rows), AT(7, 10)))
     .toMatchObject({ fn: 'set_paused', args: { p_paused: false } })

@@ -564,6 +564,9 @@ h1, h2 { text-wrap: balance; }
 .ord-chip.is-accepted { background: color-mix(in oklab, var(--color-ink) 8%, transparent); color: var(--color-muted); }
 .ord-chip.is-missed { background: var(--color-primary); color: var(--color-on-primary); }
 .ord-chip.is-changed { box-shadow: inset 0 0 0 1.5px var(--line-ctl); color: var(--color-primary); }
+/* cancelled (staff_cancel_order): out of the day's sums, so the chip and the row's sum read struck */
+.ord-chip.is-cancelled { box-shadow: inset 0 0 0 1.5px var(--color-receipt-line); color: var(--color-muted); text-decoration: line-through; }
+.ord-row.is-cancelled .ord-sum { color: var(--color-muted); text-decoration: line-through; }
 .ord-empty { padding: 64px 0; text-align: center; color: var(--color-muted); font-size: 1.25rem; }
 .ord-detail { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 32px 32px; background: var(--color-paper); }
 .ord-top, .ord-card { width: 100%; max-width: 600px; margin: 0 auto; }

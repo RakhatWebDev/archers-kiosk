@@ -1,6 +1,7 @@
 // One guest order through the kiosk, end to end, on the dev server's #/dev-kiosk (the in-memory fake DB): splash →
 // size chip → cart → «Оформить» → details → «Удерживайте, чтобы заказать» (held) → «Бариста: удерживайте» → thank-you → splash, then the
-// fake holds the order once. The offline variant keeps it in the outbox until the browser is back online.
+// fake holds the order once. The offline variant keeps it in the outbox until the browser is back online. Staff cancel
+// an accepted order on the kiosk (PIN) and the owner in #/dev-admin's «Отчёт», and put it back.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { HOLD_DRAW_MS } from '../src/fx/aim'
 import { HOLD_ACCEPT_MS } from '../src/orderFlow'
@@ -9,7 +10,7 @@ const OUTBOX = 'ak.outbox.v1'
 const NOON = new Date('2026-12-08T12:00:00+05:00')   // a Tuesday the sample hours keep open, whatever the real time
 const NAME = 'Ана'
 
-type Row = { id: string; name: string | null }
+type Row = { id: string; name: string | null; status?: string }
 type DevWindow = { akDevDb: () => { from: (t: string) => { select: (c: string) => PromiseLike<{ data: Row[] | null }> } } }
 
 /** The fake DB's orders (src/dev/DevKiosk.tsx puts the fake on window on the dev route). */
@@ -93,6 +94,67 @@ test('an order goes from the splash to the fake DB once', async ({ page }) => {
   expect(await queued(page)).toEqual([])
   await page.clock.fastForward('05:01')   // the next sync tick sends nothing again
   expect(await added(page, before)).toHaveLength(1)
+})
+
+/** The staff screen from the splash: hold the logo, PIN 4321 (fakeDb DEV_PIN). It opens on «Последние заказы». */
+async function openStaff(page: Page) {
+  const logo = page.locator('.hold-target').first()
+  await logo.waitFor()
+  const box = (await logo.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(1_700)
+  await page.mouse.up()
+  for (const d of '4321') await tap(page.getByRole('button', { name: d, exact: true }))
+  await tap(page.getByRole('button', { name: 'Войти', exact: true }))
+}
+
+test('staff cancel an accepted order once the server has it, and put it back', async ({ page, context }) => {
+  test.slow()   // the whole order, the thank-you's wait for the splash, the PIN and two round trips: past 30 s on a slow machine
+  await orderUpToShow(page)
+  const before = await orders(page)
+  await context.setOffline(true)
+  await acceptAsBarista(page)
+  await thanksThenSplash(page)
+  await openStaff(page)
+  await tap(page.locator('.ord-row').filter({ hasText: NAME }))
+  const chip = page.locator('.ord-when .ord-chip')
+  await expect(chip).toHaveText('принят')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  // still in the outbox: nothing on the server to cancel
+  await tap(button('Отменить заказ'))
+  await tap(button('Гость передумал / не оплатил'))
+  await expect(page.getByRole('alert')).toHaveText('Заказ ещё не ушёл на сервер — отменить можно, когда у киоска будет сеть')
+  await expect(chip).toHaveText('принят')
+  await context.setOffline(false)
+  await expect.poll(() => added(page, before)).toHaveLength(1)
+  const [{ id }] = await added(page, before)
+  await tap(button('Гость передумал / не оплатил'))
+  await expect(chip).toHaveText('отменён')
+  await expect(page.getByText('Заказ отменён — в отчёт и итоги дня не входит.')).toBeVisible()
+  const status = () => page.evaluate(async (oid) => ((await (window as unknown as DevWindow).akDevDb().from('orders').select('*')).data ?? [])
+    .find((o) => o.id === oid)?.status, id)
+  expect(await status()).toBe('cancelled')
+  await tap(button('Вернуть заказ'))
+  await expect(chip).toHaveText('принят')
+  expect(await status()).toBe('unpaid')
+  await expect(button('Отменить заказ')).toBeVisible()
+})
+
+test('the owner cancels an order in «Отчёт»: out of the tiles, marked «отменён», and back', async ({ page }) => {
+  await page.clock.install({ time: NOON })
+  await page.goto('/#/dev-admin')
+  const tile = (label: string) => page.locator('.a-tile').filter({ hasText: label })
+  await expect(tile('Принято заказов').locator('.a-tile-val')).toHaveText('3')
+  const row = page.locator('.a-orders li').filter({ hasText: '№ 1 ' })
+  await row.getByRole('button', { name: 'Отменить', exact: true }).click()
+  await row.getByRole('button', { name: 'Гость передумал / не оплатил', exact: true }).click()
+  await expect(tile('Принято заказов').locator('.a-tile-val')).toHaveText('2')
+  await expect(tile('Отменено').locator('.a-tile-val')).toHaveText('1')
+  await expect(row).toContainText('отменён · гость передумал')
+  await row.getByRole('button', { name: 'Вернуть', exact: true }).click()
+  await expect(tile('Принято заказов').locator('.a-tile-val')).toHaveText('3')
+  await expect(tile('Отменено')).toHaveCount(0)
 })
 
 test('a plain tap on «Бариста: удерживайте» accepts nothing; a hold after it accepts once', async ({ page }) => {

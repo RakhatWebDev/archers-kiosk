@@ -1,8 +1,9 @@
 // fake-db-dev-only: an in-memory Supabase stand-in for the offline #/dev-admin and #/dev-kiosk (and tests).
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lt / order / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
-// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql;
-// 20261209000300_quality.sql drops only RPCs the fake never had); and storage.from('menu-photos') with object URLs. A
+// (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
+// 20261210000100_cancel_order.sql; 20261209000300_quality.sql drops only RPCs the fake never had); and
+// storage.from('menu-photos') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
@@ -173,6 +174,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     pin: { pin: DEV_PIN, local: DEV_PIN_LOCAL } as { pin: string; local: typeof DEV_PIN_LOCAL } | null,
     attempts: null as { fails: number; last: number } | null,   // the one kiosk user's wrong PINs
     healthcheck: null as string | null,   // public.healthcheck: the watchdog's ping URL
+    orderEvents: [] as Row[],             // public.order_events: what a restore puts back
   }
   const files: Record<string, string> = {}   // menu-photos path → object URL
 
@@ -255,6 +257,21 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     const x = (list as { id: string; available: boolean }[]).find((y) => y.id === a.p_id) ?? bad('id')
     x.available = a.p_available as boolean
     log('available', `${a.p_kind}:${a.p_id}`, null, via ? { available: a.p_available, via } : a.p_available)
+  }
+
+  // public.write_cancel: cancel (with a reason) or put back an order; through the PIN only an order of today's business day
+  function writeCancel(a: Row, via: 'admin' | 'pin') {
+    if (typeof a.p_cancel !== 'boolean') bad('cancel')
+    if (a.p_cancel && !['no_show', 'out_of_stock', 'mistake'].includes(a.p_reason as string)) bad('reason')
+    const x = st.orders.find((y) => y.id === a.p_id) ?? bad('order')
+    if (via === 'pin' && x.biz_day !== bizDay(clock())) bad('day')
+    if (a.p_cancel === (x.status === 'cancelled')) return   // a repeat changes and logs nothing
+    const back = [...st.orderEvents].reverse().find((e) => e.order_id === x.id && e.to_status === 'cancelled')
+    const to = a.p_cancel ? 'cancelled' : (back?.from_status ?? 'unpaid')
+    st.orderEvents.push({ order_id: x.id, from_status: x.status, to_status: to, note: via })
+    Object.assign(x, { status: to, status_at: at(), cancel_reason: a.p_cancel ? a.p_reason : null })
+    log('order', `order:${x.id}`, null, { cancelled: a.p_cancel, ...(a.p_cancel ? { reason: a.p_reason } : {}), no: x.kiosk_no ?? x.number,
+      ...(via === 'pin' ? { via } : {}) })
   }
 
   const calls: Record<string, (a: Row) => unknown> = {
@@ -599,6 +616,13 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       if (url === st.healthcheck) return
       log('healthcheck', 'healthcheck_url', st.healthcheck !== null, url !== null)
       st.healthcheck = url
+    },
+    // ---- 20261210000100_cancel_order.sql ----
+    cancel_order: (a) => writeCancel(a, 'admin'),
+    staff_cancel_order(a) {
+      const status = staffCheck(a.p_pin)
+      if (status === 'ok') writeCancel(a, 'pin')
+      return { status }
     },
   }
 

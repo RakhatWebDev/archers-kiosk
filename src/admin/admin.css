@@ -383,6 +383,13 @@
 .adm .a-top5 { list-style: none; margin: 0 0 24px; padding: 0; border-radius: var(--a-r-md); background: var(--color-sheet); border: 1px solid var(--a-line); }
 .adm .a-top5 li { padding: 10px 16px; border-top: 1px solid var(--a-line); font-size: 16px; }
 .adm .a-top5 li:first-child { border-top: 0; }
+/* the day's orders: .a-top5's box with .a-log's rows; a cancelled one on the stop-list's ground, its reason in wine */
+.adm .a-orders li { flex-wrap: wrap; }
+.adm .a-orders time { width: 3.2em; }
+.adm .a-orders .a-l-text { min-width: 14em; }   /* the buttons wrap under it on a phone, not squeeze it */
+.adm .a-orders li.is-off { background: var(--a-off-bg); }
+.adm .a-orders .a-why { color: var(--color-primary); font-weight: 600; }
+.adm .a-orders .a-row-acts { margin: 0 0 0 auto; }
 
 /* ---- confirm (a <dialog> in the top layer) ---- */
 .adm .a-ask { margin: auto; border: 0; border-radius: var(--a-r-lg); padding: 22px; width: min(440px, calc(100vw - 32px)); background: var(--color-sheet); color: var(--color-ink); box-shadow: var(--shadow-float); }

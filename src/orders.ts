@@ -11,10 +11,22 @@ export const ORDERS_KEY = 'ak.orders.v1'
 export const ORDERS_MAX = 30
 export const KIOSKNO_KEY = 'ak.kioskno.v1'
 
-export type Status = 'shown' | 'accepted' | 'missed' | 'changed'
-export const STATUS_RU: Record<Status, string> = { shown: 'на экране', accepted: 'принят', missed: 'не принят', changed: 'изменён' }
-// accepted is final; missed and changed can still be accepted by staff
-const NEXT: Record<Status, Status[]> = { shown: ['accepted', 'missed', 'changed'], missed: ['accepted'], changed: ['accepted'], accepted: [] }
+export type Status = 'shown' | 'accepted' | 'missed' | 'changed' | 'cancelled'
+export const STATUS_RU: Record<Status, string> = { shown: 'на экране', accepted: 'принят', missed: 'не принят', changed: 'изменён', cancelled: 'отменён' }
+// missed and changed can still be accepted by staff; an accepted order can be cancelled on the server
+// (staff_cancel_order) and a cancelled one put back, which is 'accepted' again
+const NEXT: Record<Status, Status[]> = {
+  shown: ['accepted', 'missed', 'changed'], missed: ['accepted'], changed: ['accepted'], accepted: ['cancelled'], cancelled: ['accepted'],
+}
+
+/** Why an order was cancelled (orders.cancel_reason): the button on the staff screen and in «Отчёт», and the short
+ *  words of the journal and the report's list. */
+export const CANCEL_REASONS = {
+  no_show: { label: 'Гость передумал / не оплатил', short: 'гость передумал' },
+  out_of_stock: { label: 'Закончился напиток', short: 'закончился напиток' },
+  mistake: { label: 'Ошибка', short: 'ошибка' },
+} as const
+export type CancelReason = keyof typeof CANCEL_REASONS
 
 /**
  * One line of the barista card as it was shown. disc: «1 390 → 1 110 ₸ · скидка 20%» (per cup, size price only).

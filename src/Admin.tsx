@@ -3,7 +3,8 @@ import { supabase } from './lib/supabase'
 import { serverNow, tenge, type CatId, type GroupId, type L, type Menu, type Product } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu, type MenuRows } from './menuRows'
-import { describeRule, discounted, isActive, type Rule } from './discount'
+import { almaty, describeRule, discounted, isActive, type Rule } from './discount'
+import { CANCEL_REASONS, type CancelReason } from './orders'
 import { bigChange, bizDay, dayRange, errText, modChecks, modInput, num, openStatus, parsePrice, refusedToCheck, report, type Call, type NotAccepted, type ReportRow, type SendFailed } from './adminMath'
 import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
 import { Mark } from './Drink'
@@ -721,13 +722,35 @@ function ModForm({ raw, group, groupName, run, ask, onClose }: {
   )
 }
 
-// Orders accepted at the tablet for one business day; all statuses count (nothing changes status any more).
+/** An orders row as the report reads it ('*': kiosk_no, cancel_reason and accepted_at are absent on an old DB). */
+type OrderRow = ReportRow & {
+  id: string; number: number; kiosk_no?: number | null; name: string | null; cancel_reason?: string | null
+  created_at: string; accepted_at?: string | null
+}
+const reasonText = (r: string | null | undefined) => (r && Object.hasOwn(CANCEL_REASONS, r) ? CANCEL_REASONS[r as CancelReason].short : '')
+const whenOf = (o: OrderRow) => Date.parse(o.accepted_at ?? o.created_at)
+
+// Orders accepted at the tablet for one business day, and the list of them: a cancelled one (cancel_order here,
+// staff_cancel_order on the kiosk) counts only in «Отменено» and the list, where «Вернуть» puts it back.
 function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)   // null: today's business day, which rolls over at 05:00
   const day = picked ?? bizDay(serverNow())
-  // unsaved: false when the refused orders could not be read (the tile shows «—»)
-  const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; unsaved?: boolean; error?: string }>()
+  // unsaved: false when the refused orders could not be read (the tile shows «—»); rows: the day's orders, newest first
+  const [got, setGot] = useState<{ day: string; r?: ReturnType<typeof report>; rows?: OrderRow[]; unsaved?: boolean; error?: string }>()
   const [tick, setTick] = useState(0)
+  const [asking, setAsking] = useState<string | null>(null)   // the order whose «Отменить» shows its reasons
+  const [busy, setBusy] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  /** cancel_order: true cancels with a reason, false puts the order back; the report is read again after. */
+  async function cancel(o: OrderRow, yes: boolean, reason?: CancelReason) {
+    setBusy(true)
+    const { error: er } = await db.rpc('cancel_order', { p_id: o.id, p_cancel: yes, p_reason: reason ?? null })
+    setBusy(false)
+    setSaveError(er ? `Не сохранилось: ${errText(er)}` : null)
+    if (er) return
+    setAsking(null)
+    setTick((n) => n + 1)
+  }
   // The owner leaves the tab open on the phone: coming back to it re-reads the numbers.
   useEffect(() => {
     const again = () => document.visibilityState === 'visible' && setTick((n) => n + 1)
@@ -745,19 +768,19 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
       db.from('kiosk_events').select('order_id').eq('kind', 'send_failed').gte('at', from).lt('at', to),
     ]).then(async ([o, ev, sf]) => {
       if (o.error) return live && setGot({ day, error: errText(o.error) })
-      const rows = o.data as ReportRow[]
+      const rows = (o.data as OrderRow[]).sort((a, b) => whenOf(b) - whenOf(a) || b.number - a.number)
       const failed = sf.error ? [] : sf.data as SendFailed[]
       // a refused order the server stored after all, on another day, is not «не сохранён»
       const check = refusedToCheck(rows, failed)
       const st = check.length ? await db.from('orders').select('id').in('id', check) : { data: [], error: null }
       if (!live) return
       // a failed event read only loses its count, never the report
-      setGot({ day, unsaved: !sf.error && !st.error, r: report(rows, ev.error ? [] : ev.data as NotAccepted[], failed,
+      setGot({ day, rows, unsaved: !sf.error && !st.error, r: report(rows, ev.error ? [] : ev.data as NotAccepted[], failed,
         st.error ? [] : (st.data as { id: string }[]).map((x) => x.id)) })
     }).catch((e) => live && setGot({ day, error: errText({ message: String(e) }) }))
     return () => void (live = false)
   }, [db, day, tick])
-  const { r, unsaved, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
+  const { r, rows, unsaved, error } = got?.day === day ? got : {}   // nothing from the previous date while this one loads
 
   const tile = (label: string, value: string, sub?: string) => (
     <div className="a-tile">
@@ -788,13 +811,49 @@ function Report({ db, canDiscount }: { db: Db; canDiscount?: boolean }) {
             {canDiscount && tile('Расхождения цены', String(r.mismatch), 'сумма киоска ≠ сумма сервера')}
             {canDiscount && tile('Не приняты на экране', String(r.notAccepted), 'бариста не принял заказ')}
             {tile('Не сохранены сервером', unsaved ? String(r.notSaved) : '—', 'сервер не принял заказ')}
+            {r.cancelled > 0 && tile('Отменено', String(r.cancelled), 'не входят в суммы')}
           </div>
-          {r.top.length > 0 ? (
+          {r.top.length > 0 && (
             <>
               <h2 className="a-h2">Топ-5 напитков</h2>
               <ol className="a-top5">
                 {r.top.map((t, i) => <li key={i}>{t.title} — {t.qty}</li>)}
               </ol>
+            </>
+          )}
+          {rows?.length ? (
+            <>
+              <h2 className="a-h2">Заказы</h2>
+              {saveError && <p role="alert" className="a-err">{saveError}</p>}
+              <ul className="a-top5 a-log a-orders">
+                {rows.map((o) => {
+                  const off = o.status === 'cancelled'
+                  return (
+                    <li key={o.id} className={off ? 'is-off' : undefined}>
+                      <time dateTime={o.accepted_at ?? o.created_at}>{almaty(whenOf(o)).hm}</time>
+                      <span className="a-l-text">
+                        <b>№ {o.kiosk_no ?? o.number}</b>{o.name ? ` · ${o.name}` : ''} · <span className={off ? 'a-was' : undefined}>{tenge(o.total)}</span>
+                        <span className="a-sub">{o.order_items.map((i) => `${i.qty > 1 ? `${i.qty}× ` : ''}${i.title}`).join(', ')}</span>
+                        {off && <span className="a-sub a-why">отменён{reasonText(o.cancel_reason) && ` · ${reasonText(o.cancel_reason)}`}</span>}
+                      </span>
+                      <span className="a-row-acts">
+                        {off
+                          ? <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={busy} onClick={() => void cancel(o, false)}>Вернуть</button>
+                          : asking === o.id
+                            ? <>
+                                {(Object.keys(CANCEL_REASONS) as CancelReason[]).map((k) => (
+                                  <button key={k} type="button" className="a-btn a-btn-outline a-btn-sm a-btn-danger" disabled={busy}
+                                    onClick={() => void cancel(o, true, k)}>{CANCEL_REASONS[k].label}</button>
+                                ))}
+                                <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={busy} onClick={() => setAsking(null)}>Назад</button>
+                              </>
+                            : <button type="button" className="a-btn a-btn-ghost a-btn-sm a-btn-danger" disabled={busy}
+                                onClick={() => { setAsking(o.id); setSaveError(null) }}>Отменить</button>}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             </>
           ) : <p className="a-empty">{day < bizDay(serverNow()) ? 'Заказов не было' : 'Заказов пока нет'}</p>}
         </>

@@ -65,7 +65,7 @@ it('a stored line may lack its sum (saved before it); a bad sum is refused', () 
   for (const sum of [-1, 1.5, '2780', null]) expect(isEntry({ ...e, lines: [{ ...old, sum }] }), String(sum)).toBe(false)
 })
 
-it('transitions: shown → accepted | missed | changed; missed and changed → accepted; accepted is final', () => {
+it('transitions: shown → accepted | missed | changed; missed and changed → accepted; accepted ⇄ cancelled', () => {
   record(entry({ id: 'a' }))
   expect(mark('a', 'accepted', NOW)).toBe(true)
   expect(mark('a', 'accepted', NOW)).toBe(false) // a repeat
@@ -81,6 +81,16 @@ it('transitions: shown → accepted | missed | changed; missed and changed → a
   expect(mark('nope', 'accepted', NOW)).toBe(false)
   expect(mark(null, 'accepted', NOW)).toBe(false)
   expect(list(NOW).map((o) => [o.id, o.status])).toEqual([['c', 'accepted'], ['b', 'accepted'], ['a', 'accepted']])
+  // staff_cancel_order: an accepted order is cancelled and put back; only an accepted one
+  expect(mark('a', 'cancelled', NOW)).toBe(true)
+  expect(mark('a', 'cancelled', NOW)).toBe(false)
+  expect(mark('a', 'missed', NOW)).toBe(false)
+  expect(isEntry(list(NOW).find((o) => o.id === 'a'))).toBe(true)   // a cancelled entry survives a reload
+  expect(mark('a', 'accepted', NOW)).toBe(true)
+  record(entry({ id: 'd', at: NOW + 3 }))
+  expect(mark('d', 'cancelled', NOW)).toBe(false)   // still on the guest's screen
+  expect(mark('d', 'missed', NOW)).toBe(true)
+  expect(mark('d', 'cancelled', NOW)).toBe(false)
 })
 
 it('a new Show turns an older shown entry into missed; settle() does the same at page load', () => {

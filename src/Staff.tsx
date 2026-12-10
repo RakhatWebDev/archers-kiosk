@@ -8,10 +8,10 @@ import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
 import { closeNow, closeNowForeverWhy, closeNowWarn, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
 import { Orders } from './StaffOrders'
-import { getPinLocal, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
+import { getPinLocal, queued, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
 import { reduced } from './fx/loop'
 import { tooFresh } from './gesture'
-import type { Entry } from './orders'
+import { mark, type CancelReason, type Entry } from './orders'
 
 const PIN_MIN = 4
 const PIN_MAX = 6
@@ -172,6 +172,19 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: Ta
     setMsg((m) => ({ text: r === 'ok' ? done : FAILED[r], ok: r === 'ok', n: (m?.n ?? 0) + 1 }))
     return r === 'ok'
   }
+  /** «Отменить заказ» / «Вернуть заказ»: null when the server took it (the entry follows), else what to say. */
+  async function cancel(o: Entry, yes: boolean, reason?: CancelReason): Promise<string | null> {
+    // place_order has not answered yet: the server has nothing to cancel, and the outbox would still send it
+    if (yes && queued(o.id)) return 'Заказ ещё не ушёл на сервер — отменить можно, когда у киоска будет сеть'
+    const r = await staffCall('staff_cancel_order', { p_pin: pin, p_id: o.id, p_cancel: yes, p_reason: reason ?? null })
+    if (r === 'pin') {
+      onRejected()
+      return null
+    }
+    if (r !== 'ok') return FAILED[r]
+    mark(o.id, yes ? 'cancelled' : 'accepted')
+    return null
+  }
   const pick = (t: Tab) => { setTab(t); setMsg(null) }
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => root.current?.focus(), [])
@@ -185,7 +198,7 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: Ta
       </header>
       {signedOut && <SignedOutNotice className="stf-msg is-alert" />}
       {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
-      {tab === 'orders' && <Orders onClose={onClose} onAccept={onAccept} />}
+      {tab === 'orders' && <Orders onClose={onClose} onAccept={onAccept} onCancel={cancel} />}
       {tab === 'stop' && <StopList busy={busy} save={save} />}
       {tab === 'hours' && <HoursTab status={status} busy={busy} save={save} />}
     </div>

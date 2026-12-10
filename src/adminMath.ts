@@ -4,6 +4,7 @@ import { serverNow, tenge, type L, type Menu } from './data'
 import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
+import { CANCEL_REASONS } from './orders'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -118,7 +119,7 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
 
 export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
-export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; order_items: ReportItem[] }
+export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
 /** A kiosk_events row of kind 'not_accepted'. */
 export type NotAccepted = { order_id: string | null }
 /** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
@@ -131,16 +132,19 @@ export type Report = {
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
   notAccepted: number   // Shows that ended without «Бариста: удерживайте», less those accepted later
   notSaved: number      // orders the server refused (send_failed), less those it stored since
+  cancelled: number     // orders cancelled since (cancel_order, staff_cancel_order): in none of the numbers above
 }
 
 /**
- * Accepted orders, their sum, the average check (null with no orders), the five drinks with the most cups, the
- * discounts given, the price mismatches, the Shows nobody accepted and the orders the server did not store. An
+ * Accepted orders that were not cancelled, their sum, the average check (null with no orders), the five drinks with
+ * the most cups, the discounts given, the price mismatches, the Shows nobody accepted and the orders the server did not store. An
  * unaccepted Show whose order is among the day's orders was accepted later («Последние заказы»), so it does not count;
  * one Show is one order id. A refused order counts once per id, unless it is among the day's orders or `stored` (the
  * ids of those refused that day which the server has stored since, on any day): public.day_summary counts the same.
+ * A cancelled order was still accepted and stored: it counts for those two, in no sum.
  */
-export function report(rows: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
+export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
+  const rows = all.filter((r) => r.status !== 'cancelled')
   const sum = rows.reduce((s, r) => s + r.total, 0)
   const byProduct = new Map<string, { title: string; qty: number }>()
   let discount = 0, discountCups = 0
@@ -155,7 +159,7 @@ export function report(rows: ReportRow[], notAccepted: NotAccepted[] = [], faile
     }
   }
   const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')).slice(0, 5)
-  const ids = new Set(rows.map((r) => r.id))
+  const ids = new Set(all.map((r) => r.id))
   const missed = new Set<string>()
   let anonymous = 0
   for (const e of notAccepted) {
@@ -167,7 +171,7 @@ export function report(rows: ReportRow[], notAccepted: NotAccepted[] = [], faile
   return {
     count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size + anonymous, notSaved: notSaved.size,
+    notAccepted: missed.size + anonymous, notSaved: notSaved.size, cancelled: all.length - rows.length,
   }
 }
 
@@ -300,7 +304,8 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
  * - hours → before; an override → the one before if it is still in force, else none;
- * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again).
+ * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again); order:
+ *   none, «Отчёт» puts a cancelled order back.
  * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
  * back (unknown kind or thing, no before, or the value already is the one it would set). now: overrides end by the clock.
  */
@@ -458,6 +463,13 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
     }
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
+    case 'order': {
+      const no = typeof after?.no === 'number' ? `Заказ № ${after.no}` : 'Заказ'
+      if (after?.cancelled !== true) return `${no}: вернули${via}`
+      const why = typeof after.reason === 'string' && Object.hasOwn(CANCEL_REASONS, after.reason)
+        ? ` (${CANCEL_REASONS[after.reason as keyof typeof CANCEL_REASONS].short})` : ''
+      return `${no}: отменили${why}${via}`
+    }
     case 'healthcheck': return `Сторож: адрес ${e.after !== true ? 'убрали' : e.before === true ? 'заменили' : 'задали'}`
     default: return `${e.kind}: ${e.ref ?? ''}`
   }
