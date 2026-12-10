@@ -796,7 +796,9 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   // changed since, the server keeps that figure and flags price_mismatch (an old server answers price_changed, which
   // the outbox logs). An entry already accepted is not sent again.
   function staffAccept(e: Entry): string | null {
-    if (list().find((x) => x.id === e.id)?.status === 'accepted') return null // the saved history: a double tap sees the first
+    const now = list().find((x) => x.id === e.id)?.status
+    if (now === 'accepted') return null // the saved history: a double tap sees the first
+    if (now === 'cancelled') return 'Заказ отменён — верните его, если гость передумал' // never re-sent as a fresh accept
     const o = { id: e.id, lines: acceptCart(e.cart), name: e.name, here: e.here, note: e.note, total: e.total, no: e.no }
     const block = acceptBlock(o.lines)
     if (block) return block
