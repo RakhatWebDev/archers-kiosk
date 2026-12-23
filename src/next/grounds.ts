@@ -282,4 +282,5 @@ void main(){
   gl_FragColor=vec4(c,1.);
 }`
 
-export const GROUNDS: Record<LookId, string> = { kurak: KURAK, sloi: SLOI, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, stakan: STAKAN, vecher: VECHER }
+/** «Стекло» has none: its studio is a picture (Studio.tsx). */
+export const GROUNDS: Partial<Record<LookId, string>> = { kurak: KURAK, sloi: SLOI, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, stakan: STAKAN, vecher: VECHER }

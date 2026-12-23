@@ -52,6 +52,12 @@ const VECHER: Record<Family, Four> = { // the signboard, the light in the window
   green: ['#123A30', '#C8C24E', '#F6F0BE', '#081C1B'], teal: ['#0D3B4A', '#F0A052', '#EAF2D4', '#061C28'], pink: ['#5E1A3C', '#F58C8E', '#FFE4DA', '#260B1C'],
   lime: ['#2C3F1C', '#D8CC4C', '#FBF6C4', '#121D10'], blue: ['#17305E', '#F2B05E', '#E8EFF2', '#0A152E'], orange: ['#5E1E1C', '#F58A2C', '#FFE0A6', '#260C10'],
 }
+const STEKLO: Record<Family, Four> = { // the wall of the studio, its lit side, the light, the shade the glass is tinted with
+  amber: ['#B8701C', '#EDA03A', '#FFE9C4', '#3A1C08'], red: ['#96202A', '#DE4B46', '#FFDCD2', '#33080C'], terra: ['#A84C28', '#E87F4C', '#FFE2CE', '#34120A'],
+  sand: ['#AC6535', '#EBA262', '#FFEBD6', '#371A0C'], plum: ['#8A2350', '#D94E88', '#FFDCE8', '#300A1C'], cocoa: ['#7C3322', '#CF6242', '#FFE0D0', '#2A0D08'],
+  green: ['#3F7440', '#74BC62', '#EAF5D6', '#0F2712'], teal: ['#1E6E74', '#46B3B3', '#DDF5F0', '#06262A'], pink: ['#B44A68', '#F07E98', '#FFE4E8', '#3C1020'],
+  lime: ['#6F8026', '#B5C944', '#F8F8D2', '#222A08'], blue: ['#33689A', '#62A9E0', '#E2F0FA', '#0B2238'], orange: ['#BC5418', '#F58A3C', '#FFE6CC', '#3A1606'],
+}
 /** What is in the glass, from its top down: foam or crema, then the drink, then what lies at the bottom. */
 const SLOI: Record<string, Four> = {
   espresso: ['#EDBE7A', '#A65A2A', '#5A2A17', '#2B120C'], americano: ['#E39A5C', '#8A3B1E', '#4A1D12', '#210C08'], cappuccino: ['#FBE9D0', '#E8B582', '#A9602F', '#4A1F12'],
@@ -65,7 +71,7 @@ const SLOI: Record<string, Four> = {
   'shake-plombir': ['#FDFBF4', '#E2F0F8', '#B9DAEE', '#6FB0D8'], 'shake-choc': ['#FBE4D3', '#C98A66', '#8A4B34', '#4A2118'], 'shake-straw': ['#FFF0F0', '#FFB9C4', '#F47A95', '#B02C55'], 'shake-banana': ['#FFF9D9', '#FFE88C', '#FFCB45', '#F0992B'],
 }
 const SLOI_CAT: Record<CatId, string> = { coffee: 'latte', hot: 'cocoa', tea: 'tea-kazakh', lemonade: 'lem-raspberry', cold: 'iced-latte', smoothie: 'berry-target', shake: 'shake-straw' }
-const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, stakan: STAKAN, vecher: VECHER }
+const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, stakan: STAKAN, vecher: VECHER, steklo: STEKLO }
 
 type Dyed = Pick<Product, 'id' | 'cat'>
 export const fourOf = (look: LookId, p: Dyed): Four => (look === 'sloi' ? SLOI[p.id] ?? SLOI[SLOI_CAT[p.cat]] ?? SLOI.latte : BY_LOOK[look][OF[p.id] ?? BY_CAT[p.cat] ?? 'terra'])

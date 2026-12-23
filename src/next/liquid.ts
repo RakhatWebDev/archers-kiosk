@@ -17,7 +17,7 @@ export type Liquid = { pour: (four: Four, how?: { fizz?: boolean; mix?: boolean;
 export function liquid(cv: HTMLCanvasElement, look: LookId, four: Four, still: boolean): Liquid {
   // it snows at the shopfront from November to March, as in the street
   const snow = look === 'vecher' && [10, 11, 0, 1, 2].includes(new Date(serverNow()).getMonth())
-  const g = program(cv, GROUNDS[look], false), alive = look === 'sloi' || snow // the drink in the glass and the snow never stand still
+  const ground = GROUNDS[look], g = ground ? program(cv, ground, false) : null, alive = look === 'sloi' || snow // the drink in the glass and the snow never stand still
   cv.style.backgroundColor = four[0]
   if (!g) return { pour: (k) => void (cv.style.backgroundColor = k[0]), place: () => {}, ripple: () => {}, run: () => {}, dispose: () => {} }
   const unit = (k: Four) => k.flatMap(rgb).map((v) => v / 255)

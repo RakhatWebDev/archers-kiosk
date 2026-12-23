@@ -5,6 +5,7 @@ import './next.css'
 import './sloi.css'
 import './vitrina.css'
 import './tamgaly.css'
+import './steklo.css'
 import './svet.css'
 import './stakan.css'
 import './vecher.css'
@@ -37,6 +38,7 @@ import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { draw, nextStep, remember, signById, trail, type Visit } from './signs'
 import { Stage } from './Stage'
+import { stars } from './sets'
 import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
@@ -50,6 +52,8 @@ const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng
 const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
 type Phase = 'splash' | 'recall' | 'menu' | 'drink' | 'order' | 'show' | 'done'
 const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, recall: 2, drink: 3, order: 4, show: 5, done: 6 }
+/** Who takes a turn on the splash: every drink, in «Стекло» the ones photographed for it. */
+const turns = (look: Look) => (look.id === 'steklo' ? stars(parade(PRODUCTS)) : parade(PRODUCTS))
 const NOBODY: Who = { here: null, name: '', note: '' }
 
 export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
@@ -57,7 +61,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const [[phase, was], setNav] = useState<[Phase, Phase]>(['splash', 'splash'])
   const go = useCallback((to: Phase) => setNav(([at, before]) => (at === to ? [at, before] : [to, at])), [])
   const [lang, setLang] = useState<Lang>('ru')
-  const [pid, setPid] = useState(() => parade(PRODUCTS)[0]?.id ?? PRODUCTS[0].id)
+  const [pid, setPid] = useState(() => turns(lookNow())[0]?.id ?? PRODUCTS[0].id)
   const [dir, setDir] = useState(1)
   const [cat, setCat] = useState<CatId>('coffee')
   const [size, setSize] = useState(0)
@@ -158,13 +162,13 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     if (resting) return
     const iv = setInterval(() => {
       setPid((cur) => {
-        const all = parade(PRODUCTS)
+        const all = turns(look)
         return all.length ? all[(all.findIndex((q) => q.id === cur) + 1) % all.length].id : cur
       })
       setDir(1)
     }, PARADE_MS)
     return () => clearInterval(iv)
-  }, [resting])
+  }, [resting, look])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -175,6 +179,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   function reset(why: ExitWhy = 'timeout') {
     leaveTicket(why)
     go('splash')
+    if (look.id === 'steklo') setPid((cur) => (turns(look).some((q) => q.id === cur) ? cur : turns(look)[0]?.id ?? cur))
     setLang('ru')
     setCart([])
     setSize(0)

@@ -6,6 +6,7 @@ import { fit, LINE } from './fit'
 import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
 import { dye, fourOf, inkOn } from './palette'
+import { Studio } from './Studio'
 import { SLOGAN, TX } from './texts'
 
 const HOT = new Set(['coffee', 'hot', 'tea'])
@@ -86,7 +87,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
       {look.id === 'tamgaly' && <><Herd gait={p.id} /><div className="nx-cupbox nx-sunbox"><Sun key={p.id} /></div></>}
       {look.id === 'vecher' && splash && <p className="nx-slogan" lang="kk" aria-hidden="true">{SLOGAN}</p>}
       {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
-      <div ref={cupRef} className="nx-cupbox">
+      <Studio on={look.id === 'steklo'} stack={stack} cupRef={cupRef}>
         {stack.map((s) => (
           <div key={s.n} className={`nx-cup ${s.out ? 'out' : ''}`} style={{ '--dir': s.dir } as CSSProperties}
             onAnimationEnd={(e) => { if (s.out && e.target === e.currentTarget) setStack((a) => a.filter((x) => x.n !== s.n)) }}>
@@ -99,7 +100,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
           </div>
         ))}
         {look.id === 'stakan' && splash && <><Sparks /><b className="nx-label" lang="kk" aria-hidden="true">{TX.tasty.kk}</b></>}
-      </div>
+      </Studio>
     </div>
   )
 }
