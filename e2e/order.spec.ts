@@ -80,6 +80,9 @@ async function orderUpToShow(page: Page) {
 async function thanksThenSplash(page: Page) {
   await expect(page.getByText(`${NAME}, заказ принят`)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Русский' })).toBeVisible({ timeout: 15_000 })
+  // the splash is already there under the thank-you, which closes over it for 520 ms and swallows touches (fx/beans.ts):
+  // a press before it is gone lands on it, not on the splash
+  await expect(page.locator('.m9-beans')).toHaveCount(0)
 }
 
 /** The orders that were not in the fake before. */
