@@ -11,10 +11,13 @@ type Props = {
   onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void; onHigh: (v: boolean) => void
 }
 
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 export const Shelf = memo(function Shelf({ lang, pid, cat, high, counts, onPick, onQuick, onCat, onHigh }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const jump = useRef(0) // a tab's own scroll must not move the tab mark on its way
+  const quiet = useRef(0) // the shelf's own scroll after a drink must not raise the sheet
   const touch = useRef<{ y: number; top: number } | null>(null)
 
   useEffect(() => {
@@ -23,8 +26,22 @@ export const Shelf = memo(function Shelf({ lang, pid, cat, high, counts, onPick,
     if (t && row) row.scrollTo({ left: t.offsetLeft - (row.clientWidth - t.clientWidth) / 2, behavior: 'smooth' })
   }, [cat])
 
+  // a swipe on the stage can bring a drink from another part of the shelf: the shelf follows it and stays low
+  const was = useRef(pid)
+  useEffect(() => {
+    if (was.current === pid) return
+    was.current = pid
+    const el = scroller.current!, tile = el.querySelector<HTMLElement>('.nx-tile.on')
+    if (!tile) return
+    const a = el.getBoundingClientRect(), b = tile.getBoundingClientRect()
+    if (b.top >= a.top && b.top < a.top + 160) return
+    quiet.current = jump.current = performance.now() + 700
+    el.scrollTo({ top: el.scrollTop + b.top - a.top - 78, behavior: calm() ? 'auto' : 'smooth' })
+  }, [pid])
+
   const spy = () => {
     const el = scroller.current!
+    if (performance.now() < quiet.current) return
     if (el.scrollTop > 24 && !high) onHigh(true)
     if (performance.now() < jump.current) return
     const secs = [...el.querySelectorAll<HTMLElement>('section')]
@@ -36,7 +53,7 @@ export const Shelf = memo(function Shelf({ lang, pid, cat, high, counts, onPick,
     const el = scroller.current!, s = el.querySelector<HTMLElement>(`section[data-cat="${c}"]`)
     if (!s) return
     jump.current = performance.now() + 700
-    el.scrollTo({ top: s.offsetTop - 6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    el.scrollTo({ top: s.offsetTop - 6, behavior: calm() ? 'auto' : 'smooth' })
   }
 
   const now = serverNow()

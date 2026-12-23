@@ -175,7 +175,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   function enter(l: Lang) {
     if (closedNow(getStatus())) return sync()
     setLang(l)
-    setCat(p.cat)
+    setCat(PRODUCTS[0].cat) // the shelf opens at its top
     setSize(0)
     setMods([])
     setPhase('menu')
@@ -184,6 +184,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     pourX.current = px
     setDir(d)
     setPid(q.id)
+    setCat(q.cat)
     setSize(0)
     setMods([])
   }, [])
@@ -192,7 +193,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     if (!on.length) return
     const q = on[(on.findIndex((y) => y.id === p.id) + d + on.length) % on.length]
     show(q, d, d > 0 ? 0.9 : 0.1)
-    setCat(q.cat)
     setPanel(null)
   }
 
@@ -254,7 +254,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   }, [])
   const fromSplash = (l: CartLine[]) => {
     if (l.length) { setCart(l); show(productById[l[0].pid]) }
-    setCat(l.length ? productById[l[0].pid].cat : p.cat)
+    setCat(PRODUCTS[0].cat)
     setPhase('menu')
     setPanel(l.length ? 'order' : null)
   }
