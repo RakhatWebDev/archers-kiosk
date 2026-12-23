@@ -101,6 +101,7 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
 })
 
 test('the splash has one button; the menu pulled down by its head goes back to it', async ({ page }) => {
+  test.slow()                                              // CI draws the rock without a GPU: every change of screen takes seconds
   await expect(page.locator('.nx-intro button, .nx-head button')).toHaveCount(1)
   const pull = async (by: number) => {
     const at = (await page.locator('.nx-grab').boundingBox())!, x = at.x + at.width / 2, y = at.y + 8
