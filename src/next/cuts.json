@@ -1,0 +1,142 @@
+{
+ "americano": {
+  "w": 900,
+  "h": 711
+ },
+ "berry-target": {
+  "w": 605,
+  "h": 814
+ },
+ "bumble": {
+  "w": 430,
+  "h": 900
+ },
+ "cappuccino": {
+  "w": 673,
+  "h": 588
+ },
+ "cocoa": {
+  "w": 763,
+  "h": 726
+ },
+ "espresso": {
+  "w": 900,
+  "h": 829
+ },
+ "espresso-tonic": {
+  "w": 388,
+  "h": 859
+ },
+ "flatwhite": {
+  "w": 580,
+  "h": 552
+ },
+ "frappe": {
+  "w": 289,
+  "h": 635
+ },
+ "glace": {
+  "w": 777,
+  "h": 900
+ },
+ "gluhwein": {
+  "w": 730,
+  "h": 763
+ },
+ "green-arrow": {
+  "w": 431,
+  "h": 768
+ },
+ "hotchoc": {
+  "w": 759,
+  "h": 900
+ },
+ "iced-americano": {
+  "w": 536,
+  "h": 735
+ },
+ "iced-latte": {
+  "w": 509,
+  "h": 669
+ },
+ "iced-matcha": {
+  "w": 312,
+  "h": 609
+ },
+ "iced-urbech": {
+  "w": 518,
+  "h": 546
+ },
+ "latte": {
+  "w": 880,
+  "h": 795
+ },
+ "lem-cherry": {
+  "w": 453,
+  "h": 869
+ },
+ "lem-kiwi": {
+  "w": 569,
+  "h": 732
+ },
+ "lem-raspberry": {
+  "w": 771,
+  "h": 656
+ },
+ "matchalatte": {
+  "w": 896,
+  "h": 900
+ },
+ "mocha": {
+  "w": 499,
+  "h": 845
+ },
+ "raf": {
+  "w": 570,
+  "h": 900
+ },
+ "red-arrow": {
+  "w": 684,
+  "h": 900
+ },
+ "shake-banana": {
+  "w": 291,
+  "h": 900
+ },
+ "shake-choc": {
+  "w": 310,
+  "h": 900
+ },
+ "shake-plombir": {
+  "w": 292,
+  "h": 900
+ },
+ "shake-straw": {
+  "w": 305,
+  "h": 900
+ },
+ "tea-fruit": {
+  "w": 691,
+  "h": 704
+ },
+ "tea-kazakh": {
+  "w": 578,
+  "h": 900
+ },
+ "tea-orange": {
+  "w": 888,
+  "h": 801
+ },
+ "tea-pineapple": {
+  "w": 237,
+  "h": 536
+ },
+ "tea-tashkent": {
+  "w": 745,
+  "h": 690
+ },
+ "tropic-archer": {
+  "w": 355,
+  "h": 471
+ }
+}
