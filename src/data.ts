@@ -363,6 +363,18 @@ export const UI = {
   season: l('Сезон', 'Маусымдық', 'Seasonal'),
   // the menu's ribbon of hit and seasonal drinks (src/ribbon.ts)
   ribbon: l('Хиты и сезонное', 'Хиттер мен маусымдық', 'Hits and seasonal'),
+  // «Мишень вкуса» (src/Taste.tsx): its entry, title and hint, the names on the ring, the result
+  tasteAsk: l('Не знаете, что взять?', 'Не аларыңызды білмейсіз бе?', 'Not sure what to get?'),
+  tasteTitle: l('Мишень вкуса', 'Дәм нысанасы', 'Taste target'),
+  tasteHint: l('Проведите пальцем по мишени и остановитесь на своём вкусе', 'Саусағыңызды нысанамен жүргізіп, өз дәміңізге тоқтаңыз', 'Slide a finger across the target and stop at your taste'),
+  tasteHot: l('Горячее', 'Ыстық', 'Hot'),
+  tasteIced: l('Со льдом', 'Мұзды', 'Iced'),
+  tasteStrong: l('Крепкий кофе', 'Қою кофе', 'Strong coffee'),
+  tasteSweet: l('Сладкое и фруктовое', 'Тәтті әрі жемісті', 'Sweet and fruity'),
+  tasteNear: l('Рядом по вкусу', 'Дәмі жақын', 'Close in taste'),
+  pick: l('Выбрать', 'Таңдау', 'Choose'),
+  // under the cart's lines (src/suggest.ts)
+  moreAsk: l('Добавить что-нибудь ещё?', 'Тағы бірдеңе қосасыз ба?', 'Add something else?'),
   soldOut: l('Сегодня нет', 'Бүгін жоқ', 'Sold out today'),
   checkout: l('Оформить', 'Рәсімдеу', 'Checkout'),
   yourOrder: l('Ваш заказ', 'Сіздің тапсырысыңыз', 'Your order'),

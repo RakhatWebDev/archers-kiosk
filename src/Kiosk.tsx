@@ -15,12 +15,14 @@ import { SignedOutNotice, Staff } from './Staff'
 import { Keyboard } from './Keyboard'
 import { typeChar } from './typeChar'
 import { Morph } from './Morph'
-import { finish } from './fx/textmorph'
 import { tray, type Tray } from './fx/tray'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from './sync'
 import { signedBackIn } from './gate'
 import { HOLD_ACCEPT_MS, acceptId, acceptOrder, holdAction, leaveShow, notAccepted, showNo, type AcceptDeps, type AcceptInput, type ExitWhy } from './orderFlow'
-import { Drink, Mark } from './Drink'
+import { Mark } from './Drink'
+import { Back, Photo, PriceRows, Was } from './parts'
+import { Taste, TasteFace } from './Taste'
+import { suggest } from './suggest'
 import { cannotAdd, chipLabel, defaultMods, quickAdd } from './quickAdd'
 import { ribbonDrinks } from './ribbon'
 import { rubberband, shouldDismiss, tooFresh } from './gesture'
@@ -107,6 +109,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   const [screen, setScreen] = useState<Screen>('splash')
   const [cat, setCat] = useState<CatId>('coffee') // the pressed tab: changes on the touch
   const [shownCat, setShownCat] = useState<CatId>('coffee') // the grid: follows once the old cards have sunk (m2)
+  const [taste, setTaste] = useState<{ x: number; y: number } | null>(null) // «Мишень вкуса» over the menu; where the tap that opened it was
   const [held, setHeld] = useState(false) // m2: the splash stays under the menu's opening circle
   const [cart, setCart] = useState<CartLine[]>([])
   const [open, setOpen] = useState<{ pid: string; size: number } | null>(null)
@@ -303,6 +306,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     setShownCat('coffee')
     clearTimeout(swap.current)
     setHeld(false)
+    setTaste(null)
     resets.current++
     hintDone.current = false
     setHint(false)
@@ -474,8 +478,6 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   function chooseCat(c: CatId, tab: HTMLElement) {
     if (c === curCat.id) return
     setCat(c)
-    // a language morph jumps to its end: the pill measures the final tabs
-    tabRow.current?.querySelectorAll<HTMLElement>('.tab > span, .m2-ghost').forEach(finish)
     tab.scrollIntoView({ inline: 'nearest', block: 'nearest' })
     if (pill.current) movePill(pill.current, tab)
     tint(warm.current, cool.current, c)
@@ -568,10 +570,17 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     const b = photo?.getBoundingClientRect()
     flushSync(() => setOpen({ pid: p.id, size: 0 }))
     const parts = sheetParts()
-    const card = photo?.closest<HTMLElement>('.card, .rib-card')
+    const card = photo?.closest<HTMLElement>('.card, .rib-card, .taste-card')
     if (!photo || !b || !parts || !card) return void fadeSheet(false)
     // m3: the card photo flies into the sheet and the drink's colour pours out of the card
     openMorph(parts, card, photo, { x: b.left, y: b.top, w: b.width, h: b.height }, tintOf(p))
+  }
+
+  /** «Мишень вкуса» opens as a circle from the finger (from the button's middle for a keyboard or VoiceOver). */
+  function openTaste(e: ME<HTMLElement>) {
+    const b = e.currentTarget.getBoundingClientRect()
+    setTaste(e.detail ? { x: e.clientX, y: e.clientY } : { x: b.left + b.width / 2, y: b.top + b.height / 2 })
+    hush()
   }
 
   // ---- m7 ----
@@ -701,7 +710,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
     parts.sheet.classList.add('leaving') // its buttons stop answering
     const cur = open
     const target = cardPhoto.current
-    void closeMorph(parts, target?.closest<HTMLElement>('.card, .rib-card') ?? null, target, tintOf(openP)).then(() => {
+    void closeMorph(parts, target?.closest<HTMLElement>('.card, .rib-card, .taste-card') ?? null, target, tintOf(openP)).then(() => {
       flushSync(() => setOpen((o) => (o === cur ? null : o)))
       if (target?.isConnected) landed(target)
     })
@@ -811,6 +820,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
   }
   const hold = useHold(() => { setStaff(true); hush() })
   const behind = open ? true : undefined // the menu under an open drink sheet
+  const under = open || taste ? true : undefined // …and under «Мишень вкуса», whose cart bar and toast stay live
 
   return (
     <div
@@ -836,19 +846,19 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
           <div ref={warm} aria-hidden="true" className="m2-tint m2-warm" style={{ opacity: TONE[curCat.id]?.[0] ?? 0 }} />
           <div ref={cool} aria-hidden="true" className="m2-tint m2-cool" style={{ opacity: TONE[curCat.id]?.[1] ?? 0 }} />
           {/* the drink sheet open over it: the menu behind is inert (no focus, no screen reader), the sheet is a dialog */}
-          <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2" inert={behind}>
+          <header className="flex items-center justify-between gap-3 px-4 md:px-8 pt-4 pb-2" inert={under}>
             {/* held 1.5 s: the staff PIN pad */}
             <div {...hold} className={`${hold.className} flex items-center gap-2 text-primary`}>
               <Mark className="w-10 md:w-12" />
               {/* on a phone the name gives way to «Начать заново», so the header stays one line */}
-              <span className={`font-display text-xl md:text-2xl whitespace-nowrap ${lines.length > 0 ? 'max-sm:hidden' : ''}`}>Archer's Coffee</span>
+              <span className={`font-display text-lg sm:text-xl md:text-2xl whitespace-nowrap ${lines.length > 0 ? 'max-sm:hidden' : ''}`}>Archer's Coffee</span>
             </div>
             <div className="flex items-center gap-1 md:gap-3">
               {lines.length > 0 && <button onClick={() => setAskClear(true)} className="btn-ghost text-muted whitespace-nowrap"><Morph text={t('restart')} /></button>}
               <LangSwitch lang={lang} onChange={setLang} />
             </div>
           </header>
-          <nav className="no-scrollbar overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')} inert={behind}>
+          <nav className="no-scrollbar overflow-x-auto px-4 md:px-8 py-2 shrink-0" aria-label={t('menu')} inert={under}>
             <div ref={tabRow} className="tabs-row">
               {CATS.map((c) => (
                 <button
@@ -859,29 +869,34 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
                   aria-pressed={curCat.id === c.id}
                   className="tab"
                 >
-                  <Morph text={c.name[lang]} />
+                  <TabFace c={c} lang={lang} />
                 </button>
               ))}
               {/* one wine pill with cream copies of the labels, cut to the pressed tab by clip-path */}
               <div ref={pill} className="m2-pill" aria-hidden="true">
-                {CATS.map((c) => <Morph key={c.id} className="tab m2-ghost" text={c.name[lang]} />)}
+                {CATS.map((c) => <span key={c.id} className="tab m2-ghost"><TabFace c={c} lang={lang} /></span>)}
               </div>
             </div>
           </nav>
           {/* key: a new category starts at the top instead of keeping the old scroll */}
-          <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36" inert={behind}>
+          <main ref={gridEl} key={gridCat.id} className="flex-1 overflow-y-auto px-4 md:px-8 pt-2 pb-36" inert={under}>
             {/* the tab above already shows the category: the heading is for screen readers, the photos start higher */}
             <h1 className="sr-only">{gridCat.name[lang]}</h1>
             {/* the first category only: the menu opens on it, the other tabs go straight to their drinks */}
-            {gridCat.id === CATS[0]?.id && <Ribbon lang={lang} onTap={tap} />}
+            {gridCat.id === CATS[0]?.id && <Ribbon lang={lang} onTap={tap} onTaste={openTaste} />}
             <ul className="grid grid-cols-2 md:grid-cols-3 gap-x-3 gap-y-6 md:gap-x-5 md:gap-y-8">
               {PRODUCTS.filter((p) => p.cat === gridCat.id).map((p) => (
                 <Card key={p.id} p={p} lang={lang} n={inCart(p.id)} onTap={tap} onAdd={quick} onDec={decLast} />
               ))}
+              {/* the empty end of the last row (CSS hides it when the row is full) */}
+              <li className="card taste-cell">
+                <button className="taste-cell-btn" onClick={(e) => openTaste(e)} aria-label={`${t('tasteAsk')} ${t('tasteTitle')}`}><TasteFace lang={lang} /></button>
+              </li>
             </ul>
           </main>
+          {taste && <Taste lang={lang} from={taste} products={PRODUCTS} inert={behind} onPick={tap} onClose={() => { setTaste(null); hush() }} />}
           {lines.length > 0 && (
-            <button onClick={() => go('cart')} className="cart-bar" inert={behind}>
+            <button onClick={() => go('cart', () => setTaste(null))} className="cart-bar" inert={behind}>
               {/* m6: the numbers roll when the drink lands (held until then); a first bar's label shows with it */}
               <span className="cb-l flex items-baseline gap-3" style={barHold?.first ? { opacity: 0 } : undefined}>
                 <span className="cb-count">
@@ -904,7 +919,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
             {added && lines.some((l) => l.key === added.key) && (
               <button
                 onClick={() => { inc(added.key, -1); setAdded(null); hush() }}
-                className="toast toast-in"
+                className={`toast toast-in ${taste ? 'toast-up' : ''}`}
               >
                 {`+ ${added.name[lang]}${added.ml ? ` ${added.ml} ${t('ml')}` : ''} · `}
                 <span className="font-semibold underline underline-offset-4">{t('undo')}</span>
@@ -958,6 +973,7 @@ export default function Kiosk({ signedOut = false }: { signedOut?: boolean }) {
                   />
                 ))}
               </ul>
+              <Suggest lang={lang} lines={lines} onAdd={(p) => { quick(p, 0, null); hush() }} />
             </div>
           </main>
           <footer className="border-t border-line">
@@ -1193,44 +1209,6 @@ type Hold = ReturnType<typeof useHold>
 /** A locked control answers a tap: the line that explains it rises a little and turns wine, then settles (900 ms). */
 function nudge(el: Element | null, still: boolean, color = ['#6E5A5C', '#650103', '#6E5A5C']) {
   el?.animate(still ? { color } : { color, transform: ['none', 'scale(1.08)', 'none'] }, { duration: 900, easing: 'ease-in-out' })
-}
-
-/** The small struck price of «Тихая цена»: .45 opacity, a 1.5 px wine strike. */
-function Was({ n, dot }: { n: number; dot?: boolean }) {
-  return (
-    <span className="was">
-      {dot && <span className="was-dot">·</span>}
-      <span className="old">{tenge(n).slice(0, -2)}<i aria-hidden="true" /></span>
-    </span>
-  )
-}
-
-/** Product photo (photoFiles). `big` (the drink sheet) takes the large file over the cached card file, painted under it,
- *  so the morph never shows a blank frame; a missing file falls back to the next one, then to the vector drink. A new
- *  photo from the editor starts over. */
-function Photo({ p, className = '', big }: { p: Product; className?: string; big?: boolean }) {
-  const files = photoFiles(p, big)
-  const key = files.join()
-  const [failed, setFailed] = useState({ key, n: 0 })
-  const step = failed.key === key ? failed.n : 0
-  if (step >= files.length)
-    return (
-      <div className={`grid place-items-center bg-sheet ${className}`}>
-        <Drink art={p.art} className="h-[82%]" />
-      </div>
-    )
-  return (
-    <img
-      src={files[step]}
-      alt=""
-      loading={big ? 'eager' : 'lazy'}
-      decoding="async"
-      draggable={false}
-      onError={() => setFailed({ key, n: step + 1 })}
-      className={`object-cover ${className}`}
-      style={big ? { backgroundImage: `url("${photoFiles(p)[0]}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
-    />
-  )
 }
 
 /** `closed`: what to say instead of the language buttons (no menu read yet: «order at the counter»; closed by the hours,
@@ -1642,6 +1620,42 @@ function LangSwitch({ lang, onChange }: { lang: Lang; onChange: (l: Lang) => voi
   )
 }
 
+/** A category on the rail: the photo of its first drink a guest can order now, and its name under it. */
+function TabFace({ c, lang }: { c: (typeof CATS)[number]; lang: Lang }) {
+  const own = PRODUCTS.filter((p) => p.cat === c.id)
+  const p = own.find((x) => !x.off) ?? own[0]
+  return (
+    <>
+      <span className="tab-photo" aria-hidden="true">{p && <Photo p={p} className="h-full w-full" />}</span>
+      <span className="tab-name">{c.name[lang]}</span>
+    </>
+  )
+}
+
+/** «Добавить что-нибудь ещё?» under the cart's lines (suggest.ts): one tap adds one cup of the first size. */
+function Suggest({ lang, lines, onAdd }: { lang: Lang; lines: CartLine[]; onAdd: (p: Product) => void }) {
+  const drinks = suggest(PRODUCTS, lines.map((l) => l.pid))
+  if (!drinks.length) return null
+  const now = serverNow()
+  return (
+    <section className="more" aria-labelledby="more-l">
+      <h2 id="more-l" className="ribbon-l !px-0">{UI.moreAsk[lang]}</h2>
+      <ul className="more-row">
+        {drinks.map((p) => (
+          <li key={p.id} className="fade-in">
+            <button className="more-card" onClick={() => onAdd(p)} aria-label={chipLabel(p, 0, lang, now)}>
+              <span className="more-photo"><Photo p={p} className="h-full w-full" /></span>
+              <span className="t-card more-name">{p.name[lang]}</span>
+              <span className="more-price"><PriceRows p={p} i={0} lang={lang} at={now} /></span>
+              <span className="more-plus" aria-hidden="true">+</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 type CardProps = {
   p: Product
   lang: Lang
@@ -1741,17 +1755,19 @@ function Card({ p, lang, n, onTap, onAdd, onDec }: CardProps) {
  * «Хиты и сезонное»: a row of photo cards the finger swipes sideways (native scroll, snapping to a card). A tap opens
  * the drink exactly as its grid card's photo does (onTap: the sheet's flight from this photo, or one cup straight into
  * the cart for a drink without options); a swipe is the browser's scroll, which cancels the pointer, so no click.
- * Derived from the live menu at each render: none when fewer than RIBBON_MIN drinks qualify.
+ * Derived from the live menu at each render: no drinks when fewer than RIBBON_MIN qualify. «Мишень вкуса» always leads.
  */
-function Ribbon({ lang, onTap }: { lang: Lang; onTap: (p: Product, photo: HTMLElement | null) => void }) {
+function Ribbon({ lang, onTap, onTaste }: { lang: Lang; onTap: (p: Product, photo: HTMLElement | null) => void; onTaste: (e: ME<HTMLElement>) => void }) {
   const drinks = ribbonDrinks(PRODUCTS)
-  if (!drinks.length) return null
   const now = serverNow()
   return (
     <section className="ribbon" aria-labelledby="ribbon-l">
-      <p id="ribbon-l" className="ribbon-l">{UI.ribbon[lang]}</p>
+      <p id="ribbon-l" className="ribbon-l">{(drinks.length ? UI.ribbon : UI.tasteAsk)[lang]}</p>
       <ul className="ribbon-row no-scrollbar">
-        {drinks.map((p, i) => <RibbonCard key={p.id} p={p} i={i} lang={lang} at={now} onTap={onTap} />)}
+        <li className="rib-card" style={{ '--i': 0 } as CSSProperties}>
+          <button className="rib-btn taste-entry" onClick={onTaste} aria-label={`${UI.tasteAsk[lang]} ${UI.tasteTitle[lang]}`}><TasteFace lang={lang} /></button>
+        </li>
+        {drinks.map((p, i) => <RibbonCard key={p.id} p={p} i={i + 1} lang={lang} at={now} onTap={onTap} />)}
       </ul>
     </section>
   )
@@ -1791,24 +1807,6 @@ function RibbonCard({ p, i, lang, at, onTap }: { p: Product; i: number; lang: La
         </div>
       </button>
     </li>
-  )
-}
-
-/** A chip's or a size tile's two rows: «350 мл · 1 390» (the old price struck) over «1 110 ₸» in wine when discounted. */
-function PriceRows({ p, i, lang, at, big }: { p: Product; i: number; lang: Lang; at: number; big?: boolean }) {
-  const s = p.sizes[i]
-  const now = sizePrice(p, i, at)
-  const disc = now < s.price
-  return (
-    <>
-      {(s.ml || disc) && (
-        <span className={big ? 'text-lg font-semibold' : 'text-sm text-muted'}>
-          {s.ml ? `${s.ml} ${UI.ml[lang]}` : null}
-          {disc && <Was n={s.price} dot={!!s.ml} />}
-        </span>
-      )}
-      <span className={`tabular-nums ${big ? '' : 'font-semibold'} ${disc ? 'is-disc' : ''}`}>{tenge(now)}</span>
-    </>
   )
 }
 
@@ -1929,18 +1927,6 @@ function Stepper({ value, onDec, onInc, min = 0, max = MAX_QTY }: StepperProps) 
       <Odo className="tabular-nums" value={value} />
       <button onClick={onInc} disabled={value >= max} aria-label="+1">+</button>
     </div>
-  )
-}
-
-/** The one back control: a drawn arrow and the screen it returns to. */
-function Back({ label, onClick, className = '', autoFocus }: { label: string; onClick: () => void; className?: string; autoFocus?: boolean }) {
-  return (
-    <button autoFocus={autoFocus} onClick={onClick} className={`btn-outline btn-back ${className}`}>
-      <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M19 12H5M11 6l-6 6 6 6" />
-      </svg>
-      {label}
-    </button>
   )
 }
 

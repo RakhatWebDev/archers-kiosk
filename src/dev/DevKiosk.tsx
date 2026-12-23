@@ -27,13 +27,13 @@ export default function DevKiosk() {
   return (
     <>
       <Kiosk />
-      <DevBar
+      {!__DEMO__ && <DevBar
         onClock={() => { setClockOffset(devOffset()); sync() }}
         drinks={PRODUCTS.map((p) => ({ id: p.id, name: p.name.ru, off: !!p.off }))}
         onStop={async (id, off) => {
           await devDb().rpc('set_available', { p_kind: 'product', p_id: id, p_available: !off })
           sync()
-        }} />
+        }} />}
     </>
   )
 }

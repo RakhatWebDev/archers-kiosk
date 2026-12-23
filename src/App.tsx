@@ -9,9 +9,10 @@ import { UI } from './data'
 // The admin is its own chunk: the kiosk never downloads it (nor keeps it in the service worker's cache). A failed
 // chunk load (a deploy removed it under an open tab) lands in the ErrorBoundary, which reloads once the page answers.
 const Admin = lazy(() => import('./Admin'))
-// DEV only: the offline routes on the in-memory fake (src/dev). In a build the ternary is false and Vite drops both.
-const DevKiosk = import.meta.env.DEV ? lazy(() => import('./dev/DevKiosk')) : () => null
-const DevAdmin = import.meta.env.DEV ? lazy(() => import('./dev/DevAdmin')) : () => null
+// The offline routes on the in-memory fake (src/dev): the dev server and a demo preview only (__FAKE__, vite.config.ts).
+// In any other build the ternary is false and Vite drops both.
+const DevKiosk = __FAKE__ ? lazy(() => import('./dev/DevKiosk')) : () => null
+const DevAdmin = __FAKE__ ? lazy(() => import('./dev/DevAdmin')) : () => null
 
 // Routes: / kiosk (role kiosk), #/login staff sign-in, #/admin (role admin). Old #/bar and #/demo land on the kiosk.
 export default function App() {
@@ -26,9 +27,9 @@ export default function App() {
     addEventListener('hashchange', f)
     return () => removeEventListener('hashchange', f)
   }, [])
-  // dev server only: headless checks without a session or network
-  if (import.meta.env.DEV && route === '#/dev-kiosk') return <Suspense fallback={<Blank />}><DevKiosk /></Suspense>
-  if (import.meta.env.DEV && route === '#/dev-admin') return <Suspense fallback={<Blank />}><DevAdmin /></Suspense>
+  // dev server and demo preview: headless checks without a session or network
+  if (__FAKE__ && route === '#/dev-kiosk') return <Suspense fallback={<Blank />}><DevKiosk /></Suspense>
+  if (__FAKE__ && route === '#/dev-admin') return <Suspense fallback={<Blank />}><DevAdmin /></Suspense>
   return <Screen g={g} session={session} ranAsKiosk={ranAsKiosk} />
 }
 
