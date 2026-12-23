@@ -30,9 +30,9 @@ async function accepted(page: Page) {
   return sign
 }
 
-test('a new guest orders in six taps; tomorrow the sign repeats it in four', async ({ page }) => {
+test('a new guest orders in six taps; tomorrow the sign repeats it in five', async ({ page }) => {
   test.slow()
-  await btn(page, 'Коснитесь, чтобы заказать').click()                                          // 1
+  await btn(page, 'Заказать').click()                                          // 1
   const before = await orders(page)
   await page.locator('.nx-pick', { hasText: 'Капучино' }).click()                               // 2
   await btn(page, /^В заказ 1/).click()                                                         // 3
@@ -44,19 +44,20 @@ test('a new guest orders in six taps; tomorrow the sign repeats it in four', asy
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
 
   await btn(page, /наступило завтра/).click()
-  await btn(page, /Уже были у нас/).click()                                                     // 1
-  await btn(page, sign).click()                                                                 // 2
-  await page.locator('.nx-found button', { hasText: 'Капучино' }).filter({ hasText: 'вчера' }).first().click() // 3
+  await btn(page, 'Заказать').click()                                                           // 1
+  await btn(page, /Уже были у нас/).click()                                                     // 2
+  await btn(page, sign).click()                                                                 // 3
+  await page.locator('.nx-found button', { hasText: 'Капучино' }).filter({ hasText: 'вчера' }).first().click() // 4
   await expect(page.locator('.nx-lines')).toContainText('Капучино')
   await expect(page.getByRole('button', { name: 'С собой', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await btn(page, /^Заказать/).click()                                                          // 4
+  await btn(page, /^Заказать/).click()                                                          // 5
   expect(await accepted(page)).not.toBe(sign)
   await expect(page.getByText('Визит 2 из 5')).toBeVisible()
 })
 
 test('every step has a way back, and nothing is lost on it', async ({ page }) => {
   test.slow()
-  await btn(page, 'Коснитесь, чтобы заказать').click()
+  await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
   await page.getByRole('button', { name: '60 мл', exact: true }).click()
   await page.getByRole('button', { name: 'Меню', exact: true }).click()                          // left without adding: the order is still empty
@@ -99,19 +100,51 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
   expect(await page.evaluate(() => localStorage.getItem('ak.visits.v3'))).not.toContain('Оля')
 })
 
-test('the look changes on the spot and keeps the order', async ({ page }) => {
-  await btn(page, 'Коснитесь, чтобы заказать').click()
+test('the splash has one button; the menu pulled down by its head goes back to it', async ({ page }) => {
+  await expect(page.locator('.nx-intro button, .nx-head button')).toHaveCount(1)
+  const pull = async (by: number) => {
+    const at = (await page.locator('.nx-grab').boundingBox())!, x = at.x + at.width / 2, y = at.y + 8
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + by, { steps: 6 })
+    await page.waitForTimeout(150)                         // slow enough not to be a flick
+    await page.mouse.up()
+  }
+  const settled = () => page.locator('.nx-sheet').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+  await btn(page, 'Заказать').click()
+  await settled()
+  await expect(btn(page, 'Начать заново')).toHaveCount(0)
+  await pull(30)                                           // too little: the menu comes back up
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+  await settled()
+  await pull(260)
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+
+  await btn(page, 'Заказать').click()
+  await settled()
   await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
-  for (const [name, id] of [['Стакан', 'stakan'], ['Вечер', 'vecher'], ['Тамғалы', 'tamgaly'], ['Құрақ', 'kurak'], ['Слои', 'sloi'], ['Витрина', 'vitrina'], ['Свет', 'svet']]) {
-    await page.getByRole('button', { name, exact: true }).click()
-    await expect(page.locator(`.nx.look-${id}`)).toBeVisible()
-    await expect(page.locator('.nx-tray')).toContainText('650')
-    expect(page.url()).toContain(`look=${id}`)
+  await pull(260)                                          // cups in the order are not thrown away without a word
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await btn(page, 'Продолжить').click()
+  await expect(page.locator('.nx-tray')).toContainText('650')
+  await btn(page, 'На заставку').click()                   // a tap on the handle does the same
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Начать заново' }).click()
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+})
+
+test('the cup never covers the name, in any size', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
+  for (const size of ['30 мл', '60 мл']) {
+    await page.getByRole('button', { name: size, exact: true }).click()
+    await page.waitForTimeout(900)
+    const [name, cup] = await page.evaluate(() => ['.nx-namebox', '.nx-cup:not(.out) .nx-cut'].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((b) => [b.top, b.bottom]))
+    expect(cup[0], size).toBeGreaterThanOrEqual(name[1])
   }
 })
 
 test('the last cup out goes back to the menu', async ({ page }) => {
-  await btn(page, 'Коснитесь, чтобы заказать').click()
+  await btn(page, 'Заказать').click()
   await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
   await page.locator('.nx-tray').click()
   await btn(page, 'Меньше: Эспрессо').click()
@@ -122,9 +155,9 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await page.emulateMedia({ reducedMotion: 'reduce' })     // no drawing loop: the fake clock would run its every frame
   await page.clock.install()
   await page.reload()
-  await btn(page, 'Коснитесь, чтобы заказать').click()
+  await btn(page, 'Заказать').click()
   await page.clock.fastForward(63_000)
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.clock.runFor(17_000)
-  await expect(btn(page, 'Коснитесь, чтобы заказать')).toBeVisible()
+  await expect(btn(page, 'Заказать')).toBeVisible()
 })

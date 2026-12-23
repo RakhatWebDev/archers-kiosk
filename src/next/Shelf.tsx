@@ -10,10 +10,10 @@ import { TX } from './texts'
 
 type Props = {
   lang: Lang; cat: CatId; counts: Record<string, number>; priceSig: string; menu: unknown // priceSig, menu: never read, a change re-renders the list
-  onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void
+  onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void; onDown: () => void // the handle over the tabs: the menu goes down
 }
 
-export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, onCat }: Props) {
+export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, onCat, onDown }: Props) {
   const look = useLook().id
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
@@ -45,6 +45,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
   let nth = 0
   return (
     <>
+      <button type="button" className="nx-grab" aria-label={TX.toSplash[lang]} onClick={onDown} />
       <div ref={tabs} className="nx-tabs">
         {CATS.filter((c) => PRODUCTS.some((p) => p.cat === c.id)).map((c) => (
           <button key={c.id} type="button" aria-pressed={c.id === cat} onClick={() => go(c.id)}>{c.name[lang]}</button>

@@ -8,7 +8,7 @@ import './tamgaly.css'
 import './svet.css'
 import './stakan.css'
 import './vecher.css'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
   PRODUCTS, UI, modById, productById, addLine, cartSums, editLine, fill, pctSignature, pruneCart, room, serverNow, stepLine, tenge, unitPrice,
@@ -29,7 +29,7 @@ import { Options } from './Options'
 import { Order } from './Order'
 import { Back } from './Page'
 import { Behind } from './Behind'
-import { LOOKS, LookCtx, keepLook, lookNow, type Look } from './looks'
+import { LOOKS, LookCtx, compare, keepLook, lookNow, type Look } from './looks'
 import { dye, fourOf, modColor, parade, stir, vars } from './palette'
 import { Motifs } from './Quilt'
 import { Recall } from './Recall'
@@ -45,11 +45,11 @@ const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
 const BYE_MS = 14_000 // after it, back to the splash
 const TICK_MS = 15_000 // discounts and opening hours are looked at this often
-const LANGS: [Lang, string, string][] = [['kk', 'Қазақша', 'Қаз'], ['ru', 'Русский', 'Рус'], ['en', 'English', 'Eng']]
+const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng']]
 
 const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
 type Phase = 'splash' | 'recall' | 'menu' | 'drink' | 'order' | 'show' | 'done'
-const DEPTH: Record<Phase, number> = { splash: 0, recall: 1, menu: 2, drink: 3, order: 4, show: 5, done: 6 }
+const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, recall: 2, drink: 3, order: 4, show: 5, done: 6 }
 const NOBODY: Who = { here: null, name: '', note: '' }
 
 export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
@@ -85,7 +85,8 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const t = (k: keyof typeof UI) => UI[k][lang]
   const x = (k: keyof typeof TX) => TX[k][lang]
 
-  const closed = closedNow(status)
+  const shutNow = () => !onTomorrow && closedNow(getStatus()) // the preview is looked at by night too
+  const closed = !onTomorrow && closedNow(status)
   // a menu re-read may drop the drink on stage: the first one takes its place
   const p = PRODUCTS.find((q) => q.id === pid) ?? PRODUCTS[0]
   const lines = pruneCart(cart)
@@ -219,11 +220,44 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
 
   // ---- the menu and a drink ----
   function enter(l: Lang) {
-    if (closedNow(getStatus())) return sync()
+    if (shutNow()) return sync()
     setLang(l)
     setCat(PRODUCTS[0].cat) // the shelf opens at its top
     go('menu')
   }
+  // The menu lies over the splash and is pulled down by its head: the logo's row, the handle, the tabs. It goes with the finger.
+  const pull = useRef<{ id: number; x: number; y: number; at: number; dy: number; on: boolean } | null>(null)
+  const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head')]
+  const lay = (dy: number | null) => sheets().forEach((el) => { el.style.transition = dy === null ? '' : 'none'; el.style.transform = dy === null ? '' : `translateY(${dy}px)` })
+  function pullDown(e: PE<HTMLElement>) {
+    if (phase !== 'menu' || e.button > 0 || pull.current || !(e.target as HTMLElement).closest('.nx-head, .nx-grab, .nx-tabs')) return
+    pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, dy: 0, on: false }
+  }
+  function pullMove(e: PE<HTMLElement>) {
+    const d = pull.current
+    if (!d || d.id !== e.pointerId) return
+    const dy = e.clientY - d.y
+    if (!d.on) {
+      if (Math.abs(e.clientX - d.x) > 12 && Math.abs(e.clientX - d.x) > dy) return void (pull.current = null) // along the tabs
+      if (dy < 10) return
+      d.on = true
+      e.currentTarget.setPointerCapture(e.pointerId) // a button it began on is not tapped any more
+    }
+    lay(d.dy = Math.max(0, dy))
+  }
+  function pullUp(e: PE<HTMLElement>) {
+    const d = pull.current
+    if (!d || d.id !== e.pointerId) return
+    pull.current = null
+    if (!d.on) return
+    lay(null)
+    if (e.type === 'pointerup' && (d.dy > 120 || (d.dy > 40 && d.dy / (e.timeStamp - d.at) > 0.5))) closeMenu()
+  }
+  /** The splash again and a new order. Cups already in it are asked about first. */
+  const closeMenu = () => (lines.length ? setAsk(true) : reset('new_order'))
+  const closeRef = useRef(closeMenu)
+  useEffect(() => void (closeRef.current = closeMenu))
+  const onDown = useCallback(() => closeRef.current(), [])
   const show = useCallback((q: Product, d = 1) => {
     setDir(d)
     setPid(q.id)
@@ -342,18 +376,19 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const modal = idle !== null || ask
   const back = DEPTH[phase] < DEPTH[was]
   const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
+  const strips = !!onTomorrow && compare()
   return (
     <LookCtx value={look}>
-    {onTomorrow && (
+    {strips && (
       <div ref={strip} className="nx-looks" role="group" aria-label="Вариант киоска, только в превью">
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${onTomorrow ? 'demo' : ''} is-${phase} was-${was}`} style={vars(four)}
+    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} is-${phase} was-${was}`} style={vars(four)}
       onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
-      <div className="nx-scene" inert={modal || !scene || undefined}>
+      <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
@@ -362,8 +397,8 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
-              {phase === 'menu' && <button type="button" className="nx-chip" onClick={() => (lines.length ? setAsk(true) : reset('new_order'))}>{t('restart')}</button>}
-              <div className="nx-langs">{LANGS.map(([c, , s]) => <button key={c} type="button" lang={c} aria-pressed={c === lang} onClick={() => setLang(c)}>{s}</button>)}</div>
+              {phase === 'menu' && !lines.length && <button type="button" className="nx-chip" onClick={() => go('recall')}>{x('wasHere')}</button>}
+              <div className="nx-langs">{LANGS.map(([c, s]) => <button key={c} type="button" lang={c} aria-pressed={c === lang} onClick={() => setLang(c)}>{s}</button>)}</div>
             </>
           )}
         </header>
@@ -373,17 +408,13 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
             {closed ? (
               <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
             ) : (
-              <>
-                <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.touch.ru}</span></button>
-                <button type="button" className="nx-was" onClick={() => go('recall')}>{TX.wasHere.ru}</button>
-                <div className="nx-start">{LANGS.map(([c, name]) => <button key={c} type="button" lang={c} onClick={() => enter(c)}>{name}</button>)}</div>
-              </>
+              <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.order.ru}</span></button>
             )}
           </div>
         )}
 
         <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
-          <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} />
+          <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} onDown={onDown} />
           <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
             {lines.length ? (
               <>
@@ -399,7 +430,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
 
       <div className="nx-steps" inert={modal || undefined}>
         {phase === 'recall' && (
-          <Recall lang={lang} onClose={() => go('splash')} priceOf={(v) => cartSums(again(v)).total} onAgain={orderAgain} />
+          <Recall lang={lang} onClose={() => go('menu')} priceOf={(v) => cartSums(again(v)).total} onAgain={orderAgain} />
         )}
         {phase === 'order' && lines.length > 0 && (
           <Order lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} who={who} back={back} onBack={() => go('menu')} onPlace={place}

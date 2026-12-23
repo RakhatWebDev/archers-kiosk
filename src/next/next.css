@@ -129,7 +129,10 @@
 /* ---- the menu: one quilt, a drink a patch ---- */
 .nx-sheet { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; top: var(--head); display: flex; flex-direction: column; background: var(--plain), var(--paper); transition: transform .6s var(--out); }
 .nx-sheet::before { content: ""; flex: none; height: 28px; background: var(--tri); }
-.is-splash .nx-sheet, .is-recall .nx-sheet, .is-drink .nx-sheet { transform: translateY(105%); }
+.is-splash .nx-sheet, .is-drink .nx-sheet { transform: translateY(105%); }
+/* the menu's head: the menu is pulled down by it, back to the splash */
+.nx-head { transition: transform .6s var(--out); } .is-menu .nx-head { pointer-events: auto; touch-action: none; } .nx-tabs { touch-action: pan-x; }
+.nx .nx-grab { flex: none; height: 26px; margin-bottom: -10px; background: none; touch-action: none; display: grid; place-items: center; } .nx-grab::after { content: ""; width: 64px; height: 6px; border-radius: 3px; background: currentColor; opacity: .3; }
 .is-menu:is(.was-order, .was-recall) .nx-sheet { animation: nx-from-left .42s var(--out); }
 .nx-tabs { position: relative; flex: none; display: flex; gap: 4px; padding: 14px var(--pad) 12px; overflow-x: auto; scrollbar-width: none; }
 .nx :is(.nx-tabs, .nx-scroll, .nx-optbody, .nx-signs)::-webkit-scrollbar { display: none; }
@@ -376,6 +379,6 @@
 @media (max-width: 639.98px) and (max-height: 840px) {
   .is-splash .nx-cupbox { top: 30%; bottom: 236px; } .nx-cta { min-height: 62px; } .nx-was { min-height: 48px; } .nx-start button { min-height: 46px; }
   .nx-opts { max-height: 56dvh; } .nx-desc { display: none; } .nx:not(.is-splash) .nx-namebox { top: 64px; height: 22%; } .nx:not(.is-splash) .nx-cupbox { top: 47%; bottom: 10px; }
-  .nx.demo .nx-show { --d: min(46vw, 20dvh); } .nx-sign-is { margin-top: 10px; min-height: 50px; } .look-kurak .nx-sign-is { margin-top: 26px; } .nx-sign-is b { font-size: 28px; } .nx.demo .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
-  .nx-ticket ul { margin: 8px 0; padding: 8px 0; } .nx-hold { min-height: 58px; } .nx.demo .nx-show.ok { --d: min(40vw, 15dvh); } .nx-day > svg { display: none; } .nx-day p { font-size: 15px; }
+  .nx .nx-show { --d: min(46vw, 20dvh); } .nx-sign-is { margin-top: 10px; min-height: 50px; } .look-kurak .nx-sign-is { margin-top: 26px; } .nx-sign-is b { font-size: 28px; } .nx .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
+  .nx-ticket ul { margin: 8px 0; padding: 8px 0; } .nx-hold { min-height: 58px; } .nx .nx-show.ok { --d: min(40vw, 15dvh); } .nx-day > svg { display: none; } .nx-day p { font-size: 15px; }
 }

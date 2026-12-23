@@ -19,9 +19,26 @@ const Layers = () => (
   </svg>
 )
 
+/** The sun of the rock: a pale pecked disc with dots and rays, every edge a little off, as a stone leaves it. A cup of any
+ *  colour stands out against it («Тамғалы»). */
+const wob = (i: number, k: number) => ((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1) // the same crooked line every time
+const ring = (n: number, r: number, off: number, k: number) => Array.from({ length: n }, (_, i) => {
+  const a = (i / n) * Math.PI * 2, q = r + wob(i, k) * off
+  return [Math.cos(a) * q, Math.sin(a) * q].map((v) => v.toFixed(1)).join(' ')
+})
+const DISC = `M${ring(72, 73, 1.1, 1).join('L')}z`
+const DOTS = ring(30, 80.5, 0.7, 2).map((c) => `M${c}h.01`).join('')
+const RAYS = Array.from({ length: 30 }, (_, i) => {
+  const a = ((i + 0.5) / 30) * Math.PI * 2, from = 80, to = (i % 2 ? 91 : 97) + wob(i, 3) * 2
+  return `M${(Math.cos(a) * from).toFixed(1)} ${(Math.sin(a) * from).toFixed(1)}L${(Math.cos(a) * to).toFixed(1)} ${(Math.sin(a) * to).toFixed(1)}`
+}).join('')
+export const Sun = () => (
+  <svg className="nx-sun" viewBox="-100 -100 200 200" aria-hidden="true"><path className="disc" d={DISC} /><g><path className="dots" d={DOTS} /><path className="rays" d={RAYS} /></g></svg>
+)
+
 export function Behind({ cat }: { cat: CatId }) {
   const look = useLook().id
-  return look === 'kurak' ? <Block cat={cat} /> : look === 'sloi' ? <Layers /> : null
+  return look === 'kurak' ? <Block cat={cat} /> : look === 'sloi' ? <Layers /> : look === 'tamgaly' ? <Sun /> : null
 }
 
 /** The shop's round sign, with the cup where the drawing is: a ring of dark lacquer with the light behind it («Свет»), or

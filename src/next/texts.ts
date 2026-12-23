@@ -9,7 +9,7 @@ export const SLOGAN = 'Мергендік пен кофенің тоғысқан
 export const TX = {
   tasty: l('Очень вкусно!', 'Өте дәмді!', 'So good!'),
   thanks: l('Спасибо!', 'Рақмет!', 'Thank you!'),
-  touch: l('Коснитесь, чтобы заказать', 'Тапсырыс беру үшін түртіңіз', 'Touch to order'),
+  toSplash: l('На заставку', 'Басты экранға', 'To the start'), // the handle of the menu: a pull or a tap
   wasHere: l('Уже были у нас?', 'Бізде болдыңыз ба?', 'Been here before?'),
   add: l('В заказ', 'Қосу', 'Add'),
   change: l('Изменить', 'Өзгерту', 'Change'),

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { Lang, Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
-import { Herd, Ring, Sparks } from './Behind'
+import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
 import { dye, fourOf, inkOn } from './palette'
 import { SLOGAN, TX } from './texts'
@@ -65,7 +65,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) onTap()
   }
 
-  const grow = p.sizes.length > 1 ? 0.93 + (0.09 * size) / (p.sizes.length - 1) : 1
+  const grow = p.sizes.length > 1 ? 0.86 + (0.14 * size) / (p.sizes.length - 1) : 1 // never past its box: the name above stays whole
   return (
     <div className="nx-stage" style={dye(look.id, p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
       <div ref={box} className="nx-namebox" aria-hidden="true">
@@ -83,7 +83,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
           )
         })}
       </div>
-      {look.id === 'tamgaly' && <Herd gait={p.id} />}
+      {look.id === 'tamgaly' && <><Herd gait={p.id} /><div className="nx-cupbox nx-sunbox"><Sun key={p.id} /></div></>}
       {look.id === 'vecher' && splash && <p className="nx-slogan" lang="kk" aria-hidden="true">{SLOGAN}</p>}
       {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
       <div ref={cupRef} className="nx-cupbox">

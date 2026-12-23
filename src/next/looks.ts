@@ -1,4 +1,5 @@
-// The looks of the preview, side by side: one kiosk, the same screens and taps, seven characters. A look is a class on the
+// The looks of the preview. Rakhat works on with «Тамғалы» (2026-12-24), so it opens by itself; the others wait behind ?look=, with
+// a strip to switch them behind ?looks. They were made as: one kiosk, the same screens and taps, seven characters. A look is a class on the
 // root (next.css is «Құрақ» and the layout; the others have a file each), a face for the big words, colours
 // (palette.ts), a moving ground (grounds.ts) and what stands behind a drink (Behind.tsx).
 import { createContext, useContext } from 'react'
@@ -16,12 +17,14 @@ export const LOOKS = [
 export type Look = (typeof LOOKS)[number]
 export type LookId = Look['id']
 
+const MAIN = LOOKS.find((l) => l.id === 'tamgaly')!
 /** The look in the address (?look=sloi), so a link opens the same one. */
-export const lookNow = (): Look => LOOKS.find((l) => l.id === new URLSearchParams(location.search).get('look')) ?? LOOKS[0]
+export const lookNow = (): Look => LOOKS.find((l) => l.id === new URLSearchParams(location.search).get('look')) ?? MAIN
+export const compare = () => new URLSearchParams(location.search).has('looks')
 export function keepLook(id: LookId) {
   const u = new URL(location.href)
   u.searchParams.set('look', id)
   history.replaceState(history.state, '', u)
 }
-export const LookCtx = createContext<Look>(LOOKS[0])
+export const LookCtx = createContext<Look>(MAIN)
 export const useLook = () => useContext(LookCtx)
