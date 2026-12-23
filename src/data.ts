@@ -363,6 +363,8 @@ export const UI = {
   season: l('Сезон', 'Маусымдық', 'Seasonal'),
   // the menu's ribbon of hit and seasonal drinks (src/ribbon.ts)
   ribbon: l('Хиты и сезонное', 'Хиттер мен маусымдық', 'Hits and seasonal'),
+  // under the cart's lines (src/suggest.ts)
+  moreAsk: l('Добавить что-нибудь ещё?', 'Тағы бірдеңе қосасыз ба?', 'Add something else?'),
   soldOut: l('Сегодня нет', 'Бүгін жоқ', 'Sold out today'),
   checkout: l('Оформить', 'Рәсімдеу', 'Checkout'),
   yourOrder: l('Ваш заказ', 'Сіздің тапсырысыңыз', 'Your order'),

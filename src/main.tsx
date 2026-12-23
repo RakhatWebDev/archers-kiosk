@@ -4,6 +4,9 @@ import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { reportError } from './sync'
+import { startDemo } from './dev/demo'
+
+if (__DEMO__) startDemo()
 
 addEventListener('error', (e) => reportError(e.error ?? e.message, 'window'))
 addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'))

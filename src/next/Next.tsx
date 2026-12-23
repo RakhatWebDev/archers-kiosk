@@ -1,0 +1,396 @@
+// «Чашка дня»: the new kiosk concept, previewed at #/dev-kiosk of a demo build (src/dev/DevKiosk.tsx). The working
+// kiosk is Kiosk.tsx; App.tsx never mounts this one. Prices, the cart, the stop-list, the hours and the outbox are the
+// working kiosk's own modules: only the guest's way through them is new.
+import './next.css'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  PRODUCTS, UI, modById, productById, addLine, cartSums, editLine, fill, pctSignature, pruneCart, room, serverNow, stepLine, tenge, unitPrice,
+  lineOff, type CartLine, type CatId, type Lang, type Product,
+} from '../data'
+import { bizDay } from '../discount'
+import { closedLines, closedNow } from '../closed'
+import { acceptOrder, notAccepted, showNo, type AcceptDeps, type ExitWhy } from '../orderFlow'
+import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '../orders'
+import { uuid } from '../outbox'
+import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
+import { reduced } from '../fx/loop'
+import { Cut, SignArt } from './Cut'
+import { Details, type Who } from './Details'
+import { Done } from './Done'
+import { drip, toss } from './flights'
+import { liquid, type Liquid } from './liquid'
+import { Options } from './Options'
+import { Order } from './Order'
+import { Back } from './Page'
+import { colorOf, inkOn, modColor, parade } from './palette'
+import { Recall } from './Recall'
+import { Shelf } from './Shelf'
+import { draw, nextTrail, remember, signById, type Visit } from './signs'
+import { Stage } from './Stage'
+import { TX } from './texts'
+import { Ticket } from './Ticket'
+
+const PARADE_MS = 4600 // a drink's turn on the splash
+const IDLE_MS = 60_000
+const IDLE_COUNT = 15
+const SHOW_MS = 120_000 // the ticket without the barista's hold
+const BYE_MS = 14_000 // after it, back to the splash
+const TICK_MS = 15_000 // discounts and opening hours are looked at this often
+const LANGS: [Lang, string, string][] = [['kk', 'Қазақша', 'Қаз'], ['ru', 'Русский', 'Рус'], ['en', 'English', 'Eng']]
+
+const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
+type Phase = 'splash' | 'recall' | 'menu' | 'drink' | 'order' | 'details' | 'show' | 'done'
+const DEPTH: Record<Phase, number> = { splash: 0, recall: 1, menu: 2, drink: 3, order: 4, details: 5, show: 6, done: 7 }
+const NOBODY: Who = { here: null, name: '', note: '' }
+const fizzy = (p: Product) => p.cat === 'lemonade' || p.cat === 'cold'
+
+export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
+  const status = useSyncExternalStore(subscribe, getStatus)
+  const [[phase, was], setNav] = useState<[Phase, Phase]>(['splash', 'splash'])
+  const go = useCallback((to: Phase) => setNav(([at, before]) => (at === to ? [at, before] : [to, at])), [])
+  const [lang, setLang] = useState<Lang>('ru')
+  const [pid, setPid] = useState(() => parade(PRODUCTS)[0]?.id ?? PRODUCTS[0].id)
+  const [dir, setDir] = useState(1)
+  const [cat, setCat] = useState<CatId>('coffee')
+  const [size, setSize] = useState(0)
+  const [mods, setMods] = useState<string[]>([])
+  const [cart, setCart] = useState<CartLine[]>([])
+  const [editing, setEditing] = useState<string | null>(null) // the order's line open on the drink's screen
+  const [who, setWho] = useState<Who>(NOBODY)
+  const [ask, setAsk] = useState(false) // «Начать заново?»
+  const [from, setFrom] = useState<{ v: Visit; hit: boolean } | null>(null)
+  const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
+  const [failed, setFailed] = useState(false)
+  const [visit, setVisit] = useState<Visit | null>(null) // set by the barista's accept
+  const [idle, setIdle] = useState<number | null>(null)
+  const [priceSig, setPriceSig] = useState(pctSignature)
+  const [, tick] = useState(0)
+  const root = useRef<HTMLDivElement>(null)
+  const cv = useRef<HTMLCanvasElement>(null)
+  const cup = useRef<HTMLDivElement>(null)
+  const fly = useRef<HTMLDivElement>(null)
+  const liq = useRef<Liquid | null>(null)
+  const touched = useRef(0)
+  const opts = useRef<HTMLDivElement>(null)
+  const orderNo = useRef<number | null>(null) // kept through «Изменить заказ»
+  const t = (k: keyof typeof UI) => UI[k][lang]
+  const x = (k: keyof typeof TX) => TX[k][lang]
+
+  const closed = closedNow(status)
+  // a menu re-read may drop the drink on stage: the first one takes its place
+  const p = PRODUCTS.find((q) => q.id === pid) ?? PRODUCTS[0]
+  const lines = pruneCart(cart)
+  if (lines !== cart) setCart(lines)
+  const sums = cartSums(lines)
+  const at = Math.min(size, p.sizes.length - 1)
+  const picked = mods.filter((m) => modById[m] && !modById[m].off && p.mods?.includes(modById[m].group))
+  const price = unitPrice({ pid: p.id, size: at, mods: picked })
+  const left = p.off ? 0 : editing ? 1 : room(lines, p.id, at, picked)
+  const counts = useMemo(() => cart.reduce<Record<string, number>>((s, l) => ({ ...s, [l.pid]: (s[l.pid] ?? 0) + l.qty }), {}), [cart])
+
+  useEffect(() => start(), [])
+  useEffect(() => { for (const e of settle()) logEvent('not_accepted', e.id, notAccepted(e, 'reload')) }, [])
+  useEffect(() => {
+    document.documentElement.lang = lang
+    return () => void (document.documentElement.lang = 'ru')
+  }, [lang])
+  useEffect(() => {
+    const no = (e: Event) => e.preventDefault()
+    const kinds = ['gesturestart', 'contextmenu']
+    kinds.forEach((k) => addEventListener(k, no))
+    return () => kinds.forEach((k) => removeEventListener(k, no))
+  }, [])
+  useEffect(() => {
+    const iv = setInterval(() => { setPriceSig(pctSignature()); tick((n) => n + 1) }, TICK_MS)
+    return () => clearInterval(iv)
+  }, [])
+
+  // ---- the ground ----
+  const color = colorOf(p), fizz = fizzy(p)
+  useEffect(() => {
+    liq.current = liquid(cv.current!, color, reduced())
+    return () => { liq.current?.dispose(); liq.current = null }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- built once; the next effect pours every later colour
+  }, [])
+  const pourX = useRef(0.5)
+  useEffect(() => {
+    liq.current?.pour(color, pourX.current, fizz)
+    pourX.current = 0.5
+  }, [color, fizz])
+  const covered = DEPTH[phase] >= DEPTH.order
+  useEffect(() => liq.current?.run(!covered), [covered])
+
+  // ---- the splash: the drinks take turns ----
+  const resting = phase !== 'splash'
+  useEffect(() => {
+    if (resting) return
+    const iv = setInterval(() => {
+      setPid((cur) => {
+        const all = parade(PRODUCTS)
+        return all.length ? all[(all.findIndex((q) => q.id === cur) + 1) % all.length].id : cur
+      })
+      setDir(1)
+    }, PARADE_MS)
+    return () => clearInterval(iv)
+  }, [resting])
+
+  /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
+  function leaveTicket(why: ExitWhy | 'changed') {
+    if (phase !== 'show' || !entry) return
+    if (why === 'changed') return void mark(entry.id, 'changed')
+    if (mark(entry.id, 'missed')) logEvent('not_accepted', entry.id, notAccepted(list().find((e) => e.id === entry.id), why, serverNow() - entry.at))
+  }
+  function reset(why: ExitWhy = 'timeout') {
+    leaveTicket(why)
+    go('splash')
+    setLang('ru')
+    setCart([])
+    setSize(0)
+    setMods([])
+    setEditing(null)
+    setWho(NOBODY)
+    setAsk(false)
+    setFrom(null)
+    setEntry(null)
+    setFailed(false)
+    setVisit(null)
+    setIdle(null)
+    orderNo.current = null
+    fly.current?.replaceChildren()
+    sync()
+  }
+  const resetNow = useRef(reset)
+  useEffect(() => void (resetNow.current = reset))
+
+  // ---- a guest who left ----
+  const asleep = phase === 'splash'
+  const accepted = phase === 'done'
+  useEffect(() => {
+    if (asleep || accepted) return
+    touched.current = Date.now()
+    const mark = () => (touched.current = Date.now())
+    addEventListener('pointerdown', mark, true)
+    addEventListener('keydown', mark, true)
+    const iv = setInterval(() => setIdle((s) => (s === null ? (Date.now() - touched.current > (phase === 'show' ? SHOW_MS : IDLE_MS) ? IDLE_COUNT : null) : s - 1)), 1000)
+    return () => {
+      clearInterval(iv)
+      removeEventListener('pointerdown', mark, true)
+      removeEventListener('keydown', mark, true)
+    }
+  }, [asleep, accepted, phase])
+  useEffect(() => { if (idle !== null && idle <= 0) resetNow.current() }, [idle])
+  useEffect(() => {
+    if (!accepted) return
+    // a demo shows «наступило завтра» here: it waits longer for a finger
+    const tm = setTimeout(() => resetNow.current(), onTomorrow ? 60_000 : BYE_MS)
+    return () => clearTimeout(tm)
+  }, [accepted, onTomorrow])
+
+  // ---- the menu and a drink ----
+  function enter(l: Lang) {
+    if (closedNow(getStatus())) return sync()
+    setLang(l)
+    setCat(PRODUCTS[0].cat) // the shelf opens at its top
+    go('menu')
+  }
+  const show = useCallback((q: Product, d = 1, px = 0.5) => {
+    pourX.current = px
+    setDir(d)
+    setPid(q.id)
+    setSize(0)
+    setMods([])
+  }, [])
+  const swipe = (d: 1 | -1) => {
+    if (editing) return
+    const on = PRODUCTS.filter((q) => !q.off)
+    if (!on.length) return
+    show(on[(on.findIndex((y) => y.id === p.id) + d + on.length) % on.length], d, d > 0 ? 0.9 : 0.1)
+  }
+  // the stage takes what the drink's options leave of the screen
+  useLayoutEffect(() => {
+    const el = opts.current
+    if (!el) return
+    const ro = new ResizeObserver(() => root.current?.style.setProperty('--opt', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const tray = () => root.current?.querySelector<HTMLElement>('.nx-tray')
+  const cupNow = () => cup.current?.querySelector<HTMLElement>('.nx-cup:not(.out)')
+  const cartNow = useRef(lines)
+  useEffect(() => void (cartNow.current = lines))
+  const onPick = useCallback((q: Product) => { show(q); go('drink') }, [show, go])
+  const onQuick = useCallback((q: Product, img: HTMLElement | null) => {
+    if (room(cartNow.current, q.id, 0, []) <= 0) return
+    setCart((c) => addLine(c, q.id, 0, []))
+    toss(fly.current, img, img?.getBoundingClientRect(), tray())
+  }, [])
+  function onMods(next: string[], put: string | null, tile: HTMLElement) {
+    setMods(next)
+    if (put) drip(fly.current, tile, cupNow(), modColor(put), (x, y) => liq.current?.ripple(x, y))
+  }
+  /** «В заказ»: back to the menu, with the cup flying into the tray. An edited line goes back to the order. */
+  function addDrink() {
+    if (left <= 0) return
+    if (editing) {
+      const next = editLine(lines, editing, at, picked)
+      if (next) setCart(next)
+      return leaveDrink()
+    }
+    const img = cupNow()?.querySelector<HTMLElement>('.nx-cut') ?? null, from = img?.getBoundingClientRect()
+    flushSync(() => { setCart((c) => addLine(c, p.id, at, picked)); go('menu') })
+    toss(fly.current, img, from, tray())
+  }
+  function leaveDrink() {
+    go(editing ? 'order' : 'menu')
+    setEditing(null)
+  }
+  function edit(l: CartLine) {
+    show(productById[l.pid])
+    setSize(l.size)
+    setMods(l.mods)
+    setEditing(l.key)
+    go('drink')
+  }
+
+  // ---- the order: what, for whom, the ticket, the barista's accept ----
+  // the last cup taken out, or a drink stop-listed on the way: back to where it can be put right
+  if (phase === 'order' && !lines.length) go('menu')
+  const leaveNow = useRef(leaveTicket)
+  useEffect(() => void (leaveNow.current = leaveTicket))
+  const stuck = (phase === 'details' || phase === 'show') && (sums.anyOff || !lines.length)
+  useEffect(() => {
+    if (!stuck) return
+    leaveNow.current('changed')
+    // oxlint-disable-next-line react/set-state-in-effect -- leaving the ticket also marks the staff's history
+    go('order')
+  }, [stuck, go])
+  function place() {
+    if (sums.anyOff || !lines.length || who.here === null) return
+    orderNo.current = showNo(orderNo.current, () => nextKioskNo(bizDay(serverNow())))
+    const e = snapshot({ id: uuid(), name: who.name, here: who.here, note: who.note, lines, no: orderNo.current })
+    record(e)
+    setEntry(e)
+    setFailed(false)
+    go('show')
+  }
+  function baristaAccepts() {
+    if (phase !== 'show' || !entry) return
+    const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no }, deps)
+    setFailed(!r.ok)
+    if (!r.ok) return
+    const now = serverNow(), today = bizDay(now)
+    const trail = nextTrail(from?.v ?? null, !!from?.hit, today)
+    const v: Visit = { id: entry.id, day: today, at: now, ...draw(now, today, trail, from?.v ?? null), no: entry.no ?? 0, trail, cups: lines.map(({ pid, size, mods, qty }) => ({ pid, size, mods, qty })) }
+    remember(v, now, from?.v)
+    setVisit(v)
+    go('done')
+  }
+
+  // ---- last time's order ----
+  /** Last time's cups at today's prices, without what cannot be ordered today. */
+  const again = (v: Visit) => v.cups.reduce<CartLine[]>((c, k) => {
+    const next = addLine(c, k.pid, k.size, k.mods.filter((m) => modById[m]), k.qty)
+    return productById[k.pid] && next.every((l) => !lineOff(l)) ? next : c
+  }, [])
+  const fromRecall = (l: CartLine[]) => {
+    if (l.length) { setCart(l); show(productById[l[0].pid]) }
+    setCat(PRODUCTS[0].cat)
+    go(l.length ? 'order' : 'menu')
+  }
+
+  const shut = closedLines(status)
+  const modal = idle !== null || ask
+  const back = DEPTH[phase] < DEPTH[was]
+  const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
+  return (
+    <div ref={root} className={`kiosk nx is-${phase} was-${was}`} style={{ '--c': color, '--on': inkOn(color) } as CSSProperties}
+      onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
+      <canvas ref={cv} className="nx-liquid" aria-hidden="true" />
+      <div className="nx-scene" inert={modal || !scene || undefined}>
+        <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
+        <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
+          <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
+        </div>
+        <header className="nx-head">
+          {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />}
+          {(phase === 'menu' || phase === 'drink') && (
+            <>
+              {phase === 'menu' && <button type="button" className="nx-chip" onClick={() => (lines.length ? setAsk(true) : reset('new_order'))}>{t('restart')}</button>}
+              <div className="nx-langs">{LANGS.map(([c, , s]) => <button key={c} type="button" lang={c} aria-pressed={c === lang} onClick={() => setLang(c)}>{s}</button>)}</div>
+            </>
+          )}
+        </header>
+
+        {phase === 'splash' && (
+          <div className="nx-intro">
+            {closed ? (
+              <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
+            ) : (
+              <>
+                <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.touch.ru}</span></button>
+                <div className="nx-start">{LANGS.map(([c, name]) => <button key={c} type="button" lang={c} onClick={() => enter(c)}>{name}</button>)}</div>
+                <button type="button" className="nx-was" onClick={() => go('recall')}>
+                  <span className="nx-trio" aria-hidden="true">{['fox', 'owl', 'bear'].map((s) => <span key={s} className="nx-mini"><SignArt sign={signById(s)} /></span>)}</span>
+                  {TX.wasHere.ru}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
+          <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} />
+          <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
+            {lines.length ? (
+              <>
+                <span className="nx-cups" aria-hidden="true">
+                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={{ background: colorOf(productById[l.pid]) }}><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
+                </span>
+                <span className="nx-go">{t('yourOrder')}<b key={sums.total}>{tenge(sums.total)}</b></span>
+              </>
+            ) : <span className="nx-hint">{x('empty')}</span>}
+          </button>
+        </div>
+      </div>
+
+      <div className="nx-steps" inert={modal || undefined}>
+        {phase === 'recall' && (
+          <Recall lang={lang} onClose={() => go('splash')} priceOf={(v) => cartSums(again(v)).total} onAnswer={(v, hit) => setFrom({ v, hit })}
+            onAgain={(v) => fromRecall(again(v))} onOther={() => fromRecall([])} />
+        )}
+        {phase === 'order' && lines.length > 0 && (
+          <Order lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} back={back} onBack={() => go('menu')} onNext={() => go('details')}
+            onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
+        )}
+        {phase === 'details' && <Details lang={lang} total={sums.total} who={who} back={back} onWho={(w) => setWho((o) => ({ ...o, ...w }))} onBack={() => go('order')} onPlace={place} />}
+        {phase === 'show' && entry && (
+          <Ticket lang={lang} entry={entry} failed={failed} onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} />
+        )}
+        {phase === 'done' && entry && visit && (
+          <Done lang={lang} visit={visit} entry={entry} onClose={() => reset('new_order')} onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })} />
+        )}
+      </div>
+      {ask && idle === null && (
+        <div className="nx-veil">
+          <div role="alertdialog" aria-modal="true" aria-label={t('restartAsk')} className="nx-still">
+            <h2>{t('restartAsk')}</h2>
+            <button type="button" autoFocus className="nx-btn" onClick={() => setAsk(false)}>{t('keep')}</button>
+            <button type="button" className="nx-btn ghost" onClick={() => reset('new_order')}>{t('restart')}</button>
+          </div>
+        </div>
+      )}
+      {idle !== null && (
+        <div className="nx-veil">
+          <div role="alertdialog" aria-modal="true" aria-label={t('idleTitle')} className="nx-still">
+            <h2>{t('idleTitle')}</h2>
+            <p>{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
+            <button type="button" autoFocus className="nx-btn" onClick={() => { touched.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
+            <button type="button" className="nx-btn ghost" onClick={() => reset('new_order')}>{t('restart')}</button>
+          </div>
+        </div>
+      )}
+      <div ref={fly} className="nx-fly" aria-hidden="true" />
+    </div>
+  )
+}

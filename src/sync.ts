@@ -147,9 +147,9 @@ function savePin(r: { data: unknown; error: unknown }) {
 }
 
 const refresh = singleFlight(async () => {
-  // The offline #/dev-kiosk: on the dev server only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
-  // and no request leaves the page. import.meta.env.DEV is false in a build, so Vite drops the branch and the module.
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') {
+  // The offline #/dev-kiosk: on the dev server and a demo preview only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
+  // and no request leaves the page. __FAKE__ (vite.config.ts) is false in any other build, so Vite drops the branch and the module.
+  if (__FAKE__ && location.hash === '#/dev-kiosk') {
     const [dev, fake] = await Promise.all([import('./dev/seedRows'), import('./dev/fakeDb')])
     setClockOffset(dev.devOffset())
     savePin(await fake.devDb().rpc('staff_pin_local'))
@@ -185,14 +185,14 @@ let reported = 0
 /** The devices row ops_tick watches: alive, its build, its outbox, its last client error. */
 async function beat() {
   const args = { p_device: DEVICE_ID, p_version: build(), p_pending: status.pending, p_error: lastError }
-  if (import.meta.env.DEV && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
+  if (__FAKE__ && location.hash === '#/dev-kiosk') return void (await import('./dev/fakeDb')).devDb().rpc('heartbeat', args)
   await guarded(() => supabase.rpc('heartbeat', args))   // a failed beat is only a missed one: ops_tick waits 15 minutes
 }
 
 const flush = singleFlight(async () => {
   // the offline #/dev-kiosk sends into the shared fake, so its orders and events reach #/dev-admin's report. A browser
   // set offline (DevTools, e2e/order.spec.ts) gets no answer, as a real request would not: the job stays queued.
-  const fake = import.meta.env.DEV && location.hash === '#/dev-kiosk' ? (await import('./dev/fakeDb')).devDb() : null
+  const fake = __FAKE__ && location.hash === '#/dev-kiosk' ? (await import('./dev/fakeDb')).devDb() : null
   await drain({ read: readOutbox, write: writeOutbox,
     call: (job) => callJob(job, async (fn, args) => (fake ? (navigator.onLine ? await fake.rpc(fn, args) : 'timeout') : guarded(() => supabase.rpc(fn, args)))) })
 })
@@ -252,7 +252,7 @@ export function queued(id: string): boolean {
  */
 export type StaffAnswer = 'ok' | 'pin' | 'pin_locked' | 'offline' | 'error'
 export async function staffCall(fn: 'staff_set_available' | 'staff_set_override' | 'staff_cancel_order', args: Record<string, unknown>): Promise<StaffAnswer> {
-  const r = import.meta.env.DEV && location.hash === '#/dev-kiosk'
+  const r = __FAKE__ && location.hash === '#/dev-kiosk'
     ? await (await import('./dev/fakeDb')).devDb().rpc(fn, args)
     : await guarded(() => supabase.rpc(fn, args))
   if (r === 'timeout') return 'offline'
