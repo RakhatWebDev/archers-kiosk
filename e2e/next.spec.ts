@@ -40,7 +40,7 @@ test('a new guest orders in six taps; tomorrow the sign repeats it in four', asy
   await page.getByRole('button', { name: 'С собой', exact: true }).click()                      // 5
   await btn(page, /^Заказать/).click()                                                          // 6
   const sign = await accepted(page)
-  await expect(page.getByText('Стрела 1 из 5')).toBeVisible()
+  await expect(page.getByText('Визит 1 из 5')).toBeVisible()
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
 
   await btn(page, /наступило завтра/).click()
@@ -51,7 +51,7 @@ test('a new guest orders in six taps; tomorrow the sign repeats it in four', asy
   await expect(page.getByRole('button', { name: 'С собой', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await btn(page, /^Заказать/).click()                                                          // 4
   expect(await accepted(page)).not.toBe(sign)
-  await expect(page.getByText('Стрела 2 из 5')).toBeVisible()
+  await expect(page.getByText('Визит 2 из 5')).toBeVisible()
 })
 
 test('every step has a way back, and nothing is lost on it', async ({ page }) => {
@@ -96,17 +96,7 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
   await expect(page.locator('.nx-sign-is b')).toHaveText(sign!)
   await accepted(page)
   await expect(page.getByText('Оля, заказ принят')).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('ak.visits.v2'))).not.toContain('Оля')
-})
-
-for (const shot of ['coin', 'rider']) test(`the other shot, ${shot}, ends with a sign too`, async ({ page }) => {
-  await page.goto(`/?next&shot=${shot}#/dev-kiosk`)
-  await btn(page, 'Коснитесь, чтобы заказать').click()
-  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
-  await page.locator('.nx-tray').click()
-  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
-  await btn(page, /^Заказать/).click()
-  await expect(page.locator(`.nx-show.is-${shot}.drawn`)).toBeVisible({ timeout: 20_000 })
+  expect(await page.evaluate(() => localStorage.getItem('ak.visits.v3'))).not.toContain('Оля')
 })
 
 test('the last cup out goes back to the menu', async ({ page }) => {

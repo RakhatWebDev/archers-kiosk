@@ -3,7 +3,6 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { CATS, PRODUCTS, UI, pctAt, serverNow, sizePrice, tenge, type CatId, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
-import { colorOf, inkOn } from './palette'
 import { TX } from './texts'
 
 type Props = {
@@ -55,16 +54,15 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
               <h2>{c.name[lang]}</h2>
               <div className="nx-grid">
                 {items.map((p) => {
-                  const pct = pctAt(p, now), bg = colorOf(p)
+                  const pct = pctAt(p, now)
                   return (
-                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ background: bg, color: inkOn(bg), '--i': Math.min(nth++, 14) } as CSSProperties}>
+                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ '--i': Math.min(nth++, 14) } as CSSProperties}>
                       <button type="button" className="nx-pick" disabled={p.off} onClick={() => onPick(p)}>
                         <span className="nx-pic"><Cut p={p} small /></span>
                         <span className="nx-tname">{p.name[lang]}</span>
                         <span className="nx-tprice">
                           {p.off ? UI.soldOut[lang] : (
                             <>
-                              {p.sizes[0].ml ? <small>{p.sizes[0].ml} {UI.ml[lang]}</small> : null}
                               <span>{tenge(sizePrice(p, 0))}{pct > 0 && <s>{tenge(p.sizes[0].price)}</s>}</span>
                             </>
                           )}

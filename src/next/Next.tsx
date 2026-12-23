@@ -15,18 +15,16 @@ import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '.
 import { uuid } from '../outbox'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
 import { reduced } from '../fx/loop'
-import { Bow, flyArrow, type Hand } from './Bow'
-import { Cut, SignArt } from './Cut'
-import { drip, toss } from './flights'
+import { toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Options } from './Options'
 import { Order } from './Order'
 import { Back } from './Page'
-import { colorOf, inkOn, modColor, parade } from './palette'
+import { colorOf, parade } from './palette'
 import { Recall } from './Recall'
 import { Shelf } from './Shelf'
-import { SHOTS, Shot, type ShotId } from './Shot'
+import { Shot } from './Shot'
 import { draw, nextStep, remember, signById, type Visit } from './signs'
 import { Stage } from './Stage'
 import { TX } from './texts'
@@ -63,7 +61,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
   const [sign, setSign] = useState<{ id: string; step: number } | null>(null) // drawn with the first «Заказать», kept through «Изменить заказ»
-  const [shot, setShot] = useState<ShotId>(() => SHOTS.find((x) => x === new URLSearchParams(location.search).get('shot')) ?? 'cup')
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
   const [, tick] = useState(0)
@@ -76,7 +73,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const opts = useRef<HTMLDivElement>(null)
   const orderNo = useRef<number | null>(null) // kept through «Изменить заказ»
   const t = (k: keyof typeof UI) => UI[k][lang]
-  const x = (k: keyof typeof TX) => TX[k][lang]
 
   const closed = closedNow(status)
   // a menu re-read may drop the drink on stage: the first one takes its place
@@ -164,20 +160,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const resetNow = useRef(reset)
   useEffect(() => void (resetNow.current = reset))
 
-  // the splash's bow waits half drawn; a finger draws it, and leaving the splash looses the arrow
-  const hand = useRef<Hand>(null)
-  const armed = useRef(false)
-  useEffect(() => {
-    if (phase === 'splash') {
-      armed.current = true
-      return hand.current?.to(0.45, 900)
-    }
-    if (!armed.current) return
-    armed.current = false
-    const r = hand.current?.loose()
-    if (r) void flyArrow(fly.current, r, { x: r.left + r.width / 2, y: -r.height * 1.4 }, { scale: 1, ms: 380, through: true })
-  }, [phase])
-
   // ---- a guest who left ----
   const asleep = phase === 'splash'
   const accepted = phase === 'done'
@@ -240,9 +222,11 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     setCart((c) => addLine(c, q.id, 0, []))
     toss(fly.current, img, img?.getBoundingClientRect(), tray())
   }, [])
-  function onMods(next: string[], put: string | null, tile: HTMLElement) {
+  /** An option goes in: a ring runs out from under the cup. */
+  function onMods(next: string[]) {
     setMods(next)
-    if (put) drip(fly.current, tile, cupNow(), modColor(put), (x, y) => liq.current?.ripple(x, y))
+    const r = cupNow()?.getBoundingClientRect()
+    if (r && next.length >= picked.length) liq.current?.ripple(r.left + r.width / 2, r.bottom - r.height * 0.1)
   }
   /** «В заказ»: back to the menu, with the cup flying into the tray. An edited line goes back to the order. */
   function addDrink() {
@@ -328,14 +312,10 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const back = DEPTH[phase] < DEPTH[was]
   const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
   return (
-    <div ref={root} className={`kiosk nx is-${phase} was-${was}`} style={{ '--c': color, '--on': inkOn(color) } as CSSProperties}
-      onPointerDown={(e) => {
-        liq.current?.ripple(e.clientX, e.clientY)
-        if (phase === 'splash' && !closed) hand.current?.to(0.95, 160)
-      }}>
+    <div ref={root} className={`kiosk nx is-${phase} was-${was}`} style={{ '--c': color } as CSSProperties}
+      onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <canvas ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined}>
-        <Bow hand={hand} className="nx-hero" />
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
@@ -356,12 +336,9 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
               <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
             ) : (
               <>
-                <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.touch.ru}</span></button>
+                <button type="button" className="nx-btn nx-cta" onClick={() => enter('ru')}>{TX.touch.ru}</button>
+                <button type="button" className="nx-btn nx-was" onClick={() => go('recall')}>{TX.wasHere.ru}</button>
                 <div className="nx-start">{LANGS.map(([c, name]) => <button key={c} type="button" lang={c} onClick={() => enter(c)}>{name}</button>)}</div>
-                <button type="button" className="nx-was" onClick={() => go('recall')}>
-                  <span className="nx-trio" aria-hidden="true">{['fox', 'owl', 'bear'].map((s) => <span key={s} className="nx-mini"><SignArt sign={signById(s)} /></span>)}</span>
-                  {TX.wasHere.ru}
-                </button>
               </>
             )}
           </div>
@@ -369,15 +346,9 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
 
         <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
           <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} />
-          <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
-            {lines.length ? (
-              <>
-                <span className="nx-cups" aria-hidden="true">
-                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={{ background: colorOf(productById[l.pid]) }}><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
-                </span>
-                <span className="nx-go">{t('yourOrder')}<b key={sums.total}>{tenge(sums.total)}</b></span>
-              </>
-            ) : <span className="nx-hint">{x('empty')}</span>}
+          <button type="button" className={`nx-btn nx-main nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
+            <span>{t('yourOrder')}<i key={sums.count}>{sums.count}</i></span>
+            <b key={sums.total}>{tenge(sums.total)}</b>
           </button>
         </div>
       </div>
@@ -392,10 +363,9 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
             onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
         )}
         {(phase === 'show' || phase === 'done') && entry && sign && (
-          <Shot key={shot} lang={lang} entry={entry} sign={signById(sign.id)} step={sign.step} shot={shot} accepted={phase === 'done'} failed={failed}
+          <Shot lang={lang} entry={entry} sign={signById(sign.id)} step={sign.step} accepted={phase === 'done'} failed={failed}
             onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')}
-            onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })}
-            onShot={onTomorrow && (() => setShot(SHOTS[(SHOTS.indexOf(shot) + 1) % SHOTS.length]))} />
+            onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })} />
         )}
       </div>
       {ask && idle === null && (

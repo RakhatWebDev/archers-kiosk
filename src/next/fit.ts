@@ -2,15 +2,16 @@
 let ctx: CanvasRenderingContext2D | null = null
 const em = (s: string) => {
   ctx ??= document.createElement('canvas').getContext('2d')
-  if (!ctx) return s.length * 0.5
-  ctx.font = '700 100px Oswald, Impact, sans-serif'
-  return ctx.measureText(s).width / 100
+  if (!ctx) return s.length * 0.55
+  ctx.font = '600 100px "Golos Text", sans-serif'
+  return ctx.measureText(s).width / 100 + s.length * TRACK
 }
-export const LINE = 1.04
+const TRACK = -0.045 // letter-spacing of .nx-name
+export const LINE = 1.02
 
 /** The split of a name into at most two lines and its font size in px for a w×h box. */
 export function fit(name: string, w: number, h: number): { lines: string[]; size: number } {
-  const words = name.toUpperCase().split(' ')
+  const words = name.split(' ')
   const splits = [[words.join(' ')], ...words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])]
   return splits
     .map((lines) => ({ lines, size: Math.min(w / Math.max(...lines.map(em)), h / (lines.length * LINE)) }))

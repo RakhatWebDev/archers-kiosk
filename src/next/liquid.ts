@@ -12,10 +12,10 @@ vec3 body(vec3 c,vec2 p,float asp){
   float w=fbm(q+1.7*fbm(q*1.1+uT*.03));
   float vein=smoothstep(.47,.5,w)*(1.-smoothstep(.5,.56,w));
   vec3 deep=c*c*.82+c*.05;
-  c=mix(c,mix(c,deep,.55),smoothstep(.35,.85,w)*.55);
-  c+=vein*.035;
+  c=mix(c,mix(c,deep,.5),smoothstep(.35,.85,w)*.4);
+  c+=vein*.012;
   float glow=exp(-2.6*dot(p-vec2(.5,asp*.6),p-vec2(.5,asp*.6)));
-  c=mix(c*.93,min(c*1.07+.03,1.),glow);
+  c=mix(c*.5,min(c*1.24+.025,1.),glow);                 // a lamp over the drink, the corners fall away
   return c;
 }
 void main(){

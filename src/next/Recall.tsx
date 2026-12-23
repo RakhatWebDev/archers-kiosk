@@ -5,7 +5,6 @@ import { bizDay } from '../discount'
 import { UI, fill, productById, serverNow, tenge, type Lang } from '../data'
 import { Cut, SignArt } from './Cut'
 import { Page } from './Page'
-import { colorOf } from './palette'
 import { GOLD, SIGNS, bySign, type Sign, type Visit } from './signs'
 import { lineText } from './lineText'
 import { TX } from './texts'
@@ -41,7 +40,7 @@ export function Recall({ lang, priceOf, onClose, onAgain }: {
           return (
           <li key={x.id}>
             <button type="button" disabled={!price} onClick={() => onAgain(x)}>
-              <span className="nx-pile">{cups(x).slice(0, 3).map((c, i) => <span key={i} className="nx-dot" style={{ background: colorOf(productById[c.pid]) }}><Cut p={productById[c.pid]} small /></span>)}</span>
+              <span className="nx-pile">{cups(x).slice(0, 3).map((c, i) => <span key={i} className="nx-dot"><Cut p={productById[c.pid]} small /></span>)}</span>
               <span className="nx-what"><b>{cups(x).map((c) => productById[c.pid].name[lang] + (c.qty > 1 ? ` ×${c.qty}` : '')).join(', ')}</b><small>{price ? [when(x, now, lang), cups(x).length === 1 && lineText(cups(x)[0], lang)].filter(Boolean).join(' · ') : TX.gone[lang]}</small></span>
               {price > 0 && <span className="nx-pricetag">{tenge(price)}</span>}
             </button>
