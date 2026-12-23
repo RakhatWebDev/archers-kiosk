@@ -4,23 +4,26 @@ import { rgb, type Four } from './palette'
 import { program } from './gl'
 import { GROUNDS } from './grounds'
 import type { LookId } from './looks'
+import { serverNow } from '../data'
 
 const POUR_MS = 1050
 const DPR = 1.5
 /** Where the cup, the floor under it and the name are, in widths of the canvas from its bottom left corner. */
 export type Place = { x: number; y: number; r: number; floor: number; name: number }
-export type Liquid = { pour: (four: Four, how?: { fizz?: boolean; mix?: boolean }) => void; place: (at: Place) => void; ripple: (cx: number, cy: number) => void; run: (on: boolean) => void; dispose: () => void }
+export type Liquid = { pour: (four: Four, how?: { fizz?: boolean; mix?: boolean; dir?: number }) => void; place: (at: Place) => void; ripple: (cx: number, cy: number) => void; run: (on: boolean) => void; dispose: () => void }
 
 /** mix: the same drink takes milk or syrup, so its colours swirl into place instead of being poured anew.
  *  still: Reduce Motion. The colours then change at once and nothing moves: a frame is drawn only on a change. */
 export function liquid(cv: HTMLCanvasElement, look: LookId, four: Four, still: boolean): Liquid {
-  const g = program(cv, GROUNDS[look], false), alive = look === 'sloi' // the drink in the glass never stands still
+  // it snows at the shopfront from November to March, as in the street
+  const snow = look === 'vecher' && [10, 11, 0, 1, 2].includes(new Date(serverNow()).getMonth())
+  const g = program(cv, GROUNDS[look], false), alive = look === 'sloi' || snow // the drink in the glass and the snow never stand still
   cv.style.backgroundColor = four[0]
   if (!g) return { pour: (k) => void (cv.style.backgroundColor = k[0]), place: () => {}, ripple: () => {}, run: () => {}, dispose: () => {} }
   const unit = (k: Four) => k.flatMap(rgb).map((v) => v / 255)
   let a = unit(four), b = a
   let at: Place = { x: 0.5, y: 0.7, r: 0.3, floor: 0.4, name: 9 }, want = at, placed = false
-  let p = 1, t0 = 0, seed = 1, mix = 0, fizz = 0, fizzTo = 0, on = true, raf = 0, last = 0, clock = 0
+  let p = 1, t0 = 0, seed = 1, mix = 0, dir = 1, fizz = 0, fizzTo = 0, on = true, raf = 0, last = 0, clock = 0
   let rip = { x: 0, y: 0, at: -9 }
   const draw = () => {
     const { gl, u } = g
@@ -32,6 +35,8 @@ export function liquid(cv: HTMLCanvasElement, look: LookId, four: Four, still: b
     gl.uniform2f(u('uLay'), at.floor, at.name)
     gl.uniform1f(u('uMix'), mix)
     gl.uniform1f(u('uFizz'), fizz)
+    gl.uniform1f(u('uDir'), dir)
+    gl.uniform1f(u('uSnow'), snow ? 1 : 0)
     gl.uniform1f(u('uW'), cv.clientWidth)
     gl.uniform3fv(u('uA'), a)
     gl.uniform3fv(u('uB'), b)
@@ -84,6 +89,7 @@ export function liquid(cv: HTMLCanvasElement, look: LookId, four: Four, still: b
       if (still || !on) { a = b; p = 1; return draw() }
       p = 0
       mix = how?.mix ? 1 : 0
+      dir = how?.dir ?? 1
       t0 = performance.now()
       seed = (seed * 7.13 + 1.7) % 50
     },

@@ -1,5 +1,5 @@
-// What stands behind a drink outside the canvas, one for every look (looks.ts): a block of the quilt, the layers in the
-// glass, or nothing where the wall and the rock are the tile's own (vitrina.css, tamgaly.css).
+// What stands behind a drink outside the canvas (looks.ts): a block of the quilt, the layers in the glass, the shop's lit
+// ring and its sticker, or nothing where the tile's own CSS does it.
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { PRODUCTS, serverNow, type CatId, type Product } from '../data'
 import { reduced } from '../fx/loop'
@@ -8,6 +8,7 @@ import { useLook } from './looks'
 import { dye, dyeAt } from './palette'
 import { Block, Band as QuiltBand } from './Quilt'
 import { SIGNS, signById, visits } from './signs'
+import { SLOGAN } from './texts'
 
 /** Three waves, one over another: the drink in the glass. The ground is the foam, the last wave the bottom. */
 const Layers = () => (
@@ -22,6 +23,27 @@ export function Behind({ cat }: { cat: CatId }) {
   const look = useLook().id
   return look === 'kurak' ? <Block cat={cat} /> : look === 'sloi' ? <Layers /> : null
 }
+
+/** The shop's round sign, with the cup where the drawing is: a ring of dark lacquer with the light behind it («Свет»), or
+ *  the white sticker of the paper cup («Стакан»). The words are the sign's own. */
+export const Ring = ({ sticker = false }: { sticker?: boolean }) => (
+  <svg className="nx-ring" viewBox="-100 -100 200 200" aria-hidden="true">
+    <path id="nx-arc-top" d="M-82.5 0A82.5 82.5 0 0 1 82.5 0" fill="none" /><path id="nx-arc-low" d="M-92 0A92 92 0 0 0 92 0" fill="none" />
+    {sticker ? <><circle r="99" /><circle r="75.5" className="thin" /></> : <circle r="88" className="band" />}
+    <text className="big"><textPath href="#nx-arc-top" startOffset="50%">ARCHER’S COFFEE</textPath></text>
+    <text className="low"><textPath href="#nx-arc-low" startOffset="50%">{SLOGAN}</textPath></text>
+    <circle cx="-87.5" cy="6" r="2.4" className="dot" /><circle cx="87.5" cy="6" r="2.4" className="dot" />
+  </svg>
+)
+
+/** The hearts and sparks of the shop's stories, around the sticker. */
+export const Sparks = () => (
+  <div className="nx-sparks" aria-hidden="true">
+    {['h', 's', 's', 'h', 's'].map((k, i) => (
+      <svg key={i} viewBox="0 0 24 24" className={k}>{k === 'h' ? <path d="M12 20.5C5 15.4 2.6 12 2.6 8.500A4.9 4.9 0 0 1 12 6.700A4.9 4.9 0 0 1 21.4 8.500C21.4 12 19 15.4 12 20.500z" /> : <path d="M12 1C12.8 8.6 15.4 11.2 23 12C15.4 12.8 12.8 15.4 12 23C11.2 15.4 8.6 12.8 1 12C8.6 11.2 11.2 8.6 12 1z" />}</svg>
+    ))}
+  </div>
+)
 
 /** The beasts of the rock, always on their way. The guests' signs of the week walk first, so a guest meets the own one.
  *  gait: changes with the drink, and the herd breaks into a gallop. */
@@ -50,19 +72,19 @@ export function Band({ of }: { of?: readonly Product[] }) {
   const look = useLook().id
   if (look === 'kurak') return <QuiltBand of={of} />
   const some = of?.length ? of : ['cappuccino', 'lem-raspberry', 'matchalatte', 'raf', 'tropic-archer', 'mocha'].flatMap((id) => PRODUCTS.filter((p) => p.id === id))
-  if (look === 'vitrina') return <div className="nx-band" aria-hidden="true">{some.slice(0, 7).map((p, i) => <span key={i} style={{ '--k': i } as CSSProperties}><Cut p={p} small /></span>)}</div>
+  if (look !== 'sloi' && look !== 'tamgaly') return <div className="nx-band" aria-hidden="true">{some.slice(0, 7).map((p, i) => <span key={i} style={{ ...dye(look, p), '--k': i } as CSSProperties}><Cut p={p} small /></span>)}</div>
   return <div className="nx-band" style={of?.[0] ? dye(look, of[0]) : dyeAt(look, look === 'sloi' ? 0 : 3)} aria-hidden="true">{look === 'sloi' ? <Layers /> : <Herd />}</div>
 }
 
-/** The guest's visits in a row, today's one last: patches, layers in a glass, cups on the guest's own shelf, or signs on
- *  the rock. */
+/** The guest's visits in a row, today's one last: patches, layers in a glass, signs on the rock, or the cups themselves:
+ *  on the guest's own shelf, in a lamp, on a sticker, in a window. */
 export function Trail({ of, all }: { of: readonly { pid: string; sign: string }[]; all: number }) {
   const look = useLook().id
   return Array.from({ length: all }, (_, i) => {
     const v = of[i], p = v && PRODUCTS.find((q) => q.id === v.pid)
     return (
       <i key={i} className={v ? 'on' : ''} style={dyeAt(look, i)}>
-        {v && (look === 'kurak' ? <Block cat={PRODUCTS[(i * 7) % PRODUCTS.length].cat} /> : look === 'vitrina' ? p && <Cut p={p} small /> : look === 'tamgaly' ? <SignArt sign={SIGNS.find((s) => s.id === v.sign) ?? signById(v.sign)} /> : null)}
+        {v && (look === 'kurak' ? <Block cat={PRODUCTS[(i * 7) % PRODUCTS.length].cat} /> : look === 'tamgaly' ? <SignArt sign={SIGNS.find((s) => s.id === v.sign) ?? signById(v.sign)} /> : look === 'sloi' ? null : p && <Cut p={p} small />)}
       </i>
     )
   })

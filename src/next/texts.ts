@@ -3,7 +3,12 @@ import type { L } from '../data'
 
 const l = (ru: string, kk: string, en: string): L => ({ ru, kk, en })
 
+/** Printed on the shop's own sign and cups, so it is never translated. */
+export const SLOGAN = 'Мергендік пен кофенің тоғысқан жері'
+
 export const TX = {
+  tasty: l('Очень вкусно!', 'Өте дәмді!', 'So good!'),
+  thanks: l('Спасибо!', 'Рақмет!', 'Thank you!'),
   touch: l('Коснитесь, чтобы заказать', 'Тапсырыс беру үшін түртіңіз', 'Touch to order'),
   wasHere: l('Уже были у нас?', 'Бізде болдыңыз ба?', 'Been here before?'),
   add: l('В заказ', 'Қосу', 'Add'),

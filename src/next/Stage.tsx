@@ -3,9 +3,10 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { Lang, Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
-import { Herd } from './Behind'
+import { Herd, Ring, Sparks } from './Behind'
 import { useLook } from './looks'
 import { dye, fourOf, inkOn } from './palette'
+import { SLOGAN, TX } from './texts'
 
 const HOT = new Set(['coffee', 'hot', 'tea'])
 type Shown = { p: Product; n: number; dir: number; out?: boolean }
@@ -83,10 +84,13 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
         })}
       </div>
       {look.id === 'tamgaly' && <Herd gait={p.id} />}
+      {look.id === 'vecher' && splash && <p className="nx-slogan" lang="kk" aria-hidden="true">{SLOGAN}</p>}
+      {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
       <div ref={cupRef} className="nx-cupbox">
         {stack.map((s) => (
           <div key={s.n} className={`nx-cup ${s.out ? 'out' : ''}`} style={{ '--dir': s.dir } as CSSProperties}
             onAnimationEnd={(e) => { if (s.out && e.target === e.currentTarget) setStack((a) => a.filter((x) => x.n !== s.n)) }}>
+            {look.id === 'stakan' && <Ring sticker />}
             <div className="nx-shadow" />
             <div className="nx-size" style={{ transform: `scale(${s.out ? 1 : grow})` }}>
               {!s.out && HOT.has(s.p.cat) && <div className="nx-steam" aria-hidden="true"><i /><i /><i /></div>}
@@ -94,6 +98,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
             </div>
           </div>
         ))}
+        {look.id === 'stakan' && splash && <><Sparks /><b className="nx-label" lang="kk" aria-hidden="true">{TX.tasty.kk}</b></>}
       </div>
     </div>
   )

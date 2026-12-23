@@ -6,7 +6,8 @@ import { UI, fill, tenge, type Lang } from '../data'
 import type { Entry } from '../orders'
 import { HOLD_ACCEPT_MS } from '../orderFlow'
 import { reduced } from '../fx/loop'
-import { Trail } from './Behind'
+import { Sparks, Trail } from './Behind'
+import { useLook } from './looks'
 import { SignArt } from './Cut'
 import { foam } from './foam'
 import { Back } from './Page'
@@ -23,6 +24,7 @@ export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccep
   onAccept: () => void; onEdit: () => void; onNew: () => void; onClose: () => void
   onTomorrow?: () => void // the demo's own button
 }) {
+  const look = useLook().id
   const root = useRef<HTMLElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const cup = useRef<HTMLDivElement>(null)
@@ -80,6 +82,7 @@ export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccep
         <h1 key={String(accepted)} role="status">{accepted ? (entry.name ? fill(UI.orderInName[lang], { n: entry.name }) : UI.orderIn[lang]) : UI.showBarista[lang]}</h1>
         {accepted ? (
           <div className="nx-ticket nx-day">
+            {look === 'stakan' && <><Sparks /><b className="nx-label" aria-hidden="true">{TX.thanks[lang]}</b></>}
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
             <b className="nx-no">№ {entry.no}</b>
             <p>{UI.payAtBar[lang]}: {tenge(entry.total)}</p>

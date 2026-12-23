@@ -1,13 +1,17 @@
-// The looks of the preview, side by side: one kiosk, the same screens and taps, four characters. A look is a class on the
-// root (next.css is «Құрақ» and the layout; sloi.css, vitrina.css, tamgaly.css), a face for the big words, colours
+// The looks of the preview, side by side: one kiosk, the same screens and taps, seven characters. A look is a class on the
+// root (next.css is «Құрақ» and the layout; the others have a file each), a face for the big words, colours
 // (palette.ts), a moving ground (grounds.ts) and what stands behind a drink (Behind.tsx).
 import { createContext, useContext } from 'react'
 
 export const LOOKS = [
+  // from the coffee shop itself (its Instagram, 2026-12-23): the lit round sign, the red paper cup, the shopfront at night
+  { id: 'svet', name: 'Свет', face: 'Philosopher', weight: 700, track: -0.01 },
+  { id: 'stakan', name: 'Стакан', face: 'Geologica', weight: 800, track: -0.045 },
+  { id: 'vecher', name: 'Вечер', face: 'Raleway', weight: 800, track: -0.01 },
+  { id: 'tamgaly', name: 'Тамғалы', face: 'Tektur', weight: 800, track: -0.02 },
   { id: 'kurak', name: 'Құрақ', face: 'Montserrat', weight: 800, track: -0.04 },
   { id: 'sloi', name: 'Слои', face: 'Onest', weight: 800, track: -0.045 },
   { id: 'vitrina', name: 'Витрина', face: 'Yeseva One', weight: 400, track: -0.01 },
-  { id: 'tamgaly', name: 'Тамғалы', face: 'Tektur', weight: 800, track: -0.02 },
 ] as const
 export type Look = (typeof LOOKS)[number]
 export type LookId = Look['id']

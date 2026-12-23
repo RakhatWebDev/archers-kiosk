@@ -102,7 +102,7 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
 test('the look changes on the spot and keeps the order', async ({ page }) => {
   await btn(page, 'Коснитесь, чтобы заказать').click()
   await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
-  for (const [name, id] of [['Слои', 'sloi'], ['Витрина', 'vitrina'], ['Тамғалы', 'tamgaly'], ['Құрақ', 'kurak']]) {
+  for (const [name, id] of [['Стакан', 'stakan'], ['Вечер', 'vecher'], ['Тамғалы', 'tamgaly'], ['Құрақ', 'kurak'], ['Слои', 'sloi'], ['Витрина', 'vitrina'], ['Свет', 'svet']]) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(page.locator(`.nx.look-${id}`)).toBeVisible()
     await expect(page.locator('.nx-tray')).toContainText('650')

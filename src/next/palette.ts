@@ -34,6 +34,24 @@ const TAMGALY: Record<Family, Four> = { // the rock in the sun, in the shade, th
   green: ['#377853', '#1B4A4E', '#DDEBA8', '#0E2E38'], teal: ['#1A757C', '#174A68', '#CFF0DA', '#0C2C46'], pink: ['#E28D90', '#95426C', '#FFE6D2', '#4E1F4B'],
   lime: ['#B4B848', '#5C7C44', '#FBF8BE', '#26443A'], blue: ['#34679F', '#2A3F80', '#CFE9F5', '#161F4E'], orange: ['#D35A20', '#8F2B34', '#FFDC9C', '#4A1530'],
 }
+const SVET: Record<Family, Four> = { // the wood of the wall, the light of the ring, its core, the dark lacquer of the ring
+  amber: ['#3A2016', '#FF9A2A', '#FFE0A0', '#1E0E0A'], red: ['#3A1A16', '#FF5030', '#FFCBA6', '#1E0A0A'], terra: ['#3B1E17', '#FF7A2A', '#FFD49A', '#1F0D0A'],
+  sand: ['#3C261A', '#FFB95E', '#FFEBC4', '#20120B'], plum: ['#381A1A', '#FF5B5E', '#FFCDB8', '#1E0B0C'], cocoa: ['#37201A', '#FF8736', '#FFD8A8', '#1D0E0A'],
+  green: ['#2C2619', '#C6D64E', '#F6F3B4', '#16130B'], teal: ['#2A2620', '#7FDCB4', '#E6F6D2', '#13130F'], pink: ['#3A1E1B', '#FF806E', '#FFDCC6', '#200E0C'],
+  lime: ['#302718', '#E8DC46', '#FFF6B4', '#19130A'], blue: ['#2A2526', '#9CC8F6', '#EEF3EC', '#141012'], orange: ['#3B1D12', '#FF8418', '#FFDC96', '#200E07'],
+}
+const STAKAN: Record<Family, Four> = { // the paper cup, its shaded side, the sticker, the print
+  amber: ['#B4481C', '#8A3012', '#FFF3E2', '#6B1F12'], red: ['#8C1631', '#650C22', '#FFF1EC', '#650C22'], terra: ['#BE1E2D', '#8F1020', '#FFF4EA', '#7A1026'],
+  sand: ['#F0DCBF', '#CFAE84', '#FFFAF2', '#7A1026'], plum: ['#4F1436', '#340A24', '#FFEFF2', '#4F1436'], cocoa: ['#6A2A1E', '#481710', '#FFF1E4', '#5A2016'],
+  green: ['#2B6343', '#17432C', '#F8F6E2', '#1D4A32'], teal: ['#135C66', '#0A3E47', '#F1F7EE', '#0F4650'], pink: ['#F3A0A6', '#D36C7C', '#FFF7F4', '#8C1631'],
+  lime: ['#CDD062', '#9DA338', '#FDFCEB', '#3F5420'], blue: ['#2A5A92', '#193D68', '#F1F6FA', '#1C4270'], orange: ['#F0922F', '#C96512', '#FFF6E6', '#8A2A10'],
+}
+const VECHER: Record<Family, Four> = { // the signboard, the light in the windows, the walls in it, the night
+  amber: ['#4A1822', '#F0922E', '#FFE2AC', '#1E0A14'], red: ['#5C0F22', '#E8573A', '#FFD8BC', '#220812'], terra: ['#47102A', '#EA7A3E', '#FFDDB4', '#1E0818'],
+  sand: ['#4B1B2C', '#EDA860', '#FFEBCB', '#200C17'], plum: ['#3C0F38', '#E8648C', '#FFD6D2', '#190719'], cocoa: ['#40161E', '#E0793C', '#FFDDB8', '#1C0A10'],
+  green: ['#123A30', '#C8C24E', '#F6F0BE', '#081C1B'], teal: ['#0D3B4A', '#F0A052', '#EAF2D4', '#061C28'], pink: ['#5E1A3C', '#F58C8E', '#FFE4DA', '#260B1C'],
+  lime: ['#2C3F1C', '#D8CC4C', '#FBF6C4', '#121D10'], blue: ['#17305E', '#F2B05E', '#E8EFF2', '#0A152E'], orange: ['#5E1E1C', '#F58A2C', '#FFE0A6', '#260C10'],
+}
 /** What is in the glass, from its top down: foam or crema, then the drink, then what lies at the bottom. */
 const SLOI: Record<string, Four> = {
   espresso: ['#EDBE7A', '#A65A2A', '#5A2A17', '#2B120C'], americano: ['#E39A5C', '#8A3B1E', '#4A1D12', '#210C08'], cappuccino: ['#FBE9D0', '#E8B582', '#A9602F', '#4A1F12'],
@@ -47,7 +65,7 @@ const SLOI: Record<string, Four> = {
   'shake-plombir': ['#FDFBF4', '#E2F0F8', '#B9DAEE', '#6FB0D8'], 'shake-choc': ['#FBE4D3', '#C98A66', '#8A4B34', '#4A2118'], 'shake-straw': ['#FFF0F0', '#FFB9C4', '#F47A95', '#B02C55'], 'shake-banana': ['#FFF9D9', '#FFE88C', '#FFCB45', '#F0992B'],
 }
 const SLOI_CAT: Record<CatId, string> = { coffee: 'latte', hot: 'cocoa', tea: 'tea-kazakh', lemonade: 'lem-raspberry', cold: 'iced-latte', smoothie: 'berry-target', shake: 'shake-straw' }
-const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY }
+const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, stakan: STAKAN, vecher: VECHER }
 
 type Dyed = Pick<Product, 'id' | 'cat'>
 export const fourOf = (look: LookId, p: Dyed): Four => (look === 'sloi' ? SLOI[p.id] ?? SLOI[SLOI_CAT[p.cat]] ?? SLOI.latte : BY_LOOK[look][OF[p.id] ?? BY_CAT[p.cat] ?? 'terra'])

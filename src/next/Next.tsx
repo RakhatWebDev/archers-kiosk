@@ -5,6 +5,9 @@ import './next.css'
 import './sloi.css'
 import './vitrina.css'
 import './tamgaly.css'
+import './svet.css'
+import './stakan.css'
+import './vecher.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -123,9 +126,11 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   }, [look])
   const poured = useRef(onWall.id)
   useEffect(() => {
-    liq.current?.pour(four, { fizz: onWall.cat === 'lemonade' || onWall.cat === 'cold', mix: poured.current === onWall.id })
+    liq.current?.pour(four, { fizz: onWall.cat === 'lemonade' || onWall.cat === 'cold', mix: poured.current === onWall.id, dir })
     poured.current = onWall.id
-  }, [four, onWall])
+  }, [four, onWall, dir])
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => { strip.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [look])
   const covered = phase === 'order' || phase === 'recall', shown = phase === 'show' || phase === 'done'
   useEffect(() => liq.current?.run(!covered), [covered, look])
   // the ground follows the cup: the patchwork is laid around it, the counter lies under it
@@ -340,7 +345,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   return (
     <LookCtx value={look}>
     {onTomorrow && (
-      <div className="nx-looks" role="group" aria-label="Вариант киоска, только в превью">
+      <div ref={strip} className="nx-looks" role="group" aria-label="Вариант киоска, только в превью">
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
