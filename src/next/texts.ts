@@ -11,6 +11,8 @@ export const TX = {
   write: l('Написать', 'Жазу', 'Write'),
   order: l('Заказать', 'Тапсырыс беру', 'Order'),
   today: l('Ваш знак', 'Сіздің белгіңіз', 'Your sign'),
+  empty: l('Коснитесь напитка, чтобы его открыть', 'Ашу үшін сусынды түртіңіз', 'Tap a drink to open it'),
+  included: l('в цене', 'бағада', 'included'),
   visit: l('Визит {n} из 5', '5 келудің {n}-і', 'Visit {n} of 5'),
   goldNote: l('Пять визитов. Это редкий знак', 'Бес рет келдіңіз. Бұл сирек белгі', 'Five visits. This sign is rare'),
   tomorrow: l('Выберите этот знак в следующий раз, и киоск повторит заказ', 'Келесі жолы осы белгіні таңдаңыз, киоск тапсырысты қайталайды', 'Pick this sign next time and the kiosk will repeat the order'),

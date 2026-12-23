@@ -3,14 +3,15 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { CATS, PRODUCTS, UI, pctAt, serverNow, sizePrice, tenge, type CatId, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
+import { dye, type LookId } from './styles'
 import { TX } from './texts'
 
 type Props = {
-  lang: Lang; cat: CatId; counts: Record<string, number>; priceSig: string; menu: unknown // priceSig, menu: never read, a change re-renders the list
+  look: LookId; lang: Lang; cat: CatId; counts: Record<string, number>; priceSig: string; menu: unknown // priceSig, menu: never read, a change re-renders the list
   onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void
 }
 
-export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, onCat }: Props) {
+export const Shelf = memo(function Shelf({ look, lang, cat, counts, onPick, onQuick, onCat }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const jump = useRef(0) // a tab's own scroll must not move the tab mark on its way
@@ -56,13 +57,14 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
                 {items.map((p) => {
                   const pct = pctAt(p, now)
                   return (
-                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ '--i': Math.min(nth++, 14) } as CSSProperties}>
+                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ ...dye(look, p), '--i': Math.min(nth++, 14) } as CSSProperties}>
                       <button type="button" className="nx-pick" disabled={p.off} onClick={() => onPick(p)}>
                         <span className="nx-pic"><Cut p={p} small /></span>
                         <span className="nx-tname">{p.name[lang]}</span>
                         <span className="nx-tprice">
                           {p.off ? UI.soldOut[lang] : (
                             <>
+                              {p.sizes[0].ml ? <small>{p.sizes[0].ml} {UI.ml[lang]}</small> : null}
                               <span>{tenge(sizePrice(p, 0))}{pct > 0 && <s>{tenge(p.sizes[0].price)}</s>}</span>
                             </>
                           )}

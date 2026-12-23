@@ -1,0 +1,135 @@
+/* The other looks of the kiosk (styles.ts). The layout is next.css's; here are only colour, shape, face and light.
+   --c is a drink's ground, --c1..3 its partners, --on the text on the ground. */
+@font-face { font-family: "Montserrat"; src: url("/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geologica"; src: url("/fonts/geologica-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+
+/* ---- what all three share: calmer than «Прежний», and less to read ---- */
+.look-kurak, .look-dala, .look-glass { --spring: cubic-bezier(.2, .9, .25, 1); }
+:is(.look-kurak, .look-dala, .look-glass) :is(.nx-sticker, .nx-trio, .nx-tprice small, .nx-hint, .nx-desc b) { display: none; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-cta::before, :is(.look-kurak, .look-dala, .look-glass) .nx-cta::after { display: none; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-start { order: 1; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-tray:not(.full) { transform: translateY(140%); }
+:is(.look-kurak, .look-dala, .look-glass) .nx-tray { transition: transform .45s var(--out); }
+:is(.look-kurak, .look-dala, .look-glass) :is(.nx-btn, .nx-tabs button, .nx-tname, .nx-way, .nx-badge, .nx-go, h1, h2) { letter-spacing: -.02em; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-tname { font-size: 20px; line-height: 1.18; } :is(.look-kurak, .look-dala, .look-glass) .nx-more .nx-tname { font-size: 18px; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-tprice { min-height: 0; margin-top: 4px; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-tabs button { font-size: 18px; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-way { font-size: 22px; } :is(.look-kurak, .look-dala, .look-glass) .nx-way svg { width: 32px; }
+:is(.look-kurak, .look-dala, .look-glass) :is(.nx-btn, .nx-go) { font-size: 21px; } :is(.look-kurak, .look-dala, .look-glass) :is(.nx-main, .nx-add, .nx-cta) { font-size: 25px !important; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-body h1 { font-size: 44px; } :is(.look-kurak, .look-dala, .look-glass) .nx-optbody h2 { font-size: 18px; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-badge { transform: none; left: 12px; top: 12px; font-size: 15px; }
+:is(.look-kurak, .look-dala, .look-glass) .nx-was { padding-inline: 28px; justify-content: center; font-size: 19px; }
+:is(.look-kurak, .look-dala, .look-glass) :is(.nx-cta, .nx-was) { width: min(100%, 520px); }
+
+/* ==== Құрақ: the patchwork quilt. Square patches, no round corners, cloth colours ==== */
+.look-kurak {
+  --face: "Montserrat", sans-serif; --fw: 800; --track: -.04em; --r: 0px;
+  --ink: #1D2430; --cream: #FFF6E6; --paper: rgb(251 242 226 / .996); /* not quite opaque, the tray too: under an opaque sheet from edge to edge Chromium loses the canvas around it */ --card: #fff; --chip: #FFF6E6; --go: #B01F2C; --go-ink: #FFF6E6; --edge: rgb(29 36 48 / .2);
+}
+.look-kurak :is(.nx-btn, .nx-chip, .nx-back, .nx-langs, .nx-langs button, .nx-start button, .nx-was, .nx-cta, .nx-tile, .nx-pick, .nx-plus, .nx-tabs button, .nx-badge, .nx-tray, .nx-go, .nx-sizes, .nx-sizes i, .nx-mods button, .nx-way, .nx-namebtn, .nx-step, .nx-step button, .nx-more button, .nx-found button, .nx-type, .nx-still, .nx-sheet, .nx-opts, .nx-shut, .nx-ticket, .nx-note, .nx-dot, .nx-dot em, .nk-field, .nk-key) { border-radius: 0 !important; }
+.look-kurak { --tri: conic-gradient(from 135deg at 50% 0, var(--c1) 25%, transparent 0) 0 0 / 28px 14px, conic-gradient(from -45deg at 50% 100%, var(--c3) 25%, transparent 0) 0 14px / 28px 14px, var(--c); }
+.look-kurak .nx-sheet::before, .look-kurak .nx-page > footer::before { height: 28px; margin: 0; opacity: 1; background: var(--tri); -webkit-mask: none; mask: none; }
+.look-kurak .nx-sheet { padding-top: 0; box-shadow: none; } .look-kurak .nx-tabs { padding-top: 14px; }
+.look-kurak .nx-page > footer { max-width: none; border: 0; padding: 0 0 max(20px, env(safe-area-inset-bottom)); } .look-kurak .nx-fin, .look-kurak .nx-page .nx-fail { max-width: var(--w); margin: 16px auto 0; width: calc(100% - 2 * var(--pad)); }
+.look-kurak .nx-opts { box-shadow: none; }
+.look-kurak .nx-grid { gap: 10px; padding-top: 14px; }
+/* a patch of the quilt over every tile, a different motif in every column and row; a round of plain cloth behind the cup */
+.look-kurak .nx-tile::before { content: ""; position: absolute; inset: 0 0 auto; height: 188px; background: radial-gradient(circle at 50% 54%, var(--c2) 74px, transparent 75px), var(--m); }
+.look-kurak .nx-tile { --s: 47px; --m: conic-gradient(from 45deg, var(--c1) 25%, var(--c3) 0 50%, var(--c1) 0 75%, var(--c3) 0) 50% 50% / var(--s) var(--s); }
+.look-kurak .nx-tile:nth-child(4n + 2) { --m: linear-gradient(45deg, var(--c3) 50%, var(--c1) 0) 50% 50% / var(--s) var(--s); }
+.look-kurak .nx-tile:nth-child(4n + 3) { --m: conic-gradient(var(--c1) 12.5%, var(--c) 0 25%, var(--c3) 0 37.5%, var(--c) 0 50%, var(--c1) 0 62.5%, var(--c) 0 75%, var(--c3) 0 87.5%, var(--c) 0) 50% 50% / calc(var(--s) * 2) calc(var(--s) * 2); }
+.look-kurak .nx-tile:nth-child(4n) { --m: conic-gradient(from 45deg at 50% 50%, var(--c) 25%, transparent 0 50%, var(--c) 0 75%, transparent 0) 50% 50% / var(--s) var(--s), linear-gradient(90deg, var(--c1) 50%, var(--c3) 0) 50% 50% / calc(var(--s) * 2) var(--s); }
+.look-kurak .nx-pic { position: relative; height: 164px; margin: 14px 0 26px; } .look-kurak .nx-pick { padding: 0 14px 16px 16px; }
+.look-kurak .nx-plus { right: 0; bottom: 0; width: 60px; height: 60px; background: var(--c2); }
+.look-kurak .nx-plus:has(b) { background: var(--ink); }
+.look-kurak .nx-badge { left: 0; top: 0; padding: 7px 12px; }
+.look-kurak .nx-tray { background: color-mix(in srgb, var(--go) 99.6%, transparent); left: 0; right: 0; bottom: 0; height: calc(88px + env(safe-area-inset-bottom)); padding: 0 var(--pad) env(safe-area-inset-bottom); }
+.look-kurak .nx-more { padding-top: 0; gap: 10px; } .look-kurak .nx-more .nx-pic { height: 124px; margin: 16px 0 12px; }
+.look-kurak .nx-mods i { border-radius: 0; width: 26px; height: 26px; transform: rotate(45deg); margin-bottom: 10px; box-shadow: none; } .look-kurak .nx-mods [aria-pressed="true"] i { transform: rotate(45deg) scale(1.15); } .look-kurak .nx-mods [aria-pressed="true"] i::after { transform: none; left: 9px; top: 4px; }
+.look-kurak .nx-cta { background: var(--ink); } /* not the red: some of the cloths are red */
+.look-kurak .nx-ticket::before { content: ""; display: block; height: 28px; margin: -26px -28px 22px; background: var(--tri); }
+.look-kurak .nx-rays { display: none; } .look-kurak .nx-sign-is { margin-top: calc(var(--d) * .22); } .look-kurak .nx-show { --d: min(50vw, calc(27.5dvh - var(--many, 0) * 3.3dvh)); }
+
+/* ==== Дала: the steppe. A sky for every drink, the sun behind the cup, hills under it ==== */
+.look-dala {
+  --face: "Geologica", sans-serif; --fw: 800; --track: -.035em;
+  --ink: #2B1A24; --cream: #FFF8EC; --card: rgb(255 255 255 / .78); --chip: rgb(255 248 236 / .9); --go: #C23A22; --go-ink: #FFF8EC;
+  --paper: linear-gradient(color-mix(in oklab, var(--c1) 46%, #FFF8EC), #FFF8EC 46%);
+}
+.look-dala .nx-sheet::before { display: none; } .look-dala .nx-name { text-shadow: 0 2px 34px color-mix(in oklab, var(--c3) 50%, transparent); }
+.look-dala .nx-page > footer::before { height: 54px; margin: -70px calc(50% - 50vw) 0; background: radial-gradient(60% 46px at 22% 100%, color-mix(in oklab, var(--c1) 62%, #FFF8EC) 98%, transparent), radial-gradient(70% 34px at 78% 100%, color-mix(in oklab, var(--c1) 84%, var(--c3)) 98%, transparent); -webkit-mask: none; mask: none; pointer-events: none; }
+.look-dala .nx-page > footer { max-width: none; border: 0; background: color-mix(in oklab, var(--c1) 84%, var(--c3)); position: relative; } .look-dala .nx-fin { max-width: var(--w); margin-inline: auto; }
+.look-dala .nx-fin :is(.nx-way, .nx-namebtn) { background: rgb(255 252 244 / .92); box-shadow: none; } .look-dala .nx-fin .nx-way[aria-pressed="true"] { background: var(--ink); }
+.look-dala .nx-body { padding-bottom: 80px; }
+.look-dala .nx-grid { gap: 14px; padding-top: 16px; }
+.look-dala .nx-tile, .look-dala .nx-more button { overflow: hidden; color: var(--cream) !important; background:
+  radial-gradient(130% 118px at 12% 101%, var(--c3) 99%, transparent), radial-gradient(120% 142px at 92% 102%, color-mix(in oklab, var(--c1) 45%, var(--c3)) 99%, transparent),
+  radial-gradient(circle at 50% 104px, var(--c2), color-mix(in oklab, var(--c2) 60%, var(--c1)) 77px, transparent 78px), linear-gradient(var(--c), var(--c1) 200px); }
+.look-dala .nx-pic { height: 166px; margin: 18px 0 14px; } .look-dala .nx-pick { padding: 0 16px 16px 18px; }
+.look-dala .nx-tname { padding-right: 46px; } .look-dala .nx-plus { background: var(--c2); width: 56px; height: 56px; right: 12px; bottom: 12px; }
+.look-dala .nx-plus:has(b) { background: var(--go); color: var(--go-ink) !important; }
+.look-dala .nx-badge { background: var(--cream); color: var(--ink); }
+.look-dala .nx-more { padding-top: 0; } :is(.look-dala, .look-glass) .nx-more .nx-tname { padding-right: 0; } .look-dala .nx-more .nx-pic { height: 128px; margin: 14px 0; }
+.look-dala .nx-more button { background: radial-gradient(130% 92px at 12% 101%, var(--c3) 99%, transparent), radial-gradient(120% 108px at 92% 102%, color-mix(in oklab, var(--c1) 45%, var(--c3)) 99%, transparent), radial-gradient(circle at 50% 80px, var(--c2), color-mix(in oklab, var(--c2) 60%, var(--c1)) 60px, transparent 61px), linear-gradient(var(--c), var(--c1) 150px) !important; }
+.look-dala .nx-dot { background: radial-gradient(circle at 50% 46%, var(--c2) 36%, transparent 37%), linear-gradient(var(--c), var(--c1) 70%, var(--c3) 71%); }
+.look-dala .nx-opts { color: var(--cream); background: linear-gradient(color-mix(in oklab, var(--c3) 86%, var(--c1)), var(--c3)); border-radius: 0; box-shadow: none; }
+.look-dala .nx-opts .nx-sizes { background: rgb(255 248 236 / .14); } .look-dala .nx-opts .nx-sizes i { background: var(--c2); } .look-dala .nx-opts .nx-sizes [aria-pressed="true"] { color: var(--ink); }
+.look-dala .nx-opts .nx-mods button { background: rgb(255 248 236 / .12); box-shadow: none; } .look-dala .nx-opts .nx-mods [aria-pressed="true"] { background: var(--c2); color: var(--ink); }
+.look-dala .nx-opts .nx-mods [aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--ink); } .look-dala .nx-mods i { box-shadow: none; }
+.look-dala .nx-tray { background: var(--go); } .look-dala .nx-cta { background: var(--go); }
+.look-dala .nx-show { --mark: var(--c3); } .look-dala :is(.nx-sign-is, .nx-show h1) { color: var(--c3); } .look-dala .nx-rays { display: none; }
+
+/* ==== Стекло: coloured light under glass. The menu lies on the same light ==== */
+.look-glass {
+  --face: "Golos Text", sans-serif; --fw: 600; --track: -.045em;
+  --ink: #fff; --cream: #240A1C; --paper: transparent; --card: rgb(255 255 255 / .16); --chip: rgb(255 255 255 / .18); --go: #fff; --go-ink: #240A1C; --edge: rgb(255 255 255 / .3);
+  --rim: inset 0 1px 0 rgb(255 255 255 / .55), inset 0 0 0 1px rgb(255 255 255 / .2), inset 0 -10px 24px rgb(255 255 255 / .07);
+}
+.look-glass { color: #fff; }
+.look-glass:not(.is-splash, .is-drink) .nx-stage { opacity: 0; transition: opacity .3s; } .look-glass:is(.is-order, .is-recall) .nx-scene { visibility: hidden; }
+.look-glass .nx-sheet { box-shadow: none; background: none; } .look-glass :is(.nx-sheet, .nx-page > footer)::before { display: none; }
+.look-glass .nx-page > footer { border-color: rgb(255 255 255 / .18); }
+.look-glass :is(.nx-chip, .nx-langs, .nx-start button, .nx-was, .nx-way, .nx-namebtn, .nx-step, .nx-found button, .nx-sizes, .nx-mods button) { background: var(--card); box-shadow: var(--rim); }
+.look-glass .nx-langs button, .look-glass .nx-start button { color: #fff; }
+.look-glass :is(.nx-way, .nx-langs button, .nx-tabs button, .nx-mods button)[aria-pressed="true"] { background: #fff; color: #240A1C; box-shadow: 0 8px 24px rgb(20 0 20 / .25); }
+.look-glass .nx-grid { gap: 14px; padding-top: 16px; }
+.look-glass .nx-tile, .look-glass .nx-more button { color: #fff !important; box-shadow: var(--rim), 0 14px 30px rgb(20 0 20 / .2); background:
+  radial-gradient(circle at 50% 100px, color-mix(in oklab, var(--c3) 78%, transparent), transparent 130px), linear-gradient(150deg, var(--c1), color-mix(in oklab, var(--c2) 82%, var(--c)) 55%, var(--c)); }
+.look-glass .nx-pic { height: 166px; margin: 20px 0 16px; } .look-glass .nx-pick { padding: 0 16px 16px 18px; } .look-glass .nx-tname { padding-right: 46px; }
+.look-glass .nx-plus { background: rgb(255 255 255 / .24); box-shadow: var(--rim); color: #fff !important; width: 56px; height: 56px; right: 12px; bottom: 12px; } .look-glass .nx-plus:has(b) { background: #fff; color: #240A1C !important; }
+.look-glass .nx-badge { background: #fff; color: #240A1C; }
+.look-glass .nx-dot { background: linear-gradient(150deg, var(--c1), var(--c)); box-shadow: var(--rim); }
+.look-glass .nx-more { padding-top: 0; } .look-glass .nx-more .nx-pic { height: 124px; margin: 16px 0 12px; }
+.look-glass .nx-opts { background: rgb(20 0 20 / .2); -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); box-shadow: inset 0 1px 0 rgb(255 255 255 / .45); }
+.look-glass .nx-sizes i { background: #fff; } .look-glass .nx-sizes [aria-pressed="true"] { color: #240A1C; }
+.look-glass .nx-mods [aria-pressed="true"] i::after { border-color: #240A1C; }
+.look-glass .nx-tray { background: #fff; box-shadow: 0 14px 40px rgb(20 0 20 / .35); } .look-glass .nx-go { background: none; color: #240A1C; } .look-glass .nx-dot em { background: #240A1C; color: #fff; }
+.look-glass .nx-cta { background: #fff; color: #240A1C !important; }
+.look-glass :is(.nx-type, .nx-still) { background: rgb(48 14 42 / .82); -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3); }
+.look-glass .nk-ph { color: rgb(255 255 255 / .7); } .look-glass .nk { --nk-key-down: rgb(255 255 255 / .5); --nk-fn: rgb(255 255 255 / .1); } .look-glass .nk-kz .nk-key:not(.is-down) { background-color: rgb(255 255 255 / .3); } .look-glass :is(.nk, .nk-field) { color: #fff; }
+.look-glass .nx-page .nx-chip, .look-glass .nx-btn.ghost { background: var(--card); } .look-glass .nx-page .nx-fail { color: #fff; }
+.look-glass .nx-signs .nx-mini { box-shadow: 0 0 0 5px rgb(255 255 255 / .3), 0 12px 26px rgb(20 0 20 / .3); }
+.look-glass .nx-show .nx-hold { background: #240A1C; color: #fff !important; } .look-glass .nx-series .on { background: #240A1C; }
+
+@media (max-width: 639.98px) {
+  :is(.look-kurak, .look-dala, .look-glass) .nx-tname { font-size: 16px; } :is(.look-kurak, .look-dala, .look-glass) .nx-more .nx-tname { font-size: 14px; }
+  :is(.look-kurak, .look-dala, .look-glass) :is(.nx-tabs button, .nx-btn, .nx-go, .nx-way) { font-size: 17px; } :is(.look-kurak, .look-dala, .look-glass) :is(.nx-main, .nx-add, .nx-cta) { font-size: 20px !important; }
+  :is(.look-kurak, .look-dala, .look-glass) .nx-body h1 { font-size: 30px; } :is(.look-kurak, .look-dala, .look-glass) .nx-was { font-size: 16px; } :is(.look-kurak, .look-dala, .look-glass) .nx-optbody h2 { font-size: 15px; }
+  :is(.look-kurak, .look-dala, .look-glass) .nx-pic { height: 124px; margin-top: 14px; } :is(.look-kurak, .look-dala, .look-glass) .nx-more .nx-pic { height: 78px; margin: 12px 0 10px; } :is(.look-kurak, .look-dala, .look-glass) .nx-plus { width: 46px; height: 46px; }
+  .look-kurak .nx-tile { --s: 36px; } .look-kurak .nx-tile::before { height: 144px; background: radial-gradient(circle at 50% 54%, var(--c2) 56px, transparent 57px), var(--m); }
+  .look-dala .nx-tile { background: radial-gradient(130% 92px at 12% 101%, var(--c3) 99%, transparent), radial-gradient(120% 112px at 92% 102%, color-mix(in oklab, var(--c1) 45%, var(--c3)) 99%, transparent), radial-gradient(circle at 50% 78px, var(--c2), color-mix(in oklab, var(--c2) 60%, var(--c1)) 58px, transparent 59px), linear-gradient(var(--c), var(--c1) 150px); }
+  .look-kurak .nx-ticket::before { margin: -18px -18px 16px; }
+}
+
+/* the iPad on its side: the cup on the left, the buttons on the right, so the name stays whole */
+@media (orientation: landscape) and (min-width: 900px) {
+  :is(.look-kurak, .look-dala, .look-glass).is-splash .nx-namebox { top: 84px; height: 34%; }
+  :is(.look-kurak, .look-dala, .look-glass).is-splash .nx-cupbox { left: 7%; top: 37%; bottom: 48px; width: 42%; margin-left: 0; }
+  :is(.look-kurak, .look-dala, .look-glass) .nx-intro { left: 53%; right: 5%; bottom: 13%; }
+  :is(.look-kurak, .look-dala, .look-glass).is-splash .nx-head img { transform: translateX(calc(50vw - var(--pad) - 48px)) scale(1.25); }
+}
+/* and upright: a name of two lines stays above the cup */
+@media (orientation: portrait) {
+  :is(.look-kurak, .look-dala, .look-glass).is-splash .nx-namebox { top: 12%; height: 21%; }
+  :is(.look-kurak, .look-dala, .look-glass).is-splash .nx-cupbox { top: 31.5%; }
+}

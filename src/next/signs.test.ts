@@ -1,14 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
 import { fit } from './fit'
-import { colorOf, parade, rgb } from './palette'
+import { luminance, parade } from './palette'
+import { LOOKS, fourOf, inkFor } from './styles'
 import CUTS from './cuts.json'
 import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
 const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'horse', no: 1, here: true, step: 1, cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
-const lin = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)
-const luminance = (hex: string) => rgb(hex).map(lin).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
 let store: Record<string, string>
 beforeEach(() => {
   store = {}
@@ -57,8 +56,10 @@ test('a sign is never the last one, prefers signs nobody has today, and the fift
 test('every drink of the menu has a cut-out and a readable ground', () => {
   for (const p of SEED.products) {
     expect(CUTS).toHaveProperty(p.id)
-    const l = luminance(colorOf(p))
-    expect((luminance('#F7F3EC') + 0.05) / (l + 0.05), p.id).toBeGreaterThan(4.5)
+    for (const { id } of LOOKS) {
+      const a = luminance(fourOf(id, p)[0]), b = luminance(inkFor(id, p))
+      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${id}: ${p.id}`).toBeGreaterThan(id === 'dala' ? 3 : 4.5) // the sky holds the giant name only
+    }
   }
 })
 
@@ -71,6 +72,6 @@ test('the splash shows every drink on sale once, hits and the season first', () 
 
 test('a long name takes two lines when that makes it larger', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
-  expect(fit('Горячий шоколад', 600, 300).lines).toEqual(['Горячий', 'шоколад'])
-  expect(fit('Раф', 600, 300).lines).toEqual(['Раф'])
+  expect(fit('Горячий шоколад', 600, 300, LOOKS[2]).lines).toEqual(['Горячий', 'шоколад'])
+  expect(fit('Раф', 600, 300, LOOKS[0]).lines).toEqual(['РАФ'])
 })

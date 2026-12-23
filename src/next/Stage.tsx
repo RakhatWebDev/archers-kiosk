@@ -1,14 +1,15 @@
 // The stage: one drink at a time in front of its giant name. The same scene is the splash and the drink's own screen.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type RefObject } from 'react'
-import type { Lang, Product } from '../data'
+import { pctAt, tenge, sizePrice, serverNow, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
+import { dye, inkFor, type Look } from './styles'
 
 const HOT = new Set(['coffee', 'hot', 'tea'])
 type Shown = { p: Product; n: number; dir: number; out?: boolean }
 
-export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
-  p: Product; dir: number; size: number; lang: Lang; splash: boolean
+export function Stage({ look, p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
+  look: Look; p: Product; dir: number; size: number; lang: Lang; splash: boolean
   cupRef: RefObject<HTMLDivElement | null>; onSwipe: (d: 1 | -1) => void; onTap: () => void
 }) {
   // the drink on stage and the one leaving it
@@ -25,15 +26,15 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const [, fontIn] = useState(false)
-  useEffect(() => void document.fonts?.load('600 100px "Golos Text"', 'Аәқ').then(() => fontIn(true), () => {}), [])
+  const [, fontIn] = useState(0)
+  useEffect(() => void document.fonts?.load(`${look.weight} 100px "${look.face}"`, 'Аәқ').then(() => fontIn((n) => n + 1), () => {}), [look])
 
   // a finger moves the cup with it; past a third of a hand's width the next drink comes
   const drag = useRef<{ id: number; x: number; y: number; dx: number } | null>(null)
   const move = (dx: number, back: boolean) => {
     const el = cupRef.current
     if (!el) return
-    el.style.transition = back ? 'transform .5s cubic-bezier(.2,.8,.2,1)' : 'none'
+    el.style.transition = back ? 'transform .5s cubic-bezier(.2,1.4,.4,1)' : 'none'
     el.style.transform = dx ? `translateX(${dx}px) rotate(${dx * 0.03}deg)` : ''
   }
   const down = (e: PE<HTMLDivElement>) => {
@@ -60,15 +61,16 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) onTap()
   }
 
+  const pct = pctAt(p, serverNow())
   const grow = p.sizes.length > 1 ? 0.93 + (0.09 * size) / (p.sizes.length - 1) : 1
   return (
-    <div className="nx-stage" onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
+    <div className="nx-stage" style={dye(look.id, p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
       <div ref={box} className="nx-namebox" aria-hidden="true">
         {stack.map((s) => {
-          const f = fit(s.p.name[lang], room.w, room.h)
+          const f = fit(s.p.name[lang], room.w, room.h, look)
           let i = 0
           return room.w > 0 && (
-            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE }}>
+            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE, color: inkFor(look.id, s.p) }}>
               {f.lines.map((line) => (
                 <div key={line} className="nx-line">
                   {[...line].map((ch, k) => <span key={k} style={{ '--i': i++ } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}
@@ -78,7 +80,6 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
           )
         })}
       </div>
-      <div className="nx-floor" aria-hidden="true" />
       <div ref={cupRef} className="nx-cupbox">
         {stack.map((s) => (
           <div key={s.n} className={`nx-cup ${s.out ? 'out' : ''}`} style={{ '--dir': s.dir } as CSSProperties}
@@ -90,6 +91,10 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
             </div>
           </div>
         ))}
+        <div key={p.id} className="nx-sticker" aria-hidden="true">
+          {pct > 0 && <b>−{pct}%</b>}
+          <span>{tenge(sizePrice(p, Math.min(size, p.sizes.length - 1)))}</span>
+        </div>
       </div>
     </div>
   )

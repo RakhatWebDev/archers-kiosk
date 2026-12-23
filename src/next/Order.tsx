@@ -8,10 +8,11 @@ import { Cut } from './Cut'
 import { lineText } from './lineText'
 import { NameSheet, type Who } from './Name'
 import { Page } from './Page'
+import { dye, type LookId } from './styles'
 import { TX } from './texts'
 
-export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, onEdit, onAdd, onWho, onBack, onPlace }: {
-  lang: Lang; lines: CartLine[]; total: number; saving: number; anyOff: boolean; who: Who; back: boolean
+export function Order({ look, lang, lines, total, saving, anyOff, who, back, onStep, onEdit, onAdd, onWho, onBack, onPlace }: {
+  look: LookId; lang: Lang; lines: CartLine[]; total: number; saving: number; anyOff: boolean; who: Who; back: boolean
   onStep: (key: string, d: 1 | -1) => void; onEdit: (l: CartLine) => void; onAdd: (p: Product) => void; onWho: (w: Partial<Who>) => void; onBack: () => void; onPlace: () => void
 }) {
   const [typing, setTyping] = useState(false)
@@ -53,7 +54,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           return (
             <li key={l.key} className={off ? 'off' : ''}>
               <button type="button" className="nx-line-open" disabled={off} aria-label={fill(UI.editChip[lang], { d: `${p.name[lang]}, ${lineText(l, lang)}` })} onClick={() => onEdit(l)}>
-                <span className="nx-dot"><Cut p={p} small /></span>
+                <span className="nx-dot" style={dye(look, p)}><Cut p={p} small /></span>
                 <span className="nx-what">
                   <b>{p.name[lang]}</b>
                   <small>{off ? UI.soldOut[lang] : lineText(l, lang)}</small>
@@ -75,9 +76,9 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           <h2>{UI.moreAsk[lang]}</h2>
           <div className="nx-more">
             {more.map((p, i) => (
-              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ '--i': i } as CSSProperties}>
+              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(look, p), '--i': i } as CSSProperties}>
                 <span className="nx-pic"><Cut p={p} small /></span>
-                <span className="nx-tname">{p.name[lang]}</span><small>{tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
+                <span className="nx-tname">{p.name[lang]}</span><small>+ {tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
               </button>
             ))}
           </div>
