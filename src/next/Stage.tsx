@@ -3,7 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import type { Lang, Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
-import { FACE, dye, fourOf, inkOn } from './palette'
+import { Herd } from './Behind'
+import { useLook } from './looks'
+import { dye, fourOf, inkOn } from './palette'
 
 const HOT = new Set(['coffee', 'hot', 'tea'])
 type Shown = { p: Product; n: number; dir: number; out?: boolean }
@@ -12,6 +14,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
   p: Product; dir: number; size: number; lang: Lang; splash: boolean
   cupRef: RefObject<HTMLDivElement | null>; onSwipe: (d: 1 | -1) => void; onTap: () => void
 }) {
+  const look = useLook()
   // the drink on stage and the one leaving it
   const [stack, setStack] = useState<Shown[]>([{ p, n: 0, dir }])
   const top = stack[stack.length - 1]
@@ -27,7 +30,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
     return () => ro.disconnect()
   }, [])
   const [, fontIn] = useState(0)
-  useEffect(() => void document.fonts?.load(`${FACE.weight} 100px "${FACE.name}"`, 'Аәқ').then(() => fontIn((n) => n + 1), () => {}), [])
+  useEffect(() => void document.fonts?.load(`${look.weight} 100px "${look.face}"`, 'Аәқ').then(() => fontIn((n) => n + 1), () => {}), [look])
 
   // a finger moves the cup with it; past a third of a hand's width the next drink comes
   const drag = useRef<{ id: number; x: number; y: number; dx: number } | null>(null)
@@ -63,13 +66,13 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
 
   const grow = p.sizes.length > 1 ? 0.93 + (0.09 * size) / (p.sizes.length - 1) : 1
   return (
-    <div className="nx-stage" style={dye(p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
+    <div className="nx-stage" style={dye(look.id, p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
       <div ref={box} className="nx-namebox" aria-hidden="true">
         {stack.map((s) => {
-          const f = fit(s.p.name[lang], room.w, room.h)
+          const f = fit(s.p.name[lang], room.w, room.h, look)
           let i = 0
           return room.w > 0 && (
-            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE, color: inkOn(fourOf(s.p)[0]) }}>
+            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE, color: inkOn(fourOf(look.id, s.p)[0]) }}>
               {f.lines.map((line) => (
                 <div key={line} className="nx-line">
                   {[...line].map((ch, k) => <span key={k} style={{ '--i': i++ } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}
@@ -79,6 +82,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
           )
         })}
       </div>
+      {look.id === 'tamgaly' && <Herd gait={p.id} />}
       <div ref={cupRef} className="nx-cupbox">
         {stack.map((s) => (
           <div key={s.n} className={`nx-cup ${s.out ? 'out' : ''}`} style={{ '--dir': s.dir } as CSSProperties}

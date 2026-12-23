@@ -8,7 +8,8 @@ import { Cut } from './Cut'
 import { lineText } from './lineText'
 import { NameSheet, type Who } from './Name'
 import { Page } from './Page'
-import { Block } from './Quilt'
+import { Behind } from './Behind'
+import { useLook } from './looks'
 import { dye } from './palette'
 import { TX } from './texts'
 
@@ -16,6 +17,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
   lang: Lang; lines: CartLine[]; total: number; saving: number; anyOff: boolean; who: Who; back: boolean
   onStep: (key: string, d: 1 | -1) => void; onEdit: (l: CartLine) => void; onAdd: (p: Product) => void; onWho: (w: Partial<Who>) => void; onBack: () => void; onPlace: () => void
 }) {
+  const look = useLook().id
   const [typing, setTyping] = useState(false)
   const [asked, setAsked] = useState(false) // «Заказать» was tapped before «Здесь / С собой»
   const ways = useRef<HTMLDivElement>(null)
@@ -55,7 +57,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           return (
             <li key={l.key} className={off ? 'off' : ''}>
               <button type="button" className="nx-line-open" disabled={off} aria-label={fill(UI.editChip[lang], { d: `${p.name[lang]}, ${lineText(l, lang)}` })} onClick={() => onEdit(l)}>
-                <span className="nx-dot" style={dye(p)}><Block cat={p.cat} /><Cut p={p} small /></span>
+                <span className="nx-dot" style={dye(look, p)}><Behind cat={p.cat} /><Cut p={p} small /></span>
                 <span className="nx-what">
                   <b>{p.name[lang]}</b>
                   <small>{off ? UI.soldOut[lang] : lineText(l, lang)}</small>
@@ -77,8 +79,8 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           <h2 className="nx-low">{UI.moreAsk[lang]}</h2>
           <div className="nx-more">
             {more.map((p, i) => (
-              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(p), '--i': i } as CSSProperties}>
-                <span className="nx-pic"><Block cat={p.cat} /><Cut p={p} small /></span>
+              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(look, p), '--i': i } as CSSProperties}>
+                <span className="nx-pic"><Behind cat={p.cat} /><Cut p={p} small /></span>
                 <span className="nx-tname">{p.name[lang]}</span><small>+ {tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
               </button>
             ))}

@@ -2,7 +2,7 @@
 // (Next.tsx), so focus stays inside.
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Product } from '../data'
-import { Band } from './Quilt'
+import { Band } from './Behind'
 
 export function Back({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -12,7 +12,7 @@ export function Back({ label, onClick }: { label: string; onClick: () => void })
   )
 }
 
-/** back: this step was reached by going back, so it comes in from the left. band: the drinks whose cloths the head is sewn from. over: what lies on
+/** back: this step was reached by going back, so it comes in from the left. band: the drinks the head is made of. over: what lies on
  *  top of the step. */
 export function Page({ title, lead, backLabel, onBack, back = false, band, children, foot, over }: {
   title: string; lead?: ReactNode; backLabel: string; onBack: () => void; back?: boolean; band?: readonly Product[]; children: ReactNode; foot?: ReactNode; over?: ReactNode

@@ -49,7 +49,7 @@ export function Band({ of }: { of?: readonly Product[] }) {
     <div className="nx-band" aria-hidden="true">
       {Array.from({ length: 11 }, (_, i) => {
         const p = of?.length ? of[i % of.length] : undefined
-        return <span key={i} style={{ ...(p ? dye(p) : dyeAt(i)), '--k': i } as CSSProperties}><Block cat={p?.cat ?? CATS[i % CATS.length].id} /></span>
+        return <span key={i} style={{ ...(p ? dye('kurak', p) : dyeAt('kurak', i)), '--k': i } as CSSProperties}><Block cat={p?.cat ?? CATS[i % CATS.length].id} /></span>
       })}
     </div>
   )

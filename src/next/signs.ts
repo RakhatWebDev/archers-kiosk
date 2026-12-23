@@ -40,9 +40,11 @@ export const KEEP_DAYS = 7
 export const SERIES = 5
 const KEEP_MAX = 1500 // about 200 orders a day for a week
 
+export type Past = { pid: string; sign: string }
 type Cup = Pick<CartLine, 'pid' | 'size' | 'mods' | 'qty'>
-/** step: the visit's place in the series, 1…SERIES. here: drunk here or taken away, asked once. */
-export type Visit = { id: string; day: string; at: number; sign: string; no: number; here: boolean; step: number; cups: Cup[] }
+/** step: the visit's place in the series, 1…SERIES. here: drunk here or taken away, asked once.
+ *  past: the first drink and the sign of every visit of the series, this one last. */
+export type Visit = { id: string; day: string; at: number; sign: string; no: number; here: boolean; step: number; cups: Cup[]; past?: Past[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isCup = (c: unknown): c is Cup => isObj(c) && typeof c.pid === 'string' && Number.isInteger(c.size) && Number.isInteger(c.qty) && (c.qty as number) > 0
@@ -50,6 +52,7 @@ const isCup = (c: unknown): c is Cup => isObj(c) && typeof c.pid === 'string' &&
 const isVisit = (v: unknown): v is Visit => isObj(v) && typeof v.id === 'string' && typeof v.day === 'string' && Number.isFinite(v.at) && typeof v.sign === 'string'
   && Number.isInteger(v.no) && typeof v.here === 'boolean' && Number.isInteger(v.step)
   && Array.isArray(v.cups) && v.cups.length > 0 && v.cups.every(isCup)
+  && (v.past === undefined || (Array.isArray(v.past) && v.past.every((x) => isObj(x) && typeof x.pid === 'string' && typeof x.sign === 'string')))
 
 let mem: Visit[] = []
 let broken = false // storage blocked or full: `mem` is this session's truth
@@ -82,6 +85,12 @@ export function nextStep(from: Visit | null, today: string): number {
   if (!from) return 1
   if (from.day === today) return from.step
   return from.step >= SERIES ? 1 : from.step + 1
+}
+
+/** The series with this visit in it. A visit from before the kiosk kept them is told by its sign and first drink alone. */
+export function trail(from: Visit | null, step: number, now: Past): Past[] {
+  const old = from && step > 1 ? from.past ?? Array.from({ length: from.step }, () => ({ pid: from.cups[0].pid, sign: from.sign })) : []
+  return [...old.slice(0, step - 1), now]
 }
 
 /** The sign of a new order: one that few guests have today (so the next visit's list is short) and never the guest's

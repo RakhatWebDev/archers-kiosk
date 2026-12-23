@@ -2,25 +2,24 @@
 // barista gets the ticket, and «Заказ принят» follows the barista's hold. The order goes to the outbox on that hold only;
 // a guest's tap on the button does nothing.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as PE } from 'react'
-import { CATS, UI, fill, tenge, type Lang } from '../data'
+import { UI, fill, tenge, type Lang } from '../data'
 import type { Entry } from '../orders'
 import { HOLD_ACCEPT_MS } from '../orderFlow'
 import { reduced } from '../fx/loop'
+import { Trail } from './Behind'
 import { SignArt } from './Cut'
 import { foam } from './foam'
 import { Back } from './Page'
-import { dyeAt } from './palette'
-import { Block } from './Quilt'
 import { Rider } from './Rider'
-import { GOLD, SERIES, type Sign } from './signs'
+import { GOLD, SERIES, type Past, type Sign } from './signs'
 import { TX } from './texts'
 
 const AIM_MS = 1350 // the rider comes in and draws
 const FLIGHT_MS = 240
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
-export function Shot({ lang, entry, sign, step, accepted, failed, onAccept, onEdit, onNew, onClose, onTomorrow }: {
-  lang: Lang; entry: Entry; sign: Sign; step: number; accepted: boolean; failed: boolean
+export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccept, onEdit, onNew, onClose, onTomorrow }: {
+  lang: Lang; entry: Entry; sign: Sign; step: number; trail: readonly Past[]; accepted: boolean; failed: boolean
   onAccept: () => void; onEdit: () => void; onNew: () => void; onClose: () => void
   onTomorrow?: () => void // the demo's own button
 }) {
@@ -84,7 +83,7 @@ export function Shot({ lang, entry, sign, step, accepted, failed, onAccept, onEd
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
             <b className="nx-no">№ {entry.no}</b>
             <p>{UI.payAtBar[lang]}: {tenge(entry.total)}</p>
-            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}>{Array.from({ length: SERIES }, (_, i) => <i key={i} className={i < step ? 'on' : ''} style={dyeAt(i)}>{i < step && <Block cat={CATS[i].id} />}</i>)}<span>{fill(TX.visit[lang], { n: step })}</span></div>
+            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}><Trail of={trail} all={SERIES} /><span>{fill(TX.visit[lang], { n: step })}</span></div>
             <p>{(sign === GOLD ? TX.goldNote : TX.tomorrow)[lang]}</p>
             <button type="button" className="nx-btn" onClick={onClose}>{UI.done[lang]}</button>
           </div>

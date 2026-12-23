@@ -6,7 +6,8 @@ import { UI, fill, productById, serverNow, tenge, type Lang } from '../data'
 import { Cut, SignArt } from './Cut'
 import { Page } from './Page'
 import { dye, dyeAt } from './palette'
-import { Block } from './Quilt'
+import { Behind } from './Behind'
+import { useLook } from './looks'
 import { GOLD, SIGNS, bySign, type Sign, type Visit } from './signs'
 import { lineText } from './lineText'
 import { TX } from './texts'
@@ -21,6 +22,7 @@ export function Recall({ lang, priceOf, onClose, onAgain }: {
   lang: Lang; priceOf: (v: Visit) => number // 0: nothing of it can be ordered today
   onClose: () => void; onAgain: (v: Visit) => void
 }) {
+  const look = useLook().id
   const [sign, setSign] = useState<Sign | null>(null)
   const now = serverNow()
   const found = sign ? bySign(sign.id, now).filter((x) => x.cups.some((c) => productById[c.pid])).slice(0, 6) : []
@@ -30,7 +32,7 @@ export function Recall({ lang, priceOf, onClose, onAgain }: {
     <Page key="signs" title={(sign ? TX.whichYours : TX.whoWere)[lang]} lead={!sign && TX.whoHint[lang]} backLabel={UI.back[lang]} onBack={() => (sign ? setSign(null) : onClose())}>
       <div className={`nx-signs ${sign ? 'picked' : ''}`}>
         {[...SIGNS, GOLD].map((s, i) => (
-          <button key={s.id} type="button" aria-pressed={sign?.id === s.id} onClick={() => setSign(sign?.id === s.id ? null : s)} style={{ ...dyeAt(i), '--i': i } as CSSProperties}>
+          <button key={s.id} type="button" aria-pressed={sign?.id === s.id} onClick={() => setSign(sign?.id === s.id ? null : s)} style={{ ...dyeAt(look, i), '--i': i } as CSSProperties}>
             <span className="nx-mini"><SignArt sign={s} /></span>{s.name[lang]}
           </button>
         ))}
@@ -42,7 +44,7 @@ export function Recall({ lang, priceOf, onClose, onAgain }: {
           return (
           <li key={x.id}>
             <button type="button" disabled={!price} onClick={() => onAgain(x)}>
-              <span className="nx-pile">{cups(x).slice(0, 3).map((c, i) => <span key={i} className="nx-dot" style={dye(productById[c.pid])}><Block cat={productById[c.pid].cat} /><Cut p={productById[c.pid]} small /></span>)}</span>
+              <span className="nx-pile">{cups(x).slice(0, 3).map((c, i) => <span key={i} className="nx-dot" style={dye(look, productById[c.pid])}><Behind cat={productById[c.pid].cat} /><Cut p={productById[c.pid]} small /></span>)}</span>
               <span className="nx-what"><b>{cups(x).map((c) => productById[c.pid].name[lang] + (c.qty > 1 ? ` ×${c.qty}` : '')).join(', ')}</b><small>{price ? [when(x, now, lang), cups(x).length === 1 && lineText(cups(x)[0], lang)].filter(Boolean).join(' · ') : TX.gone[lang]}</small></span>
               {price > 0 && <span className="nx-pricetag">{tenge(price)}</span>}
             </button>

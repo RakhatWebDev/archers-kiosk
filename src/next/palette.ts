@@ -1,11 +1,9 @@
-// «Құрақ», the kiosk's one look: a patchwork quilt. Every drink has four cloths, picked by eye against its cut-out
-// photo: the ground it is sewn on, two partners and a pale one that goes behind the cup.
+// The colours of a drink, four in every look (looks.ts), picked by eye against its cut-out photo.
 import type { CSSProperties } from 'react'
 import type { CatId, Product } from '../data'
 import { MOD_COLOR } from '../fx/anchors'
+import type { LookId } from './looks'
 
-/** The face of the big words (next.css --face). It has the Kazakh letters. */
-export const FACE = { name: 'Montserrat', weight: 800, track: -0.04 }
 export type Four = readonly [string, string, string, string]
 
 const FAMILY = {
@@ -18,20 +16,55 @@ type Family = keyof typeof FAMILY
 const OF = Object.fromEntries(Object.entries(FAMILY).flatMap(([f, ids]) => ids.map((id) => [id, f]))) as Record<string, Family>
 const BY_CAT: Record<CatId, Family> = { coffee: 'terra', hot: 'cocoa', tea: 'teal', lemonade: 'pink', cold: 'blue', smoothie: 'lime', shake: 'plum' }
 
-/** The ground, the partner, the pale cloth, the accent. */
-const FOURS: Record<Family, Four> = {
+const KURAK: Record<Family, Four> = { // the ground, the partner, the pale cloth, the accent
   amber: ['#F2A541', '#C23A1E', '#FCE9C6', '#1E4E57'], red: ['#AE1E2B', '#F4B23E', '#FBE3CF', '#4A1230'], terra: ['#E8743F', '#1D5C63', '#FBE3C4', '#8A1F2E'],
   sand: ['#EDC58E', '#B5422C', '#FFF4E0', '#2F5D50'], plum: ['#6B2346', '#EE8A5B', '#F9DDD0', '#E0A92F'], cocoa: ['#6E2F20', '#E8A13C', '#F8E2C8', '#2C7A76'],
   green: ['#24644A', '#F0B93F', '#F5EDD2', '#D2502E'], teal: ['#0F656D', '#F28C4A', '#EAF1DD', '#F2C14E'], pink: ['#F4ABA3', '#A81E3A', '#FFF0E6', '#2B5F75'],
   lime: ['#CFD250', '#1F6B4B', '#FBF6D8', '#E0602E'], blue: ['#28659C', '#F4C04A', '#E6F1F4', '#D4452E'], orange: ['#F0842F', '#8C1D33', '#FFE9CC', '#1F5E6B'],
 }
+const VITRINA: Record<Family, Four> = { // the glaze, its lighter tile, the stone of the shelf, the dark tiles over it
+  amber: ['#C2701B', '#E39C3A', '#FBEFD9', '#5E2A14'], red: ['#9C1F2A', '#BE3F3B', '#FBEBDD', '#3E0E1C'], terra: ['#AE432B', '#D06D48', '#FCEBDA', '#4F1B1B'],
+  sand: ['#C99C65', '#DFBC88', '#FFF5E3', '#6E4328'], plum: ['#5B2447', '#803C66', '#F7E4E6', '#2A0F26'], cocoa: ['#5E2C20', '#84482F', '#F7E6D6', '#2C120E'],
+  green: ['#1F5C46', '#3F8564', '#F3F0DC', '#0E3129'], teal: ['#0F5A66', '#2F858E', '#EAF3EC', '#07323C'], pink: ['#E09A95', '#EDB4AB', '#FFF1EC', '#8B2F49'],
+  lime: ['#A4AE3E', '#BDC663', '#F8F6DC', '#37491B'], blue: ['#1F4E86', '#4279B2', '#E9F1F6', '#0F2A50'], orange: ['#B8481A', '#E27838', '#FFEEDC', '#5E1F17'],
+}
+const TAMGALY: Record<Family, Four> = { // the rock in the sun, in the shade, the pecked line, the desert varnish
+  amber: ['#DE9230', '#9A4A2C', '#FFE3A8', '#4B2130'], red: ['#B8322B', '#6A1D3C', '#FFC08A', '#34102A'], terra: ['#CC5532', '#7E2B3F', '#FFD2A0', '#401A34'],
+  sand: ['#DDB680', '#A66F55', '#FFF3D6', '#5B3A44'], plum: ['#7B3B6B', '#432259', '#FFC3BA', '#23123A'], cocoa: ['#8C4A35', '#4F2435', '#F3C79C', '#2A1322'],
+  green: ['#377853', '#1B4A4E', '#DDEBA8', '#0E2E38'], teal: ['#1A757C', '#174A68', '#CFF0DA', '#0C2C46'], pink: ['#E28D90', '#95426C', '#FFE6D2', '#4E1F4B'],
+  lime: ['#B4B848', '#5C7C44', '#FBF8BE', '#26443A'], blue: ['#34679F', '#2A3F80', '#CFE9F5', '#161F4E'], orange: ['#D35A20', '#8F2B34', '#FFDC9C', '#4A1530'],
+}
+/** What is in the glass, from its top down: foam or crema, then the drink, then what lies at the bottom. */
+const SLOI: Record<string, Four> = {
+  espresso: ['#EDBE7A', '#A65A2A', '#5A2A17', '#2B120C'], americano: ['#E39A5C', '#8A3B1E', '#4A1D12', '#210C08'], cappuccino: ['#FBE9D0', '#E8B582', '#A9602F', '#4A1F12'],
+  latte: ['#FFF1DC', '#F0C99B', '#C88750', '#6B3319'], raf: ['#FFE9DF', '#F3BE9F', '#D2875F', '#7E3E2A'], mocha: ['#F9E3CF', '#B96F47', '#6B2F1D', '#30110B'], flatwhite: ['#F6D9AE', '#D99C5C', '#97552A', '#4B2312'],
+  hotchoc: ['#FAD9BE', '#B8623A', '#74301C', '#3A140D'], cocoa: ['#F6CDB0', '#C4734C', '#8B3F28', '#4D1D14'], gluhwein: ['#F9AE6C', '#C22B3F', '#7C1236', '#3E0A26'], matchalatte: ['#F1F4D5', '#BFD48A', '#6FA04B', '#24592F'],
+  'tea-orange': ['#FFD37A', '#FF9A3D', '#E85D25', '#8E2119'], 'tea-pineapple': ['#FFF09B', '#FBCB3D', '#E99A1F', '#1C6E54'], 'tea-tashkent': ['#F7F0A6', '#D5D654', '#8FB03A', '#225A39'], 'tea-kazakh': ['#FBE3C0', '#E0A05C', '#B05A2C', '#5E2417'], 'tea-fruit': ['#FFD9CF', '#FF9A8C', '#E2476A', '#8A1C4E'],
+  'red-arrow': ['#FFD0C9', '#FF7C78', '#E0314F', '#8E1139'], 'tropic-archer': ['#FFE27A', '#FFA63E', '#F0605A', '#0A6A73'], 'lem-raspberry': ['#FFD9E2', '#FF8FB0', '#E93A74', '#8E1450'], 'lem-cherry': ['#FFC9CF', '#F2566F', '#B5173F', '#5C0A2B'], 'lem-kiwi': ['#F2FAC0', '#BEE05A', '#5FAE46', '#175B3D'],
+  'iced-latte': ['#FFF0DA', '#E9BE8C', '#B4703C', '#5A2A18'], 'iced-americano': ['#F2B36B', '#B4602C', '#64301B', '#2D130D'], bumble: ['#6E2A15', '#D9622A', '#FF9B2E', '#FFD05E'], 'iced-urbech': ['#F6E0C0', '#D3A064', '#8E5A33', '#43241A'],
+  'espresso-tonic': ['#6A2A17', '#C77A3D', '#F2D7A0', '#D6EEF0'], 'iced-matcha': ['#2F7440', '#9CC66B', '#E9F0CF', '#FFFBEF'], frappe: ['#FFF3E2', '#DDAA7C', '#A4673F', '#5F3322'], glace: ['#FFF6E4', '#F0CF9F', '#A8653A', '#41190F'],
+  'green-arrow': ['#EAF7A8', '#A9D94C', '#4FA84A', '#0F5A43'], 'berry-target': ['#FFC8DE', '#E76AA6', '#9B2F86', '#4B1766'],
+  'shake-plombir': ['#FDFBF4', '#E2F0F8', '#B9DAEE', '#6FB0D8'], 'shake-choc': ['#FBE4D3', '#C98A66', '#8A4B34', '#4A2118'], 'shake-straw': ['#FFF0F0', '#FFB9C4', '#F47A95', '#B02C55'], 'shake-banana': ['#FFF9D9', '#FFE88C', '#FFCB45', '#F0992B'],
+}
+const SLOI_CAT: Record<CatId, string> = { coffee: 'latte', hot: 'cocoa', tea: 'tea-kazakh', lemonade: 'lem-raspberry', cold: 'iced-latte', smoothie: 'berry-target', shake: 'shake-straw' }
+const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY }
+
 type Dyed = Pick<Product, 'id' | 'cat'>
-export const fourOf = (p: Dyed): Four => FOURS[OF[p.id] ?? BY_CAT[p.cat] ?? 'terra']
-const vars = (four: Four) => ({ '--c': four[0], '--c1': four[1], '--c2': four[2], '--c3': four[3], '--on': inkOn(four[0]) }) as CSSProperties
-/** A drink's cloths as CSS variables: --c is its ground, --on the text on it, --c1..3 the partners. */
-export const dye = (p: Dyed) => vars(fourOf(p))
-/** The same for a patch with no drink on it: the cloths take turns. */
-export const dyeAt = (i: number) => vars(Object.values(FOURS)[(i * 5) % 12])
+export const fourOf = (look: LookId, p: Dyed): Four => (look === 'sloi' ? SLOI[p.id] ?? SLOI[SLOI_CAT[p.cat]] ?? SLOI.latte : BY_LOOK[look][OF[p.id] ?? BY_CAT[p.cat] ?? 'terra'])
+export const vars = (four: Four) => ({ '--c': four[0], '--c1': four[1], '--c2': four[2], '--c3': four[3], '--on': inkOn(four[0]), '--on3': inkOn(four[3]) }) as CSSProperties
+/** A drink's colours as CSS variables: --c is its ground, --on the text on it, --c1..3 the partners, --on3 the text on --c3. */
+export const dye = (look: LookId, p: Dyed) => vars(fourOf(look, p))
+/** The same where there is no drink: the colours take turns. */
+export const dyeAt = (look: LookId, i: number) => vars(look === 'sloi' ? SLOI[TURN[i % TURN.length]] : Object.values(BY_LOOK[look])[(i * 5) % 12])
+const TURN = ['lem-raspberry', 'iced-latte', 'tropic-archer', 'matchalatte', 'berry-target', 'tea-orange', 'lem-kiwi', 'gluhwein', 'espresso', 'shake-banana', 'red-arrow', 'tea-pineapple']
+
+/** The glass with milk and syrup in it: the milk colours the second layer, a syrup sinks to the bottom. */
+export function stir(four: Four, mods: readonly string[], groupOf: (id: string) => string | undefined): Four {
+  const milk = mods.find((m) => groupOf(m) === 'milk'), rest = mods.filter((m) => groupOf(m) !== 'milk')
+  if (!mods.length) return four
+  return [four[0], milk ? blend(four[1], modColor(milk), 0.55) : four[1], rest.length > 1 ? blend(four[2], modColor(rest[1]), 0.75) : four[2], rest.length ? blend(four[3], modColor(rest[0]), 0.8) : four[3]]
+}
+const blend = (a: string, b: string, k: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * k).toString(16).padStart(2, '0')).join('')
 
 /** Milk or syrup as it looks in a jug. */
 export const modColor = (id: string) => MOD_COLOR[id] ?? '#CB832C'

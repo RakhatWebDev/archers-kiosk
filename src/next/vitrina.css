@@ -1,0 +1,85 @@
+/* «Витрина»: the shop window. Cups stand on stone shelves along a wall of glazed tiles, under a lamp. The wall is the canvas
+   (grounds.ts); here are the shelves, the stone and the light. --c is the glaze, --c3 the dark tiles. */
+@font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
+@font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-cyrillic.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
+@font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-cyrillic-ext.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
+
+.look-vitrina {
+  --face: "Yeseva One", serif; --fw: 400; --track: -.01em; --ink: #2B1A14; --cream: #FFF7EA; --go: #8E1B2A; --card: #FFFCF6; --line: rgb(43 26 20 / .16); --soft: rgb(43 26 20 / .72); --paper: rgb(240 228 209 / .996); --weave: linear-gradient(transparent, transparent);
+  --stone: url("./art/stone.webp") 0 0 / 512px; --plain: var(--stone); --brass: linear-gradient(#E9C685, #A97C36 45%, #D7AC63);
+}
+.look-vitrina :is(h1, h2, .nx-name, .nx-btn, .nx-tabs button, .nx-tname, .nx-way, .nx-badge, .nx-go, .nx-cta) { letter-spacing: 0 !important; }
+.look-vitrina :is(.nx-opts, .nx-page, .nx-type, .nx-still) { background: var(--stone), var(--paper); background-blend-mode: overlay; }
+.look-vitrina :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-was, .nx-start button, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go, .nx-plus) { border-radius: 8px; }
+.look-vitrina :is(.nx-chip, .nx-langs) { box-shadow: 0 6px 14px rgb(0 0 0 / .28); } .look-vitrina .nx-page .nx-type .nx-chip { box-shadow: none; }
+/* the name is painted on the tiles */
+.look-vitrina .nx-name { color: #FFF7EA !important; text-shadow: 0 2px 1px rgb(0 0 0 / .45), 0 2px 14px rgb(30 8 4 / .4), 0 0 34px color-mix(in oklab, var(--c3) 70%, transparent); }
+.look-vitrina.is-splash .nx-cupbox { bottom: 334px; } .look-vitrina.is-splash .nx-size { animation: none; } .look-vitrina .nx-shadow { display: none; }
+.look-vitrina .nx-intro { background: none; gap: 8px; } .look-vitrina .nx-cta { background: var(--go); font-size: 28px !important; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .16), 0 10px 20px rgb(43 26 20 / .3); } .look-vitrina .nx-start { gap: 8px; } .look-vitrina :is(.nx-was, .nx-start button) { background: var(--card); box-shadow: 0 3px 8px rgb(43 26 20 / .2); }
+
+/* the menu: shelves over the live wall, a category a colour */
+.look-vitrina .nx-stage { transition: opacity .35s, height .6s var(--out); } .look-vitrina:not(.is-splash, .is-drink) .nx-stage { opacity: 0; }
+.look-vitrina .nx-sheet { background: none; } .look-vitrina .nx-sheet::before { display: none; }
+.look-vitrina .nx-tabs { margin: 0 var(--pad); padding: 6px; border-radius: 12px; background: var(--cream); box-shadow: 0 8px 20px rgb(0 0 0 / .3); } .look-vitrina .nx-tabs button { min-height: 52px; font-size: 20px; }
+.look-vitrina .nx-scroll { padding-inline: 0; -webkit-mask: linear-gradient(transparent, #000 18px); mask: linear-gradient(transparent, #000 18px); } .look-vitrina .nx-scroll h2 { padding: 0 var(--pad); color: #FFF7EA; font-size: 44px; text-shadow: 0 2px 2px rgb(0 0 0 / .4); margin: 0 0 6px; } .look-vitrina .nx-scroll section { padding-top: 26px; }
+.look-vitrina .nx-grid { row-gap: 34px; }
+.look-vitrina .nx-tile { --lip: linear-gradient(#FFFDF7 0 7px, #DCCDB6 7px 8px, var(--paper) 8px, #E2D3BC); background: none; color: var(--ink); }
+.look-vitrina.is-menu.was-splash .nx-tile { animation: nx-lamp .9s calc(100ms + var(--i) * 70ms) linear backwards; }
+@keyframes nx-lamp { 0% { filter: brightness(.12); } 22% { filter: brightness(.9); } 30% { filter: brightness(.35); } 48%, 100% { filter: none; } }
+.look-vitrina .nx-pic { height: 206px; margin: 0; } .look-vitrina .nx-pic::after { inset: auto 14% -7px; height: 16px; border-radius: 50%; background: radial-gradient(closest-side, rgb(20 8 4 / .62), transparent); }
+.look-vitrina .nx-pic .nx-cut { left: 12%; top: auto; bottom: -4px; width: 76%; height: 196px; filter: drop-shadow(-16px -4px 14px rgb(0 0 0 / .34)); } .look-vitrina .nx-pic .nx-round { left: 22%; width: 56%; height: auto; }
+.look-vitrina .nx-pick:active .nx-cut { transform: translateY(-10px); }
+.look-vitrina .nx-tname { font-size: 23px; padding: 20px 68px 0 22px; background: var(--lip); } .look-vitrina .nx-tprice { padding: 2px 70px 16px 22px; background: linear-gradient(#E9DCC7, #DCCBB2 calc(100% - 5px), #B9A586 0); box-shadow: 0 26px 26px -12px rgb(0 0 0 / .55); }
+.look-vitrina .nx-tile + .nx-tile .nx-tname { border-left: 1px solid rgb(43 26 20 / .14); } .look-vitrina .nx-tile + .nx-tile .nx-tprice { border-left: 1px solid rgb(43 26 20 / .14); }
+.look-vitrina .nx-plus { right: 14px; bottom: 16px; width: 50px; height: 50px; background: var(--c); color: var(--on) !important; box-shadow: inset 0 2px 0 rgb(255 255 255 / .35), 0 3px 6px rgb(43 26 20 / .35); } .look-vitrina .nx-plus:has(b) { background: var(--go); color: var(--cream) !important; }
+.look-vitrina .nx-badge { left: 14px; top: 18px; border-radius: 6px; background: var(--go); font-size: 17px; }
+.look-vitrina .nx-rest { --lip: linear-gradient(#FFFDF7 0 7px, #DCCDB6 7px 8px, var(--paper) 8px, #DCCBB2 calc(100% - 5px), #B9A586 0); margin-top: 206px; background: var(--lip); box-shadow: 0 26px 26px -12px rgb(0 0 0 / .55); }
+.look-vitrina .nx-tray { box-shadow: 0 -10px 24px rgb(0 0 0 / .3); } .look-vitrina .nx-cups .nx-dot { background: none; } .look-vitrina .nx-cups .nx-cut { left: 0; width: 100%; height: 104%; } .look-vitrina .nx-cups { gap: 6px; }
+.look-vitrina .nx-dot { background: url("./art/tiles.webp") 0 0 / 216px, var(--c); background-blend-mode: hard-light; border-radius: 8px; } .look-vitrina .nx-dot em { border-radius: 50%; }
+
+/* a drink on the counter; the options are the counter's front */
+.look-vitrina .nx-opts::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: linear-gradient(#FFFDF7, #D9C9B0); }
+.look-vitrina .nx-sizes { border-radius: 8px; overflow: hidden; } .look-vitrina .nx-sizes i { background: var(--c); }
+.look-vitrina .nx-mods { background: none; padding: 0; gap: 8px; } .look-vitrina .nx-mods button { border-radius: 8px; box-shadow: 0 2px 5px rgb(43 26 20 / .14), inset 0 0 0 1px var(--line); }
+.look-vitrina .nx-mods i { width: 34px; height: 34px; margin: 0 0 7px; border-radius: 50%; transform: none; box-shadow: inset 0 0 0 1.5px rgb(43 26 20 / .16), inset 5px 6px 8px rgb(255 255 255 / .55); } .look-vitrina .nx-mods [aria-pressed="true"] { background: var(--c); animation: none; } .look-vitrina .nx-mods [aria-pressed="true"] i { transform: scale(1.1); } .look-vitrina .nx-mods [aria-pressed="true"] i::after { left: 12px; top: 6px; transform: rotate(45deg); }
+
+/* the order stands on the shelf in the head of its page */
+.look-vitrina .nx-page > header { height: 236px; align-items: flex-start; padding-top: 18px; }
+.look-vitrina .nx-band { background: radial-gradient(70% 130% at 50% 0, rgb(255 236 200 / .55), rgb(0 0 0 / .1) 60%, rgb(0 0 0 / .5)), url("./art/tiles.webp") 50% 0 / 432px, var(--c); background-blend-mode: soft-light, hard-light, normal; justify-content: center; align-items: flex-end; gap: 10px; padding: 0 var(--pad) 16px; }
+.look-vitrina .nx-band::after { inset: auto 0 0; height: 22px; z-index: 0; background: linear-gradient(#FFFDF7 0 8px, #DCCDB6 8px 9px, #EADCC6 9px); box-shadow: 0 14px 18px -6px rgb(0 0 0 / .3); }
+.look-vitrina .nx-band span { position: relative; z-index: 1; aspect-ratio: auto; flex: 0 1 150px; height: 170px; animation: nx-stand .5s calc(120ms + var(--k) * 70ms) var(--out) backwards; } .look-vitrina .nx-band .nx-cut { filter: drop-shadow(-12px -3px 10px rgb(0 0 0 / .35)); }
+@keyframes nx-stand { from { transform: translateY(-40px); opacity: 0; } }
+.look-vitrina .nx-page > footer { background: none; } .look-vitrina .nx-page > footer::before { height: 8px; background: linear-gradient(#FFFDF7, #D9C9B0); box-shadow: 0 -10px 18px rgb(43 26 20 / .08); }
+.look-vitrina .nx-lines { gap: 8px; } .look-vitrina .nx-lines li { border-radius: 10px; overflow: hidden; box-shadow: 0 3px 8px rgb(43 26 20 / .12); } .look-vitrina .nx-lines .nx-dot { border-radius: 0; }
+.look-vitrina .nx-more { gap: 10px; } .look-vitrina .nx-more button { border-radius: 10px !important; overflow: hidden; background: var(--card) !important; color: var(--ink) !important; box-shadow: 0 3px 8px rgb(43 26 20 / .12); animation-name: nx-rise; }
+.look-vitrina .nx-more .nx-pic { background: url("./art/tiles.webp") 0 0 / 324px, var(--c); background-blend-mode: hard-light; margin-bottom: 0; } .look-vitrina .nx-more .nx-pic::after { display: none; } .look-vitrina .nx-more .nx-cut { height: 134px; bottom: 0; } .look-vitrina .nx-more .nx-tname { font-size: 20px; padding: 12px 10px 0 16px; background: none; }
+.look-vitrina .nx-two { background: none; padding: 0; gap: 8px; } .look-vitrina .nx-way { font-size: 25px; box-shadow: inset 0 0 0 1px var(--line), 0 2px 5px rgb(43 26 20 / .12); } .look-vitrina .nx-way[aria-pressed="true"] { background: var(--ink); }
+.look-vitrina .nx-still { border-radius: 14px; padding-top: 30px; } .look-vitrina .nx-still::before { display: none; } .look-vitrina :is(.nk-field, .nk-key) { border-radius: 8px; }
+.look-vitrina .nx-signs { gap: 14px 0; } .look-vitrina .nx-signs button { min-height: 0; background: none; color: var(--ink); animation-name: nx-rise; } .look-vitrina .nx-signs .nx-mini { width: 112px; height: 112px; box-shadow: 0 0 0 9px #FFFDF8, 0 0 0 10px rgb(43 26 20 / .12), 0 14px 18px 4px rgb(43 26 20 / .28); } .look-vitrina .nx-signs:not(.picked) { padding-top: 12px; }
+.look-vitrina .nx-signs.picked { padding: 10px; margin-inline: -10px; } .look-vitrina .nx-signs.picked .nx-mini { width: 60px; height: 60px; box-shadow: 0 0 0 5px #FFFDF8, 0 5px 9px 2px rgb(43 26 20 / .25); }
+.look-vitrina .nx-found { gap: 8px; } .look-vitrina .nx-found button { border-radius: 10px; overflow: hidden; box-shadow: 0 3px 8px rgb(43 26 20 / .12); } .look-vitrina .nx-pile .nx-dot { border-radius: 0; }
+
+.look-vitrina .nx-show { color: #FFF7EA; text-shadow: 0 2px 3px rgb(0 0 0 / .5); } .look-vitrina .nx-rider { color: #FFF7EA; } .look-vitrina .nx-arrow, .look-vitrina .nx-arrow::after { border-color: #FFF7EA; } .look-vitrina .nx-arrow { background: #FFF7EA; }
+.look-vitrina .nx-sign-is, .look-vitrina .nx-show h1 { position: relative; z-index: 1; }
+.look-vitrina .nx-ticket { padding-top: 24px; border-radius: 4px; text-shadow: none; box-shadow: 0 20px 40px rgb(0 0 0 / .45); } .look-vitrina .nx-ticket::before { display: none; } .look-vitrina .nx-note { border-radius: 8px; } .look-vitrina .nx-no { font-size: 48px; } .look-vitrina .nx-sign-is b { font-size: 52px; }
+.look-vitrina .nx-day > svg { border-radius: 50%; }
+/* five visits, five cups on the guest's own shelf */
+.look-vitrina .nx-series { grid-template-columns: repeat(5, 78px); margin-top: 16px; } .look-vitrina .nx-series i { position: relative; height: 84px; border: 0; border-bottom: 14px solid #E2D3BC; box-shadow: inset 0 -5px 0 #FFFDF7, 0 8px 10px -4px rgb(43 26 20 / .35); } .look-vitrina .nx-series i:not(.on)::before { content: ""; position: absolute; left: 24px; bottom: 6px; width: 30px; height: 34px; border: 2px dashed var(--line); border-radius: 4px 4px 12px 12px; }
+.look-vitrina .nx-series .nx-cut { position: absolute; left: 6%; bottom: 3px; width: 88%; height: 74px; } .look-vitrina .nx-series .on:nth-last-child(1 of .on) { animation: none; } .look-vitrina .nx-series .on:nth-last-child(1 of .on) .nx-cut { animation: nx-stand .6s .8s var(--out) backwards; }
+
+@media (max-width: 639.98px) {
+  .look-vitrina.is-splash .nx-cupbox { bottom: 292px; } .look-vitrina .nx-cta { font-size: 20px !important; }
+  .look-vitrina .nx-tabs button { font-size: 18px; min-height: 46px; } .look-vitrina .nx-scroll h2 { font-size: 34px; margin: 0; } .look-vitrina .nx-scroll section { padding-top: 20px; }
+  .look-vitrina .nx-pic { height: 150px; } .look-vitrina .nx-pic .nx-cut { height: 142px; } .look-vitrina .nx-tname { font-size: 19px; padding: 16px 6px 0 14px; } .look-vitrina .nx-tprice { padding: 1px 58px 13px 14px; } .look-vitrina .nx-plus { width: 44px; height: 44px; right: 9px; bottom: 12px; } .look-vitrina .nx-rest { margin-top: 150px; } .look-vitrina .nx-grid { row-gap: 26px; }
+  .look-vitrina .nx-mods { gap: 6px; } .look-vitrina .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-vitrina .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
+  .look-vitrina .nx-page > header { height: 150px; padding-top: 12px; } .look-vitrina .nx-band span { height: 96px; flex-basis: 84px; } .look-vitrina .nx-band { background-size: auto, 324px, auto; }
+  .look-vitrina .nx-more .nx-cut { height: 74px; } .look-vitrina .nx-more .nx-tname { font-size: 15px; padding: 8px 6px 0 9px; } .look-vitrina .nx-more small { padding-left: 9px; } .look-vitrina .nx-way { font-size: 20px; }
+  .look-vitrina .nx-signs .nx-mini { width: 74px; height: 74px; box-shadow: 0 0 0 6px #FFFDF8, 0 0 0 7px rgb(43 26 20 / .12), 0 9px 12px 3px rgb(43 26 20 / .28); } .look-vitrina .nx-signs.picked .nx-mini { width: 46px; height: 46px; }
+  .look-vitrina .nx-ticket { padding-top: 18px; } .look-vitrina .nx-sign-is b { font-size: 38px; } .look-vitrina .nx-no { font-size: 38px; }
+  .look-vitrina .nx-series { grid-template-columns: repeat(5, 58px); } .look-vitrina .nx-series i { height: 62px; border-bottom-width: 10px; } .look-vitrina .nx-series .nx-cut { height: 54px; } .look-vitrina .nx-series i:not(.on)::before { left: 18px; width: 22px; height: 26px; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .look-vitrina.is-splash .nx-cupbox { bottom: 96px; } .look-vitrina .nx-opts::before { top: 0; bottom: 0; right: auto; width: 8px; height: auto; background: linear-gradient(90deg, #FFFDF7, #D9C9B0); }
+  .look-vitrina .nx-page > header { height: 176px; } .look-vitrina .nx-band { padding-inline: 190px; } .look-vitrina .nx-band span { height: 128px; } .look-vitrina .nx-signs:not(.picked) .nx-mini { width: 96px; height: 96px; }
+}
+@media (max-width: 639.98px) and (max-height: 840px) { .look-vitrina.is-splash .nx-cupbox { bottom: 250px; } }

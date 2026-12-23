@@ -1,9 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
 import { fit } from './fit'
+import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
-import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, visits, type Visit } from './signs'
+import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, trail, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
 const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'horse', no: 1, here: true, step: 1, cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
@@ -55,9 +56,20 @@ test('a sign is never the last one, prefers signs nobody has today, and the fift
 test('every drink of the menu has a cut-out and a readable ground', () => {
   for (const p of SEED.products) {
     expect(CUTS).toHaveProperty(p.id)
-    const a = luminance(fourOf(p)[0]), b = luminance(inkOn(fourOf(p)[0]))
-    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), p.id).toBeGreaterThan(4.5)
+    for (const { id } of LOOKS) {
+      const on = (hex: string) => { const [a, b] = [luminance(hex), luminance(inkOn(hex))]; return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
+      expect(on(fourOf(id, p)[0]), `${id}: ${p.id}`).toBeGreaterThan(id === 'vitrina' || id === 'tamgaly' ? 3 : 4.5) // there it holds the giant name only
+      if (id === 'sloi') expect(on(fourOf(id, p)[3]), `the bottom of ${p.id}`).toBeGreaterThan(4.5)
+    }
   }
+})
+
+test('the series keeps every visit in its place, also for a guest from before it was kept', () => {
+  const now = { pid: 'latte', sign: 'sun' }
+  expect(trail(null, 1, now)).toEqual([now])
+  expect(trail(v({ step: 2 }), 3, now)).toEqual([{ pid: 'raf', sign: 'horse' }, { pid: 'raf', sign: 'horse' }, now])
+  expect(trail(v({ step: 2, past: [{ pid: 'a', sign: 'b' }, { pid: 'raf', sign: 'horse' }] }), 2, now)).toEqual([{ pid: 'a', sign: 'b' }, now]) // the same day again
+  expect(trail(v({ step: SERIES }), 1, now)).toEqual([now])
 })
 
 test('the splash shows every drink on sale once, hits and the season first', () => {
@@ -69,6 +81,6 @@ test('the splash shows every drink on sale once, hits and the season first', () 
 
 test('a long name takes two lines when that makes it larger', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
-  expect(fit('Горячий шоколад', 600, 300).lines).toEqual(['Горячий', 'шоколад'])
-  expect(fit('Раф', 600, 300).lines).toEqual(['Раф'])
+  expect(fit('Горячий шоколад', 600, 300, LOOKS[0]).lines).toEqual(['Горячий', 'шоколад'])
+  expect(fit('Раф', 600, 300, LOOKS[0]).lines).toEqual(['Раф'])
 })

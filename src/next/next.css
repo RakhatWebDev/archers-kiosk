@@ -1,6 +1,6 @@
-/* «Чашка дня» (Next.tsx) in one look, «Құрақ»: the patchwork quilt. Square patches sewn edge to edge, no round corners, no
+/* «Чашка дня» (Next.tsx): the layout of every look (looks.ts) and the first of them, «Құрақ»: the patchwork quilt. Square patches sewn edge to edge, no round corners, no
    shadows but the cup's. --c is a drink's ground, --c1..3 its partners, --on the text on the ground (palette.ts). */
-@font-face { font-family: "Montserrat"; src: url("/fonts/montserrat-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Montserrat"; src: url("./art/montserrat-800.woff2") format("woff2"); font-weight: 800; font-style: normal; font-display: swap; }
 
 .nx {
   --face: "Montserrat", sans-serif; --fw: 800; --track: -.04em;
@@ -30,6 +30,12 @@
 .nx-cut { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; }
 .nx-round { object-fit: cover; border-radius: 50%; aspect-ratio: 1; height: auto; max-height: 100%; }
 
+/* the preview's own strip: which look is on */
+.nx-looks { position: fixed; z-index: 1; inset: 0 0 auto; height: calc(50px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0; display: flex; align-items: center; justify-content: center; gap: 4px; background: #111; color: #fff; font: 600 16px var(--font-ui); }
+.nx-looks button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: none; color: #fff; font: inherit; }
+.nx-looks [aria-pressed="true"] { background: #fff; color: #111; }
+.nx.demo { top: calc(50px + env(safe-area-inset-top)); }
+
 /* ---- buttons ---- */
 .nx-btn { min-height: 68px; padding: 0 28px; background: var(--ink); color: var(--cream) !important; font-size: 21px; display: inline-flex; align-items: center; justify-content: center; gap: 14px; transition: transform .22s var(--out), background-color .2s; }
 .nx-btn:active { transform: scale(.98); transition-duration: .06s; }
@@ -53,6 +59,7 @@
 /* ---- the stage ---- */
 .nx-stage { color: var(--on); position: absolute; inset: 0 0 auto; height: calc(100% - var(--opt)); touch-action: none; transition: height .6s var(--out); }
 .is-splash .nx-stage { height: 100%; }
+.nx-namebox { transition: opacity .25s; } .is-menu .nx-namebox { opacity: 0; } /* the last drink's name does not look out from under the menu */
 .nx-namebox { position: absolute; left: 4%; right: 4%; top: 92px; height: 25%; }
 .nx-name { letter-spacing: var(--track) !important; position: absolute; inset: 0; text-align: center; white-space: nowrap; display: flex; flex-direction: column; justify-content: center; }
 .nx-line { overflow: hidden; padding: .06em .08em .2em; margin: -.06em -.08em -.2em; }
@@ -303,6 +310,7 @@
 
 /* ---- a phone ---- */
 @media (max-width: 639.98px) {
+  .nx-looks { font-size: 15px; gap: 0; } .nx-looks button { padding: 0 13px; }
   .nx { --head: 74px; --tray: 72px; --pad: 14px; --s: 36px; font-size: 16px; }
   .nx-head img { width: 50px; height: 50px; } .is-splash .nx-head img { transform: translateX(calc(50vw - var(--pad) - 42px)) scale(1.7); }
   .nx-chip { min-height: 46px; padding: 0 15px; font-size: 15px; } .nx-back { min-height: 50px; padding: 0 18px 0 12px; font-size: 17px; } .nx-langs button { min-width: 42px; min-height: 38px; font-size: 14px; }
@@ -352,4 +360,13 @@
 @media (prefers-reduced-motion: reduce) {
   .nx *, .nx *::before, .nx *::after { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; }
   .nx-steam { display: none; }
+}
+
+/* ---- short screens: a phone's browser with its bars, and the preview's strip ---- */
+.nx.demo .nx-show { --d: min(46vw, calc(23dvh - var(--many, 0) * 3.3dvh)); } .nx.demo .nx-show h1 { margin: 14px 0 16px; }
+@media (max-width: 639.98px) and (max-height: 840px) {
+  .is-splash .nx-cupbox { top: 30%; bottom: 236px; } .nx-cta { min-height: 62px; } .nx-was { min-height: 48px; } .nx-start button { min-height: 46px; }
+  .nx-opts { max-height: 56dvh; } .nx-desc { display: none; } .nx:not(.is-splash) .nx-namebox { top: 64px; height: 22%; } .nx:not(.is-splash) .nx-cupbox { top: 47%; bottom: 10px; }
+  .nx.demo .nx-show { --d: min(46vw, 20dvh); } .nx-sign-is { margin-top: 10px; min-height: 50px; } .look-kurak .nx-sign-is { margin-top: 26px; } .nx-sign-is b { font-size: 28px; } .nx.demo .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
+  .nx-ticket ul { margin: 8px 0; padding: 8px 0; } .nx-hold { min-height: 58px; } .nx.demo .nx-show.ok { --d: min(40vw, 15dvh); } .nx-day > svg { display: none; } .nx-day p { font-size: 15px; }
 }

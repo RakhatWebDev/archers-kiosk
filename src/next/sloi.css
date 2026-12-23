@@ -1,0 +1,84 @@
+/* «Слои»: the kiosk is a glass. The drink stands in it in layers, foam on top, and everything one touches is round and
+   smooth, like glass. The layout is next.css's; --c is the foam, --c1..3 the layers down to the bottom, --on3 the text there. */
+@font-face { font-family: "Onest"; src: url("./art/onest-latin.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
+@font-face { font-family: "Onest"; src: url("./art/onest-cyrillic.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
+@font-face { font-family: "Onest"; src: url("./art/onest-cyrillic-ext.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
+
+.look-sloi {
+  --face: "Onest", sans-serif; --track: -.045em; --ink: #2A140D; --cream: #FFF8EE; --go: #D1263F; --line: rgb(42 20 13 / .13); --soft: rgb(42 20 13 / .7);
+  --paper: rgb(255 249 241 / .996); --plain: linear-gradient(transparent, transparent); --weave: linear-gradient(transparent, transparent);
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 30' preserveAspectRatio='none'%3E%3Cpath d='M0 16C40 2 70 2 110 12S190 28 230 16S320 0 350 8S390 20 400 16V31H0z'/%3E%3C/svg%3E");
+  --glass: inset 0 1px 0 rgb(255 255 255 / .75), inset 0 -8px 18px rgb(255 255 255 / .22), 0 8px 22px rgb(42 20 13 / .14);
+}
+.nl1 { fill: var(--c1); } .nl2 { fill: var(--c2); } .nl3 { fill: var(--c3); }
+.nx-layers { display: block; position: absolute; inset: 0; width: 100%; height: 100%; background: var(--c); }
+.nx-layers path { transition: fill .6s; }
+.look-sloi :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-was, .nx-start button, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 40px; }
+.look-sloi .nx-head :is(.nx-chip, .nx-langs) { background: rgb(255 255 255 / .62); box-shadow: var(--glass); }
+.look-sloi .nx-intro { background: none; gap: 10px; }
+.look-sloi .nx-cta { background: #fff; color: var(--ink) !important; box-shadow: 0 14px 34px rgb(42 20 13 / .32); }
+.look-sloi :is(.nx-was, .nx-start button) { background: rgb(255 255 255 / .8); box-shadow: var(--glass); } .look-sloi .nx-start { gap: 8px; }
+.look-sloi .nx-shadow { opacity: .55; }
+
+/* the menu comes up as foam; every drink is a glass of its own */
+.look-sloi :is(.nx-sheet, .nx-opts)::before { content: ""; position: absolute; left: 0; right: 0; top: -25px; height: 26px; background: var(--paper); -webkit-mask: var(--wave) 0 0 / 100% 100%; mask: var(--wave) 0 0 / 100% 100%; }
+.look-sloi.is-splash :is(.nx-sheet, .nx-opts)::before { opacity: 0; } .look-sloi .nx-sheet { top: calc(var(--head) + 22px); } .look-sloi .nx-tabs { padding-top: 6px; }
+.look-sloi .nx-grid { gap: 14px; } .look-sloi .nx-rest { display: none; }
+.look-sloi .nx-tile { height: 318px; border-radius: 26px 26px 52px 52px; overflow: hidden; isolation: isolate; background: var(--c); color: var(--on3); box-shadow: 0 14px 26px -12px rgb(42 20 13 / .4); }
+.look-sloi .nx-tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 2px 0 rgb(255 255 255 / .8), inset 0 0 0 1.5px rgb(255 255 255 / .28), inset 0 -14px 26px rgb(255 255 255 / .16); background: linear-gradient(90deg, transparent 5%, rgb(255 255 255 / .5) 6.5% 8.5%, transparent 11%); }
+.look-sloi .is-menu .nx-tile, .look-sloi.is-menu.was-splash .nx-tile { animation: nx-rise .5s calc(60ms + var(--i) * 35ms) var(--out) backwards; }
+.look-sloi .nx-pic { position: static; height: auto; margin: 0; } .look-sloi .nx-pic::after { display: none; }
+.look-sloi .nx-pic .nx-cut { left: 13%; top: 20px; width: 74%; height: 206px; filter: drop-shadow(0 12px 12px rgb(42 20 13 / .38)); }
+.look-sloi .nx-pic .nx-round { left: 20%; width: 60%; height: auto; }
+.look-sloi.is-menu.was-splash .nx-layers path { animation: nx-fill .9s calc(150ms + var(--i) * 45ms) var(--out) backwards; } .look-sloi .nl2 { animation-delay: calc(270ms + var(--i) * 45ms) !important; } .look-sloi .nl1 { animation-delay: calc(390ms + var(--i) * 45ms) !important; }
+@keyframes nx-fill { from { transform: translateY(100%); } }
+/* the bottom layer stands high enough for the name and the price */
+.look-sloi :is(.nx-tile, .nx-more) .nx-layers path { transform-box: fill-box; transform-origin: 50% 100%; } .look-sloi .nx-tile .nl3 { transform: scaleY(1.72); } .look-sloi .nx-tile .nl2 { transform: scaleY(1.14); } .look-sloi .nx-more .nl3 { transform: scaleY(2); } .look-sloi .nx-more .nl2 { transform: scaleY(1.2); }
+.look-sloi .nx-pick { justify-content: flex-end; } .look-sloi .nx-layers path { transition: fill .6s, transform .3s var(--out); } .look-sloi .nx-pick:active .nl1 { transform: scaleY(1.09); } .look-sloi .nx-pick:active .nl2 { transform: scaleY(1.22); }
+.look-sloi .nx-tname { flex: none; position: relative; z-index: 1; padding: 0 70px 0 24px; } .look-sloi .nx-tprice { position: relative; z-index: 1; padding: 4px 70px 24px 24px; }
+.look-sloi .nx-plus { right: 16px; bottom: 14px; width: 52px; height: 52px; border-radius: 50%; background: #fff; box-shadow: 0 5px 12px rgb(42 20 13 / .3); } .look-sloi .nx-plus:has(b) { background: var(--go); }
+.look-sloi .nx-badge { left: 14px; top: 14px; border-radius: 20px; background: #fff; color: var(--go); z-index: 3; }
+.look-sloi .nx-tray { left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 80px; padding: 0 10px; border-radius: 40px; box-shadow: 0 14px 34px rgb(42 20 13 / .4); } .look-sloi .nx-tray:not(.full) { transform: translateY(160%); }
+.look-sloi .nx-cups { gap: 0; } .look-sloi .nx-dot { border-radius: 14px 14px 22px 22px; overflow: hidden; } .look-sloi .nx-cups .nx-dot { box-shadow: 0 0 0 3px var(--go); } .look-sloi .nx-cups .nx-dot + .nx-dot { margin-left: -10px; } .look-sloi .nx-dot em { border-radius: 12px; }
+
+/* a drink: what is picked is in the glass at once */
+.look-sloi .nx-sizes { border-radius: 40px; background: rgb(42 20 13 / .07); box-shadow: none; } .look-sloi .nx-sizes i { inset: 5px auto 5px 5px; width: calc((100% - 10px) / var(--n)); border-radius: 34px; background: var(--ink); } .look-sloi .nx-sizes [aria-pressed="true"] { color: var(--cream); }
+.look-sloi .nx-mods { background: none; padding: 0; gap: 9px; } .look-sloi .nx-mods button { border-radius: 22px; box-shadow: inset 0 0 0 1.5px var(--line); }
+.look-sloi .nx-mods i { width: 34px; height: 34px; margin: 0 0 7px; border-radius: 50%; transform: none; box-shadow: inset 0 0 0 1.5px rgb(42 20 13 / .16), inset 5px 6px 8px rgb(255 255 255 / .55); }
+.look-sloi .nx-mods [aria-pressed="true"] { background: var(--ink); color: var(--cream); animation: none; } .look-sloi .nx-mods [aria-pressed="true"] i { transform: scale(1.12); } .look-sloi .nx-mods [aria-pressed="true"] i::after { left: 12px; top: 6px; transform: rotate(45deg); border-radius: 1px; }
+
+/* the order */
+.look-sloi .nx-band .nx-layers { position: static; }
+.look-sloi .nx-page { --plain: linear-gradient(transparent, transparent); }
+.look-sloi .nx-page > header { margin-bottom: 0; } .look-sloi .nx-page > footer { background: none; } .look-sloi .nx-page > footer::before { height: 22px; margin-bottom: -10px; background: #fff; -webkit-mask: var(--wave) 0 0 / 100% 100%; mask: var(--wave) 0 0 / 100% 100%; filter: none; }
+.look-sloi .nx-page > footer { background: linear-gradient(transparent 20px, #fff 0); }
+.look-sloi .nx-lines { gap: 10px; } .look-sloi .nx-lines li { border-radius: 26px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--line); } .look-sloi .nx-lines .nx-dot { border-radius: 0; height: 122px; }
+.look-sloi .nx-step { align-self: center; margin-right: 12px; } .look-sloi .nx-step button { border-radius: 50%; }
+.look-sloi .nx-more { gap: 12px; } .look-sloi .nx-more button { position: relative; overflow: hidden; isolation: isolate; height: 214px; justify-content: flex-end; border-radius: 24px 24px 42px 42px !important; background: var(--c) !important; color: var(--on3) !important; animation-name: nx-rise; }
+.look-sloi .nx-more .nx-pic { height: auto; } .look-sloi .nx-more .nx-cut { top: 12px; height: 124px; } .look-sloi .nx-more small { position: relative; z-index: 1; padding: 3px 20px 4px 24px; } .look-sloi .nx-more .nx-tname { padding-right: 10px; }
+.look-sloi .nx-two { background: none; padding: 0; gap: 10px; } .look-sloi .nx-way { box-shadow: inset 0 0 0 1.5px var(--line); }
+.look-sloi .nx-type, .look-sloi .nx-still { border-radius: 34px 34px 0 0; } .look-sloi .nx-still { border-radius: 34px; padding-top: 30px; } .look-sloi .nx-still::before { display: none; } .look-sloi .nk-field { border-radius: 26px; } .look-sloi .nk-key { border-radius: 14px; }
+.look-sloi .nx-signs { gap: 18px 6px; } .look-sloi .nx-signs button { min-height: 0; background: none; color: var(--ink); animation-name: nx-rise; } .look-sloi .nx-signs .nx-mini { width: 128px; height: 128px; box-shadow: 0 0 0 7px #fff, 0 12px 24px rgb(42 20 13 / .28); } .look-sloi .nx-signs:not(.picked) { padding-top: 10px; }
+.look-sloi .nx-signs.picked { padding: 8px; margin-inline: -8px; } .look-sloi .nx-signs.picked .nx-mini { width: 62px; height: 62px; box-shadow: 0 0 0 4px #fff, 0 5px 10px rgb(42 20 13 / .25); }
+.look-sloi .nx-found { gap: 10px; } .look-sloi .nx-found button { border-radius: 26px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--line); } .look-sloi .nx-pile .nx-dot { border-radius: 0; }
+
+/* the ticket floats in the drink */
+.look-sloi .nx-show { color: var(--on3); } .look-sloi :is(.nx-rider) { color: var(--on3); } .look-sloi .nx-arrow, .look-sloi .nx-arrow::after { background-color: var(--on3); border-color: var(--on3); } .look-sloi .nx-arrow::after { background: none; }
+.look-sloi .nx-ticket { border-radius: 32px; padding-top: 24px; box-shadow: 0 24px 50px rgb(0 0 0 / .3); } .look-sloi .nx-ticket::before { display: none; } .look-sloi .nx-note { border-radius: 14px; }
+.look-sloi .nx-day > svg { border-radius: 50%; }
+/* five visits fill the glass */
+.look-sloi .nx-series { width: 108px; grid-template: none; display: flex; flex-direction: column-reverse; align-items: stretch; padding: 5px; border: 3px solid rgb(42 20 13 / .18); border-top: 0; border-radius: 6px 6px 26px 26px; position: relative; margin-bottom: 38px; }
+.look-sloi .nx-series i { height: 19px; border: 0; background: rgb(42 20 13 / .05); } .look-sloi .nx-series i:first-child { border-radius: 0 0 18px 18px; } .look-sloi .nx-series .on { background: linear-gradient(var(--c1), var(--c2)); } .look-sloi .nx-series .on:nth-last-child(1 of .on) { animation: nx-pour 1s .6s var(--out) backwards; transform-origin: 50% 100%; }
+@keyframes nx-pour { from { transform: scaleY(0); } } .look-sloi .nx-series span { position: absolute; left: -60px; right: -60px; bottom: -34px; margin: 0; }
+
+@media (max-width: 639.98px) {
+  .look-sloi .nx-sheet { top: calc(var(--head) + 16px); } .look-sloi .nx-grid { gap: 10px; }
+  .look-sloi .nx-tile { height: 226px; border-radius: 20px 20px 38px 38px; } .look-sloi .nx-pic .nx-cut { top: 14px; height: 142px; } .look-sloi .nx-tname { padding: 0 54px 0 17px; } .look-sloi .nx-tprice { padding: 2px 54px 17px 17px; } .look-sloi .nx-plus { width: 44px; height: 44px; right: 10px; bottom: 10px; }
+  .look-sloi .nx-tray { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); height: 66px; padding: 0 9px; }
+  .look-sloi .nx-mods { gap: 6px; } .look-sloi .nx-mods button { border-radius: 16px; } .look-sloi .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-sloi .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
+  .look-sloi .nx-lines .nx-dot { height: 84px; } .look-sloi .nx-lines li { border-radius: 20px; } .look-sloi .nx-step { margin-right: 8px; } .look-sloi .nx-step button { height: 44px; min-height: 44px; }
+  .look-sloi .nx-more { gap: 8px; } .look-sloi .nx-more button { height: 142px; border-radius: 16px 16px 28px 28px !important; } .look-sloi .nx-more .nx-cut { height: 74px; top: 10px; } .look-sloi .nx-more .nx-tname, .look-sloi .nx-more small { padding-left: 13px; padding-right: 4px; }
+  .look-sloi .nx-signs .nx-mini { width: 80px; height: 80px; box-shadow: 0 0 0 5px #fff, 0 8px 16px rgb(42 20 13 / .28); } .look-sloi .nx-signs.picked .nx-mini { width: 48px; height: 48px; }
+  .look-sloi .nx-ticket { border-radius: 26px; padding-top: 18px; } .look-sloi .nx-series i { height: 12px; } .look-sloi .nx-series { width: 84px; }
+}
+@media (orientation: landscape) and (min-width: 900px) { .look-sloi .nx-opts::before { display: none; } .look-sloi .nx-opts { border-radius: 40px 0 0 40px; } }
