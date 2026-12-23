@@ -3,10 +3,10 @@ import { PRODUCTS, SEED } from '../data'
 import { fit } from './fit'
 import { CREAM, DARK, colorOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
-import { GOALS, GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextTrail, remember, visits, type Visit } from './signs'
+import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
-const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'fox', no: 1, goal: 0, trail: [], cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
+const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'fox', no: 1, here: true, step: 1, cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
 let store: Record<string, string>
 beforeEach(() => {
   store = {}
@@ -39,22 +39,17 @@ test('storage is a trust boundary: broken visits are dropped, blocked storage st
 })
 
 test('the series grows once a day and starts over after the fifth visit', () => {
-  expect(nextTrail(null, true, '2026-12-23')).toEqual([])
-  expect(nextTrail(v({ trail: [true] }), false, '2026-12-23')).toEqual([true, false])
-  expect(nextTrail(v({ trail: [true] }), false, '2026-12-22')).toEqual([true])
-  expect(nextTrail(v({ trail: Array(SERIES - 1).fill(true) }), true, '2026-12-23')).toEqual([])
+  expect(nextStep(null, '2026-12-23')).toBe(1)
+  expect(nextStep(v({ step: 2 }), '2026-12-23')).toBe(3)
+  expect(nextStep(v({ step: 2 }), '2026-12-22')).toBe(2)
+  expect(nextStep(v({ step: SERIES }), '2026-12-23')).toBe(1)
 })
 
 test('a sign is never the last one, prefers signs nobody has today, and the fifth is gold', () => {
   const from = v()
   for (const s of SIGNS) if (s.id !== 'owl' && s.id !== 'fox') remember(v({ id: s.id, sign: s.id, day: '2026-12-23', at: NOW }), NOW)
-  for (let i = 0; i < 20; i++) {
-    const d = draw(NOW, '2026-12-23', [], from, () => i / 20)
-    expect(d.sign).toBe('owl')
-    expect(d.goal).not.toBe(from.goal)
-    expect(GOALS[d.goal]).toBeDefined()
-  }
-  expect(draw(NOW, '2026-12-23', [true, true, true, true], from).sign).toBe(GOLD.id)
+  for (let i = 0; i < 20; i++) expect(draw(NOW, '2026-12-23', 2, from, () => i / 20)).toBe('owl')
+  expect(draw(NOW, '2026-12-23', SERIES, from)).toBe(GOLD.id)
 })
 
 test('every drink of the menu has a cut-out and a readable ground', () => {

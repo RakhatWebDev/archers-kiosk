@@ -9,7 +9,7 @@ export function seedVisits() {
   const now = serverNow(), at = now - 86_400_000
   if (visits(now).length) return
   const all: Visit[] = SIGNS.map((s, i) => ({
-    id: `demo-${s.id}`, day: bizDay(at), at, sign: s.id, no: i + 1, goal: i, trail: [[], [true], [true, false], [true, true, true]][i % 4],
+    id: `demo-${s.id}`, day: bizDay(at), at, sign: s.id, no: i + 1, here: i % 2 === 0, step: 1 + (i % 4),
     cups: [{ pid: PIDS[i], size: 0, mods: [], qty: 1 }].filter((c) => PRODUCTS.some((p) => p.id === c.pid)),
   }))
   try { localStorage.setItem(VISITS_KEY, JSON.stringify(all.filter((v) => v.cups.length))) } catch { /* dev only */ }

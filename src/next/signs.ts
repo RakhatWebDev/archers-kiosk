@@ -1,6 +1,6 @@
 // «Чашка дня»: every accepted order gets a sign drawn in milk foam, and on the next visit the guest finds the order
-// again by it (no phone number). The sign comes with a small goal for the day.
-// Pure apart from localStorage. No personal data: a visit keeps the drinks, the sign and the goal only, never the name.
+// again by it (no phone number). Every visit is one more arrow in the guest's target.
+// Pure apart from localStorage. No personal data: a visit keeps the drinks and the sign only, never the name.
 import type { CartLine, L } from '../data'
 
 const l = (ru: string, kk: string, en: string): L => ({ ru, kk, en })
@@ -34,36 +34,21 @@ export const SIGNS: Sign[] = [
 export const GOLD: Sign = { id: 'gold', name: l('Золотой лучник', 'Алтын мерген', 'Golden Archer'), art: `<circle cx="100" cy="100" r="84"/><circle cx="100" cy="100" r="60" ${D}/><circle cx="100" cy="100" r="42"/><circle cx="100" cy="100" r="20" ${D}/><path d="M100 100L172 28" stroke="#fff" stroke-width="20"/><path d="M100 100L172 28M150 50V28M150 50H172M164 36V14M164 36H186" stroke-width="8" ${S}/>` }
 export const signById = (id: string): Sign => (id === GOLD.id ? GOLD : SIGNS.find((s) => s.id === id) ?? SIGNS[0])
 
-export const GOALS: L[] = [
-  l('Позвоните тому, кому давно собирались', 'Көптен хабарласпаған адамыңызға қоңырау шалыңыз', 'Call someone you have been meaning to call'),
-  l('Пройдите сегодня дорогой, которой ещё не ходили', 'Бүгін бұрын жүрмеген жолмен жүріп көріңіз', 'Take a route you have never taken'),
-  l('Скажите сегодня три комплимента', 'Бүгін үш адамға жылы сөз айтыңыз', 'Give three compliments today'),
-  l('Закончите одно дело, которое всё откладывали', 'Кейінге қалдырып жүрген бір ісіңізді аяқтаңыз', 'Finish one thing you keep putting off'),
-  l('Двадцать минут без телефона', 'Жиырма минут телефонсыз өткізіңіз', 'Twenty minutes without your phone'),
-  l('Сфотографируйте что-нибудь красивое по дороге', 'Жолда әдемі бір нәрсені суретке түсіріңіз', 'Photograph something beautiful on your way'),
-  l('Спросите коллегу, как у него дела, и дослушайте', 'Әріптесіңізден хал-жағдайын сұрап, соңына дейін тыңдаңыз', 'Ask a colleague how they are and listen to the end'),
-  l('Уйдите сегодня с работы вовремя', 'Бүгін жұмыстан уақытында қайтыңыз', 'Leave work on time today'),
-  l('Поднимитесь по лестнице вместо лифта', 'Лифттің орнына баспалдақпен көтеріліңіз', 'Take the stairs, not the lift'),
-  l('Включите песню, которую не слушали год', 'Бір жыл тыңдамаған әніңізді қосыңыз', 'Play a song you have not heard for a year'),
-  l('Поблагодарите того, кто не ждёт', 'Күтпеген адамға алғыс айтыңыз', 'Thank someone who does not expect it'),
-  l('Запишите одну идею, пока пьёте', 'Ішіп отырып, бір ойыңызды жазып қойыңыз', 'Write down one idea while you drink'),
-]
-
 // ---------- visits ----------
-export const VISITS_KEY = 'ak.visits.v1'
+export const VISITS_KEY = 'ak.visits.v2'
 export const KEEP_DAYS = 7
 export const SERIES = 5
 const KEEP_MAX = 1500 // about 200 orders a day for a week
 
 type Cup = Pick<CartLine, 'pid' | 'size' | 'mods' | 'qty'>
-/** trail: how the goals before this visit went, oldest first (true = hit); its length + 1 is the visit's place in the series. */
-export type Visit = { id: string; day: string; at: number; sign: string; no: number; goal: number; trail: boolean[]; cups: Cup[] }
+/** step: the visit's place in the series, 1…SERIES. here: drunk here or taken away, asked once. */
+export type Visit = { id: string; day: string; at: number; sign: string; no: number; here: boolean; step: number; cups: Cup[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isCup = (c: unknown): c is Cup => isObj(c) && typeof c.pid === 'string' && Number.isInteger(c.size) && Number.isInteger(c.qty) && (c.qty as number) > 0
   && Array.isArray(c.mods) && c.mods.every((m) => typeof m === 'string')
 const isVisit = (v: unknown): v is Visit => isObj(v) && typeof v.id === 'string' && typeof v.day === 'string' && Number.isFinite(v.at) && typeof v.sign === 'string'
-  && Number.isInteger(v.no) && Number.isInteger(v.goal) && Array.isArray(v.trail) && v.trail.every((x) => typeof x === 'boolean')
+  && Number.isInteger(v.no) && typeof v.here === 'boolean' && Number.isInteger(v.step)
   && Array.isArray(v.cups) && v.cups.length > 0 && v.cups.every(isCup)
 
 let mem: Visit[] = []
@@ -92,24 +77,21 @@ export function remember(v: Visit, now: number, from?: Visit | null) {
 }
 export const bySign = (sign: string, now: number) => visits(now).filter((v) => v.sign === sign)
 
-/** The trail a new visit starts with: the last goal's answer joins it, once a day; a finished series starts over. */
-export function nextTrail(from: Visit | null, hit: boolean, today: string): boolean[] {
-  if (!from) return []
-  if (from.day === today) return from.trail
-  return from.trail.length + 1 >= SERIES ? [] : [...from.trail, hit]
+/** The place of a new visit in the series: one arrow a day; after the fifth it starts over. */
+export function nextStep(from: Visit | null, today: string): number {
+  if (!from) return 1
+  if (from.day === today) return from.step
+  return from.step >= SERIES ? 1 : from.step + 1
 }
 
-/**
- * The sign and the goal of a new order: a sign few guests have today (so the next visit's list is short) and never the guest's last one; the series' last visit is always the golden one.
- */
-export function draw(now: number, today: string, trail: boolean[], from: Visit | null, r: () => number = Math.random): { sign: string; goal: number } {
-  const goals = GOALS.map((_, i) => i).filter((i) => i !== from?.goal)
-  const goal = goals[Math.floor(r() * goals.length)]
-  if (trail.length + 1 >= SERIES) return { sign: GOLD.id, goal }
+/** The sign of a new order: one that few guests have today (so the next visit's list is short) and never the guest's
+ *  last one; the series' last visit is always the golden one. */
+export function draw(now: number, today: string, step: number, from: Visit | null, r: () => number = Math.random): string {
+  if (step >= SERIES) return GOLD.id
   const used = new Map<string, number>()
   for (const v of visits(now)) if (v.day === today) used.set(v.sign, (used.get(v.sign) ?? 0) + 1)
   const free = SIGNS.filter((s) => s.id !== from?.sign)
   const least = Math.min(...free.map((s) => used.get(s.id) ?? 0))
   const pool = free.filter((s) => (used.get(s.id) ?? 0) === least)
-  return { sign: pool[Math.floor(r() * pool.length)].id, goal }
+  return pool[Math.floor(r() * pool.length)].id
 }
