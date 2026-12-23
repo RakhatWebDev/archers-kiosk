@@ -1,6 +1,6 @@
-// «Чашка дня»: every order gets a sign drawn in milk foam. The barista calls the drink by it (no name to type), and on
-// the next visit the guest finds the order again by it (no phone number). The sign comes with a small goal for the day.
-// Pure apart from localStorage. No personal data: a visit keeps the drinks, the sign and the goal only.
+// «Чашка дня»: every accepted order gets a sign drawn in milk foam, and on the next visit the guest finds the order
+// again by it (no phone number). The sign comes with a small goal for the day.
+// Pure apart from localStorage. No personal data: a visit keeps the drinks, the sign and the goal only, never the name.
 import type { CartLine, L } from '../data'
 
 const l = (ru: string, kk: string, en: string): L => ({ ru, kk, en })
@@ -100,8 +100,7 @@ export function nextTrail(from: Visit | null, hit: boolean, today: string): bool
 }
 
 /**
- * The sign and the goal of a new order: a sign few guests have today (the barista calls it aloud, so two alike should
- * not wait side by side) and never the guest's last one; the series' last visit is always the golden one.
+ * The sign and the goal of a new order: a sign few guests have today (so the next visit's list is short) and never the guest's last one; the series' last visit is always the golden one.
  */
 export function draw(now: number, today: string, trail: boolean[], from: Visit | null, r: () => number = Math.random): { sign: string; goal: number } {
   const goals = GOALS.map((_, i) => i).filter((i) => i !== from?.goal)

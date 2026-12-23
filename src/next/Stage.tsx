@@ -1,7 +1,6 @@
-// The stage: one drink at a time in front of its giant name. The same scene is the splash and the top of the menu.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type ReactNode, type RefObject } from 'react'
-import { modById, pctAt, tenge, sizePrice, serverNow, type Lang, type Product } from '../data'
-import { MOD_COLOR } from '../fx/anchors'
+// The stage: one drink at a time in front of its giant name. The same scene is the splash and the drink's own screen.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type RefObject } from 'react'
+import { pctAt, tenge, sizePrice, serverNow, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
 import { inkOn, colorOf } from './palette'
@@ -9,9 +8,9 @@ import { inkOn, colorOf } from './palette'
 const HOT = new Set(['coffee', 'hot', 'tea'])
 type Shown = { p: Product; n: number; dir: number; out?: boolean }
 
-export function Stage({ p, dir, size, mods, lang, splash, cupRef, onSwipe, onTap, children }: {
-  p: Product; dir: number; size: number; mods: string[]; lang: Lang; splash: boolean
-  cupRef: RefObject<HTMLDivElement | null>; onSwipe: (d: 1 | -1) => void; onTap: () => void; children?: ReactNode
+export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
+  p: Product; dir: number; size: number; lang: Lang; splash: boolean
+  cupRef: RefObject<HTMLDivElement | null>; onSwipe: (d: 1 | -1) => void; onTap: () => void
 }) {
   // the drink on stage and the one leaving it
   const [stack, setStack] = useState<Shown[]>([{ p, n: 0, dir }])
@@ -62,17 +61,6 @@ export function Stage({ p, dir, size, mods, lang, splash, cupRef, onSwipe, onTap
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) onTap()
   }
 
-  // a syrup or milk just picked runs into the cup
-  const [pour, setPour] = useState<{ id: string; n: number } | null>(null)
-  const had = useRef({ pid: p.id, mods })
-  useEffect(() => {
-    const was = had.current
-    had.current = { pid: p.id, mods }
-    const fresh = was.pid === p.id && mods.find((m) => !was.mods.includes(m))
-    // oxlint-disable-next-line react/set-state-in-effect -- one shot per pick, keyed by a counter
-    if (fresh) setPour((x) => ({ id: fresh, n: (x?.n ?? 0) + 1 }))
-  }, [p.id, mods])
-
   const ink = inkOn(colorOf(p))
   const pct = pctAt(p, serverNow())
   const grow = p.sizes.length > 1 ? 0.93 + (0.09 * size) / (p.sizes.length - 1) : 1
@@ -104,13 +92,11 @@ export function Stage({ p, dir, size, mods, lang, splash, cupRef, onSwipe, onTap
             </div>
           </div>
         ))}
-        {pour && modById[pour.id] && <span key={pour.n} className="nx-pour" style={{ background: MOD_COLOR[pour.id] ?? '#CB832C' }} onAnimationEnd={() => setPour(null)} />}
         <div key={p.id} className="nx-sticker" style={{ background: ink, color: colorOf(p) }} aria-hidden="true">
           {pct > 0 && <b>−{pct}%</b>}
           <span>{tenge(sizePrice(p, Math.min(size, p.sizes.length - 1)))}</span>
         </div>
       </div>
-      {children}
     </div>
   )
 }

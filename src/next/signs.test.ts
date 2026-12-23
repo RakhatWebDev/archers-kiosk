@@ -3,7 +3,6 @@ import { PRODUCTS, SEED } from '../data'
 import { fit } from './fit'
 import { CREAM, DARK, colorOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
-import { calledBy } from './called'
 import { GOALS, GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextTrail, remember, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
@@ -56,13 +55,6 @@ test('a sign is never the last one, prefers signs nobody has today, and the fift
     expect(GOALS[d.goal]).toBeDefined()
   }
   expect(draw(NOW, '2026-12-23', [true, true, true, true], from).sign).toBe(GOLD.id)
-})
-
-test('the name on the ticket fits place_order and always names the sign', () => {
-  for (const s of [...SIGNS, GOLD]) for (const l of ['kk', 'ru', 'en'] as const) {
-    expect(calledBy(s.id, l).length).toBeLessThanOrEqual(24)
-    expect(calledBy(s.id, l)).toContain(s.name[l])
-  }
 })
 
 test('every drink of the menu has a cut-out and a readable ground', () => {

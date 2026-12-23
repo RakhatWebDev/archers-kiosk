@@ -1,0 +1,30 @@
+// A full-screen step of the order. Every one has the same way back in the same corner. What is under it is inert
+// (Next.tsx), so focus stays inside.
+import { useEffect, useRef, type ReactNode } from 'react'
+
+export function Back({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="nx-chip nx-back" onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 5l-7 7 7 7" /></svg>{label}
+    </button>
+  )
+}
+
+/** back: this step was reached by going back, so it comes in from the left. */
+export function Page({ title, lead, backLabel, onBack, back = false, children, foot }: {
+  title: string; lead?: ReactNode; backLabel: string; onBack: () => void; back?: boolean; children: ReactNode; foot?: ReactNode
+}) {
+  const h = useRef<HTMLHeadingElement>(null)
+  useEffect(() => h.current?.focus({ preventScroll: true }), [])
+  return (
+    <section className={`nx-page ${back ? 'back' : ''}`} aria-label={title}>
+      <header><Back label={backLabel} onClick={onBack} /></header>
+      <div className="nx-body">
+        <h1 ref={h} tabIndex={-1}>{title}</h1>
+        {lead && <p className="nx-lead">{lead}</p>}
+        {children}
+      </div>
+      {foot && <footer>{foot}</footer>}
+    </section>
+  )
+}

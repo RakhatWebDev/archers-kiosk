@@ -1,5 +1,6 @@
 // The colour each drink floods the stage with: picked by eye against its cut-out photo, so the cup always stands out.
 import type { CatId, Product } from '../data'
+import { MOD_COLOR } from '../fx/anchors'
 
 const BY_ID: Record<string, string> = {
   espresso: '#E9A23B', americano: '#A3161D', cappuccino: '#E58A4E', latte: '#F0BE8C', raf: '#8C3B2A', mocha: '#BC4420', flatwhite: '#F2C14E',
@@ -13,6 +14,9 @@ const BY_ID: Record<string, string> = {
 const BY_CAT: Record<CatId, string> = { coffee: '#E58A4E', hot: '#C9523A', tea: '#0E7C66', lemonade: '#FFD449', cold: '#2B6C96', smoothie: '#1F7A78', shake: '#74C5C0' }
 
 export const colorOf = (p: Pick<Product, 'id' | 'cat'>) => BY_ID[p.id] ?? BY_CAT[p.cat] ?? '#A3161D'
+
+/** Milk or syrup as it looks in a jug. */
+export const modColor = (id: string) => MOD_COLOR[id] ?? '#CB832C'
 
 export const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
 const lin = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)

@@ -2,9 +2,9 @@
 // orders the same again in one more tap. No phone, no name, no password.
 import { useState, type CSSProperties } from 'react'
 import { bizDay } from '../discount'
-import { fill, productById, serverNow, tenge, type Lang } from '../data'
+import { UI, fill, productById, serverNow, tenge, type Lang } from '../data'
 import { Cut, SignArt } from './Cut'
-import { Panel } from './Panel'
+import { Page } from './Page'
 import { colorOf } from './palette'
 import { GOALS, GOLD, SERIES, SIGNS, bySign, signById, type Sign, type Visit } from './signs'
 import { lineText } from './lineText'
@@ -53,7 +53,7 @@ export function Recall({ lang, priceOf, onClose, onAnswer, onAgain, onOther }: {
     const price = priceOf(v)
     const first = productById[cups(v)[0].pid]
     return (
-      <Panel title={TX.hitQ[lang]} close={TX.close[lang]} onClose={onClose}>
+      <Page key="goal" title={TX.hitQ[lang]} backLabel={UI.back[lang]} onBack={() => { setV(null); setHit(null) }}>
         <div className="nx-goalq">
           <p className="nx-goal">{GOALS[v.goal]?.[lang]}</p>
           <Target hit={hit} />
@@ -64,7 +64,7 @@ export function Recall({ lang, priceOf, onClose, onAnswer, onAgain, onOther }: {
             </div>
           ) : (
             <div className="nx-again" role="status">
-              <h3>{(hit ? TX.hitSaid : TX.missSaid)[lang]}</h3>
+              <h2>{(hit ? TX.hitSaid : TX.missSaid)[lang]}</h2>
               {price > 0 ? (
                 <button type="button" className="nx-btn nx-repeat" onClick={() => onAgain(v)}>
                   <span className="nx-dot" style={{ background: colorOf(first) }}><Cut p={first} small /></span>
@@ -75,12 +75,11 @@ export function Recall({ lang, priceOf, onClose, onAnswer, onAgain, onOther }: {
             </div>
           )}
         </div>
-      </Panel>
+      </Page>
     )
   }
   return (
-    <Panel title={(sign ? TX.whichYours : TX.whoWere)[lang]} close={TX.close[lang]} onClose={onClose}>
-      {!sign && <p className="nx-lead">{TX.whoHint[lang]}</p>}
+    <Page key="signs" title={(sign ? TX.whichYours : TX.whoWere)[lang]} lead={!sign && TX.whoHint[lang]} backLabel={UI.back[lang]} onBack={() => (sign ? setSign(null) : onClose())}>
       <div className={`nx-signs ${sign ? 'picked' : ''}`}>
         {[...SIGNS, GOLD].map((s, i) => (
           <button key={s.id} type="button" aria-pressed={sign?.id === s.id} onClick={() => setSign(sign?.id === s.id ? null : s)} style={{ '--i': i } as CSSProperties}>
@@ -100,6 +99,6 @@ export function Recall({ lang, priceOf, onClose, onAnswer, onAgain, onOther }: {
           </li>
         ))}
       </ul>
-    </Panel>
+    </Page>
   )
 }
