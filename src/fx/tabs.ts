@@ -16,7 +16,7 @@ export function box(row: { clientWidth: number; clientHeight: number }, tab: { o
   const l = tab.offsetLeft, t = tab.offsetTop
   return { t, r: row.clientWidth - l - tab.offsetWidth, b: row.clientHeight - t - tab.offsetHeight, l }
 }
-export const clip = (q: Box) => `inset(${q.t}px ${q.r}px ${q.b}px ${q.l}px round 46px 46px 20px 20px)` // the logo's arch
+export const clip = (q: Box) => `inset(${q.t}px ${q.r}px ${q.b}px ${q.l}px round 999px)`
 export function parse(s: string): Box | null {
   const n = (s.match(/-?[\d.]+(?=px)/g) ?? []).map(Number)
   return n.length >= 4 ? { t: n[0], r: n[1], b: n[2], l: n[3] } : null

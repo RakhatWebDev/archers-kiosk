@@ -23,10 +23,10 @@ async function menu(page: Page) {
 const ribbon = (page: Page) => page.getByRole('region', { name: 'Хиты и сезонное' })
 const card = (page: Page, name: string) => ribbon(page).getByRole('button', { name: new RegExp(`^${name}, `) })
 
-test('the ribbon shows «Мишень вкуса», the hits, then the seasonal drink, on the first category only', async ({ page }) => {
+test('the ribbon shows the hits, then the seasonal drink, on the first category only', async ({ page }) => {
   await menu(page)
   // the sample discount: Раф −15 % always, priced as its grid card's first chip
-  await expect(ribbon(page).getByRole('button')).toHaveText([/Мишень вкуса/, /Раф/, /Красная стрела/, /Айс латте/, /Глинтвейн/])
+  await expect(ribbon(page).getByRole('button')).toHaveText([/Раф/, /Красная стрела/, /Айс латте/, /Глинтвейн/])
   await expect(card(page, 'Раф')).toHaveAccessibleName('Раф, Хит, 1 180 ₸')
   await expect(card(page, 'Глинтвейн')).toHaveAccessibleName('Глинтвейн, Сезон, 1 290 ₸')
   await tap(page.getByRole('button', { name: 'Лимонады', exact: true }))
