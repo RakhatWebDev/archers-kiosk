@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
 import { fit } from './fit'
-import { luminance, parade } from './palette'
-import { LOOKS, fourOf, inkFor } from './styles'
+import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
 import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, visits, type Visit } from './signs'
 
@@ -56,10 +55,8 @@ test('a sign is never the last one, prefers signs nobody has today, and the fift
 test('every drink of the menu has a cut-out and a readable ground', () => {
   for (const p of SEED.products) {
     expect(CUTS).toHaveProperty(p.id)
-    for (const { id } of LOOKS) {
-      const a = luminance(fourOf(id, p)[0]), b = luminance(inkFor(id, p))
-      expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${id}: ${p.id}`).toBeGreaterThan(id === 'dala' ? 3 : 4.5) // the sky holds the giant name only
-    }
+    const a = luminance(fourOf(p)[0]), b = luminance(inkOn(fourOf(p)[0]))
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), p.id).toBeGreaterThan(4.5)
   }
 })
 
@@ -72,6 +69,6 @@ test('the splash shows every drink on sale once, hits and the season first', () 
 
 test('a long name takes two lines when that makes it larger', () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) })
-  expect(fit('Горячий шоколад', 600, 300, LOOKS[2]).lines).toEqual(['Горячий', 'шоколад'])
-  expect(fit('Раф', 600, 300, LOOKS[0]).lines).toEqual(['РАФ'])
+  expect(fit('Горячий шоколад', 600, 300).lines).toEqual(['Горячий', 'шоколад'])
+  expect(fit('Раф', 600, 300).lines).toEqual(['Раф'])
 })

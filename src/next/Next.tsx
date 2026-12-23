@@ -2,7 +2,6 @@
 // kiosk is Kiosk.tsx; App.tsx never mounts this one. Prices, the cart, the stop-list, the hours and the outbox are the
 // working kiosk's own modules: only the guest's way through them is new.
 import './next.css'
-import './looks.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -16,20 +15,20 @@ import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '.
 import { uuid } from '../outbox'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
 import { reduced } from '../fx/loop'
-import { Cut, SignArt } from './Cut'
+import { Cut } from './Cut'
 import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Options } from './Options'
 import { Order } from './Order'
 import { Back } from './Page'
-import { modColor, parade } from './palette'
+import { dye, fourOf, modColor, parade } from './palette'
+import { Block, Motifs } from './Quilt'
 import { Recall } from './Recall'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { draw, nextStep, remember, signById, type Visit } from './signs'
 import { Stage } from './Stage'
-import { LOOKS, dye, fourOf, keepLook, lookNow, type Look } from './styles'
 import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
@@ -44,7 +43,6 @@ const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), re
 type Phase = 'splash' | 'recall' | 'menu' | 'drink' | 'order' | 'show' | 'done'
 const DEPTH: Record<Phase, number> = { splash: 0, recall: 1, menu: 2, drink: 3, order: 4, show: 5, done: 6 }
 const NOBODY: Who = { here: null, name: '', note: '' }
-const fizzy = (p: Product) => p.cat === 'lemonade' || p.cat === 'cold'
 
 export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const status = useSyncExternalStore(subscribe, getStatus)
@@ -64,7 +62,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
   const [sign, setSign] = useState<{ id: string; step: number } | null>(null) // drawn with the first «Заказать», kept through «Изменить заказ»
-  const [look, setLook] = useState<Look>(lookNow)
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
   const [, tick] = useState(0)
@@ -109,20 +106,16 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   }, [])
 
   // ---- the ground ----
-  const four = fourOf(look.id, p), fizz = fizzy(p)
+  const four = fourOf(p)
   useEffect(() => {
-    liq.current = liquid(cv.current!, look.id, four, reduced())
+    liq.current = liquid(cv.current!, four, reduced())
     return () => { liq.current?.dispose(); liq.current = null }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- built once a look; the next effect pours every later colour
-  }, [look])
-  const pourX = useRef(0.5)
-  useEffect(() => {
-    liq.current?.pour(four, pourX.current, fizz)
-    pourX.current = 0.5
-  }, [four, fizz])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- built once; the next effect pours every later colour
+  }, [])
+  useEffect(() => liq.current?.pour(four), [four])
   const covered = phase === 'order' || phase === 'recall', shown = phase === 'show' || phase === 'done'
-  useEffect(() => liq.current?.run(!covered), [covered, look])
-  // the ground follows the cup: the patchwork is laid around it, the sun stands behind it, the land lies under it
+  useEffect(() => liq.current?.run(!covered), [covered])
+  // the ground follows the cup: the patchwork is laid around it
   useEffect(() => {
     const el = root.current!, box = shown ? el.querySelector<HTMLElement>('.nx-top') : cup.current, name = el.querySelector<HTMLElement>('.nx-namebox')
     if (!box || !name || covered) return
@@ -130,14 +123,14 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
       const o = el.getBoundingClientRect(), b = box.getBoundingClientRect(), n = name.getBoundingClientRect(), side = Math.min(b.width, b.height)
       liq.current?.place({
         x: (b.left + b.width / 2 - o.left) / o.width, y: (o.bottom - (shown ? b.top + b.height / 2 : b.bottom - side * 0.52)) / o.width, r: (side * (shown ? 0.66 : 0.56)) / o.width,
-        floor: (shown ? o.height * (o.width > o.height ? 0.02 : 0.12) : o.bottom - b.bottom + 6) / o.width, name: shown ? 9 : (o.bottom - n.bottom) / o.width,
+        name: shown ? 9 : (o.bottom - n.bottom) / o.width,
       })
     }
     const ro = new ResizeObserver(put)
     ro.observe(box)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [phase, shown, covered, look])
+  }, [phase, shown, covered])
 
   // ---- the splash: the drinks take turns ----
   const resting = phase !== 'splash'
@@ -212,8 +205,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     setCat(PRODUCTS[0].cat) // the shelf opens at its top
     go('menu')
   }
-  const show = useCallback((q: Product, d = 1, px = 0.5) => {
-    pourX.current = px
+  const show = useCallback((q: Product, d = 1) => {
     setDir(d)
     setPid(q.id)
     setSize(0)
@@ -223,7 +215,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     if (editing) return
     const on = PRODUCTS.filter((q) => !q.off)
     if (!on.length) return
-    show(on[(on.findIndex((y) => y.id === p.id) + d + on.length) % on.length], d, d > 0 ? 0.9 : 0.1)
+    show(on[(on.findIndex((y) => y.id === p.id) + d + on.length) % on.length], d)
   }
   // the stage takes what the drink's options leave of the screen
   useLayoutEffect(() => {
@@ -331,18 +323,12 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const back = DEPTH[phase] < DEPTH[was]
   const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
   return (
-    <>
-    {onTomorrow && (
-      <div className="nx-looks" role="group" aria-label="Стиль киоска, только в превью">
-        <span>Стиль</span>
-        {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
-      </div>
-    )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${onTomorrow ? 'demo' : ''} is-${phase} was-${was}`} style={dye(look.id, p)}
+    <div ref={root} className={`kiosk nx is-${phase} was-${was}`} style={dye(p)}
       onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
-      <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
+      <Motifs />
+      <canvas ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined}>
-        <Stage look={look} p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
+        <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
@@ -363,37 +349,34 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
             ) : (
               <>
                 <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.touch.ru}</span></button>
+                <button type="button" className="nx-was" onClick={() => go('recall')}>{TX.wasHere.ru}</button>
                 <div className="nx-start">{LANGS.map(([c, name]) => <button key={c} type="button" lang={c} onClick={() => enter(c)}>{name}</button>)}</div>
-                <button type="button" className="nx-was" onClick={() => go('recall')}>
-                  <span className="nx-trio" aria-hidden="true">{['argali', 'sun', 'eagle'].map((s) => <span key={s} className="nx-mini"><SignArt sign={signById(s)} /></span>)}</span>
-                  {TX.wasHere.ru}
-                </button>
               </>
             )}
           </div>
         )}
 
         <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
-          <Shelf look={look.id} lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} />
+          <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} />
           <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
             {lines.length ? (
               <>
                 <span className="nx-cups" aria-hidden="true">
-                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={dye(look.id, productById[l.pid])}><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
+                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={dye(productById[l.pid])}><Block cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
                 </span>
                 <span className="nx-go">{t('yourOrder')}<b key={sums.total}>{tenge(sums.total)}</b></span>
               </>
-            ) : <span className="nx-hint">{x('empty')}</span>}
+            ) : x('empty')}
           </button>
         </div>
       </div>
 
       <div className="nx-steps" inert={modal || undefined}>
         {phase === 'recall' && (
-          <Recall look={look.id} lang={lang} onClose={() => go('splash')} priceOf={(v) => cartSums(again(v)).total} onAgain={orderAgain} />
+          <Recall lang={lang} onClose={() => go('splash')} priceOf={(v) => cartSums(again(v)).total} onAgain={orderAgain} />
         )}
         {phase === 'order' && lines.length > 0 && (
-          <Order look={look.id} lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} who={who} back={back} onBack={() => go('menu')} onPlace={place}
+          <Order lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} who={who} back={back} onBack={() => go('menu')} onPlace={place}
             onWho={(w) => setWho((o) => ({ ...o, ...w }))}
             onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
         )}
@@ -424,6 +407,5 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
       )}
       <div ref={fly} className="nx-fly" aria-hidden="true" />
     </div>
-    </>
   )
 }

@@ -17,7 +17,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
   return (
     <>
       <div className="nx-optbody">
-        <p className="nx-desc" role="status"><b>{p.name[lang]}</b> {p.desc[lang]}</p>
+        <p className="nx-desc" role="status"><span className="sr-only">{p.name[lang]}. </span>{p.desc[lang]}</p>
         {p.sizes.length > 1 ? (
           <div className="nx-sizes" style={{ '--n': p.sizes.length, '--at': size } as CSSProperties}>
             <i />

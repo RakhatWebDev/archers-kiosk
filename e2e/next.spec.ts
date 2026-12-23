@@ -99,17 +99,6 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
   expect(await page.evaluate(() => localStorage.getItem('ak.visits.v3'))).not.toContain('Оля')
 })
 
-test('the look changes on the spot and keeps the order', async ({ page }) => {
-  await btn(page, 'Коснитесь, чтобы заказать').click()
-  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
-  for (const [name, id] of [['Құрақ', 'kurak'], ['Дала', 'dala'], ['Стекло', 'glass'], ['Прежний', 'base']]) {
-    await page.getByRole('button', { name, exact: true }).click()
-    await expect(page.locator(`.nx.look-${id}`)).toBeVisible()
-    await expect(page.locator('.nx-tray')).toContainText('650')
-    expect(page.url()).toContain(`look=${id}`)
-  }
-})
-
 test('the last cup out goes back to the menu', async ({ page }) => {
   await btn(page, 'Коснитесь, чтобы заказать').click()
   await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()

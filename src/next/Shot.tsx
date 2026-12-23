@@ -2,13 +2,15 @@
 // barista gets the ticket, and «Заказ принят» follows the barista's hold. The order goes to the outbox on that hold only;
 // a guest's tap on the button does nothing.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as PE } from 'react'
-import { UI, fill, tenge, type Lang } from '../data'
+import { CATS, UI, fill, tenge, type Lang } from '../data'
 import type { Entry } from '../orders'
 import { HOLD_ACCEPT_MS } from '../orderFlow'
 import { reduced } from '../fx/loop'
 import { SignArt } from './Cut'
 import { foam } from './foam'
 import { Back } from './Page'
+import { dyeAt } from './palette'
+import { Block } from './Quilt'
 import { Rider } from './Rider'
 import { GOLD, SERIES, type Sign } from './signs'
 import { TX } from './texts'
@@ -70,8 +72,6 @@ export function Shot({ lang, entry, sign, step, accepted, failed, onAccept, onEd
       </header>
       <div className="nx-side">
         <div ref={cup} className="nx-top">
-          {/* the cup is the sun of the rock drawings */}
-          <svg viewBox="-120 -120 240 240" className="nx-rays" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <path key={i} d={i % 2 ? 'M0 -104V-105' : 'M0 -103V-116'} transform={`rotate(${i * 15})`} />)}</svg>
           <canvas ref={cv} />
           <SignArt sign={sign} className="nx-flat" />
         </div>
@@ -84,7 +84,7 @@ export function Shot({ lang, entry, sign, step, accepted, failed, onAccept, onEd
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
             <b className="nx-no">№ {entry.no}</b>
             <p>{UI.payAtBar[lang]}: {tenge(entry.total)}</p>
-            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}>{Array.from({ length: SERIES }, (_, i) => <i key={i} className={i < step ? 'on' : ''} />)}<span>{fill(TX.visit[lang], { n: step })}</span></div>
+            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}>{Array.from({ length: SERIES }, (_, i) => <i key={i} className={i < step ? 'on' : ''} style={dyeAt(i)}>{i < step && <Block cat={CATS[i].id} />}</i>)}<span>{fill(TX.visit[lang], { n: step })}</span></div>
             <p>{(sign === GOLD ? TX.goldNote : TX.tomorrow)[lang]}</p>
             <button type="button" className="nx-btn" onClick={onClose}>{UI.done[lang]}</button>
           </div>

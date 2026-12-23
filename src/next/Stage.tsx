@@ -1,15 +1,15 @@
 // The stage: one drink at a time in front of its giant name. The same scene is the splash and the drink's own screen.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type RefObject } from 'react'
-import { pctAt, tenge, sizePrice, serverNow, type Lang, type Product } from '../data'
+import type { Lang, Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
-import { dye, inkFor, type Look } from './styles'
+import { FACE, dye, fourOf, inkOn } from './palette'
 
 const HOT = new Set(['coffee', 'hot', 'tea'])
 type Shown = { p: Product; n: number; dir: number; out?: boolean }
 
-export function Stage({ look, p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
-  look: Look; p: Product; dir: number; size: number; lang: Lang; splash: boolean
+export function Stage({ p, dir, size, lang, splash, cupRef, onSwipe, onTap }: {
+  p: Product; dir: number; size: number; lang: Lang; splash: boolean
   cupRef: RefObject<HTMLDivElement | null>; onSwipe: (d: 1 | -1) => void; onTap: () => void
 }) {
   // the drink on stage and the one leaving it
@@ -27,7 +27,7 @@ export function Stage({ look, p, dir, size, lang, splash, cupRef, onSwipe, onTap
     return () => ro.disconnect()
   }, [])
   const [, fontIn] = useState(0)
-  useEffect(() => void document.fonts?.load(`${look.weight} 100px "${look.face}"`, 'Аәқ').then(() => fontIn((n) => n + 1), () => {}), [look])
+  useEffect(() => void document.fonts?.load(`${FACE.weight} 100px "${FACE.name}"`, 'Аәқ').then(() => fontIn((n) => n + 1), () => {}), [])
 
   // a finger moves the cup with it; past a third of a hand's width the next drink comes
   const drag = useRef<{ id: number; x: number; y: number; dx: number } | null>(null)
@@ -61,16 +61,15 @@ export function Stage({ look, p, dir, size, lang, splash, cupRef, onSwipe, onTap
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) onTap()
   }
 
-  const pct = pctAt(p, serverNow())
   const grow = p.sizes.length > 1 ? 0.93 + (0.09 * size) / (p.sizes.length - 1) : 1
   return (
-    <div className="nx-stage" style={dye(look.id, p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
+    <div className="nx-stage" style={dye(p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
       <div ref={box} className="nx-namebox" aria-hidden="true">
         {stack.map((s) => {
-          const f = fit(s.p.name[lang], room.w, room.h, look)
+          const f = fit(s.p.name[lang], room.w, room.h)
           let i = 0
           return room.w > 0 && (
-            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE, color: inkFor(look.id, s.p) }}>
+            <div key={s.n} className={`nx-name ${s.out ? 'out' : ''}`} style={{ fontSize: f.size, lineHeight: LINE, color: inkOn(fourOf(s.p)[0]) }}>
               {f.lines.map((line) => (
                 <div key={line} className="nx-line">
                   {[...line].map((ch, k) => <span key={k} style={{ '--i': i++ } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}
@@ -91,10 +90,6 @@ export function Stage({ look, p, dir, size, lang, splash, cupRef, onSwipe, onTap
             </div>
           </div>
         ))}
-        <div key={p.id} className="nx-sticker" aria-hidden="true">
-          {pct > 0 && <b>−{pct}%</b>}
-          <span>{tenge(sizePrice(p, Math.min(size, p.sizes.length - 1)))}</span>
-        </div>
       </div>
     </div>
   )

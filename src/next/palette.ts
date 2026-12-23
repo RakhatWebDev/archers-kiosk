@@ -1,19 +1,37 @@
-// The colour each drink floods the stage with: picked by eye against its cut-out photo, so the cup always stands out.
+// «Құрақ», the kiosk's one look: a patchwork quilt. Every drink has four cloths, picked by eye against its cut-out
+// photo: the ground it is sewn on, two partners and a pale one that goes behind the cup.
+import type { CSSProperties } from 'react'
 import type { CatId, Product } from '../data'
 import { MOD_COLOR } from '../fx/anchors'
 
-const BY_ID: Record<string, string> = {
-  espresso: '#E9A23B', americano: '#A3161D', cappuccino: '#E58A4E', latte: '#F0BE8C', raf: '#8C3B2A', mocha: '#BC4420', flatwhite: '#F2C14E',
-  hotchoc: '#F4A259', cocoa: '#BE4A33', gluhwein: '#F29A2E', matchalatte: '#2F6B45',
-  'tea-orange': '#CC3C1A', 'tea-pineapple': '#0E7C66', 'tea-tashkent': '#F1CF45', 'tea-kazakh': '#14606E', 'tea-fruit': '#F6B7A2',
-  'red-arrow': '#FFC3B5', 'tropic-archer': '#0A7B87', 'lem-raspberry': '#FFD449', 'lem-cherry': '#F8C6D0', 'lem-kiwi': '#17683E',
-  'iced-latte': '#E2B184', 'iced-americano': '#F5B52E', bumble: '#2B6C96', 'iced-urbech': '#A94E28', 'espresso-tonic': '#2B776D', 'iced-matcha': '#F6B3C1', frappe: '#CB3C29', glace: '#EBB49C',
-  'green-arrow': '#F6D55C', 'berry-target': '#1F7A78',
-  'shake-plombir': '#3F93BD', 'shake-choc': '#F5B49E', 'shake-straw': '#74C5C0', 'shake-banana': '#E4553F',
-}
-const BY_CAT: Record<CatId, string> = { coffee: '#E58A4E', hot: '#C9523A', tea: '#0E7C66', lemonade: '#FFD449', cold: '#2B6C96', smoothie: '#1F7A78', shake: '#74C5C0' }
+/** The face of the big words (next.css --face). It has the Kazakh letters. */
+export const FACE = { name: 'Montserrat', weight: 800, track: -0.04 }
+export type Four = readonly [string, string, string, string]
 
-export const colorOf = (p: Pick<Product, 'id' | 'cat'>) => BY_ID[p.id] ?? BY_CAT[p.cat] ?? '#A3161D'
+const FAMILY = {
+  amber: ['espresso', 'flatwhite', 'shake-banana'], red: ['americano', 'red-arrow', 'lem-cherry'], terra: ['cappuccino', 'hotchoc', 'iced-urbech'],
+  sand: ['latte', 'iced-latte', 'glace'], plum: ['raf', 'frappe', 'berry-target', 'gluhwein'], cocoa: ['mocha', 'cocoa', 'iced-americano', 'shake-choc'],
+  green: ['matchalatte', 'iced-matcha'], teal: ['tea-kazakh', 'tropic-archer', 'tea-pineapple'], pink: ['tea-fruit', 'lem-raspberry', 'shake-straw'],
+  lime: ['lem-kiwi', 'green-arrow', 'tea-tashkent'], blue: ['espresso-tonic', 'shake-plombir'], orange: ['tea-orange', 'bumble'],
+} as const
+type Family = keyof typeof FAMILY
+const OF = Object.fromEntries(Object.entries(FAMILY).flatMap(([f, ids]) => ids.map((id) => [id, f]))) as Record<string, Family>
+const BY_CAT: Record<CatId, Family> = { coffee: 'terra', hot: 'cocoa', tea: 'teal', lemonade: 'pink', cold: 'blue', smoothie: 'lime', shake: 'plum' }
+
+/** The ground, the partner, the pale cloth, the accent. */
+const FOURS: Record<Family, Four> = {
+  amber: ['#F2A541', '#C23A1E', '#FCE9C6', '#1E4E57'], red: ['#AE1E2B', '#F4B23E', '#FBE3CF', '#4A1230'], terra: ['#E8743F', '#1D5C63', '#FBE3C4', '#8A1F2E'],
+  sand: ['#EDC58E', '#B5422C', '#FFF4E0', '#2F5D50'], plum: ['#6B2346', '#EE8A5B', '#F9DDD0', '#E0A92F'], cocoa: ['#6E2F20', '#E8A13C', '#F8E2C8', '#2C7A76'],
+  green: ['#24644A', '#F0B93F', '#F5EDD2', '#D2502E'], teal: ['#0F656D', '#F28C4A', '#EAF1DD', '#F2C14E'], pink: ['#F4ABA3', '#A81E3A', '#FFF0E6', '#2B5F75'],
+  lime: ['#CFD250', '#1F6B4B', '#FBF6D8', '#E0602E'], blue: ['#28659C', '#F4C04A', '#E6F1F4', '#D4452E'], orange: ['#F0842F', '#8C1D33', '#FFE9CC', '#1F5E6B'],
+}
+type Dyed = Pick<Product, 'id' | 'cat'>
+export const fourOf = (p: Dyed): Four => FOURS[OF[p.id] ?? BY_CAT[p.cat] ?? 'terra']
+const vars = (four: Four) => ({ '--c': four[0], '--c1': four[1], '--c2': four[2], '--c3': four[3], '--on': inkOn(four[0]) }) as CSSProperties
+/** A drink's cloths as CSS variables: --c is its ground, --on the text on it, --c1..3 the partners. */
+export const dye = (p: Dyed) => vars(fourOf(p))
+/** The same for a patch with no drink on it: the cloths take turns. */
+export const dyeAt = (i: number) => vars(Object.values(FOURS)[(i * 5) % 12])
 
 /** Milk or syrup as it looks in a jug. */
 export const modColor = (id: string) => MOD_COLOR[id] ?? '#CB832C'
@@ -24,8 +42,8 @@ export const luminance = (hex: string) => {
   const [r, g, b] = rgb(hex).map(lin)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-export const CREAM = '#FFF6E9'
-export const DARK = '#2A0D10'
+export const CREAM = '#FFF6E6'
+export const DARK = '#1D2430'
 /** The text colour on a drink's ground: whichever of the two reads better (WCAG contrast). */
 export function inkOn(hex: string) {
   const l = luminance(hex)
