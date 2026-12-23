@@ -162,3 +162,15 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await page.clock.runFor(17_000)
   await expect(btn(page, 'Заказать')).toBeVisible()
 })
+
+test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
+  await page.route('**/rolik/*.mp4', (r) => r.abort())
+  await page.goto('/?next#/dev-kiosk')
+  const cup = () => page.locator('.nx-cup:not(.out) .nx-cut').getAttribute('src')
+  const seen: (string | null)[] = []
+  await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
+  expect(seen[3]).toBe(seen[0])                            // three drinks, then the first again: no gap where the film would be
+  await expect(page.locator('.nx-film.on')).toHaveCount(0)
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+})

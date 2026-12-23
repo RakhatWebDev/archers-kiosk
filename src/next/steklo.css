@@ -38,6 +38,11 @@
 @keyframes nx-glint { 26%, 100% { transform: translateX(100%); } }
 .look-steklo .nx-shut { border-radius: var(--r); }
 
+/* the film: 3 to 4, whole; what is left around it is its own darkness */
+.nx-film { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: #060302; opacity: 0; visibility: hidden; transition: opacity .9s ease-in-out, visibility 0s .9s; } .nx-film.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+.nx-film video { position: absolute; top: 0; left: 50%; height: 92%; width: 100%; max-width: 69dvh; transform: translateX(-50%); object-fit: cover; -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
+.look-steklo .nx-head { transition: transform .6s var(--out), opacity .5s .6s; } .look-steklo:has(.nx-film.on) .nx-head { opacity: 0; transition-delay: 0s; } /* the film has the sign of its own */
+
 /* glass: the head, a drink's options, the bar of the order */
 .look-steklo :is(.nx-head, .nx-show > header, .nx-page > header) :is(.nx-chip, .nx-langs) { background: var(--glass); color: #fff; box-shadow: var(--rim); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .look-steklo .nx-langs [aria-pressed="true"] { background: #fff; color: var(--ink); }
@@ -80,6 +85,7 @@
 
 @media (max-width: 639.98px) {
   .look-steklo { --r: 16px; } .look-steklo .nx-namebox { top: 72px !important; height: 42px !important; } .look-steklo.is-drink .nx-stage::after { height: 190px; } .look-steklo:not(.is-drink) .nx-spot { top: 25%; bottom: 27%; } .look-steklo.is-drink .nx-spot { top: 118px !important; bottom: calc(var(--opt) + 18px); }
+  .nx-film video { height: 86%; }
   .look-steklo .nx-cta { min-height: 70px; font-size: 23px !important; } .look-steklo .nx-opts { max-height: 58dvh; } .look-steklo .nx-optbody { gap: 9px; } .look-steklo .nx-optbody h2 { font-size: 16px; }
   .look-steklo .nx-sizes button { min-height: 46px; font-size: 17px; } .look-steklo .nx-optbody { padding: 10px; } .look-steklo :is(.nx-sizes, .nx-mods) { gap: 5px; } .look-steklo .nx-sizes { padding: 4px; } .look-steklo .nx-mods { grid-template-columns: repeat(2, minmax(0, 1fr)); } .look-steklo .nx-mods button { min-height: 50px; padding: 5px 9px; font-size: 14.5px; gap: 0 8px; } .look-steklo .nx-mods small { font-size: 13px; } .look-steklo .nx-mods i { width: 24px; height: 24px; } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
   .look-steklo .nx-sheet { border-radius: 24px 24px 0 0; } .look-steklo .nx-grid { gap: 8px; } .look-steklo .nx-tile { border-radius: 20px; } .look-steklo .nx-pic { height: 148px; margin: 5px 5px 9px; border-radius: 16px; } .look-steklo .nx-tname { padding-left: 14px; font-size: 16px; } .look-steklo .nx-tprice { padding: 3px 48px 14px 14px; } .look-steklo .nx-plus { right: 8px; bottom: 9px; width: 46px; height: 46px; } .look-steklo .nx-badge { left: 11px; top: 11px; }
@@ -88,6 +94,7 @@
   .look-steklo .nx-more .nx-pic { width: calc(100% - 10px); height: 86px; } .look-steklo .nx-more small { padding-left: 14px; } .look-steklo .nx-ticket { padding-top: 18px; }
 }
 @media (orientation: landscape) and (min-width: 900px) {
+  .nx-film video { height: 100%; max-width: 75dvh; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
   .look-steklo .nx-stage { width: 100%; } .look-steklo .nx-opts { left: 50%; padding-right: 28px; } .look-steklo .nx-mods button { padding: 7px 8px; column-gap: 8px; font-size: 16px; } .look-steklo .nx-mods small { font-size: 14px; } .look-steklo .nx-mods i { width: 26px; height: 26px; } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 9px; top: 4px; } .look-steklo.is-drink .nx-namebox { left: 2%; right: 52%; } .look-steklo:not(.is-drink) .nx-spot { top: 21%; bottom: 27%; } .look-steklo.is-drink .nx-spot { left: 26%; top: 230px; bottom: 17%; }
   .look-steklo .nx-intro { left: 50%; right: auto; bottom: 5%; width: 420px; margin-left: -210px; } .look-steklo .nx-page > header { height: 128px; } .look-steklo .nx-band span { height: 98px; }
 }

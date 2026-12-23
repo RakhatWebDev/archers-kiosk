@@ -26,6 +26,7 @@ import { Cut } from './Cut'
 import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
+import { Film } from './Film'
 import { Options } from './Options'
 import { Order } from './Order'
 import { Back } from './Page'
@@ -158,17 +159,22 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
 
   // ---- the splash: the drinks take turns ----
   const resting = phase !== 'splash'
+  // in «Стекло» the film about the coffee shop comes after the last of them
+  const [film, setFilm] = useState(false)
+  const next = useCallback(() => {
+    const all = turns(look), i = all.findIndex((q) => q.id === pid) + 1
+    setFilm(false)
+    setDir(1)
+    if (all.length) setPid(all[i % all.length].id)
+  }, [look, pid])
   useEffect(() => {
-    if (resting) return
-    const iv = setInterval(() => {
-      setPid((cur) => {
-        const all = turns(look)
-        return all.length ? all[(all.findIndex((q) => q.id === cur) + 1) % all.length].id : cur
-      })
-      setDir(1)
+    if (resting || film) return
+    const t = setTimeout(() => {
+      if (look.id === 'steklo' && !reduced() && turns(look).at(-1)?.id === pid) setFilm(true)
+      else next()
     }, PARADE_MS)
-    return () => clearInterval(iv)
-  }, [resting, look])
+    return () => clearTimeout(t)
+  }, [resting, film, look, pid, next])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -226,6 +232,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   // ---- the menu and a drink ----
   function enter(l: Lang) {
     if (shutNow()) return sync()
+    setFilm(false)
     setLang(l)
     setCat(PRODUCTS[0].cat) // the shelf opens at its top
     go('menu')
@@ -395,6 +402,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
+        {look.id === 'steklo' && <Film on={film && !resting} onEnd={next} />}
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
