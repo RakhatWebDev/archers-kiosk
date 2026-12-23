@@ -24,7 +24,8 @@
 .nx-btn:active { transform: scale(.97); transition-duration: .06s; }
 .nx-btn:disabled { opacity: .4 !important; }
 .nx-btn.ghost { background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink) !important; }
-.nx-chip { min-height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: rgb(255 246 233 / .92); color: var(--ink); font-weight: 600; font-size: 17px; white-space: nowrap; }
+.nx-chip { min-height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: rgb(255 246 233 / .92); font-weight: 600; font-size: 17px; white-space: nowrap; }
+.nx .nx-chip { color: var(--ink); }
 .nx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
 /* ---- header ---- */
@@ -139,7 +140,8 @@
 .nx-tile.off .nx-tprice { padding: 0; }
 
 .nx-mods { padding: 26px var(--pad) calc(var(--tray) + 24px); display: grid; gap: 16px; animation: nx-rise .35s var(--out); overflow-y: auto; max-height: calc(100dvh - var(--low)); align-content: start; }
-.nx-mods > .nx-chip { position: absolute; right: var(--pad); top: 18px; background: var(--ink); color: var(--cream); }
+.nx-mods > .nx-chip { position: absolute; right: var(--pad); top: 18px; background: var(--ink); }
+.nx .nx-mods > .nx-chip { color: var(--cream); }
 .nx-mods h2 { font-size: 23px; margin: 0 0 8px; } .nx-mods h2 small { margin-left: 10px; font: 400 16px var(--font-ui); opacity: .7; }
 .nx-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .nx-chips button { min-height: 54px; padding: 0 18px; border: 0; border-radius: 18px; background: #fff; box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--ink) 18%, transparent); font-weight: 600; font-size: 17px; transition: background-color .2s, color .2s, transform .3s var(--spring); }
