@@ -43,7 +43,7 @@ import { stars } from './sets'
 import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
-const FILMS_ONLY_MS = 1600 // ?roliki, in the preview: the films in a row, one drink between them for this long, for looking them over. Whoever opens it asks for films, so also with the system's animations off
+const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
@@ -162,6 +162,8 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   const resting = phase !== 'splash'
   // in «Стекло» the film about the coffee shop comes after the last of them
   const [film, setFilm] = useState(false)
+  // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
+  const [showing] = useState(() => (demo ? new URLSearchParams(location.search).get('roliki') : null))
   const next = useCallback(() => {
     const all = turns(look), i = all.findIndex((q) => q.id === pid) + 1
     setFilm(false)
@@ -170,13 +172,12 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   }, [look, pid])
   useEffect(() => {
     if (resting || film) return
-    const only = demo && new URLSearchParams(location.search).has('roliki')
     const t = setTimeout(() => {
-      if (look.id === 'steklo' && (only || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
+      if (look.id === 'steklo' && (showing !== null || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
       else next()
-    }, only ? FILMS_ONLY_MS : PARADE_MS)
+    }, showing !== null ? FILMS_ONLY_MS : PARADE_MS)
     return () => clearTimeout(t)
-  }, [demo, resting, film, look, pid, next])
+  }, [showing, resting, film, look, pid, next])
   useFreshBuild(!resting)
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
@@ -398,7 +399,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {look.id === 'steklo' && <Film on={film && !resting} onEnd={next} />}
+        {look.id === 'steklo' && <Film on={film && !resting} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>

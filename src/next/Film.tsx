@@ -24,11 +24,12 @@ const START_MS = 6000
 const STALL_MS = 3000
 const LOAD_MS = 3500 // the first film waits with its 5 MB until the first drink is on the screen
 
-export function Film({ on, onEnd }: { on: boolean; onEnd: () => void }) {
+/** first: the film the queue starts with, by a part of its file's name */
+export function Film({ on, first, onEnd }: { on: boolean; first?: string | null; onEnd: () => void }) {
   const el = useRef<HTMLVideoElement>(null)
   const end = useRef(onEnd)
   const [seen, setSeen] = useState(false)
-  const [at, setAt] = useState(0)
+  const [at, setAt] = useState(() => Math.max(0, first ? FILMS.findIndex((f) => f.includes(first)) : 0))
   const [load, setLoad] = useState(false)
   useEffect(() => { end.current = onEnd })
   useEffect(() => {
