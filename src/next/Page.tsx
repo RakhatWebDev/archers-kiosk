@@ -14,8 +14,8 @@ export function Back({ label, onClick }: { label: string; onClick: () => void })
 
 /** back: this step was reached by going back, so it comes in from the left. band: the drinks the head is made of. over: what lies on
  *  top of the step. */
-export function Page({ title, lead, backLabel, onBack, back = false, band, children, foot, over }: {
-  title: string; lead?: ReactNode; backLabel: string; onBack: () => void; back?: boolean; band?: readonly Product[]; children: ReactNode; foot?: ReactNode; over?: ReactNode
+export function Page({ title, backLabel, onBack, back = false, band, children, foot, over }: {
+  title: string; backLabel: string; onBack: () => void; back?: boolean; band?: readonly Product[]; children: ReactNode; foot?: ReactNode; over?: ReactNode
 }) {
   const h = useRef<HTMLHeadingElement>(null)
   useEffect(() => h.current?.focus({ preventScroll: true }), [])
@@ -24,7 +24,6 @@ export function Page({ title, lead, backLabel, onBack, back = false, band, child
       <header inert={!!over}><Band of={band} /><Back label={backLabel} onClick={onBack} /></header>
       <div className="nx-body" inert={!!over}>
         <h1 ref={h} tabIndex={-1}>{title}</h1>
-        {lead && <p className="nx-lead">{lead}</p>}
         {children}
       </div>
       {foot && <footer inert={!!over}>{foot}</footer>}

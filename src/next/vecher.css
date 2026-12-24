@@ -4,21 +4,20 @@
 @font-face { font-family: "Raleway"; src: url("./art/raleway-latin.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
 @font-face { font-family: "Raleway"; src: url("./art/raleway-cyrillic.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
 @font-face { font-family: "Raleway"; src: url("./art/raleway-cyrillic-ext.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
-
 .look-vecher {
   --face: "Raleway", sans-serif; --track: -.01em; --ink: #2B0B1E; --cream: #FFF8F0; --go: #B4202F; --card: #FFFDF9; --line: rgb(43 11 30 / .14); --soft: rgb(43 11 30 / .72); --paper: rgb(251 240 226 / .996); --plain: linear-gradient(transparent, transparent); --weave: linear-gradient(transparent, transparent);
   --letters: 0 1px 0 #D9D0DE, 0 2px 0 #BDB1C6, 0 3px 0 #9C8EA9, 0 5px 7px rgb(0 0 0 / .45);
 }
 .look-vecher :is(.nx-tile, .nx-more button, .nx-band span) { --room: radial-gradient(60% 34% at 50% 100%, rgb(60 20 10 / .42), transparent), radial-gradient(circle at 24% 17%, #FFF9EC 0 5px, transparent 13px), radial-gradient(circle at 76% 17%, #FFF9EC 0 5px, transparent 13px), linear-gradient(color-mix(in oklab, var(--c1) 72%, #8A2F14) 0 27%, color-mix(in oklab, var(--c1) 45%, #5a2010) 27.6% 28.4%, var(--c2) 29%, color-mix(in oklab, var(--c2) 62%, var(--c1))); }
 .look-vecher * { font-variant-numeric: lining-nums; }
-.look-vecher :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-was, .nx-start button, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 6px; }
+.look-vecher :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 6px; }
 .look-vecher .nx-head :is(.nx-chip, .nx-langs), .look-vecher .nx-show > header .nx-chip { background: rgb(255 248 240 / .13); color: #FFF8F0; box-shadow: inset 0 0 0 1.5px rgb(255 248 240 / .4); } .look-vecher .nx-langs [aria-pressed="true"] { background: #FFF8F0; color: var(--ink); }
 /* solid letters with the light under them, a line and the shop's own words, as on the signboard */
 .look-vecher .nx-name { color: #FFFFFF !important; text-shadow: 0 .012em 0 #DCD4E2, 0 .024em 0 #C0B4CB, 0 .036em 0 #A193B0, 0 .06em .09em rgb(0 0 0 / .5), 0 0 .5em rgb(196 178 255 / .38); }
 .nx-slogan { position: absolute; left: 0; right: 0; top: calc(33% - 6px); margin: 0; text-align: center; color: #FFFFFF; font: 600 19px/1.2 var(--font-ui); text-shadow: 0 0 12px rgb(200 185 255 / .9); pointer-events: none; } .nx-slogan::before { content: ""; display: block; width: 62%; height: 3px; margin: 0 auto 7px; border-radius: 2px; background: #FFFFFF; box-shadow: 0 0 12px 2px rgb(196 178 255 / .8); }
 .look-vecher.is-splash .nx-namebox { height: 17.5%; } .look-vecher.is-splash .nx-slogan { top: 31%; } .look-vecher.is-splash .nx-cupbox { top: 41%; bottom: 312px; }
 .look-vecher.is-drink .nx-cupbox { top: 41%; bottom: 20px; } .look-vecher .nx-shadow { display: none; } .look-vecher.is-splash .nx-size { animation: none; } .look-vecher .nx-stage .nx-cut { filter: drop-shadow(0 0 22px rgb(20 4 12 / .5)); }
-.look-vecher .nx-intro { background: none; gap: 8px; } .look-vecher .nx-cta { background: var(--go); color: #FFF8F0 !important; box-shadow: 0 10px 22px rgb(20 4 12 / .4); } .look-vecher .nx-start { gap: 8px; } .look-vecher :is(.nx-was, .nx-start button) { background: rgb(255 253 249 / .95); box-shadow: 0 3px 9px rgb(20 4 12 / .2); }
+.look-vecher .nx-intro { background: none; gap: 8px; } .look-vecher .nx-cta { background: var(--go); color: #FFF8F0 !important; box-shadow: 0 10px 22px rgb(20 4 12 / .4); }
 
 /* the menu: windows in the evening wall, they light up one after another */
 .look-vecher .nx-sheet { background: linear-gradient(90deg, transparent 49.9%, rgb(255 230 240 / .035) 50%) 0 0 / 120px 100%, rgb(39 12 30 / .996); color: #FFF4EA; } .look-vecher .nx-sheet::before { content: ""; display: block; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: #FFFFFF; box-shadow: 0 0 14px 2px rgb(196 178 255 / .75); }
@@ -43,13 +42,8 @@
 .look-vecher .nx-more { gap: 12px; } .look-vecher .nx-more button { border-radius: 4px !important; overflow: hidden; background: var(--c) !important; color: #FFFFFF !important; animation-name: nx-rise; } .look-vecher .nx-more .nx-pic { height: 150px; } .look-vecher .nx-more .nx-cut { height: 118px; } .look-vecher .nx-more .nx-tname { padding: 11px 8px 0 14px; } .look-vecher .nx-more small { padding: 3px 14px 0; }
 .look-vecher .nx-two { background: none; padding: 0; gap: 8px; } .look-vecher .nx-way { box-shadow: inset 0 0 0 1.5px var(--line); } .look-vecher .nx-way[aria-pressed="true"] { background: var(--ink); } .look-vecher .nx-namebtn { background: #FBF0E2; }
 .look-vecher .nx-still { border-radius: 10px; padding-top: 30px; } .look-vecher .nx-still::before { display: none; } .look-vecher :is(.nk-field, .nk-key) { border-radius: 6px; }
-.look-vecher .nx-signs { gap: 10px; } .look-vecher .nx-signs button { min-height: 156px; border-radius: 4px; background: var(--c); color: #FFFFFF; box-shadow: inset 0 0 0 5px #16070F; animation-name: nx-win; } .look-vecher .nx-signs .nx-mini { width: 104px; height: 104px; background: radial-gradient(circle, var(--c2), var(--c1)); --hole: var(--c2); box-shadow: 0 0 22px var(--c1); } .look-vecher .nx-signs .nx-sign { fill: #2B0B1E; } .look-vecher .nx-signs.picked button { min-height: 104px; } .look-vecher .nx-signs.picked .nx-mini { width: 58px; height: 58px; }
-.look-vecher .nx-found { gap: 8px; } .look-vecher .nx-found button { border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); } .look-vecher .nx-pile .nx-dot { border-radius: 0; }
-
-.look-vecher .nx-show { color: #FFFFFF; } .look-vecher .nx-sign-is b { text-shadow: var(--letters); } .look-vecher .nx-rider { color: #FFFFFF; } .look-vecher .nx-arrow { background: #FFFFFF; } .look-vecher .nx-arrow::after { border-color: #FFFFFF; }
-.look-vecher .nx-ticket { padding-top: 24px; border-radius: 8px; box-shadow: 0 0 60px color-mix(in oklab, var(--c1) 45%, transparent); } .look-vecher .nx-ticket::before { display: none; } .look-vecher .nx-note { border-radius: 6px; } .look-vecher .nx-day > svg { border-radius: 50%; }
-/* five visits light five windows */
-.look-vecher .nx-series { grid-template-columns: repeat(5, 76px); gap: 0; position: relative; } .look-vecher .nx-series i { position: relative; height: 92px; border: 6px solid #270C1E !important; background: #4A3347; overflow: hidden; } .look-vecher .nx-series i + i { margin-left: -6px; } .look-vecher .nx-series .on { background: linear-gradient(var(--c1) 0 26%, var(--c2) 28%); } .look-vecher .nx-series .on:nth-last-child(1 of .on) { animation: nx-win 1.2s .8s linear backwards; } .look-vecher .nx-series .nx-cut { position: absolute; left: 8%; bottom: 0; width: 84%; height: 74%; }
+.look-vecher .nx-show { color: #FFFFFF; } .look-vecher .nx-rider { color: #FFFFFF; } .look-vecher .nx-arrow { background: #FFFFFF; } .look-vecher .nx-arrow::after { border-color: #FFFFFF; }
+.look-vecher .nx-ticket { padding-top: 24px; border-radius: 8px; box-shadow: 0 0 60px color-mix(in oklab, var(--c1) 45%, transparent); } .look-vecher .nx-ticket::before { display: none; } .look-vecher .nx-note { border-radius: 6px; }
 
 @media (max-width: 639.98px) {
   .look-vecher.is-drink .nx-cupbox { top: 52%; bottom: 8px; }
@@ -58,8 +52,7 @@
   .look-vecher .nx-mods { gap: 6px; } .look-vecher .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-vecher .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
   .look-vecher .nx-page > header { height: 104px; padding-top: 12px; } .look-vecher .nx-band { padding: 7px 7px 7px 140px; gap: 6px; } .look-vecher .nx-band span { flex-basis: 30px; min-width: 0; max-width: 118px; }
   .look-vecher .nx-more { gap: 8px; } .look-vecher .nx-more .nx-pic { height: 84px; margin: 0; } .look-vecher .nx-more .nx-cut { height: 66px; } .look-vecher .nx-more .nx-tname { font-size: 14px; padding: 8px 4px 0 9px; } .look-vecher .nx-more small { padding: 2px 9px 0; }
-  .look-vecher .nx-signs { gap: 7px; } .look-vecher .nx-signs button { min-height: 116px; } .look-vecher .nx-signs .nx-mini { width: 70px; height: 70px; } .look-vecher .nx-signs.picked button { min-height: 88px; } .look-vecher .nx-signs.picked .nx-mini { width: 44px; height: 44px; }
-  .look-vecher .nx-ticket { padding-top: 18px; } .look-vecher .nx-series { grid-template-columns: repeat(5, 56px); } .look-vecher .nx-series i { height: 66px; border-width: 5px !important; } .look-vecher .nx-series i + i { margin-left: -5px; }
+  .look-vecher .nx-ticket { padding-top: 18px; }
 }
 @media (max-width: 639.98px) and (max-height: 840px) { .look-vecher.is-splash .nx-cupbox { bottom: 246px; } }
-@media (orientation: landscape) and (min-width: 900px) { .look-vecher .nx-opts { border-top: 0; border-left: 6px solid #16070F; } .look-vecher .nx-page > header { height: 142px; } .look-vecher .nx-signs:not(.picked) button { min-height: 138px; } .look-vecher.is-splash .nx-cupbox { top: 41%; bottom: 40px; } .look-vecher.is-splash .nx-namebox { top: 76px; height: 21%; } .look-vecher.is-splash .nx-slogan { top: calc(76px + 21% + 4px); } }
+@media (orientation: landscape) and (min-width: 900px) { .look-vecher .nx-opts { border-top: 0; border-left: 6px solid #16070F; } .look-vecher .nx-page > header { height: 142px; } .look-vecher.is-splash .nx-cupbox { top: 41%; bottom: 40px; } .look-vecher.is-splash .nx-namebox { top: 76px; height: 21%; } .look-vecher.is-splash .nx-slogan { top: calc(76px + 21% + 4px); } }

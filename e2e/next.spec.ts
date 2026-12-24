@@ -1,4 +1,4 @@
-// The «Чашка дня» concept (src/next) on the offline kiosk, ?next: a whole order, and the guest coming back tomorrow.
+// The «Чашка дня» concept (src/next) on the offline kiosk, ?next: a whole order, from the splash to «Заказ принят».
 import { expect, test, type Page } from '@playwright/test'
 
 type Row = { id: string; name: string | null }
@@ -15,22 +15,19 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/?next#/dev-kiosk')
 })
 
-/** The sign is in the cup before the barista touches anything; only the hold accepts the order. */
+/** Only the barista's hold accepts the order. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
-  await expect(page.locator('.nx-show.drawn')).toBeVisible({ timeout: 20_000 })
-  const sign = (await page.locator('.nx-sign-is b').textContent())!.replaceAll('\u00a0', ' ')
   await hold.click()                                       // a guest's tap accepts nothing
   await expect(page.locator('.nx-show.ok')).toHaveCount(0)
   await hold.hover()
   await page.mouse.down()
   await expect(page.locator('.nx-show.ok')).toBeVisible()
   await page.mouse.up()
-  await expect(page.locator('.nx-day')).toBeVisible()
-  return sign
+  await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
 
-test('a new guest orders in six taps; tomorrow the sign repeats it in five', async ({ page }) => {
+test('a guest orders in six taps, and the kiosk is ready for the next one', async ({ page }) => {
   test.slow()
   await btn(page, 'Заказать').click()                                          // 1
   const before = await orders(page)
@@ -39,20 +36,16 @@ test('a new guest orders in six taps; tomorrow the sign repeats it in five', asy
   await page.locator('.nx-tray').click()                                                        // 4
   await page.getByRole('button', { name: 'С собой', exact: true }).click()                      // 5
   await btn(page, /^Заказать/).click()                                                          // 6
-  const sign = await accepted(page)
-  await expect(page.getByText('Визит 1 из 5')).toBeVisible()
+  await expect(page.locator('.nx-served img')).toHaveCount(1)                                   // the guest's own drink
+  await accepted(page)
+  await expect(page.getByText('Заказ принят')).toBeVisible()
+  await expect(page.locator('.nx-day')).toContainText(/1.290/)
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
-
-  await btn(page, /наступило завтра/).click()
-  await btn(page, 'Заказать').click()                                                           // 1
-  await btn(page, /Уже были у нас/).click()                                                     // 2
-  await btn(page, sign).click()                                                                 // 3
-  await page.locator('.nx-found button', { hasText: 'Капучино' }).filter({ hasText: 'вчера' }).first().click() // 4
-  await expect(page.locator('.nx-lines')).toContainText('Капучино')
-  await expect(page.getByRole('button', { name: 'С собой', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await btn(page, /^Заказать/).click()                                                          // 5
-  expect(await accepted(page)).not.toBe(sign)
-  await expect(page.getByText('Визит 2 из 5')).toBeVisible()
+  await btn(page, 'Готово').click()
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nx-tray')).toBeDisabled()
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ak.visits')))).toEqual([]) // nobody is remembered
 })
 
 test('every step has a way back, and nothing is lost on it', async ({ page }) => {
@@ -89,15 +82,12 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
   await expect(page.locator('.nx-namebtn')).toContainText('Оля')
 
   await btn(page, /^Заказать/).click()
-  await expect(page.locator('.nx-show.drawn')).toBeVisible({ timeout: 20_000 })
-  const no = await page.locator('.nx-thead b').textContent(), sign = await page.locator('.nx-sign-is b').textContent()
+  const no = await page.locator('.nx-thead b').textContent()
   await btn(page, 'Изменить заказ').click()
   await btn(page, /^Заказать/).click()
-  await expect(page.locator('.nx-thead b')).toHaveText(no!) // the same number and the same sign after «Изменить заказ»
-  await expect(page.locator('.nx-sign-is b')).toHaveText(sign!)
+  await expect(page.locator('.nx-thead b')).toHaveText(no!) // the same number after «Изменить заказ»
   await accepted(page)
   await expect(page.getByText('Оля, заказ принят')).toBeVisible()
-  expect(await page.evaluate(() => localStorage.getItem('ak.visits.v3'))).not.toContain('Оля')
 })
 
 test('the splash has one button; the menu pulled down by its head goes back to it', async ({ page }) => {
@@ -206,39 +196,4 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
   await page.mouse.up()
   await settled()
   await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', new RegExp(`/${next.id}\\.webp`))
-})
-
-test('the fifth visit brings a gift: the barista reads it on the ticket, the guest after the hold', async ({ page }) => {
-  test.slow()
-  await btn(page, 'Заказать').click()
-  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
-  await page.locator('.nx-tray').click()
-  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
-  await btn(page, /^Заказать/).click()
-  await expect(page.locator('.nx-give')).toHaveCount(0)
-  await accepted(page)
-  await expect(page.getByText('На пятый визит сюрприз')).toBeVisible()
-  await btn(page, 'Пятый визит').click()                   // the preview's own shortcut
-  await expect(page.locator('.nx-give')).toContainText('Подарок гостю')
-  expect((await accepted(page))).toBe('Золотой всадник')
-  await expect(page.locator('.nx-gift')).toContainText('Это ваш пятый визит')
-  await expect(page.getByText('Визит 5 из 5')).toBeVisible()
-})
-
-test('an order of three weeks ago is found by its sign and its drink', async ({ page }) => {
-  await page.evaluate(() => {
-    const now = Date.parse('2026-12-22T07:00:00.000Z'), pids = ['cappuccino', 'latte', 'espresso', 'americano']
-    localStorage.setItem('ak.visits.v3', JSON.stringify(Array.from({ length: 24 }, (_, i) => {
-      const at = now - (i + 1) * 86_400_000
-      return { id: `v${i}`, day: new Date(at).toISOString().slice(0, 10), at, sign: 'deer', no: i + 1, here: true, step: 1, cups: [{ pid: i === 20 ? 'raf' : pids[i % 4], size: 0, mods: [], qty: 1 }] }
-    })))
-  })
-  await btn(page, 'Заказать').click()
-  await btn(page, /Уже были у нас/).click()
-  await btn(page, 'Олень').click()
-  await expect(page.locator('.nx-found li')).toHaveCount(6)
-  await page.locator('.nx-had').getByRole('button', { name: 'Раф', exact: true }).click()
-  await expect(page.locator('.nx-found li')).toHaveCount(1)
-  await page.locator('.nx-found button').click()
-  await expect(page.locator('.nx-lines')).toContainText('Раф')
 })

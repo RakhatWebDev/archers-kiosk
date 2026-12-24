@@ -4,7 +4,6 @@ import { useState } from 'react'
 import type { Product } from '../data'
 import { photoFiles } from '../photos'
 import { Drink } from '../Drink'
-import { SIGNS, type Sign } from './signs'
 import CUTS from './cuts.json'
 
 const cuts: Record<string, { w: number; h: number }> = CUTS
@@ -20,10 +19,4 @@ export function Cut({ p, small = false, className = '' }: { p: Product; small?: 
   const src = photoFiles(p, !small)[Math.max(0, bad - 1)]
   if (src && bad < 4) return <img src={src} alt="" draggable={false} onError={() => setBad((n) => n + 1)} className={`nx-cut nx-round ${className}`} />
   return <Drink art={p.art} className={`nx-cut ${className}`} />
-}
-
-/** A sign as a flat picture: milk on coffee. */
-export function SignArt({ sign = SIGNS[0], className = '' }: { sign?: Sign; className?: string }) {
-  // the markup is this build's own constant (signs.ts), never data from outside
-  return <svg viewBox="0 0 200 200" className={`nx-sign ${className}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: sign.art.replaceAll('#000', 'var(--hole)') }} />
 }

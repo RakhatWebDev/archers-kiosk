@@ -10,7 +10,7 @@
 .look-steklo, .look-steklo [style*="--c:"] { --lit: color-mix(in oklab, var(--c), var(--c1) 72%); } /* the wall of a drink with no set of its own */
 .look-steklo .nx-liquid { display: none; }
 .look-steklo :is(.nx-btn, .nx-chip, .nx-cta, .nx-tabs button, .nx-go, .nx-langs, .nx-langs button) { border-radius: 99px; }
-.look-steklo :is(.nx-way, .nx-namebtn, .nx-still, .nx-lines li, .nx-found button, .nx-ticket, .nx-signs button, .nx-more button) { border-radius: var(--r) !important; overflow: hidden; }
+.look-steklo :is(.nx-way, .nx-namebtn, .nx-still, .nx-lines li, .nx-ticket, .nx-more button) { border-radius: var(--r) !important; overflow: hidden; }
 
 @property --beside { syntax: "<length>"; inherits: true; initial-value: 1200px; }
 @property --c3 { syntax: "<color>"; inherits: true; initial-value: #2a0f0a; }
@@ -88,14 +88,11 @@
 .look-steklo .nx-more { gap: 10px; } .look-steklo.nx .nx-more button { background: var(--card); color: var(--ink); animation-name: nx-rise; } .look-steklo .nx-more .nx-pic { width: calc(100% - 12px); height: 146px; } .look-steklo .nx-more small { padding-left: 20px; }
 .look-steklo .nx-two { background: none; padding: 0; gap: 10px; } .look-steklo .nx-way { background: #F3ECE5; } .look-steklo .nx-way[aria-pressed="true"] { background: var(--ink); } .look-steklo .nx-namebtn { background: #F3ECE5; box-shadow: none; }
 .look-steklo .nx-still { padding-top: 34px; } .look-steklo .nx-still::before { display: none; } .look-steklo :is(.nk-field, .nk-key) { border-radius: 14px; } .look-steklo .nx-type { border-radius: 30px 30px 0 0; }
-.look-steklo .nx-signs { gap: 10px; } .look-steklo .nx-signs button { background: var(--card); color: var(--ink); animation-name: nx-rise; } .look-steklo .nx-signs .nx-mini { box-shadow: none; } .look-steklo .nx-found { gap: 10px; } .look-steklo .nx-pile .nx-dot { margin: 8px; border-radius: 17px; }
 
 /* the ticket: the empty studio, and the rider of the rocks */
 .look-steklo .nx-show { color: #fff; background: url("/photos/set/wall.webp") 60% 100% / cover, color-mix(in oklab, var(--lit) 68%, var(--c3)); background-blend-mode: multiply; } .look-steklo .nx-rider { color: #fff; } .look-steklo :is(.nx-arrow) { background: #fff; } .look-steklo .nx-arrow::after { border-color: #fff; }
-.look-steklo .nx-ticket { padding-top: 26px; } .look-steklo .nx-ticket::before { display: none; } .look-steklo .nx-note { border-radius: 14px; } .look-steklo .nx-day > svg { border-radius: 50%; }
-.look-steklo .nx-series { gap: 6px; } .look-steklo .nx-series i { border-radius: 16px; overflow: hidden; } .look-steklo .nx-series .on { background: var(--set) 50% / cover, var(--lit); background-blend-mode: multiply; animation-name: nx-pop !important; }
+.look-steklo .nx-ticket { padding-top: 26px; } .look-steklo .nx-ticket::before { display: none; } .look-steklo .nx-note { border-radius: 14px; }
 
-@media (min-width: 640px) and (orientation: portrait) { .nx.look-steklo .nx-show.ok { --d: min(38vw, 19dvh); } }
 @media (max-width: 639.98px) {
   .look-steklo .nx-optbody:not(:has(.nx-mods)) .nx-desc { display: block; font-size: 15px; padding: 2px 0; }
   .look-steklo { --r: 16px; } .look-steklo .nx-namebox { top: 72px !important; height: 42px !important; } .look-steklo.is-drink .nx-stage::after { height: 190px; } .look-steklo:not(.is-drink) .nx-spot { top: 25%; bottom: 27%; } .look-steklo.is-drink .nx-spot { top: 118px !important; bottom: var(--opt); }

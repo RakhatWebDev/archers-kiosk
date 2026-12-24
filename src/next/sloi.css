@@ -3,7 +3,6 @@
 @font-face { font-family: "Onest"; src: url("./art/onest-latin.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
 @font-face { font-family: "Onest"; src: url("./art/onest-cyrillic.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
 @font-face { font-family: "Onest"; src: url("./art/onest-cyrillic-ext.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
-
 .look-sloi {
   --face: "Onest", sans-serif; --track: -.045em; --ink: #2A140D; --cream: #FFF8EE; --go: #D1263F; --line: rgb(42 20 13 / .13); --soft: rgb(42 20 13 / .7);
   --paper: rgb(255 249 241 / .996); --plain: linear-gradient(transparent, transparent); --weave: linear-gradient(transparent, transparent);
@@ -13,11 +12,10 @@
 .nl1 { fill: var(--c1); } .nl2 { fill: var(--c2); } .nl3 { fill: var(--c3); }
 .nx-layers { display: block; position: absolute; inset: 0; width: 100%; height: 100%; background: var(--c); }
 .nx-layers path { transition: fill .6s; }
-.look-sloi :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-was, .nx-start button, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 40px; }
+.look-sloi :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 40px; }
 .look-sloi .nx-head :is(.nx-chip, .nx-langs) { background: rgb(255 255 255 / .62); box-shadow: var(--glass); }
 .look-sloi .nx-intro { background: none; gap: 10px; }
 .look-sloi .nx-cta { background: #fff; color: var(--ink) !important; box-shadow: 0 14px 34px rgb(42 20 13 / .32); }
-.look-sloi :is(.nx-was, .nx-start button) { background: rgb(255 255 255 / .8); box-shadow: var(--glass); } .look-sloi .nx-start { gap: 8px; }
 .look-sloi .nx-shadow { opacity: .55; }
 
 /* the menu comes up as foam; every drink is a glass of its own */
@@ -58,18 +56,11 @@
 .look-sloi .nx-more .nx-pic { height: auto; } .look-sloi .nx-more .nx-cut { top: 12px; height: 124px; } .look-sloi .nx-more small { position: relative; z-index: 1; padding: 3px 20px 4px 24px; } .look-sloi .nx-more .nx-tname { padding-right: 10px; }
 .look-sloi .nx-two { background: none; padding: 0; gap: 10px; } .look-sloi .nx-way { box-shadow: inset 0 0 0 1.5px var(--line); }
 .look-sloi .nx-type, .look-sloi .nx-still { border-radius: 34px 34px 0 0; } .look-sloi .nx-still { border-radius: 34px; padding-top: 30px; } .look-sloi .nx-still::before { display: none; } .look-sloi .nk-field { border-radius: 26px; } .look-sloi .nk-key { border-radius: 14px; }
-.look-sloi .nx-signs { gap: 18px 6px; } .look-sloi .nx-signs button { min-height: 0; background: none; color: var(--ink); animation-name: nx-rise; } .look-sloi .nx-signs .nx-mini { width: 128px; height: 128px; box-shadow: 0 0 0 7px #fff, 0 12px 24px rgb(42 20 13 / .28); } .look-sloi .nx-signs:not(.picked) { padding-top: 10px; }
-.look-sloi .nx-signs.picked { padding: 8px; margin-inline: -8px; } .look-sloi .nx-signs.picked .nx-mini { width: 62px; height: 62px; box-shadow: 0 0 0 4px #fff, 0 5px 10px rgb(42 20 13 / .25); }
-.look-sloi .nx-found { gap: 10px; } .look-sloi .nx-found button { border-radius: 26px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--line); } .look-sloi .nx-pile .nx-dot { border-radius: 0; }
 
 /* the ticket floats in the drink */
 .look-sloi .nx-show { color: var(--on3); } .look-sloi :is(.nx-rider) { color: var(--on3); } .look-sloi .nx-arrow, .look-sloi .nx-arrow::after { background-color: var(--on3); border-color: var(--on3); } .look-sloi .nx-arrow::after { background: none; }
 .look-sloi .nx-ticket { border-radius: 32px; padding-top: 24px; box-shadow: 0 24px 50px rgb(0 0 0 / .3); } .look-sloi .nx-ticket::before { display: none; } .look-sloi .nx-note { border-radius: 14px; }
-.look-sloi .nx-day > svg { border-radius: 50%; }
-/* five visits fill the glass */
-.look-sloi .nx-series { width: 108px; grid-template: none; display: flex; flex-direction: column-reverse; align-items: stretch; padding: 5px; border: 3px solid rgb(42 20 13 / .18); border-top: 0; border-radius: 6px 6px 26px 26px; position: relative; margin-bottom: 38px; }
-.look-sloi .nx-series i { height: 19px; border: 0; background: rgb(42 20 13 / .05); } .look-sloi .nx-series i:first-child { border-radius: 0 0 18px 18px; } .look-sloi .nx-series .on { background: linear-gradient(var(--c1), var(--c2)); } .look-sloi .nx-series .on:nth-last-child(1 of .on) { animation: nx-pour 1s .6s var(--out) backwards; transform-origin: 50% 100%; }
-@keyframes nx-pour { from { transform: scaleY(0); } } .look-sloi .nx-series span { position: absolute; left: -60px; right: -60px; bottom: -34px; margin: 0; }
+
 
 @media (max-width: 639.98px) {
   .look-sloi .nx-sheet { top: calc(var(--head) + 16px); } .look-sloi .nx-grid { gap: 10px; }
@@ -78,7 +69,6 @@
   .look-sloi .nx-mods { gap: 6px; } .look-sloi .nx-mods button { border-radius: 16px; } .look-sloi .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-sloi .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
   .look-sloi .nx-lines .nx-dot { height: 84px; } .look-sloi .nx-lines li { border-radius: 20px; } .look-sloi .nx-step { margin-right: 8px; } .look-sloi .nx-step button { height: 44px; min-height: 44px; }
   .look-sloi .nx-more { gap: 8px; } .look-sloi .nx-more button { height: 142px; border-radius: 16px 16px 28px 28px !important; } .look-sloi .nx-more .nx-cut { height: 74px; top: 10px; } .look-sloi .nx-more .nx-tname, .look-sloi .nx-more small { padding-left: 13px; padding-right: 4px; }
-  .look-sloi .nx-signs .nx-mini { width: 80px; height: 80px; box-shadow: 0 0 0 5px #fff, 0 8px 16px rgb(42 20 13 / .28); } .look-sloi .nx-signs.picked .nx-mini { width: 48px; height: 48px; }
-  .look-sloi .nx-ticket { border-radius: 26px; padding-top: 18px; } .look-sloi .nx-series i { height: 12px; } .look-sloi .nx-series { width: 84px; }
+  .look-sloi .nx-ticket { border-radius: 26px; padding-top: 18px; }
 }
 @media (orientation: landscape) and (min-width: 900px) { .look-sloi .nx-opts::before { display: none; } .look-sloi .nx-opts { border-radius: 40px 0 0 40px; } }

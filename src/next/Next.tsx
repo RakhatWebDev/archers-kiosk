@@ -13,7 +13,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from 'react-dom'
 import {
   PRODUCTS, UI, modById, productById, addLine, cartSums, editLine, fill, pctSignature, pruneCart, room, serverNow, stepLine, tenge, unitPrice,
-  lineOff, type CartLine, type CatId, type Lang, type Product,
+  type CartLine, type CatId, type Lang, type Product,
 } from '../data'
 import { bizDay } from '../discount'
 import { closedLines, closedNow } from '../closed'
@@ -34,13 +34,11 @@ import { Behind } from './Behind'
 import { LOOKS, LookCtx, compare, keepLook, lookNow, type Look } from './looks'
 import { dye, fourOf, modColor, parade, stir, vars } from './palette'
 import { Motifs } from './Quilt'
-import { Recall } from './Recall'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
-import { GOLD, SERIES, SIGNS, draw, gifted, nextStep, remember, signById, trail, type Visit } from './signs'
 import { Stage } from './Stage'
 import { stars } from './sets'
-import { GIFT, TX } from './texts'
+import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
 const IDLE_MS = 60_000
@@ -51,13 +49,14 @@ const TICK_MS = 15_000 // discounts and opening hours are looked at this often
 const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng']]
 
 const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
-type Phase = 'splash' | 'recall' | 'menu' | 'drink' | 'order' | 'show' | 'done'
-const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, recall: 2, drink: 3, order: 4, show: 5, done: 6 }
+type Phase = 'splash' | 'menu' | 'drink' | 'order' | 'show' | 'done'
+const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, drink: 2, order: 3, show: 4, done: 5 }
 /** Who takes a turn on the splash: every drink, in «Стекло» the ones photographed for it. */
 const turns = (look: Look) => (look.id === 'steklo' ? stars(parade(PRODUCTS)) : parade(PRODUCTS))
 const NOBODY: Who = { here: null, name: '', note: '' }
 
-export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
+/** demo: the preview, on made-up data. It has no opening hours, and may show the strip of looks. */
+export default function Next({ demo = false }: { demo?: boolean }) {
   const status = useSyncExternalStore(subscribe, getStatus)
   const [[phase, was], setNav] = useState<[Phase, Phase]>(['splash', 'splash'])
   const go = useCallback((to: Phase) => setNav(([at, before]) => (at === to ? [at, before] : [to, at])), [])
@@ -71,10 +70,8 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const [editing, setEditing] = useState<string | null>(null) // the order's line open on the drink's screen
   const [who, setWho] = useState<Who>(NOBODY)
   const [ask, setAsk] = useState(false) // «Начать заново?»
-  const [from, setFrom] = useState<Visit | null>(null) // the visit the guest was recognised by
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
-  const [sign, setSign] = useState<{ id: string; step: number; gift: boolean } | null>(null) // drawn with the first «Заказать», kept through «Изменить заказ»
   const [look, setLook] = useState<Look>(lookNow)
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
@@ -90,8 +87,8 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const t = (k: keyof typeof UI) => UI[k][lang]
   const x = (k: keyof typeof TX) => TX[k][lang]
 
-  const shutNow = () => !onTomorrow && closedNow(getStatus()) // the preview is looked at by night too
-  const closed = !onTomorrow && closedNow(status)
+  const shutNow = () => !demo && closedNow(getStatus()) // the preview is looked at by night too
+  const closed = !demo && closedNow(status)
   // a menu re-read may drop the drink on stage: the first one takes its place
   const p = PRODUCTS.find((q) => q.id === pid) ?? PRODUCTS[0]
   const lines = pruneCart(cart)
@@ -137,11 +134,11 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   }, [four, onWall, dir])
   const strip = useRef<HTMLDivElement>(null)
   useEffect(() => { strip.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' }) }, [look])
-  const covered = phase === 'order' || phase === 'recall', shown = phase === 'show' || phase === 'done'
+  const covered = phase === 'order', shown = phase === 'show' || phase === 'done'
   useEffect(() => liq.current?.run(!covered), [covered, look])
   // the ground follows the cup: the patchwork is laid around it, the counter lies under it
   useEffect(() => {
-    const el = root.current!, box = shown ? el.querySelector<HTMLElement>('.nx-top') : cup.current, name = el.querySelector<HTMLElement>('.nx-namebox')
+    const el = root.current!, box = shown ? el.querySelector<HTMLElement>('.nx-served') : cup.current, name = el.querySelector<HTMLElement>('.nx-namebox')
     if (!box || !name || covered) return
     const put = () => {
       const o = el.getBoundingClientRect(), b = box.getBoundingClientRect(), n = name.getBoundingClientRect(), side = Math.min(b.width, b.height)
@@ -193,10 +190,8 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     setEditing(null)
     setWho(NOBODY)
     setAsk(false)
-    setFrom(null)
     setEntry(null)
     setFailed(false)
-    setSign(null)
     setIdle(null)
     orderNo.current = null
     fly.current?.replaceChildren()
@@ -224,10 +219,9 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   useEffect(() => { if (idle !== null && idle <= 0) resetNow.current() }, [idle])
   useEffect(() => {
     if (!accepted) return
-    // a demo shows «наступило завтра» here: it waits longer for a finger
-    const tm = setTimeout(() => resetNow.current(), onTomorrow ? 60_000 : BYE_MS)
+    const tm = setTimeout(() => resetNow.current(), BYE_MS)
     return () => clearTimeout(tm)
-  }, [accepted, onTomorrow])
+  }, [accepted])
 
   // ---- the menu and a drink ----
   function enter(l: Lang) {
@@ -348,63 +342,23 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     if (sums.anyOff || !lines.length || who.here === null) return
     orderNo.current = showNo(orderNo.current, () => nextKioskNo(bizDay(serverNow())))
     const e = snapshot({ id: uuid(), name: who.name, here: who.here, note: who.note, lines, no: orderNo.current })
-    if (!sign) {
-      const now = serverNow(), today = bizDay(now), step = nextStep(from, today)
-      setSign({ id: draw(now, today, step, from), step, gift: !!GIFT && gifted(from, step, today) })
-    }
     record(e)
     setEntry(e)
     setFailed(false)
     go('show')
   }
-  /** The demo's own: the fifth visit at once, with this order and four visits before it. */
-  function fifth() {
-    const day = 86_400_000, now = serverNow(), pid = lines[0].pid
-    const past = ['iced-latte', 'raf', 'lem-raspberry', pid].map((id, i) => ({ pid: id, sign: SIGNS[i * 3].id }))
-    const before: Visit = { id: uuid(), day: bizDay(now - day), at: now - day, sign: past[3].sign, step: SERIES - 1, no: 0, here: who.here ?? true, cups: [{ pid, size: 0, mods: [], qty: 1 }], past }
-    const e = snapshot({ id: uuid(), name: who.name, here: before.here, note: who.note, lines, no: nextKioskNo(bizDay(now)) })
-    setFrom(before)
-    setSign({ id: GOLD.id, step: SERIES, gift: !!GIFT })
-    record(e)
-    setEntry(e)
-    go('show')
-  }
   function baristaAccepts() {
-    if (phase !== 'show' || !entry || !sign) return
+    if (phase !== 'show' || !entry) return
     const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no }, deps)
     setFailed(!r.ok)
-    if (!r.ok) return
-    const now = serverNow()
-    remember({
-      id: entry.id, day: bizDay(now), at: now, sign: sign.id, step: sign.step, no: entry.no ?? 0, here: entry.here,
-      past: trail(from, sign.step, { pid: lines[0].pid, sign: sign.id }),
-      cups: lines.map(({ pid, size, mods, qty }) => ({ pid, size, mods, qty })),
-    }, now, from)
-    go('done')
-  }
-
-  // ---- last time's order ----
-  /** Last time's cups at today's prices, without what cannot be ordered today. */
-  const again = (v: Visit) => v.cups.reduce<CartLine[]>((c, k) => {
-    const next = addLine(c, k.pid, k.size, k.mods.filter((m) => modById[m]), k.qty)
-    return productById[k.pid] && next.every((l) => !lineOff(l)) ? next : c
-  }, [])
-  function orderAgain(v: Visit) {
-    const l = again(v)
-    if (!l.length) return
-    setFrom(v)
-    setWho((w) => ({ ...w, here: v.here }))
-    setCart(l)
-    show(productById[l[0].pid])
-    setCat(PRODUCTS[0].cat)
-    go('order')
+    if (r.ok) go('done')
   }
 
   const shut = closedLines(status)
   const modal = idle !== null || ask
   const back = DEPTH[phase] < DEPTH[was]
   const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
-  const strips = !!onTomorrow && compare()
+  const strips = demo && compare()
   return (
     <LookCtx value={look}>
     {strips && (
@@ -426,7 +380,6 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
-              {phase === 'menu' && !lines.length && <button type="button" className="nx-chip" onClick={() => go('recall')}>{x('wasHere')}</button>}
               <div className="nx-langs">{LANGS.map(([c, s]) => <button key={c} type="button" lang={c} aria-pressed={c === lang} onClick={() => setLang(c)}>{s}</button>)}</div>
             </>
           )}
@@ -458,18 +411,14 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
       </div>
 
       <div className="nx-steps" inert={modal || undefined}>
-        {phase === 'recall' && (
-          <Recall lang={lang} onClose={() => go('menu')} priceOf={(v) => cartSums(again(v)).total} onAgain={orderAgain} />
-        )}
         {phase === 'order' && lines.length > 0 && (
           <Order lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} who={who} back={back} onBack={() => go('menu')} onPlace={place}
             onWho={(w) => setWho((o) => ({ ...o, ...w }))}
             onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
         )}
-        {(phase === 'show' || phase === 'done') && entry && sign && (
-          <Shot key={entry.id} lang={lang} entry={entry} sign={signById(sign.id)} step={sign.step} trail={trail(from, sign.step, { pid: lines[0]?.pid ?? p.id, sign: sign.id })} gift={sign.gift} accepted={phase === 'done'} failed={failed}
-            onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')}
-            onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })} onFifth={onTomorrow && fifth} />
+        {(phase === 'show' || phase === 'done') && entry && (
+          <Shot key={entry.id} lang={lang} entry={entry} drinks={lines.map((l) => productById[l.pid])} accepted={phase === 'done'} failed={failed}
+            onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')} />
         )}
       </div>
       {ask && idle === null && (

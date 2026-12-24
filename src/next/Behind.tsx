@@ -1,13 +1,13 @@
 // What stands behind a drink outside the canvas (looks.ts): a block of the quilt, the layers in the glass, the shop's lit
 // ring and its sticker, or nothing where the tile's own CSS does it.
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
-import { PRODUCTS, serverNow, type CatId, type Product } from '../data'
+import { PRODUCTS, type CatId, type Product } from '../data'
 import { reduced } from '../fx/loop'
-import { Cut, SignArt } from './Cut'
+import { BEASTS } from './beasts'
+import { Cut } from './Cut'
 import { useLook } from './looks'
 import { dye, dyeAt } from './palette'
 import { Block, Band as QuiltBand } from './Quilt'
-import { SIGNS, signById, visits } from './signs'
 import { SLOGAN } from './texts'
 
 /** Three waves, one over another: the drink in the glass. The ground is the foam, the last wave the bottom. */
@@ -53,11 +53,6 @@ export const Ring = ({ sticker = false }: { sticker?: boolean }) => (
   </svg>
 )
 
-/** For the gift of the fifth visit: paper in the kiosk's own colours, once. */
-export const Confetti = () => (
-  <span className="nx-confetti" aria-hidden="true">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ '--a': `${(i * 137) % 360}deg`, '--d': `${90 + ((i * 53) % 110)}px`, '--w': `${(i * 29) % 160}ms`, background: ['#E4492F', '#F2B24A', '#fff', '#8FB65A', '#F1C3CE'][i % 5] } as CSSProperties} />)}</span>
-)
-
 /** The hearts and sparks of the shop's stories, around the sticker. */
 export const Sparks = () => (
   <div className="nx-sparks" aria-hidden="true">
@@ -67,8 +62,7 @@ export const Sparks = () => (
   </div>
 )
 
-/** The beasts of the rock, always on their way. The guests' signs of the week walk first, so a guest meets the own one.
- *  gait: changes with the drink, and the herd breaks into a gallop. */
+/** The beasts of the rock, always on their way. gait: changes with the drink, and the herd breaks into a gallop. */
 export const Herd = memo(function Herd({ gait = '' }: { gait?: string }) {
   const row = useRef<HTMLDivElement>(null)
   const first = useRef(gait)
@@ -80,11 +74,12 @@ export const Herd = memo(function Herd({ gait = '' }: { gait?: string }) {
     const tm = setTimeout(() => all.forEach((a) => a.updatePlaybackRate(1)), 950)
     return () => { clearTimeout(tm); all.forEach((a) => a.updatePlaybackRate(1)) }
   }, [gait])
-  const seen = [...new Set(visits(serverNow()).map((v) => v.sign))].slice(0, 6).map(signById)
-  const beasts = [...new Set([...seen, ...['deer', 'horse', 'argali', 'camel', 'leopard', 'bull', 'wolf'].map(signById)])].slice(0, 9)
   return (
     <div className="nx-herd" aria-hidden="true">
-      <div ref={row}>{[0, 1].map((k) => beasts.map((s, i) => <span key={`${k}${s.id}`} style={{ '--i': i } as CSSProperties}><SignArt sign={s} /></span>))}</div>
+      <div ref={row}>{[0, 1].map((k) => BEASTS.map((b, i) => (
+        // the markup is this build's own constant (beasts.ts), never data from outside
+        <span key={`${k}${b.id}`} style={{ '--i': i } as CSSProperties}><svg viewBox="0 0 200 200" className="nx-beast" dangerouslySetInnerHTML={{ __html: b.art }} /></span>
+      )))}</div>
     </div>
   )
 })
@@ -96,26 +91,4 @@ export function Band({ of }: { of?: readonly Product[] }) {
   const some = of?.length ? of : ['cappuccino', 'lem-raspberry', 'matchalatte', 'raf', 'tropic-archer', 'mocha'].flatMap((id) => PRODUCTS.filter((p) => p.id === id))
   if (look !== 'sloi' && look !== 'tamgaly') return <div className="nx-band" aria-hidden="true">{some.slice(0, 7).map((p, i) => <span key={i} style={{ ...dye(look, p), '--k': i } as CSSProperties}><Cut p={p} small /></span>)}</div>
   return <div className="nx-band" style={of?.[0] ? dye(look, of[0]) : dyeAt(look, look === 'sloi' ? 0 : 3)} aria-hidden="true">{look === 'sloi' ? <Layers /> : <Herd />}</div>
-}
-
-export const Present = () => (
-  <svg className="nx-present" viewBox="0 0 48 48" aria-hidden="true">
-    <path className="box" d="M8 22h32v18a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z" /><path className="tie" d="M21 22h6v21h-6z" />
-    <g><path className="box" d="M7 13h34a2 2 0 0 1 2 2v7H5v-7a2 2 0 0 1 2-2z" /><path className="tie" d="M21 13h6v9h-6z" /><path className="bow" d="M24 12c-3-7-11-9-12-5s6 5 12 5c6 0 13-1 12-5s-9-2-12 5z" /></g>
-  </svg>
-)
-
-/** The guest's visits in a row, today's one last: patches, layers in a glass, signs on the rock, or the cups themselves:
- *  on the guest's own shelf, in a lamp, on a sticker, in a window. */
-export function Trail({ of, all, gift }: { of: readonly { pid: string; sign: string }[]; all: number; gift: boolean }) {
-  const look = useLook().id
-  return Array.from({ length: all }, (_, i) => {
-    const v = of[i], p = v && PRODUCTS.find((q) => q.id === v.pid)
-    return (
-      <i key={i} className={v ? 'on' : ''} style={dyeAt(look, i)}>
-        {!v && gift && i === all - 1 && <Present />}
-        {v && (look === 'kurak' ? <Block cat={PRODUCTS[(i * 7) % PRODUCTS.length].cat} /> : look === 'tamgaly' ? <SignArt sign={SIGNS.find((s) => s.id === v.sign) ?? signById(v.sign)} /> : look === 'sloi' ? null : p && <Cut p={p} small />)}
-      </i>
-    )
-  })
 }

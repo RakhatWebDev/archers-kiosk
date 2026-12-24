@@ -3,19 +3,18 @@
 @font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-latin.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
 @font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-cyrillic.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
 @font-face { font-family: "Yeseva One"; src: url("./art/yeseva-one-cyrillic-ext.woff2") format("woff2"); font-weight: 400; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
-
 .look-vitrina {
   --face: "Yeseva One", serif; --fw: 400; --track: -.01em; --ink: #2B1A14; --cream: #FFF7EA; --go: #8E1B2A; --card: #FFFCF6; --line: rgb(43 26 20 / .16); --soft: rgb(43 26 20 / .72); --paper: rgb(240 228 209 / .996); --weave: linear-gradient(transparent, transparent);
   --stone: url("./art/stone.webp") 0 0 / 512px; --plain: var(--stone); --brass: linear-gradient(#E9C685, #A97C36 45%, #D7AC63);
 }
 .look-vitrina :is(h1, h2, .nx-name, .nx-btn, .nx-tabs button, .nx-tname, .nx-way, .nx-badge, .nx-go, .nx-cta) { letter-spacing: 0 !important; }
 .look-vitrina :is(.nx-opts, .nx-page, .nx-type, .nx-still) { background: var(--stone), var(--paper); background-blend-mode: overlay; }
-.look-vitrina :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-was, .nx-start button, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go, .nx-plus) { border-radius: 8px; }
+.look-vitrina :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go, .nx-plus) { border-radius: 8px; }
 .look-vitrina :is(.nx-chip, .nx-langs) { box-shadow: 0 6px 14px rgb(0 0 0 / .28); } .look-vitrina .nx-page .nx-type .nx-chip { box-shadow: none; }
 /* the name is painted on the tiles */
 .look-vitrina .nx-name { color: #FFF7EA !important; text-shadow: 0 2px 1px rgb(0 0 0 / .45), 0 2px 14px rgb(30 8 4 / .4), 0 0 34px color-mix(in oklab, var(--c3) 70%, transparent); }
 .look-vitrina.is-splash .nx-cupbox { bottom: 334px; } .look-vitrina.is-splash .nx-size { animation: none; } .look-vitrina .nx-shadow { display: none; }
-.look-vitrina .nx-intro { background: none; gap: 8px; } .look-vitrina .nx-cta { background: var(--go); font-size: 28px !important; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .16), 0 10px 20px rgb(43 26 20 / .3); } .look-vitrina .nx-start { gap: 8px; } .look-vitrina :is(.nx-was, .nx-start button) { background: var(--card); box-shadow: 0 3px 8px rgb(43 26 20 / .2); }
+.look-vitrina .nx-intro { background: none; gap: 8px; } .look-vitrina .nx-cta { background: var(--go); font-size: 28px !important; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .16), 0 10px 20px rgb(43 26 20 / .3); }
 
 /* the menu: shelves over the live wall, a category a colour */
 .look-vitrina .nx-stage { transition: opacity .35s, height .6s var(--out); } .look-vitrina:not(.is-splash, .is-drink) .nx-stage { opacity: 0; }
@@ -55,17 +54,10 @@
 .look-vitrina .nx-more .nx-pic { background: url("./art/tiles.webp") 0 0 / 324px, var(--c); background-blend-mode: hard-light; margin-bottom: 0; } .look-vitrina .nx-more .nx-pic::after { display: none; } .look-vitrina .nx-more .nx-cut { height: 134px; bottom: 0; } .look-vitrina .nx-more .nx-tname { font-size: 20px; padding: 12px 10px 0 16px; background: none; }
 .look-vitrina .nx-two { background: none; padding: 0; gap: 8px; } .look-vitrina .nx-way { font-size: 25px; box-shadow: inset 0 0 0 1px var(--line), 0 2px 5px rgb(43 26 20 / .12); } .look-vitrina .nx-way[aria-pressed="true"] { background: var(--ink); }
 .look-vitrina .nx-still { border-radius: 14px; padding-top: 30px; } .look-vitrina .nx-still::before { display: none; } .look-vitrina :is(.nk-field, .nk-key) { border-radius: 8px; }
-.look-vitrina .nx-signs { gap: 14px 0; } .look-vitrina .nx-signs button { min-height: 0; background: none; color: var(--ink); animation-name: nx-rise; } .look-vitrina .nx-signs .nx-mini { width: 112px; height: 112px; box-shadow: 0 0 0 9px #FFFDF8, 0 0 0 10px rgb(43 26 20 / .12), 0 14px 18px 4px rgb(43 26 20 / .28); } .look-vitrina .nx-signs:not(.picked) { padding-top: 12px; }
-.look-vitrina .nx-signs.picked { padding: 10px; margin-inline: -10px; } .look-vitrina .nx-signs.picked .nx-mini { width: 60px; height: 60px; box-shadow: 0 0 0 5px #FFFDF8, 0 5px 9px 2px rgb(43 26 20 / .25); }
-.look-vitrina .nx-found { gap: 8px; } .look-vitrina .nx-found button { border-radius: 10px; overflow: hidden; box-shadow: 0 3px 8px rgb(43 26 20 / .12); } .look-vitrina .nx-pile .nx-dot { border-radius: 0; }
-
 .look-vitrina .nx-show { color: #FFF7EA; text-shadow: 0 2px 3px rgb(0 0 0 / .5); } .look-vitrina .nx-rider { color: #FFF7EA; } .look-vitrina .nx-arrow, .look-vitrina .nx-arrow::after { border-color: #FFF7EA; } .look-vitrina .nx-arrow { background: #FFF7EA; }
-.look-vitrina .nx-sign-is, .look-vitrina .nx-show h1 { position: relative; z-index: 1; }
-.look-vitrina .nx-ticket { padding-top: 24px; border-radius: 4px; text-shadow: none; box-shadow: 0 20px 40px rgb(0 0 0 / .45); } .look-vitrina .nx-ticket::before { display: none; } .look-vitrina .nx-note { border-radius: 8px; } .look-vitrina .nx-no { font-size: 48px; } .look-vitrina .nx-sign-is b { font-size: 52px; }
-.look-vitrina .nx-day > svg { border-radius: 50%; }
-/* five visits, five cups on the guest's own shelf */
-.look-vitrina .nx-series { grid-template-columns: repeat(5, 78px); margin-top: 16px; } .look-vitrina .nx-series i { position: relative; height: 84px; border: 0; border-bottom: 14px solid #E2D3BC; box-shadow: inset 0 -5px 0 #FFFDF7, 0 8px 10px -4px rgb(43 26 20 / .35); } .look-vitrina .nx-series i:not(.on)::before { content: ""; position: absolute; left: 24px; bottom: 6px; width: 30px; height: 34px; border: 2px dashed var(--line); border-radius: 4px 4px 12px 12px; }
-.look-vitrina .nx-series .nx-cut { position: absolute; left: 6%; bottom: 3px; width: 88%; height: 74px; } .look-vitrina .nx-series .on:nth-last-child(1 of .on) { animation: none; } .look-vitrina .nx-series .on:nth-last-child(1 of .on) .nx-cut { animation: nx-stand .6s .8s var(--out) backwards; }
+ .look-vitrina .nx-show h1 { position: relative; z-index: 1; }
+.look-vitrina .nx-ticket { padding-top: 24px; border-radius: 4px; text-shadow: none; box-shadow: 0 20px 40px rgb(0 0 0 / .45); } .look-vitrina .nx-ticket::before { display: none; } .look-vitrina .nx-note { border-radius: 8px; } .look-vitrina .nx-no { font-size: 48px; }
+
 
 @media (max-width: 639.98px) {
   .look-vitrina.is-splash .nx-cupbox { bottom: 292px; } .look-vitrina .nx-cta { font-size: 20px !important; }
@@ -74,12 +66,10 @@
   .look-vitrina .nx-mods { gap: 6px; } .look-vitrina .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-vitrina .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
   .look-vitrina .nx-page > header { height: 150px; padding-top: 12px; } .look-vitrina .nx-band span { height: 96px; flex-basis: 84px; } .look-vitrina .nx-band { background-size: auto, 324px, auto; }
   .look-vitrina .nx-more .nx-cut { height: 74px; } .look-vitrina .nx-more .nx-tname { font-size: 15px; padding: 8px 6px 0 9px; } .look-vitrina .nx-more small { padding-left: 9px; } .look-vitrina .nx-way { font-size: 20px; }
-  .look-vitrina .nx-signs .nx-mini { width: 74px; height: 74px; box-shadow: 0 0 0 6px #FFFDF8, 0 0 0 7px rgb(43 26 20 / .12), 0 9px 12px 3px rgb(43 26 20 / .28); } .look-vitrina .nx-signs.picked .nx-mini { width: 46px; height: 46px; }
-  .look-vitrina .nx-ticket { padding-top: 18px; } .look-vitrina .nx-sign-is b { font-size: 38px; } .look-vitrina .nx-no { font-size: 38px; }
-  .look-vitrina .nx-series { grid-template-columns: repeat(5, 58px); } .look-vitrina .nx-series i { height: 62px; border-bottom-width: 10px; } .look-vitrina .nx-series .nx-cut { height: 54px; } .look-vitrina .nx-series i:not(.on)::before { left: 18px; width: 22px; height: 26px; }
+  .look-vitrina .nx-ticket { padding-top: 18px; } .look-vitrina .nx-no { font-size: 38px; }
 }
 @media (orientation: landscape) and (min-width: 900px) {
   .look-vitrina.is-splash .nx-cupbox { bottom: 96px; } .look-vitrina .nx-opts::before { top: 0; bottom: 0; right: auto; width: 8px; height: auto; background: linear-gradient(90deg, #FFFDF7, #D9C9B0); }
-  .look-vitrina .nx-page > header { height: 176px; } .look-vitrina .nx-band { padding-inline: 190px; } .look-vitrina .nx-band span { height: 128px; } .look-vitrina .nx-signs:not(.picked) .nx-mini { width: 96px; height: 96px; }
+  .look-vitrina .nx-page > header { height: 176px; } .look-vitrina .nx-band { padding-inline: 190px; } .look-vitrina .nx-band span { height: 128px; }
 }
 @media (max-width: 639.98px) and (max-height: 840px) { .look-vitrina.is-splash .nx-cupbox { bottom: 250px; } }

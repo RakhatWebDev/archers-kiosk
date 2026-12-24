@@ -3,7 +3,7 @@
 
 export function Rider() {
   return (
-    <svg viewBox="0 0 520 400" className="nx-rider" aria-hidden="true">
+    <svg viewBox="0 0 520 300" className="nx-rider" aria-hidden="true">
       <defs>
         {/* the edge of a pecked figure is never clean, and its inside keeps specks of the old surface */}
         <filter id="nx-peck" x="-5%" y="-5%" width="110%" height="110%">
@@ -14,7 +14,7 @@ export function Rider() {
           <feComposite in="rough" in2="worn" operator="in" />
         </filter>
       </defs>
-      <g filter="url(#nx-peck)" fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+      <g transform="translate(0 -24)" filter="url(#nx-peck)" fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
         <path strokeWidth="2" d="M96 226C132 204 196 214 262 208C292 204 314 196 330 176C346 154 358 134 384 118L392 98L402 114L446 148C452 156 442 170 430 166L398 154C388 170 380 196 366 222C352 248 320 252 290 246C246 240 200 246 158 252C120 258 82 252 96 226Z" />
         <path fill="none" strokeWidth="9" d="M376 122L354 124M362 140L340 144M350 158L326 160" />
         <path fill="none" strokeWidth="11" d="M98 228C66 208 40 222 10 214M92 238C64 226 44 240 22 238" />
