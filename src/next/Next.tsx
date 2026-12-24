@@ -43,7 +43,7 @@ import { stars } from './sets'
 import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
-const FILMS_ONLY_MS = 1600 // ?roliki, in the preview: the films in a row, one drink between them for this long, for looking them over
+const FILMS_ONLY_MS = 1600 // ?roliki, in the preview: the films in a row, one drink between them for this long, for looking them over. Whoever opens it asks for films, so also with the system's animations off
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
@@ -172,7 +172,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
     if (resting || film) return
     const only = demo && new URLSearchParams(location.search).has('roliki')
     const t = setTimeout(() => {
-      if (look.id === 'steklo' && !reduced() && (only || turns(look).at(-1)?.id === pid)) setFilm(true)
+      if (look.id === 'steklo' && (only || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
       else next()
     }, only ? FILMS_ONLY_MS : PARADE_MS)
     return () => clearTimeout(t)
