@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 const WINTER = [11, 0, 1].includes(new Date().getMonth()) // December to February: the snow is not shown in summer
-const FILMS = ['s-lukom', 'shelkovyy-put', ...(WINTER ? ['pervyy-sneg'] : []), 'kazakhskiy-chay', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 to 20 s, about 5 MB each
+const FILMS = ['s-lukom', 'shelkovyy-put', ...(WINTER ? ['pervyy-sneg'] : []), 'kazakhskiy-chay', 'zhamby', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 to 20 s, about 5 MB each
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
 const ON_THE_MOVE = /shelkovyy-put|pervyy-sneg/ // the caravan walks and the snow falls to the very end: a picture that stays would be one that froze
