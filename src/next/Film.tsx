@@ -3,7 +3,7 @@
 // cannot play (no codec, no network, the iPad saving its battery) it says so at once and the drinks go on without it.
 import { useEffect, useRef, useState } from 'react'
 
-const FILMS = ['s-lukom', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 s, about 5 MB each
+const FILMS = ['s-lukom', 'shelkovyy-put', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 s, about 5 MB each
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
 const LATEST_MS = 20_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
