@@ -8,15 +8,17 @@ import snow from './rolik/pervyy-sneg.mp4'
 import tea from './rolik/kazakhskiy-chay.mp4'
 import zhamby from './rolik/zhamby.mp4'
 import redArrow from './rolik/krasnaya-strela.mp4'
+import qalqan from './rolik/qalqan.mp4'
 import stars from './rolik/sozvezdie.mp4'
 import puta from './rolik/puta.mp4'
 import foam from './rolik/risunok-na-penke.mp4'
 import aim from './rolik/tochnost.mp4'
 
 const WINTER = [11, 0, 1].includes(new Date().getMonth()) // December to February: the snow is not shown in summer
-// 3 to 4, muted, 12 to 20 s, about 5 MB each. The build names a film by its content (vite.config.ts), so a new version of
-// it is a new address: under the old one browsers kept showing the version they had.
-const FILMS = [bow, silkRoad, ...(WINTER ? [snow] : []), tea, zhamby, redArrow, stars, puta, foam, aim]
+// 3 to 4, muted, 16 to 20 s, 4 to 8 MB each. The build names a film by its content (vite.config.ts), so a new version of it
+// is a new address: under the old one browsers kept showing the version they had. The three targets of the steppe come by
+// distance, 30, 50 and 70 m, with another film between them.
+const FILMS = [bow, silkRoad, ...(WINTER ? [snow] : []), tea, zhamby, redArrow, qalqan, stars, puta, foam, aim]
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
 const ON_THE_MOVE = [silkRoad, snow] // the caravan walks and the snow falls to the very end: a picture that stays would be one that froze
