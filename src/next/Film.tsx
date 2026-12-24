@@ -4,10 +4,10 @@
 import { useEffect, useRef, useState } from 'react'
 
 const WINTER = [11, 0, 1].includes(new Date().getMonth()) // December to February: the snow is not shown in summer
-const FILMS = ['s-lukom', 'shelkovyy-put', ...(WINTER ? ['pervyy-sneg'] : []), 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 s, about 5 MB each
+const FILMS = ['s-lukom', 'shelkovyy-put', ...(WINTER ? ['pervyy-sneg'] : []), 'kazakhskiy-chay', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 to 20 s, about 5 MB each
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
-const LATEST_MS = 20_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
+const LATEST_MS = 30_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
 const START_MS = 6000
 const STALL_MS = 3000
 const LOAD_MS = 3500 // the first film waits with its 5 MB until the first drink is on the screen
