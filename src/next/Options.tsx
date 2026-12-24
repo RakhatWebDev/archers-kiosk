@@ -1,6 +1,6 @@
 // A drink's own screen, under its stage: size, milk, syrup and extras, all open at once. Nothing hides behind a button.
 import { GROUPS, MODS, UI, fill, modById, tenge, toggleMod, type Lang, type Product } from '../data'
-import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { reduced } from '../fx/loop'
 import { modColor } from './palette'
 import { TX } from './texts'
@@ -15,20 +15,23 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
 }) {
   const groups = (p.mods ?? []).filter((g) => MODS.some((m) => m.group === g && !m.off))
   const swatch = (e: HTMLElement) => e.querySelector<HTMLElement>('i') ?? e
-  // another drink has other options: the pane grows or shrinks to them, it does not jump
-  const pane = useRef<HTMLDivElement>(null), was = useRef(0)
+  // The pane is dark glass: empty even for a moment, it is a shadow over the screen. So with another drink the options change
+  // at once and never fade in. A pane that needs more room grows and uncovers them, one that needs less is short at once.
+  const pane = useRef<HTMLDivElement>(null), was = useRef(0), grow = useRef<Animation | null>(null)
   useLayoutEffect(() => {
-    const el = pane.current!, old = was.current, now = el.offsetHeight
+    const el = pane.current!, moving = grow.current?.playState === 'running', old = moving ? el.offsetHeight : was.current
+    grow.current?.cancel()
+    const now = was.current = el.offsetHeight
     el.scrollTop = 0
+    el.querySelectorAll('.nx-mods').forEach((e) => (e.scrollLeft = 0))
     el.closest<HTMLElement>('.nx')!.style.setProperty('--opt', `${el.parentElement!.offsetHeight}px`) // the stage starts for its new place at once (Next.tsx)
-    if (!old || Math.abs(old - now) < 2 || reduced()) return
-    const a = el.animate([{ height: `${old}px` }, { height: `${now}px` }], { duration: 420, easing: 'cubic-bezier(.22, .8, .24, 1)' })
-    return () => a.cancel()
+    if (!old || now - old < 2 || reduced()) return
+    grow.current = el.animate([{ height: `${old}px` }, { height: `${now}px` }], { duration: 420, easing: 'cubic-bezier(.22, .8, .24, 1)' })
   }, [p.id])
-  useLayoutEffect(() => { was.current = pane.current!.offsetHeight })
+  useLayoutEffect(() => { if (grow.current?.playState !== 'running') was.current = pane.current!.offsetHeight })
   return (
     <>
-      <div ref={pane} className="nx-optbody"><Fragment key={p.id}>
+      <div ref={pane} className="nx-optbody">
         <p className="nx-desc" role="status"><span className="sr-only">{p.name[lang]}. </span>{p.desc[lang]}</p>
         {p.sizes.length > 1 ? (
           <div className="nx-sizes" style={{ '--n': p.sizes.length, '--at': size } as CSSProperties}>
@@ -55,7 +58,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
             </div>
           </div>
         ))}
-      </Fragment></div>
+      </div>
       <button type="button" className="nx-btn nx-add" disabled={left <= 0} onClick={onAdd}>
         {left <= 0 ? UI[p.off ? 'soldOut' : 'noMore'][lang] : <><span>{(edit ? UI.save : TX.add)[lang]}</span><b key={price}>{tenge(price)}</b></>}
       </button>

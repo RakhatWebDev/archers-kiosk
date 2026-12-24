@@ -11,7 +11,7 @@ import { Page } from './Page'
 import { Behind } from './Behind'
 import { useLook } from './looks'
 import { dye } from './palette'
-import { TX } from './texts'
+import { KIND, TX } from './texts'
 
 export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, onEdit, onAdd, onWho, onBack, onPlace }: {
   lang: Lang; lines: CartLine[]; total: number; saving: number; anyOff: boolean; who: Who; back: boolean
@@ -26,6 +26,8 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
     setAsked(true)
     if (!reduced()) ways.current?.animate({ transform: ['none', 'translateX(-10px)', 'translateX(8px)', 'translateX(-4px)', 'none'] }, { duration: 340, easing: 'ease-out' })
   }
+  /** What it is, for a name that does not say it. */
+  const kind = (p: Product) => { const k = KIND[p.cat]?.[lang]; return k && !p.name[lang].toLowerCase().includes(k.toLowerCase()) ? k : undefined }
   const more = suggest(PRODUCTS, lines.map((l) => l.pid))
   return (
     <Page title={UI.yourOrder[lang]} backLabel={UI.menu[lang]} onBack={onBack} back={back} band={lines.map((l) => productById[l.pid])} foot={
@@ -60,7 +62,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
                 <span className="nx-dot" style={dye(look, p)}><Behind cat={p.cat} /><Cut p={p} small /></span>
                 <span className="nx-what">
                   <b>{p.name[lang]}</b>
-                  <small>{off ? UI.soldOut[lang] : lineText(l, lang)}</small>
+                  <small>{off ? UI.soldOut[lang] : [kind(p), lineText(l, lang)].filter(Boolean).join(' · ')}</small>
                   {!off && <span className="nx-sum">{tenge(unit * l.qty)}{list > unit && <s>{tenge(list * l.qty)}</s>}</span>}
                 </span>
                 {!off && <span className="nx-change">{TX.change[lang]}</span>}
@@ -81,7 +83,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
             {more.map((p, i) => (
               <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(look, p), '--i': i } as CSSProperties}>
                 <span className="nx-pic"><Behind cat={p.cat} /><Cut p={p} small /></span>
-                <span className="nx-tname">{p.name[lang]}</span><small>+ {tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
+                <span className="nx-tname">{p.name[lang]}</span><small>{kind(p) && `${kind(p)} · `}+{tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
               </button>
             ))}
           </div>

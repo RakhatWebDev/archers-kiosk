@@ -7,16 +7,19 @@ import { reduced } from '../fx/loop'
 import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
 import { dye, fourOf, inkOn } from './palette'
-import { hasSet } from './sets'
+import { file, hasSet } from './sets'
 import { poseOf, standing } from './stand'
 import { Studio } from './Studio'
 import { SLOGAN, TX } from './texts'
 
-const HOT = new Set(['coffee', 'hot', 'tea'])
 /** out: flying away. still: it came with the finger, so it does not fly in again. */
 type Shown = { p: Product; dir: number; size: number; out?: boolean; still?: boolean }
 const SETTLE_MS = 420
 const SETTLE = 'cubic-bezier(.22, .8, .24, 1)'
+/** The long shadow is a picture of one place: it lies on the podium and breaks at its edge. A few steps away from there it
+ *  is a dark spot out of nowhere, so it is gone by 1 / CAST of a screen. */
+const CAST = 9
+const WAY = [0, 0.5, 0.7, 0.8, 0.9, 1] // how much of the way back is done, frame by frame
 const START = 8 // px a finger may tremble before the cup follows it
 
 /** near: the drink before (-1) and after (1) this one. With it the stage is a shelf that goes with the finger: both
@@ -61,8 +64,8 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     return [
       [track, { transform: `translateX(${x / k}px)` }],
       ...[...el.querySelectorAll<HTMLElement>('.nx-name:not(.out)')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: String(Math.max(0, 1 - Math.abs(off(e)) * 1.7)), transform: `translateX(${off(e) * W * 0.7}px)` }]),
-      ...[...el.querySelectorAll<HTMLElement>('.nx-cup:not(.out) .nx-shadow')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: String(Math.max(0, 1 - Math.abs(off(e)) * 1.3)) }]), // the long shadow of a drink that stands aside does not reach in
-      ...[...el.querySelectorAll<HTMLElement>('.nx-set.side')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: String(Math.max(0, 1 - Math.abs(off(e)))) }]),
+      ...[...el.querySelectorAll<HTMLElement>('.nx-cup:not(.out) .nx-shadow')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: String(Math.max(0, 1 - Math.abs(off(e)) * CAST)) }]),
+      ...[...el.querySelectorAll<HTMLElement>('.nx-set.side')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: String(Math.max(0.002, 1 - Math.abs(off(e)))) }]), // never quite 0: a picture nobody sees is not decoded, and would come in late
       ...[...el.querySelectorAll<HTMLElement>('.nx-set.now')].map((e): [HTMLElement, Record<string, string>] => [e, { opacity: '1' }]),
     ]
   }
@@ -74,10 +77,10 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
   }
   /** The shelf comes to rest at the drink on stage. The compositor moves it, so a busy page does not stop it. */
   const settle = () => {
-    const from = pose(at.current), to = pose(0)
+    const x = at.current, way = WAY.map((k) => pose(x * (1 - k))) // the shadow comes in at the very end, so two frames are not enough
     lay(0)
     if (reduced()) return
-    running.current = from.map(([e, st], i) => e.animate([st, to[i][1]], { duration: SETTLE_MS, easing: SETTLE }))
+    running.current = way[0].map(([e], i) => e.animate(way.map((w, k) => ({ ...w[i][1], offset: WAY[k] })), { duration: SETTLE_MS, easing: SETTLE }))
   }
   const stop = () => { // caught by a finger on its way: it stays where it is
     const track = cupRef.current
@@ -155,12 +158,11 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
       <Studio on={look.id === 'steklo'} shelf={shelf.map((s) => ({ p: s.p, at: s.at, kind: kind(s) }))} cupRef={cupRef}>
         {shelf.map((s) => (
-          <div key={s.p.id} className={`nx-cup ${kind(s)}`} data-pose={hasSet(s.p) ? 'own' : poseOf(s.p)} style={{ '--dir': s.dir, '--at': s.at, ...standing(s.p) } as CSSProperties}
+          <div key={s.p.id} className={`nx-cup ${kind(s)}`} data-pose={hasSet(s.p) ? 'own' : poseOf(s.p)} style={{ '--dir': s.dir, '--at': s.at, ...standing(s.p), ...(hasSet(s.p) && { '--shade': `url(${file(`${s.p.id}-cast`)})` }) } as CSSProperties}
             onAnimationEnd={(e) => { if (s.out && e.target === e.currentTarget) setStack((a) => a.filter((x) => !x.out || x.p.id !== s.p.id)) }}>
             {look.id === 'stakan' && <Ring sticker />}
             <div data-at={s.at} className="nx-shadow" />
             <div className="nx-size" style={{ transform: `scale(${grow(s)})` }}>
-              {!s.out && !s.at && HOT.has(s.p.cat) && <div className="nx-steam" aria-hidden="true"><i /><i /><i /></div>}
               <Cut p={s.p} />
             </div>
           </div>

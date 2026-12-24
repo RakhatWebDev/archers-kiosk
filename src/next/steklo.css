@@ -15,7 +15,7 @@
 @property --beside { syntax: "<length>"; inherits: true; initial-value: 1200px; }
 @property --c3 { syntax: "<color>"; inherits: true; initial-value: #2a0f0a; }
 .look-steklo.nx .nx-opts { transition: transform .6s var(--out), --c3 .45s; }
-.look-steklo .nx-optbody > * { animation: nx-fade .4s ease-out; }
+.look-steklo .nx-optbody { align-content: start; } /* a growing pane uncovers its options from the top down (Options.tsx) */
 
 /* the world: its origin is the foot of the cup, one cup is 560px */
 .nx-spot { position: absolute; pointer-events: none; left: 50%; width: 2px; margin-left: -1px; top: 25%; bottom: 25%; }
@@ -27,17 +27,21 @@
 .nx-set i { background: 50% / 100% 100% var(--lit); background-blend-mode: multiply; }
 .nx-set .near { inset: auto; left: 420px; top: 364px; width: 1120px; height: 1047.2px; } /* the same picture, sharper, around the cup */
 .nx-world .nx-cupbox { z-index: 3; transition: --beside .6s cubic-bezier(.22, .8, .24, 1); left: -320px !important; top: -560px !important; bottom: auto !important; width: 640px !important; height: 560px; margin: 0 !important; }
-/* a cup stands by the middle of its foot (stand.ts), and its shadow goes with it: a dark touch under the foot, and the long one the sun throws */
+/* a cup stands by the middle of its foot (stand.ts), and its shadow goes with it: a dark touch under the foot (::before of the cup), and the long one the sun throws, which is there only while the cup is in its place (CAST in Stage.tsx) */
 .look-steklo .nx-size { inset: auto -400px calc(var(--sink) * -560px); height: calc(var(--tall) * 560px); translate: calc(var(--x) * 560px) 0; }
-.look-steklo .nx-steam { width: 256px; margin-left: calc(-128px - var(--x) * 560px); }
 .look-steklo .nx-shadow { left: 50%; right: auto; bottom: 0; width: 0; height: 0; background: none; }
-.look-steklo .nx-shadow::after { content: ""; position: absolute; left: -392px; top: -420px; width: 1120px; height: 672px; transform: scale(var(--cast)); transform-origin: 392px 420px; background: url("/photos/set/plain-cast.webp") 0 / 100% 100%; } .look-steklo [data-pose="mid"] .nx-shadow::after { background-image: url("/photos/set/plain-mid-cast.webp"); } .look-steklo [data-pose="high"] .nx-shadow::after { background-image: url("/photos/set/plain-high-cast.webp"); } .look-steklo [data-pose="own"] .nx-shadow { display: none; }
-.look-steklo .nx-shadow::before { content: ""; position: absolute; width: calc(var(--foot) * 640px); height: calc(var(--foot) * var(--tilt) * 640px + 16px); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, rgb(20 4 6 / .62) 55%, rgb(20 4 6 / .3) 80%, transparent); }
+.look-steklo .nx-shadow::after { content: ""; position: absolute; left: -392px; top: -420px; width: 1120px; height: 672px; transform: scale(var(--cast)); transform-origin: 392px 420px; background: url("/photos/set/plain-cast.webp") 0 / 100% 100%; } .look-steklo [data-pose="mid"] .nx-shadow::after { background-image: url("/photos/set/plain-mid-cast.webp"); } .look-steklo [data-pose="high"] .nx-shadow::after { background-image: url("/photos/set/plain-high-cast.webp"); } .look-steklo [data-pose="own"] .nx-shadow::after { background-image: var(--shade); transform: none; }
+.look-steklo .nx-cup::before { content: ""; position: absolute; left: 50%; bottom: 0; width: calc(var(--foot) * 640px); height: calc(var(--foot) * var(--tilt) * 640px + 16px); transform: translate(-50%, 50%); border-radius: 50%; background: radial-gradient(closest-side, rgb(20 4 6 / .62) 55%, rgb(20 4 6 / .3) 80%, transparent); }
 .look-steklo.is-splash .nx-size { animation: none; }
 /* one drink pushes the other off the podium: both go the same way at the same pace, so they never meet */
 .look-steklo .nx-cup { animation: nx-put .95s cubic-bezier(.6, .02, .16, 1) both; } .look-steklo .nx-cup.out { animation: nx-take .95s cubic-bezier(.6, .02, .16, 1) both; } .look-steklo.is-drink .nx-cup { animation-duration: .75s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); } .look-steklo .nx-cup:is(.still, .side) { animation: none; }
+.look-steklo .nx-cup.now:not(.still) .nx-shadow { animation: nx-lie .3s .6s ease-out backwards; } .look-steklo.is-drink .nx-cup.now:not(.still) .nx-shadow { animation-delay: .35s; } .look-steklo .nx-cup.out .nx-shadow { animation: nx-lie .16s ease-in reverse both; }
+@keyframes nx-lie { from { opacity: 0; } }
 @keyframes nx-put { from { transform: translateX(calc(var(--dir) * var(--far, 1100px))) rotate(calc(var(--dir) * 9deg)); } }
 @keyframes nx-take { to { transform: translateX(calc(var(--dir) * -1 * var(--far, 1100px))) rotate(calc(var(--dir) * -9deg)); } }
+
+/* a tall drink still on its way to its own size does not cover the name */
+.look-steklo.is-drink .nx-namebox { z-index: 4; }
 
 /* the splash: the picture, the sign and one button */
 .look-steklo.is-splash .nx-namebox { display: none; } .look-steklo .nx-namebox { z-index: 1; top: 104px !important; height: 76px !important; }

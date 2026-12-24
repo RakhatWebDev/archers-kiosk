@@ -32,7 +32,7 @@
 /* the stage: a cup never reaches the name, whatever its size */
 .look-tamgaly .nx-stage .nx-namebox { top: var(--nt); height: var(--nh); } .look-tamgaly .nx-stage .nx-cupbox { left: 0; width: 100%; margin: 0; top: calc(var(--nt) + var(--nh) + var(--gap)); bottom: var(--cb); }
 .look-tamgaly .nx-cup { container-type: size; } .look-tamgaly .nx-size { inset: auto auto 2cqmin 50%; width: 88cqmin; height: 84cqmin; margin-left: -44cqmin; } .look-tamgaly .nx-stage .nx-cut { filter: drop-shadow(0 14px 12px rgb(60 24 20 / .34)); }
-.look-tamgaly .nx-shadow { left: calc(50% - 30cqmin); right: calc(50% - 30cqmin); bottom: 0; } .look-tamgaly .nx-steam { top: -9%; height: 34%; }
+.look-tamgaly .nx-shadow { left: calc(50% - 30cqmin); right: calc(50% - 30cqmin); bottom: 0; }
 .look-tamgaly .nx-stage .nx-herd { top: 58%; opacity: .95; }
 .look-tamgaly.is-splash { --nt: 12.5%; --nh: 19%; --gap: 22px; --cb: 178px; } .look-tamgaly.is-splash .nx-stage .nx-herd { top: 51%; --h: 168px; }
 .look-tamgaly .nx-intro { background: none; width: min(100% - 2 * var(--pad), 460px); margin-left: calc(min(100% - 2 * var(--pad), 460px) / -2); } .look-tamgaly .nx-cta { min-height: 96px; background: var(--go); color: #FFF8EE !important; font-size: 34px !important; }

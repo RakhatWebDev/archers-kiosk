@@ -92,7 +92,7 @@ export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, 
             <svg ref={mark} className="nx-mark" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" /><circle r="29" /><circle r="11" /><g><circle r="50" /><path d="M-19 1L-6 14L20 -13" /></g></svg>
             <b className="nx-no">№ {entry.no}</b>
             <p>{UI.payAtBar[lang]}: <b>{tenge(entry.total)}</b></p>
-            <button type="button" className="nx-btn" onClick={onClose}>{UI.done[lang]}</button>
+            <button type="button" className="nx-btn" onClick={onClose}>{TX.gotIt[lang]}</button>
           </div>
         ) : (
           <div className="nx-ticket" lang="ru">

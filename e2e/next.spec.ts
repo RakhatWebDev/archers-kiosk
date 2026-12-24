@@ -41,7 +41,7 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1.290/)
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
-  await btn(page, 'Готово').click()
+  await btn(page, 'Понятно').click()
   await expect(page.locator('.nx.is-splash')).toBeVisible()
   await btn(page, 'Заказать').click()
   await expect(page.locator('.nx-tray')).toBeDisabled()
@@ -196,4 +196,54 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
   await page.mouse.up()
   await settled()
   await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', new RegExp(`/${next.id}\\.webp`))
+})
+
+test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {
+  const word = page.locator('.nx-cta .on'), size = () => page.locator('.nx-cta').evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight].join())
+  const was = await size()
+  for (const w of ['Заказать', 'Тапсырыс беру', 'Order']) {
+    await expect(word).toHaveText(w, { timeout: 15_000 })
+    expect(await size()).toBe(was)
+  }
+  await page.locator('.nx-cta').click()                    // whatever word was on it, the menu opens in Russian
+  await expect(page.locator('.nx-scroll h2').first()).toHaveText('Кофе')
+})
+
+test('no dark pane and no lost shadow when the drink changes', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Горячий шоколад' }).click()
+  await expect(page.locator('.nx-cup.side')).toHaveCount(2)
+  await page.waitForTimeout(900)
+  const least = page.evaluate(() => new Promise<number>((done) => {
+    let min = 1, n = 0
+    const look = () => {
+      for (const e of document.querySelectorAll('.nx-optbody > *')) min = Math.min(min, +getComputedStyle(e).opacity)
+      if (++n < 40) requestAnimationFrame(look)
+      else done(min)
+    }
+    addEventListener('pointerup', look, { once: true })
+  }))
+  const box = (await page.locator('.nx-stage').boundingBox())!, x = box.x + box.width * 0.7, y = box.y + box.height * 0.35
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - box.width * 0.4, y, { steps: 5 })
+  for (const lone of await page.locator('.nx-shadow').all()) await expect(lone).toHaveCSS('opacity', '0') // the long shadow does not wander over the podium
+  await page.mouse.up()
+  expect(await least).toBe(1)
+  await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', /cocoa/)
+  await expect(page.locator('.nx-cup.now .nx-shadow')).toHaveCSS('opacity', '1')
+})
+
+test('a double tap does one thing, and the next guest finds the menu at its top', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-tabs button', { hasText: 'Чаи' }).click()
+  await page.locator('.nx-pick', { hasText: 'Казахский' }).click()
+  await expect(page.locator('.nx.is-drink')).toBeVisible()
+  await page.locator('.nx-add').dblclick()                 // the second tap would open what lies under it in the menu
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+  await expect(page.locator('.nx-tray')).toContainText('990')
+  await btn(page, 'На заставку').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Начать заново' }).click()
+  await btn(page, 'Заказать').click()
+  await expect.poll(() => page.locator('.nx-scroll').evaluate((e) => e.scrollTop)).toBe(0)
 })

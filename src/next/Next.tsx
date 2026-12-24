@@ -9,7 +9,7 @@ import './steklo.css'
 import './svet.css'
 import './stakan.css'
 import './vecher.css'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent as PE } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
   PRODUCTS, UI, modById, productById, addLine, cartSums, editLine, fill, pctSignature, pruneCart, room, serverNow, stepLine, tenge, unitPrice,
@@ -22,6 +22,7 @@ import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '.
 import { uuid } from '../outbox'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
 import { reduced } from '../fx/loop'
+import { Cta } from './Cta'
 import { Cut } from './Cut'
 import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
@@ -45,6 +46,7 @@ const IDLE_MS = 60_000
 const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
 const BYE_MS = 14_000 // after it, back to the splash
+const TWICE_MS = 450 // two taps on one spot this close are a double tap
 const TICK_MS = 15_000 // discounts and opening hours are looked at this often
 const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng']]
 
@@ -228,7 +230,8 @@ export default function Next({ demo = false }: { demo?: boolean }) {
     if (shutNow()) return sync()
     setFilm(false)
     setLang(l)
-    setCat(PRODUCTS[0].cat) // the shelf opens at its top
+    setCat(PRODUCTS[0].cat)
+    root.current?.querySelector('.nx-scroll')?.scrollTo({ top: 0, behavior: 'instant' }) // not where the last guest left it
     go('menu')
   }
   // The menu lies over the splash and is pulled down by its head: the logo's row, the handle, the tabs. It goes with the finger.
@@ -310,11 +313,20 @@ export default function Next({ demo = false }: { demo?: boolean }) {
       if (next) setCart(next)
       return leaveDrink()
     }
+    findOnShelf()
     const img = cupNow()?.querySelector<HTMLElement>('.nx-cut') ?? null, from = img?.getBoundingClientRect()
     flushSync(() => { setCart((c) => addLine(c, p.id, at, picked)); go('menu') })
     toss(fly.current, img, from, tray())
   }
+  /** Back in the menu the guest sees the drink they come from, also after swiping to one far from where they began. */
+  function findOnShelf() {
+    const list = root.current?.querySelector('.nx-scroll'), tile = list?.querySelector(`[data-id="${p.id}"]`)
+    if (!list || !tile) return
+    const a = list.getBoundingClientRect(), b = tile.getBoundingClientRect(), y = b.top - a.top // both go with the sheet, so where it is does not matter
+    if (y < 0 || y + b.height > a.height) list.scrollTo({ top: list.scrollTop + y - (a.height - b.height) / 2, behavior: 'instant' })
+  }
   function leaveDrink() {
+    if (!editing) findOnShelf()
     go(editing ? 'order' : 'menu')
     setEditing(null)
   }
@@ -354,6 +366,16 @@ export default function Next({ demo = false }: { demo?: boolean }) {
     if (r.ok) go('done')
   }
 
+  // The second tap of a double tap lands on the next screen, on whatever lies under the finger there: it is not meant.
+  const tapped = useRef({ at: -1e4, x: 0, y: 0, phase })
+  function onlyOnce(e: ME) {
+    const l = tapped.current, twice = e.detail > 0 && l.phase !== phase && e.timeStamp - l.at < TWICE_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 40
+    tapped.current = { at: e.timeStamp, x: e.clientX, y: e.clientY, phase: twice ? l.phase : phase }
+    if (!twice) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
   const shut = closedLines(status)
   const modal = idle !== null || ask
   const back = DEPTH[phase] < DEPTH[was]
@@ -367,7 +389,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
       </div>
     )}
     <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} is-${phase} was-${was}`} style={vars(four)}
-      onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
+      onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
@@ -390,7 +412,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
             {closed ? (
               <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
             ) : (
-              <button type="button" className="nx-cta" onClick={() => enter('ru')}><span>{TX.order.ru}</span></button>
+              <Cta onClick={() => enter('ru')} />
             )}
           </div>
         )}

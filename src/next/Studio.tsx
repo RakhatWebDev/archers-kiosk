@@ -6,13 +6,12 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Product } from '../data'
 import { dye } from './palette'
-import { OWN, hasSet } from './sets'
+import { OWN, file, hasSet } from './sets'
 import { poseOf, standOf } from './stand'
 
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
 const PLAIN = { low: 'plain', mid: 'plain-mid', high: 'plain-high' }
-const file = (name: string) => `${import.meta.env.BASE_URL}photos/set/${name}.webp`
 
 export function Studio({ on, shelf, cupRef, children }: {
   on: boolean; shelf: readonly { p: Product; at: number; kind: string }[]; cupRef: RefObject<HTMLDivElement | null>; children: ReactNode
@@ -43,7 +42,7 @@ export function Studio({ on, shelf, cupRef, children }: {
     return () => ro.disconnect()
   }, [on, tall, sink])
   // the next set is ready before its turn
-  useEffect(() => { if (on) for (const f of [...OWN.flatMap((id) => [id, `${id}-near`]), ...Object.values(PLAIN)]) new Image().src = file(f) }, [on])
+  useEffect(() => { if (on) for (const f of [...OWN.flatMap((id) => [id, `${id}-near`, `${id}-cast`]), ...Object.values(PLAIN).flatMap((id) => [id, `${id}-cast`])]) new Image().src = file(f) }, [on])
   if (!on) return <div ref={cupRef} className="nx-cupbox">{children}</div>
   return (
     <>

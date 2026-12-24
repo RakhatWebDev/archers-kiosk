@@ -61,7 +61,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
                 {items.map((p) => {
                   const pct = pctAt(p, now)
                   return (
-                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ ...dye(look, p), '--i': Math.min(nth++, 14) } as CSSProperties}>
+                    <div key={p.id} data-id={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ ...dye(look, p), '--i': Math.min(nth++, 14) } as CSSProperties}>
                       <button type="button" className="nx-pick" disabled={p.off} onClick={() => onPick(p)}>
                         <span className="nx-pic"><Behind cat={p.cat} /><Cut p={p} small /></span>
                         <span className="nx-tname">{p.name[lang]}</span>
