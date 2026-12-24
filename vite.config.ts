@@ -11,6 +11,9 @@ const demo = process.env.VERCEL_ENV === 'preview' && !!process.env.VERCEL_GIT_CO
 export default defineConfig(({ command }) => ({
   define: { __DEMO__: JSON.stringify(demo), __FAKE__: JSON.stringify(demo || command === 'serve') },
   plugins: [react(), tailwindcss()],
+  // The splash films (src/next/rolik) stay out of /assets/: the service worker keeps that folder whole, and it answers a
+  // player that asks for a part of a film with all of it.
+  build: { rolldownOptions: { output: { assetFileNames: ({ names }) => (names[0]?.endsWith('.mp4') ? 'rolik/[name]-[hash][extname]' : 'assets/[name]-[hash][extname]') } } },
   // host: true lets a phone on the same Wi-Fi open the dev server
   server: { host: true },
   preview: { host: true },

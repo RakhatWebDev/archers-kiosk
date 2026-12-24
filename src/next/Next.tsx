@@ -28,6 +28,7 @@ import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Film } from './Film'
+import { useFreshBuild } from './fresh'
 import { Options } from './Options'
 import { Order } from './Order'
 import { Back } from './Page'
@@ -42,6 +43,7 @@ import { stars } from './sets'
 import { TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
+const FILMS_ONLY_MS = 1600 // ?roliki, in the preview: the films in a row, one drink between them for this long, for looking them over
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
@@ -168,12 +170,14 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   }, [look, pid])
   useEffect(() => {
     if (resting || film) return
+    const only = demo && new URLSearchParams(location.search).has('roliki')
     const t = setTimeout(() => {
-      if (look.id === 'steklo' && !reduced() && turns(look).at(-1)?.id === pid) setFilm(true)
+      if (look.id === 'steklo' && !reduced() && (only || turns(look).at(-1)?.id === pid)) setFilm(true)
       else next()
-    }, PARADE_MS)
+    }, only ? FILMS_ONLY_MS : PARADE_MS)
     return () => clearTimeout(t)
-  }, [resting, film, look, pid, next])
+  }, [demo, resting, film, look, pid, next])
+  useFreshBuild(!resting)
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
