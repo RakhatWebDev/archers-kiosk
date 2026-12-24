@@ -224,3 +224,21 @@ test('the fifth visit brings a gift: the barista reads it on the ticket, the gue
   await expect(page.locator('.nx-gift')).toContainText('Это ваш пятый визит')
   await expect(page.getByText('Визит 5 из 5')).toBeVisible()
 })
+
+test('an order of three weeks ago is found by its sign and its drink', async ({ page }) => {
+  await page.evaluate(() => {
+    const now = Date.parse('2026-12-22T07:00:00.000Z'), pids = ['cappuccino', 'latte', 'espresso', 'americano']
+    localStorage.setItem('ak.visits.v3', JSON.stringify(Array.from({ length: 24 }, (_, i) => {
+      const at = now - (i + 1) * 86_400_000
+      return { id: `v${i}`, day: new Date(at).toISOString().slice(0, 10), at, sign: 'deer', no: i + 1, here: true, step: 1, cups: [{ pid: i === 20 ? 'raf' : pids[i % 4], size: 0, mods: [], qty: 1 }] }
+    })))
+  })
+  await btn(page, 'Заказать').click()
+  await btn(page, /Уже были у нас/).click()
+  await btn(page, 'Олень').click()
+  await expect(page.locator('.nx-found li')).toHaveCount(6)
+  await page.locator('.nx-had').getByRole('button', { name: 'Раф', exact: true }).click()
+  await expect(page.locator('.nx-found li')).toHaveCount(1)
+  await page.locator('.nx-found button').click()
+  await expect(page.locator('.nx-lines')).toContainText('Раф')
+})

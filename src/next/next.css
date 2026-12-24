@@ -250,6 +250,8 @@
 .nx-signs.picked button { flex: none; width: 104px; min-height: 112px; font-size: 14px; gap: 8px; animation: none; grid-auto-flow: row; opacity: .62; }
 .nx-signs.picked .nx-mini { width: 60px; height: 60px; box-shadow: 0 0 0 3px #FFFDF9; }
 .nx-signs.picked [aria-pressed="true"] { opacity: 1; order: -1; }
+/* the drinks of the older orders; one picked, they stand over its orders */
+.nx-had { margin: 0 0 20px; } .nx-found + .nx-had { margin-top: 26px; } .nx-had h2 { margin: 0 0 12px; font-size: 21px; } .nx-had div { display: flex; flex-wrap: wrap; gap: 8px; } .nx-had button { min-height: 52px; padding: 0 20px; border-radius: 99px; background: var(--card); font-weight: 600; font-size: 17px; } .nx-had [aria-pressed="true"] { background: var(--ink); color: var(--cream); }
 .nx-found { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5px; }
 .nx-found button { width: 100%; padding: 0 22px 0 0; background: var(--card); display: flex; align-items: center; gap: 20px; animation: nx-rise .4s var(--out); }
 .nx-pile { display: flex; } .nx-pile .nx-dot { width: 116px; height: 104px; } .nx-pile .nx-dot + .nx-dot { margin-left: -40px; }

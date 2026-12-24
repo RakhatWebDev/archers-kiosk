@@ -6,7 +6,7 @@ import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
 import { OWN, stars } from './sets'
 import { STANDS, standOf } from './stand'
-import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, gifted, nextStep, remember, trail, visits, type Visit } from './signs'
+import { GOLD, KEEP_DAYS, KEEP_MAX, SERIES, SIGNS, VISITS_KEY, bySign, draw, gifted, nextStep, remember, trail, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
 const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'horse', no: 1, here: true, step: 1, cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, x: string) => void (store[k] = x) })
 })
 
-test('a visit is found by its sign, newest first, for a week', () => {
+test('a visit is found by its sign, newest first, for KEEP_DAYS', () => {
   remember(v({ id: 'old', at: NOW - (KEEP_DAYS + 1) * DAY }), NOW)
   remember(v({ id: 'a' }), NOW)
   remember(v({ id: 'b', at: NOW - 1000 }), NOW)
@@ -29,6 +29,32 @@ test('a new visit replaces the one the guest was recognised by', () => {
   remember(first, NOW)
   remember(v({ id: 'b', sign: 'sun', at: NOW }), NOW, first)
   expect(visits(NOW).map((x) => x.id)).toEqual(['b'])
+})
+
+test('a guest who comes once a week gets to the fifth visit', () => {
+  let from: Visit | null = null
+  for (let i = 0; i < SERIES; i++) {
+    const now = NOW + i * 7 * DAY + i * 3_600_000, day = new Date(now).toISOString().slice(0, 10) // an hour later every week
+    from = from && visits(now).find((x) => x.id === from!.id) || null
+    const next = v({ id: `w${i}`, day, at: now, step: nextStep(from, day) })
+    remember(next, now, from)
+    from = next
+  }
+  expect(from!.step).toBe(SERIES)
+})
+
+test('no room for all: guests who came once go first, and what is kept leaves room for the outbox', () => {
+  const past = Array.from({ length: 4 }, () => ({ pid: 'lem-raspberry', sign: 'chariot' }))
+  const cups = [0, 1].map(() => ({ pid: 'lem-raspberry', size: 0, mods: ['oat', 'vanilla'], qty: 1 }))
+  store[VISITS_KEY] = JSON.stringify(Array.from({ length: KEEP_MAX }, (_, i) => v({ id: `${i}`.padStart(36, '0'), at: NOW - (i + 1) * 1000, step: i % 3 ? 1 : 4, cups, past })))
+  const oldest = visits(NOW).at(-1)!
+  expect(oldest.step).toBe(4)
+  remember(v({ id: 'new', at: NOW }), NOW)
+  const kept = visits(NOW)
+  expect(kept).toHaveLength(KEEP_MAX)
+  expect(kept[0].id).toBe('new')
+  expect(kept.some((x) => x.id === oldest.id)).toBe(true)
+  expect(store[VISITS_KEY].length).toBeLessThan(2_000_000)
 })
 
 test('storage is a trust boundary: broken visits are dropped, blocked storage still works', () => {

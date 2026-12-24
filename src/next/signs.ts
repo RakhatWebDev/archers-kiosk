@@ -36,9 +36,9 @@ export const signById = (id: string): Sign => (id === GOLD.id ? GOLD : SIGNS.fin
 
 // ---------- visits ----------
 export const VISITS_KEY = 'ak.visits.v3'
-export const KEEP_DAYS = 7
+export const KEEP_DAYS = 30 // from the guest's last visit: one who comes once a week gets to the fifth
 export const SERIES = 5
-const KEEP_MAX = 1500 // about 200 orders a day for a week
+export const KEEP_MAX = 4000 // 130 orders a day for a month, about 1.3 million characters: the outbox of orders needs its room in the same storage
 
 export type Past = { pid: string; sign: string }
 type Cup = Pick<CartLine, 'pid' | 'size' | 'mods' | 'qty'>
@@ -67,7 +67,9 @@ export function visits(now: number): Visit[] {
   return all.filter((v) => v.at >= from).sort((a, b) => b.at - a.at)
 }
 function save(next: Visit[]) {
-  mem = next.slice(0, KEEP_MAX)
+  // no room for all: the oldest guests who came once go first, a series that has begun goes last
+  const lost = new Set(next.length > KEEP_MAX ? [...next.filter((v) => v.step > 1), ...next.filter((v) => v.step <= 1)].slice(KEEP_MAX) : [])
+  mem = lost.size ? next.filter((v) => !lost.has(v)) : next
   try {
     localStorage.setItem(VISITS_KEY, JSON.stringify(mem))
     broken = false
