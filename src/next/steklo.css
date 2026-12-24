@@ -109,7 +109,8 @@
   .look-steklo .nx-more .nx-pic { width: calc(100% - 10px); height: 86px; } .look-steklo .nx-more small { padding-left: 14px; } .look-steklo .nx-ticket { padding-top: 18px; }
 }
 @media (orientation: landscape) and (min-width: 900px) {
-  .nx-film video { height: 100%; max-width: 75dvh; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+  /* the cup at the end of a film stands above the button (92px high, 5% from the bottom), as on the upright iPad */
+  .nx-film video { height: calc(103% - 106px); width: auto; max-width: none; aspect-ratio: 3 / 4; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   .look-steklo .nx-stage { width: 100%; } .look-steklo .nx-opts { left: 50%; padding-right: 28px; } .look-steklo .nx-mods { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } .look-steklo .nx-mods button { padding: 7px 8px; font-size: 15.5px; } .look-steklo .nx-mods small { font-size: 14px; } .look-steklo.is-drink .nx-namebox { left: 2%; right: 52%; } .look-steklo:not(.is-drink) .nx-spot { top: 21%; bottom: 27%; } .look-steklo.is-drink .nx-spot { left: 26%; top: 230px; bottom: 17%; }
   .look-steklo .nx-intro { left: 50%; right: auto; bottom: 5%; width: 420px; margin-left: -210px; } .look-steklo .nx-page > header { height: 128px; } .look-steklo .nx-band span { height: 98px; }
 }
