@@ -3,7 +3,7 @@
 // battery) it says so at once and the drinks go on without it.
 import { useEffect, useRef, useState } from 'react'
 
-const FILMS = ['s-lukom', 'risunok-na-penke'] // public/rolik; 3 to 4, muted, about 12 s, 5 MB at most
+const FILMS = ['s-lukom', 'risunok-na-penke', 'sozvezdie'] // public/rolik; 3 to 4, muted, about 12 s, 5 MB at most
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
 const LATEST_MS = 20_000 // a film that hangs gives the splash back
