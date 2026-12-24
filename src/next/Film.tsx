@@ -7,6 +7,7 @@ const WINTER = [11, 0, 1].includes(new Date().getMonth()) // December to Februar
 const FILMS = ['s-lukom', 'shelkovyy-put', ...(WINTER ? ['pervyy-sneg'] : []), 'kazakhskiy-chay', 'krasnaya-strela', 'sozvezdie', 'risunok-na-penke', 'tochnost'] // public/rolik; 3 to 4, muted, 12 to 20 s, about 5 MB each
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long
+const ON_THE_MOVE = /shelkovyy-put/ // its caravan walks to the very end: a picture that stays would be a caravan that froze
 const LATEST_MS = 30_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
 const START_MS = 6000
 const STALL_MS = 3000
@@ -28,7 +29,7 @@ export function Film({ on, onEnd }: { on: boolean; onEnd: () => void }) {
     if (!on || !v) return
     let t = window.setTimeout(() => end.current(), START_MS), off = false, shown = false
     const over = (ms: number) => { if (off) return; clearTimeout(t); t = window.setTimeout(() => end.current(), ms) }
-    const last = () => over(STILL_MS), bad = () => over(0)
+    const last = () => over(ON_THE_MOVE.test(v.currentSrc) ? 0 : STILL_MS), bad = () => over(0)
     const plays = () => { shown = true; setSeen(true); over(LATEST_MS) }, waits = () => { if (shown && !v.ended) over(STALL_MS) }
     v.addEventListener('ended', last)
     v.addEventListener('error', bad)
