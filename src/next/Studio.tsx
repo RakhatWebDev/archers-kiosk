@@ -6,24 +6,32 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Product } from '../data'
 import { dye } from './palette'
-import { OWN } from './sets'
+import { OWN, hasSet } from './sets'
+import { poseOf, standOf } from './stand'
 
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
+const PLAIN = { low: 'plain', mid: 'plain-mid', high: 'plain-high' }
 const file = (name: string) => `${import.meta.env.BASE_URL}photos/set/${name}.webp`
 
-export function Studio({ on, stack, cupRef, children }: {
-  on: boolean; stack: readonly { p: Product; n: number }[]; cupRef: RefObject<HTMLDivElement | null>; children: ReactNode
+export function Studio({ on, shelf, cupRef, children }: {
+  on: boolean; shelf: readonly { p: Product; at: number; kind: string }[]; cupRef: RefObject<HTMLDivElement | null>; children: ReactNode
 }) {
+  const now = shelf.find((s) => s.kind.startsWith('now'))?.p, { tall, sink } = now ? standOf(now) : { tall: 1, sink: 0 }
   const spot = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = spot.current, w = world.current, all = el?.parentElement
     if (!el || !w || !all) return
     const put = () => {
-      const u = el.offsetHeight, x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + u, W = all.offsetWidth, H = all.offsetHeight
+      // On a drink's own screen (--most) a cup takes the height its picture has and leaves the podium in sight under it, and
+      // it never grows past --most of the screen: the drinks are of one size, whatever room their options leave.
+      const most = parseFloat(getComputedStyle(el).getPropertyValue('--most')), h = el.offsetHeight, W = all.offsetWidth, H = all.offsetHeight
+      const over = most ? tall - sink : 1, whole = over + (most ? sink + 0.23 : 0), u = Math.min(h / whole, (most || 1) * H)
+      const x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + (h - u * whole) / 2 + u * over
       if (!u) return
       w.style.transform = `translate(${x}px,${y}px) scale(${u / UNIT})`
+      w.style.setProperty('--beside', `${(W / u) * UNIT}px`) // the drinks beside this one stand a screen away (Stage.tsx)
       w.style.setProperty('--far', `${(W / 2 / u) * UNIT + 400}px`) // past the edge of the screen, for the cups that come and go
       // a small cup on a wide screen: the set alone grows, so its edge never shows
       w.style.setProperty('--wide', String(Math.max(1, x / HALF / u, (W - x) / HALF / u, y / UP / u, (H - y) / DOWN / u)))
@@ -33,19 +41,19 @@ export function Studio({ on, stack, cupRef, children }: {
     ro.observe(el)
     ro.observe(all)
     return () => ro.disconnect()
-  }, [on])
+  }, [on, tall, sink])
   // the next set is ready before its turn
-  useEffect(() => { if (on) for (const id of OWN) for (const k of ['', '-near']) new Image().src = file(id + k) }, [on])
+  useEffect(() => { if (on) for (const f of [...OWN.flatMap((id) => [id, `${id}-near`]), ...Object.values(PLAIN)]) new Image().src = file(f) }, [on])
   if (!on) return <div ref={cupRef} className="nx-cupbox">{children}</div>
   return (
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
-        {stack.map(({ p, n }) => (
-          <div key={n} className="nx-set" style={dye('steklo', p)}>
-            {OWN.includes(p.id) && !p.photo
+        {shelf.map(({ p, at, kind }) => (
+          <div key={p.id} data-at={at} className={`nx-set ${kind}`} style={dye('steklo', p)}>
+            {hasSet(p)
               ? <><img src={file(p.id)} alt="" draggable={false} /><img src={file(`${p.id}-near`)} alt="" draggable={false} className="near" /></>
-              : <i style={{ backgroundImage: `url(${file('plain')})` }} />}
+              : <i style={{ backgroundImage: `url(${file(PLAIN[poseOf(p)])})` }} />}
           </div>
         ))}
         <div ref={cupRef} className="nx-cupbox">{children}</div>

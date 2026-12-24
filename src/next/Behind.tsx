@@ -53,6 +53,11 @@ export const Ring = ({ sticker = false }: { sticker?: boolean }) => (
   </svg>
 )
 
+/** For the gift of the fifth visit: paper in the kiosk's own colours, once. */
+export const Confetti = () => (
+  <span className="nx-confetti" aria-hidden="true">{Array.from({ length: 22 }, (_, i) => <i key={i} style={{ '--a': `${(i * 137) % 360}deg`, '--d': `${90 + ((i * 53) % 110)}px`, '--w': `${(i * 29) % 160}ms`, background: ['#E4492F', '#F2B24A', '#fff', '#8FB65A', '#F1C3CE'][i % 5] } as CSSProperties} />)}</span>
+)
+
 /** The hearts and sparks of the shop's stories, around the sticker. */
 export const Sparks = () => (
   <div className="nx-sparks" aria-hidden="true">
@@ -93,14 +98,22 @@ export function Band({ of }: { of?: readonly Product[] }) {
   return <div className="nx-band" style={of?.[0] ? dye(look, of[0]) : dyeAt(look, look === 'sloi' ? 0 : 3)} aria-hidden="true">{look === 'sloi' ? <Layers /> : <Herd />}</div>
 }
 
+export const Present = () => (
+  <svg className="nx-present" viewBox="0 0 48 48" aria-hidden="true">
+    <path className="box" d="M8 22h32v18a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3z" /><path className="tie" d="M21 22h6v21h-6z" />
+    <g><path className="box" d="M7 13h34a2 2 0 0 1 2 2v7H5v-7a2 2 0 0 1 2-2z" /><path className="tie" d="M21 13h6v9h-6z" /><path className="bow" d="M24 12c-3-7-11-9-12-5s6 5 12 5c6 0 13-1 12-5s-9-2-12 5z" /></g>
+  </svg>
+)
+
 /** The guest's visits in a row, today's one last: patches, layers in a glass, signs on the rock, or the cups themselves:
  *  on the guest's own shelf, in a lamp, on a sticker, in a window. */
-export function Trail({ of, all }: { of: readonly { pid: string; sign: string }[]; all: number }) {
+export function Trail({ of, all, gift }: { of: readonly { pid: string; sign: string }[]; all: number; gift: boolean }) {
   const look = useLook().id
   return Array.from({ length: all }, (_, i) => {
     const v = of[i], p = v && PRODUCTS.find((q) => q.id === v.pid)
     return (
       <i key={i} className={v ? 'on' : ''} style={dyeAt(look, i)}>
+        {!v && gift && i === all - 1 && <Present />}
         {v && (look === 'kurak' ? <Block cat={PRODUCTS[(i * 7) % PRODUCTS.length].cat} /> : look === 'tamgaly' ? <SignArt sign={SIGNS.find((s) => s.id === v.sign) ?? signById(v.sign)} /> : look === 'sloi' ? null : p && <Cut p={p} small />)}
       </i>
     )

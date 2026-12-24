@@ -5,7 +5,8 @@ import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
 import { OWN, stars } from './sets'
-import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, nextStep, remember, trail, visits, type Visit } from './signs'
+import { STANDS, standOf } from './stand'
+import { GOLD, KEEP_DAYS, SERIES, SIGNS, VISITS_KEY, bySign, draw, gifted, nextStep, remember, trail, visits, type Visit } from './signs'
 
 const DAY = 86_400_000, NOW = Date.UTC(2026, 11, 23, 7)
 const v = (o: Partial<Visit> = {}): Visit => ({ id: 'a', day: '2026-12-22', at: NOW - DAY, sign: 'horse', no: 1, here: true, step: 1, cups: [{ pid: 'raf', size: 0, mods: [], qty: 1 }], ...o })
@@ -45,6 +46,22 @@ test('the series grows once a day and starts over after the fifth visit', () => 
   expect(nextStep(v({ step: 2 }), '2026-12-23')).toBe(3)
   expect(nextStep(v({ step: 2 }), '2026-12-22')).toBe(2)
   expect(nextStep(v({ step: SERIES }), '2026-12-23')).toBe(1)
+})
+
+test('the fifth visit brings a gift once: not to the second order of that day, not to any other visit', () => {
+  const day = '2026-12-23'
+  expect(gifted(v({ step: 4 }), nextStep(v({ step: 4 }), day), day)).toBe(true)
+  expect(gifted(v({ step: 5, day }), nextStep(v({ step: 5, day }), day), day)).toBe(false)
+  for (const from of [null, v({ step: 3 }), v({ step: 5 })]) expect(gifted(from, nextStep(from, day), day)).toBe(false)
+})
+
+test('every cut-out has its place on the podium, and no cup is higher than its box', () => {
+  expect(Object.keys(STANDS).sort()).toEqual(Object.keys(CUTS).sort())
+  for (const p of PRODUCTS) {
+    const s = standOf(p)
+    expect(s.tall - s.sink, p.id).toBeLessThanOrEqual(1)
+    expect(Math.abs(s.x), p.id).toBeLessThan(0.25)
+  }
 })
 
 test('a sign is never the last one, prefers signs nobody has today, and the fifth is gold', () => {

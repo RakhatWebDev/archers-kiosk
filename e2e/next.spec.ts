@@ -139,7 +139,7 @@ test('the cup never covers the name, in any size', async ({ page }) => {
   for (const size of ['30 мл', '60 мл']) {
     await page.getByRole('button', { name: size, exact: true }).click()
     await page.waitForTimeout(900)
-    const [name, cup] = await page.evaluate(() => ['.nx-namebox', '.nx-cup:not(.out) .nx-cut'].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((b) => [b.top, b.bottom]))
+    const [name, cup] = await page.evaluate(() => ['.nx-namebox', '.nx-cup.now .nx-cut'].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((b) => [b.top, b.bottom]))
     expect(cup[0], size).toBeGreaterThanOrEqual(name[1])
   }
 })
@@ -166,11 +166,61 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
   await page.route('**/rolik/*.mp4', (r) => r.abort())
   await page.goto('/?next#/dev-kiosk')
-  const cup = () => page.locator('.nx-cup:not(.out) .nx-cut').getAttribute('src')
+  const cup = () => page.locator('.nx-cup.now .nx-cut').getAttribute('src')
   const seen: (string | null)[] = []
   await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
   expect(seen[3]).toBe(seen[0])                            // three drinks, then the first again: no gap where the film would be
   await expect(page.locator('.nx-film.on')).toHaveCount(0)
   await btn(page, 'Заказать').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()
+})
+
+test('a drink goes with the finger, the next one beside it, and neither is ever on stage twice', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
+  await expect(page.locator('.nx-cup.side')).toHaveCount(2)
+  await expect(page.locator('.nx-cup.out')).toHaveCount(0)
+  const settled = () => page.evaluate(() => Promise.all(document.querySelector('.nx-scene')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
+  await settled()
+  const cups = () => page.evaluate(() => [...document.querySelectorAll('.nx-cup')].map((c) => { const r = c.getBoundingClientRect(); return { id: /cut\/(.*)\.webp/.exec(c.querySelector('img')!.src)![1], x: Math.round(r.left + r.width / 2) } }).sort((a, b) => a.x - b.x))
+  const w = page.viewportSize()!.width, [, now, next] = await cups(), box = (await page.locator('.nx-stage').boundingBox())!, x = now.x + 60, y = box.y + box.height * 0.35
+  expect(now.id).toBe('espresso')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 108, y, { steps: 6 })          // the first 8 px are a finger's tremble
+  const held = await cups()
+  expect(Math.abs(held.find((c) => c.id === 'espresso')!.x - (now.x - 100))).toBeLessThanOrEqual(2)
+  expect(Math.abs(held.find((c) => c.id === next.id)!.x - (next.x - 100))).toBeLessThanOrEqual(2)
+  await page.mouse.move(x - w * 0.3, y, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', new RegExp(`/${next.id}\\.webp`))
+  await settled()
+  const after = await cups()
+  expect(after.filter((c) => c.x > 0 && c.x < w).map((c) => c.id)).toEqual([next.id])
+  expect(new Set(after.map((c) => c.id)).size).toBe(after.length)
+
+  await page.mouse.move(x, y)                              // too little and slowly: it comes back
+  await page.mouse.down()
+  await page.mouse.move(x - 40, y, { steps: 3 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await settled()
+  await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', new RegExp(`/${next.id}\\.webp`))
+})
+
+test('the fifth visit brings a gift: the barista reads it on the ticket, the guest after the hold', async ({ page }) => {
+  test.slow()
+  await btn(page, 'Заказать').click()
+  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
+  await page.locator('.nx-tray').click()
+  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-give')).toHaveCount(0)
+  await accepted(page)
+  await expect(page.getByText('На пятый визит сюрприз')).toBeVisible()
+  await btn(page, 'Пятый визит').click()                   // the preview's own shortcut
+  await expect(page.locator('.nx-give')).toContainText('Подарок гостю')
+  expect((await accepted(page))).toBe('Золотой всадник')
+  await expect(page.locator('.nx-gift')).toContainText('Это ваш пятый визит')
+  await expect(page.getByText('Визит 5 из 5')).toBeVisible()
 })

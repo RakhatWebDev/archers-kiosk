@@ -1,6 +1,7 @@
 // A drink's own screen, under its stage: size, milk, syrup and extras, all open at once. Nothing hides behind a button.
 import { GROUPS, MODS, UI, fill, modById, tenge, toggleMod, type Lang, type Product } from '../data'
-import type { CSSProperties } from 'react'
+import { Fragment, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { reduced } from '../fx/loop'
 import { modColor } from './palette'
 import { TX } from './texts'
 
@@ -14,9 +15,20 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
 }) {
   const groups = (p.mods ?? []).filter((g) => MODS.some((m) => m.group === g && !m.off))
   const swatch = (e: HTMLElement) => e.querySelector<HTMLElement>('i') ?? e
+  // another drink has other options: the pane grows or shrinks to them, it does not jump
+  const pane = useRef<HTMLDivElement>(null), was = useRef(0)
+  useLayoutEffect(() => {
+    const el = pane.current!, old = was.current, now = el.offsetHeight
+    el.scrollTop = 0
+    el.closest<HTMLElement>('.nx')!.style.setProperty('--opt', `${el.parentElement!.offsetHeight}px`) // the stage starts for its new place at once (Next.tsx)
+    if (!old || Math.abs(old - now) < 2 || reduced()) return
+    const a = el.animate([{ height: `${old}px` }, { height: `${now}px` }], { duration: 420, easing: 'cubic-bezier(.22, .8, .24, 1)' })
+    return () => a.cancel()
+  }, [p.id])
+  useLayoutEffect(() => { was.current = pane.current!.offsetHeight })
   return (
     <>
-      <div className="nx-optbody">
+      <div ref={pane} className="nx-optbody"><Fragment key={p.id}>
         <p className="nx-desc" role="status"><span className="sr-only">{p.name[lang]}. </span>{p.desc[lang]}</p>
         {p.sizes.length > 1 ? (
           <div className="nx-sizes" style={{ '--n': p.sizes.length, '--at': size } as CSSProperties}>
@@ -43,7 +55,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
             </div>
           </div>
         ))}
-      </div>
+      </Fragment></div>
       <button type="button" className="nx-btn nx-add" disabled={left <= 0} onClick={onAdd}>
         {left <= 0 ? UI[p.off ? 'soldOut' : 'noMore'][lang] : <><span>{(edit ? UI.save : TX.add)[lang]}</span><b key={price}>{tenge(price)}</b></>}
       </button>

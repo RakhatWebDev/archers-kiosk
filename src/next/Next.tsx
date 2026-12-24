@@ -37,10 +37,10 @@ import { Motifs } from './Quilt'
 import { Recall } from './Recall'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
-import { draw, nextStep, remember, signById, trail, type Visit } from './signs'
+import { GOLD, SERIES, SIGNS, draw, gifted, nextStep, remember, signById, trail, type Visit } from './signs'
 import { Stage } from './Stage'
 import { stars } from './sets'
-import { TX } from './texts'
+import { GIFT, TX } from './texts'
 
 const PARADE_MS = 4600 // a drink's turn on the splash
 const IDLE_MS = 60_000
@@ -74,7 +74,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
   const [from, setFrom] = useState<Visit | null>(null) // the visit the guest was recognised by
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
-  const [sign, setSign] = useState<{ id: string; step: number } | null>(null) // drawn with the first «Заказать», kept through «Изменить заказ»
+  const [sign, setSign] = useState<{ id: string; step: number; gift: boolean } | null>(null) // drawn with the first «Заказать», kept through «Изменить заказ»
   const [look, setLook] = useState<Look>(lookNow)
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
@@ -276,22 +276,26 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     setSize(0)
     setMods([])
   }, [])
+  const onSale = PRODUCTS.filter((q) => !q.off)
+  const beside = (d: 1 | -1) => (onSale.length > 1 ? onSale[(onSale.findIndex((y) => y.id === p.id) + d + onSale.length) % onSale.length] : null)
   const swipe = (d: 1 | -1) => {
-    if (editing) return
-    const on = PRODUCTS.filter((q) => !q.off)
-    if (!on.length) return
-    show(on[(on.findIndex((y) => y.id === p.id) + d + on.length) % on.length], d)
+    const q = beside(d)
+    if (q) show(q, d)
   }
   // the stage takes what the drink's options leave of the screen
   useLayoutEffect(() => {
     const el = opts.current
     if (!el) return
-    const ro = new ResizeObserver(() => root.current?.style.setProperty('--opt', `${el.offsetHeight}px`))
+    // the pane on its way to another height (Options.tsx): the stage goes straight to where it ends
+    const ro = new ResizeObserver(() => {
+      const pane = el.firstElementChild as HTMLElement
+      if (!pane.getAnimations().some((a) => a.playState === 'running')) root.current?.style.setProperty('--opt', `${el.offsetHeight}px`)
+    })
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
   const tray = () => root.current?.querySelector<HTMLElement>('.nx-tray')
-  const cupNow = () => cup.current?.querySelector<HTMLElement>('.nx-cup:not(.out)')
+  const cupNow = () => cup.current?.querySelector<HTMLElement>('.nx-cup.now')
   const cartNow = useRef(lines)
   useEffect(() => void (cartNow.current = lines))
   const onPick = useCallback((q: Product) => { show(q); go('drink') }, [show, go])
@@ -346,11 +350,23 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
     const e = snapshot({ id: uuid(), name: who.name, here: who.here, note: who.note, lines, no: orderNo.current })
     if (!sign) {
       const now = serverNow(), today = bizDay(now), step = nextStep(from, today)
-      setSign({ id: draw(now, today, step, from), step })
+      setSign({ id: draw(now, today, step, from), step, gift: !!GIFT && gifted(from, step, today) })
     }
     record(e)
     setEntry(e)
     setFailed(false)
+    go('show')
+  }
+  /** The demo's own: the fifth visit at once, with this order and four visits before it. */
+  function fifth() {
+    const day = 86_400_000, now = serverNow(), pid = lines[0].pid
+    const past = ['iced-latte', 'raf', 'lem-raspberry', pid].map((id, i) => ({ pid: id, sign: SIGNS[i * 3].id }))
+    const before: Visit = { id: uuid(), day: bizDay(now - day), at: now - day, sign: past[3].sign, step: SERIES - 1, no: 0, here: who.here ?? true, cups: [{ pid, size: 0, mods: [], qty: 1 }], past }
+    const e = snapshot({ id: uuid(), name: who.name, here: before.here, note: who.note, lines, no: nextKioskNo(bizDay(now)) })
+    setFrom(before)
+    setSign({ id: GOLD.id, step: SERIES, gift: !!GIFT })
+    record(e)
+    setEntry(e)
     go('show')
   }
   function baristaAccepts() {
@@ -401,7 +417,7 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
-        <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
+        <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         {look.id === 'steklo' && <Film on={film && !resting} onEnd={next} />}
         <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
@@ -451,9 +467,9 @@ export default function Next({ onTomorrow }: { onTomorrow?: () => void }) {
             onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
         )}
         {(phase === 'show' || phase === 'done') && entry && sign && (
-          <Shot lang={lang} entry={entry} sign={signById(sign.id)} step={sign.step} trail={trail(from, sign.step, { pid: lines[0]?.pid ?? p.id, sign: sign.id })} accepted={phase === 'done'} failed={failed}
+          <Shot key={entry.id} lang={lang} entry={entry} sign={signById(sign.id)} step={sign.step} trail={trail(from, sign.step, { pid: lines[0]?.pid ?? p.id, sign: sign.id })} gift={sign.gift} accepted={phase === 'done'} failed={failed}
             onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')}
-            onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })} />
+            onTomorrow={onTomorrow && (() => { onTomorrow(); reset('new_order') })} onFifth={onTomorrow && fifth} />
         )}
       </div>
       {ask && idle === null && (

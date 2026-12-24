@@ -87,6 +87,10 @@ export function nextStep(from: Visit | null, today: string): number {
   return from.step >= SERIES ? 1 : from.step + 1
 }
 
+/** The surprise of the fifth visit (texts.ts, GIFT). Once: the same guest's second order that day is the fifth visit still,
+ *  and brings no second gift. */
+export const gifted = (from: Visit | null, step: number, today: string) => step === SERIES && from?.day !== today
+
 /** The series with this visit in it. A visit from before the kiosk kept them is told by its sign and first drink alone. */
 export function trail(from: Visit | null, step: number, now: Past): Past[] {
   const old = from && step > 1 ? from.past ?? Array.from({ length: from.step }, () => ({ pid: from.cups[0].pid, sign: from.sign })) : []

@@ -6,23 +6,24 @@ import { UI, fill, tenge, type Lang } from '../data'
 import type { Entry } from '../orders'
 import { HOLD_ACCEPT_MS } from '../orderFlow'
 import { reduced } from '../fx/loop'
-import { Sparks, Trail } from './Behind'
+import { Confetti, Present, Sparks, Trail } from './Behind'
 import { useLook } from './looks'
 import { SignArt } from './Cut'
 import { foam } from './foam'
 import { Back } from './Page'
 import { Rider } from './Rider'
 import { GOLD, SERIES, type Past, type Sign } from './signs'
-import { TX } from './texts'
+import { GIFT, TX } from './texts'
 
 const AIM_MS = 1350 // the rider comes in and draws
 const FLIGHT_MS = 240
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
-export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccept, onEdit, onNew, onClose, onTomorrow }: {
-  lang: Lang; entry: Entry; sign: Sign; step: number; trail: readonly Past[]; accepted: boolean; failed: boolean
+export function Shot({ lang, entry, sign, step, trail, gift, accepted, failed, onAccept, onEdit, onNew, onClose, onTomorrow, onFifth }: {
+  lang: Lang; entry: Entry; sign: Sign; step: number; trail: readonly Past[]; gift: boolean; accepted: boolean; failed: boolean
   onAccept: () => void; onEdit: () => void; onNew: () => void; onClose: () => void
-  onTomorrow?: () => void // the demo's own button
+  onTomorrow?: () => void // the demo's own buttons
+  onFifth?: () => void
 }) {
   const look = useLook().id
   const root = useRef<HTMLElement>(null)
@@ -64,12 +65,13 @@ export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccep
     tm.current = window.setTimeout(() => { setHolding(false); onAccept() }, HOLD_ACCEPT_MS)
   }
 
-  const rows = entry.lines.reduce((n, l) => n + (l.mods.length ? 2 : 1), entry.note ? 1 : 0)
+  const rows = entry.lines.reduce((n, l) => n + (l.mods.length ? 2 : 1), (entry.note ? 1 : 0) + (gift ? 2 : 0))
   return (
     <section ref={root} className={`nx-show at-${act} ${drawn ? 'drawn' : ''} ${accepted ? 'ok' : ''}`} style={{ '--many': Math.min(4, Math.max(0, rows - 2)) } as CSSProperties}>
       <header>
         {!accepted && <><Back label={UI.editOrder[lang]} onClick={onEdit} /><button type="button" className="nx-chip" onClick={onNew}>{UI.newOrder[lang]}</button></>}
         {accepted && onTomorrow && <button type="button" className="nx-chip nx-demo" onClick={onTomorrow}>Демо: наступило завтра</button>}
+        {accepted && onFifth && !gift && <button type="button" className="nx-chip nx-demo" onClick={onFifth}>Пятый визит</button>}
       </header>
       <div className="nx-side">
         <div ref={cup} className="nx-top">
@@ -86,8 +88,9 @@ export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccep
             <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M12 25l8 8 16-17" /></svg>
             <b className="nx-no">№ {entry.no}</b>
             <p>{UI.payAtBar[lang]}: {tenge(entry.total)}</p>
-            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}><Trail of={trail} all={SERIES} /><span>{fill(TX.visit[lang], { n: step })}</span></div>
-            <p>{(sign === GOLD ? TX.goldNote : TX.tomorrow)[lang]}</p>
+            {gift && GIFT && <div className="nx-gift"><Confetti /><Present /><p><span>{TX.surprise[lang]}</span><b>{GIFT.name[lang]}</b><small>{GIFT.how[lang]}</small></p></div>}
+            <div className="nx-series" role="img" aria-label={fill(TX.visit[lang], { n: step })}><Trail of={trail} all={SERIES} gift={!!GIFT} /><span>{fill(TX.visit[lang], { n: step })}{GIFT && step < SERIES && <small>{TX.soon[lang]}</small>}</span></div>
+            {!gift && <p>{(sign === GOLD ? TX.goldNote : TX.tomorrow)[lang]}</p>}
             <button type="button" className="nx-btn" onClick={onClose}>{UI.done[lang]}</button>
           </div>
         ) : (
@@ -95,6 +98,7 @@ export function Shot({ lang, entry, sign, step, trail, accepted, failed, onAccep
             <div className="nx-thead"><b className="nx-no">№ {entry.no}</b><span>{[entry.name, entry.here ? UI.here.ru : UI.togo.ru].filter(Boolean).join(', ')}</span></div>
             <ul>{entry.lines.map((l, i) => <li key={i}><b>{l.qty} ×</b> {l.name}{l.ml ? ` ${l.ml} мл` : ''}{l.mods.length > 0 && <small>{l.mods.join(', ')}</small>}</li>)}</ul>
             {entry.note && <p className="nx-note">{entry.note}</p>}
+            {gift && GIFT && <p className="nx-give"><Present /><span><b>{GIFT.barista}</b><small>Сомневаетесь? Спросите, что гость брал раньше. Ответ будет после приёма</small></span></p>}
             <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{tenge(entry.total)}</b></p>
             <button type="button" className={`nx-btn nx-main nx-hold ${holding ? 'is' : ''}`} style={{ '--hold': `${HOLD_ACCEPT_MS}ms` } as CSSProperties}
               onPointerDown={press} onPointerUp={end} onPointerCancel={end} onPointerLeave={end} onClick={(e) => e.detail === 0 && onAccept()}>

@@ -6,7 +6,16 @@ const l = (ru: string, kk: string, en: string): L => ({ ru, kk, en })
 /** Printed on the shop's own sign and cups, so it is never translated. */
 export const SLOGAN = 'Мергендік пен кофенің тоғысқан жері'
 
+/** The surprise of the fifth visit, in one place: what the guest reads and what the barista does. null: no gift. */
+export const GIFT: { name: L; how: L; barista: string } | null = {
+  name: l('Десерт в подарок', 'Десерт сыйға', 'A free dessert'),
+  how: l('Бариста даст его вместе с заказом', 'Бариста оны тапсырыспен бірге береді', 'The barista hands it over with your order'),
+  barista: 'Подарок гостю: десерт',
+}
+
 export const TX = {
+  surprise: l('Это ваш пятый визит', 'Бұл сіздің бесінші келуіңіз', 'This is your fifth visit'),
+  soon: l('На пятый визит сюрприз', 'Бесінші келуде тосынсый бар', 'A surprise on the fifth visit'),
   tasty: l('Очень вкусно!', 'Өте дәмді!', 'So good!'),
   thanks: l('Спасибо!', 'Рақмет!', 'Thank you!'),
   toSplash: l('На заставку', 'Басты экранға', 'To the start'), // the handle of the menu: a pull or a tap

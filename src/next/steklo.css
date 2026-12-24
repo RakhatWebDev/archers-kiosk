@@ -12,26 +12,38 @@
 .look-steklo :is(.nx-btn, .nx-chip, .nx-cta, .nx-tabs button, .nx-go, .nx-langs, .nx-langs button) { border-radius: 99px; }
 .look-steklo :is(.nx-way, .nx-namebtn, .nx-still, .nx-lines li, .nx-found button, .nx-ticket, .nx-signs button, .nx-more button) { border-radius: var(--r) !important; overflow: hidden; }
 
+@property --beside { syntax: "<length>"; inherits: true; initial-value: 1200px; }
+@property --c3 { syntax: "<color>"; inherits: true; initial-value: #2a0f0a; }
+.look-steklo.nx .nx-opts { transition: transform .6s var(--out), --c3 .45s; }
+.look-steklo .nx-optbody > * { animation: nx-fade .4s ease-out; }
+
 /* the world: its origin is the foot of the cup, one cup is 560px */
 .nx-spot { position: absolute; pointer-events: none; left: 50%; width: 2px; margin-left: -1px; top: 25%; bottom: 25%; }
 .nx-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
-.look-steklo .nx-stage { height: 100%; transition: none; } .look-steklo .nx-world { transition: transform .8s var(--out); }
+.look-steklo .nx-stage { height: 100%; transition: --c3 .45s; } .look-steklo .nx-world { transition: transform .6s cubic-bezier(.22, .8, .24, 1); }
 .nx-set { position: absolute; left: -980px; top: -1064px; width: 1960px; height: 2632px; transform: scale(var(--wide, 1)); transform-origin: 980px 1064px; background: var(--c); }
-.nx-set + .nx-set { animation: nx-fade .85s ease-in-out both; }
+.nx-set.now { z-index: 1; animation: nx-fade .85s ease-in-out; } .nx-set.still { animation: none; } .nx-set.side { z-index: 2; opacity: 0; } .nx-set:only-child, .nx-set:nth-last-child(2):first-child { animation: none; }
 .nx-set > * { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .nx-set i { background: 50% / 100% 100% var(--lit); background-blend-mode: multiply; }
 .nx-set .near { inset: auto; left: 420px; top: 364px; width: 1120px; height: 1047.2px; } /* the same picture, sharper, around the cup */
-.nx-world .nx-cupbox { left: -320px !important; top: -540px !important; bottom: auto !important; width: 640px !important; height: 560px; margin: 0 !important; } .look-steklo .nx-shadow { display: none; }
+.nx-world .nx-cupbox { z-index: 3; transition: --beside .6s cubic-bezier(.22, .8, .24, 1); left: -320px !important; top: -560px !important; bottom: auto !important; width: 640px !important; height: 560px; margin: 0 !important; }
+/* a cup stands by the middle of its foot (stand.ts), and its shadow goes with it: a dark touch under the foot, and the long one the sun throws */
+.look-steklo .nx-size { inset: auto -400px calc(var(--sink) * -560px); height: calc(var(--tall) * 560px); translate: calc(var(--x) * 560px) 0; }
+.look-steklo .nx-steam { width: 256px; margin-left: calc(-128px - var(--x) * 560px); }
+.look-steklo .nx-shadow { left: 50%; right: auto; bottom: 0; width: 0; height: 0; background: none; }
+.look-steklo .nx-shadow::after { content: ""; position: absolute; left: -392px; top: -420px; width: 1120px; height: 672px; transform: scale(var(--cast)); transform-origin: 392px 420px; background: url("/photos/set/plain-cast.webp") 0 / 100% 100%; } .look-steklo [data-pose="mid"] .nx-shadow::after { background-image: url("/photos/set/plain-mid-cast.webp"); } .look-steklo [data-pose="high"] .nx-shadow::after { background-image: url("/photos/set/plain-high-cast.webp"); } .look-steklo [data-pose="own"] .nx-shadow { display: none; }
+.look-steklo .nx-shadow::before { content: ""; position: absolute; width: calc(var(--foot) * 640px); height: calc(var(--foot) * var(--tilt) * 640px + 16px); transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(closest-side, rgb(20 4 6 / .62) 55%, rgb(20 4 6 / .3) 80%, transparent); }
 .look-steklo.is-splash .nx-size { animation: none; }
-.look-steklo .nx-cup { animation: nx-put .95s cubic-bezier(.2, .9, .3, 1) both; } .look-steklo .nx-cup.out { animation: nx-take .9s cubic-bezier(.5, 0, .8, .4) both; }
-@keyframes nx-put { from { transform: translate(calc(var(--dir) * var(--far, 1100px)), -70px) rotate(calc(var(--dir) * 14deg)); } 62% { transform: translate(calc(var(--dir) * -8px), -34px) rotate(calc(var(--dir) * -3deg)); } 84% { transform: translateY(3px) scale(1.015, .985); } }
-@keyframes nx-take { 48%, 100% { transform: translate(calc(var(--dir) * -var(--far, 1100px)), -60px) rotate(calc(var(--dir) * -14deg)); } }
+/* one drink pushes the other off the podium: both go the same way at the same pace, so they never meet */
+.look-steklo .nx-cup { animation: nx-put .95s cubic-bezier(.6, .02, .16, 1) both; } .look-steklo .nx-cup.out { animation: nx-take .95s cubic-bezier(.6, .02, .16, 1) both; } .look-steklo.is-drink .nx-cup { animation-duration: .75s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); } .look-steklo .nx-cup:is(.still, .side) { animation: none; }
+@keyframes nx-put { from { transform: translateX(calc(var(--dir) * var(--far, 1100px))) rotate(calc(var(--dir) * 9deg)); } }
+@keyframes nx-take { to { transform: translateX(calc(var(--dir) * -1 * var(--far, 1100px))) rotate(calc(var(--dir) * -9deg)); } }
 
 /* the splash: the picture, the sign and one button */
 .look-steklo.is-splash .nx-namebox { display: none; } .look-steklo .nx-namebox { z-index: 1; top: 104px !important; height: 76px !important; }
 .look-steklo.is-drink .nx-stage::after { content: ""; position: absolute; inset: 0 0 auto; height: 300px; pointer-events: none; background: linear-gradient(color-mix(in srgb, var(--c3) 62%, transparent), color-mix(in srgb, var(--c3) 40%, transparent) 55%, transparent); } /* the top of the picture is in shade, for the name */
 .look-steklo .nx-name { color: #fff !important; text-shadow: 0 2px 22px color-mix(in srgb, var(--c3) 60%, transparent); }
-.look-steklo:not(.is-drink) .nx-spot { top: 27%; bottom: 24%; } .look-steklo.is-drink .nx-spot { top: 206px; bottom: calc(var(--opt) + 34px); }
+.look-steklo:not(.is-drink) .nx-spot { top: 27%; bottom: 24%; } .look-steklo.is-drink .nx-spot { --most: .48; top: 206px; bottom: var(--opt); }
 .look-steklo .nx-intro { background: none; width: min(100% - 2 * var(--pad), 420px); margin-left: calc(min(100% - 2 * var(--pad), 420px) / -2); bottom: max(6%, env(safe-area-inset-bottom)); }
 .look-steklo .nx-cta { position: relative; overflow: hidden; min-height: 92px; font-size: 30px !important; background: rgb(255 255 255 / .8); color: var(--ink) !important; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 2px 0 #fff, inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -14px 22px -14px rgb(255 255 255 / .9), 0 18px 44px color-mix(in srgb, var(--c3) 45%, transparent); }
 .look-steklo .nx-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .85) 50%, transparent 60%); transform: translateX(-100%); animation: nx-glint 5.2s 1.6s ease-in-out infinite; }
@@ -48,13 +60,13 @@
 .look-steklo .nx-langs [aria-pressed="true"] { background: #fff; color: var(--ink); }
 .look-steklo .nx-opts { background: none; color: #fff; padding-top: 0; }
 .look-steklo .nx-optbody { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; margin-bottom: 12px; border-radius: calc(var(--r) + 14px); background: var(--glass); box-shadow: var(--rim); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); } /* one pane for all of them: one blur */
-.look-steklo .nx-optbody > * { margin-inline: 0; } .look-steklo .nx-desc { font-size: 20px; } .look-steklo .nx-one { font-size: 20px; } .look-steklo .nx-optbody h2 { font-size: 20px; margin-left: 6px; } .look-steklo .nx-optbody h2 small { opacity: .9; }
+.look-steklo .nx-optbody:not(:has(> :nth-child(2))) .nx-desc { padding: 6px 0; } .look-steklo .nx-optbody > * { margin-inline: 0; } .look-steklo .nx-desc { font-size: 20px; } .look-steklo .nx-one { font-size: 20px; } .look-steklo .nx-optbody h2 { font-size: 20px; margin-left: 6px; } .look-steklo .nx-optbody h2 small { opacity: .9; }
 .look-steklo :is(.nx-sizes, .nx-mods) { gap: 6px; } .look-steklo .nx-mods { background: none; box-shadow: none; } .look-steklo .nx-sizes { padding: 5px; border-radius: calc(var(--r) + 5px); background: color-mix(in srgb, var(--c3) 38%, transparent); box-shadow: inset 0 1px 6px rgb(0 0 0 / .22); }
 .look-steklo .nx-sizes i { display: none; } .look-steklo .nx-sizes button { min-height: 62px; font-size: 21px; border-radius: var(--r); transition: background-color .25s, color .25s; }
-.look-steklo .nx-mods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .look-steklo .nx-mods:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
-.look-steklo .nx-mods button { min-height: 62px; padding: 7px 12px; border-radius: var(--r); background: rgb(255 255 255 / .13); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), inset 0 0 0 1px rgb(255 255 255 / .1); display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; justify-items: start; align-content: center; text-align: left; font-size: 18px; transition: background-color .25s, color .25s; }
-.look-steklo .nx-mods i { grid-row: 1 / 3; align-self: center; width: 34px; height: 34px; margin: 0; border-radius: 50%; transform: none; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .55), inset 5px 6px 8px rgb(255 255 255 / .45); } .look-steklo .nx-mods span { align-self: end; } .look-steklo .nx-mods small { align-self: start; font-size: 16px; opacity: .92; } .look-steklo .nx-mods button > span:last-of-type:not(:has(+ small)) { grid-row: 1 / 3; }
-.look-steklo :is(.nx-sizes, .nx-mods) [aria-pressed="true"] { background: #fff; color: var(--ink); animation: none; } .look-steklo .nx-mods [aria-pressed="true"] i { transform: none; box-shadow: 0 0 0 2.5px var(--go); } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 12px; top: 6px; transform: rotate(45deg); }
+.look-steklo .nx-mods { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } /* a group is one row, so the cup keeps its place */
+.look-steklo .nx-mods button { min-height: 62px; padding: 8px 10px; border-radius: var(--r); background: rgb(255 255 255 / .13); box-shadow: inset 0 1px 0 rgb(255 255 255 / .3), inset 0 0 0 1px rgb(255 255 255 / .1); display: grid; grid-template-columns: auto 1fr; gap: 5px 8px; justify-items: start; align-content: center; text-align: left; font-size: 16.5px; transition: background-color .25s, color .25s; }
+.look-steklo .nx-mods i { grid-area: 1 / 1; align-self: center; width: 28px; height: 28px; margin: 0; border-radius: 50%; transform: none; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .55), inset 5px 6px 8px rgb(255 255 255 / .45); } .look-steklo .nx-mods span { grid-area: 2 / 1 / 3 / 3; } .look-steklo .nx-mods small { grid-area: 1 / 2; align-self: center; font-size: 16px; opacity: .92; }
+.look-steklo :is(.nx-sizes, .nx-mods) [aria-pressed="true"] { background: #fff; color: var(--ink); animation: none; } .look-steklo .nx-mods [aria-pressed="true"] i { transform: none; box-shadow: 0 0 0 2.5px var(--go); } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 9px; top: 4px; transform: rotate(45deg); }
 .look-steklo :is(.nx-add, .nx-main) { background: linear-gradient(#E4492F, #C92C17); color: #fff !important; box-shadow: inset 0 1px 0 rgb(255 255 255 / .5), inset 0 -10px 18px -10px rgb(255 190 160 / .55), 0 14px 30px color-mix(in srgb, var(--c3) 40%, transparent); } .look-steklo .nx-add { padding: 0 34px; }
 
 /* the menu: the studio stays behind its head; a drink on a small set of its own */
@@ -79,15 +91,17 @@
 .look-steklo .nx-signs { gap: 10px; } .look-steklo .nx-signs button { background: var(--card); color: var(--ink); animation-name: nx-rise; } .look-steklo .nx-signs .nx-mini { box-shadow: none; } .look-steklo .nx-found { gap: 10px; } .look-steklo .nx-pile .nx-dot { margin: 8px; border-radius: 17px; }
 
 /* the ticket: the empty studio, and the rider of the rocks */
-.look-steklo .nx-show { color: #fff; background: url("/photos/set/wall.webp") 60% 100% / cover, var(--c); background-blend-mode: multiply; } .look-steklo .nx-rider { color: #fff; } .look-steklo :is(.nx-arrow) { background: #fff; } .look-steklo .nx-arrow::after { border-color: #fff; }
+.look-steklo .nx-show { color: #fff; background: url("/photos/set/wall.webp") 60% 100% / cover, color-mix(in oklab, var(--lit) 68%, var(--c3)); background-blend-mode: multiply; } .look-steklo .nx-rider { color: #fff; } .look-steklo :is(.nx-arrow) { background: #fff; } .look-steklo .nx-arrow::after { border-color: #fff; }
 .look-steklo .nx-ticket { padding-top: 26px; } .look-steklo .nx-ticket::before { display: none; } .look-steklo .nx-note { border-radius: 14px; } .look-steklo .nx-day > svg { border-radius: 50%; }
 .look-steklo .nx-series { gap: 6px; } .look-steklo .nx-series i { border-radius: 16px; overflow: hidden; } .look-steklo .nx-series .on { background: var(--set) 50% / cover, var(--lit); background-blend-mode: multiply; animation-name: nx-pop !important; }
 
+@media (min-width: 640px) and (orientation: portrait) { .nx.look-steklo .nx-show.ok { --d: min(38vw, 19dvh); } }
 @media (max-width: 639.98px) {
-  .look-steklo { --r: 16px; } .look-steklo .nx-namebox { top: 72px !important; height: 42px !important; } .look-steklo.is-drink .nx-stage::after { height: 190px; } .look-steklo:not(.is-drink) .nx-spot { top: 25%; bottom: 27%; } .look-steklo.is-drink .nx-spot { top: 118px !important; bottom: calc(var(--opt) + 18px); }
+  .look-steklo .nx-optbody:not(:has(.nx-mods)) .nx-desc { display: block; font-size: 15px; padding: 2px 0; }
+  .look-steklo { --r: 16px; } .look-steklo .nx-namebox { top: 72px !important; height: 42px !important; } .look-steklo.is-drink .nx-stage::after { height: 190px; } .look-steklo:not(.is-drink) .nx-spot { top: 25%; bottom: 27%; } .look-steklo.is-drink .nx-spot { top: 118px !important; bottom: var(--opt); }
   .nx-film video { height: 86%; }
   .look-steklo .nx-cta { min-height: 70px; font-size: 23px !important; } .look-steklo .nx-opts { max-height: 58dvh; } .look-steklo .nx-optbody { gap: 9px; } .look-steklo .nx-optbody h2 { font-size: 16px; }
-  .look-steklo .nx-sizes button { min-height: 46px; font-size: 17px; } .look-steklo .nx-optbody { padding: 10px; } .look-steklo :is(.nx-sizes, .nx-mods) { gap: 5px; } .look-steklo .nx-sizes { padding: 4px; } .look-steklo .nx-mods { grid-template-columns: repeat(2, minmax(0, 1fr)); } .look-steklo .nx-mods button { min-height: 50px; padding: 5px 9px; font-size: 14.5px; gap: 0 8px; } .look-steklo .nx-mods small { font-size: 13px; } .look-steklo .nx-mods i { width: 24px; height: 24px; } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
+  .look-steklo .nx-sizes button { min-height: 46px; font-size: 17px; } .look-steklo .nx-optbody { padding: 10px; } .look-steklo :is(.nx-sizes, .nx-mods) { gap: 5px; } .look-steklo .nx-sizes { padding: 4px; } .look-steklo .nx-mods { display: flex; flex-wrap: nowrap; margin: 0 -10px; padding: 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; } .look-steklo .nx-mods button { flex: 1 0 auto; min-height: 46px; padding: 4px 12px 4px 9px; font-size: 14.5px; gap: 0 8px; } .look-steklo .nx-mods i { grid-area: 1 / 1 / 3 / 2; width: 24px; height: 24px; } .look-steklo .nx-mods :is(span, small) { white-space: nowrap; grid-column: 2; } .look-steklo .nx-mods span { grid-row: 1; align-self: end; } .look-steklo .nx-mods small { grid-row: 2; align-self: start; font-size: 13px; } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; }
   .look-steklo .nx-sheet { border-radius: 24px 24px 0 0; } .look-steklo .nx-grid { gap: 8px; } .look-steklo .nx-tile { border-radius: 20px; } .look-steklo .nx-pic { height: 148px; margin: 5px 5px 9px; border-radius: 16px; } .look-steklo .nx-tname { padding-left: 14px; font-size: 16px; } .look-steklo .nx-tprice { padding: 3px 48px 14px 14px; } .look-steklo .nx-plus { right: 8px; bottom: 9px; width: 46px; height: 46px; } .look-steklo .nx-badge { left: 11px; top: 11px; }
   .look-steklo.is-menu .nx-head { gap: 8px; } .look-steklo.is-menu .nx-head .nx-chip { padding: 0 12px; font-size: 14px; }
   .look-steklo .nx-page > header { height: 92px; padding-top: 14px; } .look-steklo .nx-band { padding: 0 8px 8px 130px; } .look-steklo .nx-band span { flex-basis: 62px; height: 66px; } .look-steklo .nx-lines .nx-dot { width: 84px; height: 84px; border-radius: 13px; } .look-steklo .nx-step { margin-right: 6px; } .look-steklo .nx-step button { height: 44px; min-height: 44px; }
@@ -95,6 +109,6 @@
 }
 @media (orientation: landscape) and (min-width: 900px) {
   .nx-film video { height: 100%; max-width: 75dvh; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
-  .look-steklo .nx-stage { width: 100%; } .look-steklo .nx-opts { left: 50%; padding-right: 28px; } .look-steklo .nx-mods button { padding: 7px 8px; column-gap: 8px; font-size: 16px; } .look-steklo .nx-mods small { font-size: 14px; } .look-steklo .nx-mods i { width: 26px; height: 26px; } .look-steklo .nx-mods [aria-pressed="true"] i::after { left: 9px; top: 4px; } .look-steklo.is-drink .nx-namebox { left: 2%; right: 52%; } .look-steklo:not(.is-drink) .nx-spot { top: 21%; bottom: 27%; } .look-steklo.is-drink .nx-spot { left: 26%; top: 230px; bottom: 17%; }
+  .look-steklo .nx-stage { width: 100%; } .look-steklo .nx-opts { left: 50%; padding-right: 28px; } .look-steklo .nx-mods { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); } .look-steklo .nx-mods button { padding: 7px 8px; font-size: 15.5px; } .look-steklo .nx-mods small { font-size: 14px; } .look-steklo.is-drink .nx-namebox { left: 2%; right: 52%; } .look-steklo:not(.is-drink) .nx-spot { top: 21%; bottom: 27%; } .look-steklo.is-drink .nx-spot { left: 26%; top: 230px; bottom: 17%; }
   .look-steklo .nx-intro { left: 50%; right: auto; bottom: 5%; width: 420px; margin-left: -210px; } .look-steklo .nx-page > header { height: 128px; } .look-steklo .nx-band span { height: 98px; }
 }
