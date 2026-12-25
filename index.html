@@ -18,7 +18,7 @@
     <link rel="preload" href="/src/next/art/onest-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       /* seen only when the app has not started in ten seconds: no internet at the very first start, or a build without the address of its database */
-      #late { box-sizing: border-box; min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; font: 24px/1.35 system-ui, sans-serif; color: #2B1B1E; animation: late 0s 10s both; }
+      #late { box-sizing: border-box; min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; font: 24px/1.35 system-ui, sans-serif; color: #2B1B1E; animation: late 0s both; animation-delay: 10s !important; } /* or the rule for less motion (src/index.css) leaves no delay */
       #late.again { animation: none; }
       #late small { margin-top: 28px; font-size: 17px; opacity: .75; }
       @keyframes late { from { visibility: hidden; } }
