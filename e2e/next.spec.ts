@@ -483,6 +483,18 @@ test('the barista finds an order its guest closed, and takes it', async ({ page 
   await expect(page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true })).toHaveCount(0)
 })
 
+test('every drink stands whole in the round pictures of the barista\'s screen', async ({ page }) => {
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Позиции', exact: true }).click()
+  await expect(page.locator('.cr-good .nx-cut').first()).toBeVisible()
+  const out = await page.locator('.cr-good').evaluateAll((rows) => rows.flatMap((row) => {
+    const dot = row.querySelector('.nx-dot')?.getBoundingClientRect(), cup = row.querySelector('.nx-cut')?.getBoundingClientRect()
+    if (!dot || !cup) return []
+    return cup.left < dot.left || cup.right > dot.right || cup.top < dot.top || cup.bottom > dot.bottom ? [row.querySelector('b')!.textContent] : []
+  }))
+  expect(out).toEqual([])
+})
+
 test('a tap on the logo opens the menu like the rest of the splash, never the PIN', async ({ page }) => {
   await page.locator('.nx-logo img').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()

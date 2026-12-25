@@ -17,12 +17,13 @@ import { contents, dayOf, waiting } from './day'
 import { useLook } from './looks'
 import { dye } from './palette'
 import { ShiftTab } from './ShiftTab'
+import { standing } from './stand'
 
 const THUMBS = 3
 
 const Thumb = ({ p }: { p: Product }) => {
   const look = useLook().id
-  return <span className="nx-dot" style={dye(look, p)} aria-hidden="true"><Cut p={p} small /></span>
+  return <span className="nx-dot" style={{ ...dye(look, p), ...standing(p) }} aria-hidden="true"><Cut p={p} small /></span>
 }
 
 /** «Принять» on an order nobody accepted: the same path as the barista's hold, at the total the guest was shown. */
