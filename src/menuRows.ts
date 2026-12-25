@@ -2,7 +2,7 @@
 // A cache or a database from before the menu editor has no archived, photo or ticket_name, and no hours settings:
 // read as «not archived», «bundled photo», «the default barista name» and «always open».
 import { serverNow, type Art, type CatId, type GroupId, type L, type Menu, type Product } from './data'
-import { ruleFromRow, validateRule, type DiscountRow } from './discount'
+import { ruleFromRow, validateRule, type DiscountRow, type Rule } from './discount'
 import { overrideActive, validateHours, type Hours, type Override } from './hours'
 import { splashOf, type Splash } from './splash'
 
@@ -43,6 +43,11 @@ function hoursOf(v: unknown): Hours | null {
   return validateHours(v).ok ? (v as Hours) : null
 }
 
+/** The shop_discount setting, or null: none, or a rule the kiosk cannot read (full prices, never a thrown menu). */
+function shopOf(v: unknown): Rule | null {
+  return validateRule(v).ok && typeof (v as Rule).on === 'boolean' ? (v as Rule) : null
+}
+
 /** The override setting, or null when it is not one (the schedule decides). */
 function overrideOf(v: unknown): Override {
   const o = v as { kind?: unknown; until?: unknown } | null
@@ -55,16 +60,19 @@ function overrideOf(v: unknown): Override {
  * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`. That is a
  * snapshot of the read: whatever keeps a copy for later (the kiosk) asks oldPause, which has no end, and asks the
  * override and the schedule themselves (isOpen at that moment), so a «Закрыть сейчас» lifts itself on time offline too.
+ * shop: «Скидка на все напитки», also on every drink of the menu; canShop: the DB has the setting, so the admin can save one.
  * canSplash: the DB has the splash setting, so the admin can save one. ownMax: how many films and photos of his own the
  * owner may put on it; 0: a DB that does not take them yet.
  */
 export function rowsToMenu(rows: MenuRows, at = serverNow()): {
   menu: Menu; paused: boolean; oldPause: boolean; canDiscount: boolean; hours: Hours | null; override: Override
-  splash: Splash | null; canSplash: boolean; ownMax: number
+  shop: Rule | null; canShop: boolean; splash: Splash | null; canSplash: boolean; ownMax: number
 } {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
   if (![categories, products, groups, modifiers, settings].every(Array.isArray)) throw new Error('menu: bad rows')
+  const setting = (key: string) => settings.find((s) => s.key === key)
+  const shop = shopOf(setting('shop_discount')?.value)
   const groupIds = bySort(groups).map((g) => g.id)
   const kept = bySort(live(products)).filter((p) => live(p.product_sizes).length).map((p): Product => {
     const d = discounts.find((x) => x?.product_id === p.id)
@@ -84,9 +92,9 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
       off: !p.available,
       // a rule the kiosk cannot read is dropped, never thrown: the drink is sold at its full price
       ...(disc && validateRule(disc).ok ? { disc } : {}),
+      ...(shop ? { shop } : {}),
     }
   })
-  const setting = (key: string) => settings.find((s) => s.key === key)
   const pause = setting('kiosk_paused')
   // The seed always has all three: an empty answer is a request without a kiosk session, never a real menu.
   if (!categories.length || !kept.length || !pause) throw new Error('menu: empty')
@@ -104,6 +112,8 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
     canDiscount: rows.discounts != null,
     hours: hoursOf(setting('hours')?.value),
     override,
+    shop,
+    canShop: !!setting('shop_discount'),
     splash: splashOf(setting('splash')?.value),
     canSplash: !!setting('splash'),
     ownMax: Number(setting('splash_own')?.value ?? 0),

@@ -18,6 +18,8 @@
 .nx button:not(:disabled):active { filter: brightness(.94); }
 .nx button:disabled { opacity: 1; }
 .nx small { font-weight: 400; }
+.nx-sale { margin: 4px 0 16px; padding: 13px 20px; border-radius: 18px; background: var(--go); color: #fff; font-weight: 600; font-size: 20px; text-align: center; text-wrap: balance; }
+.nx :is(.nx-add, .nx-pay) b s { margin: 0 .5em 0 0; }
 .nx s { opacity: .6; margin-left: .45em; font-weight: 400; font-size: .78em; }
 .nx-motifs { position: absolute; width: 0; height: 0; }
 :is(.nq0, .nq1, .nq2, .nq3) { stroke-width: .02; } /* no hairline between two patches of one cloth */
@@ -267,7 +269,7 @@
 .nx-thead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 20px; color: var(--soft); }
 .nx-no { font: var(--fw) 44px/1.1 var(--face); letter-spacing: var(--track); color: var(--ink); }
 .nx-ticket ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; list-style: none; margin: 0; padding: 16px 0; display: grid; gap: 8px; font-size: 20px; }
-.nx-ticket li b { font-weight: 600; } .nx-ticket li small { display: block; padding-left: 1.7em; font-size: 17px; color: var(--soft); }
+.nx-ticket li b { font-weight: 600; } .nx-ticket li small { display: block; padding-left: 1.7em; font-size: 17px; color: var(--soft); } .nx-ticket li .nx-cut-price { font-weight: 600; color: #A3161D; }
 .nx-note { margin: 0 0 14px; padding: 10px 14px; background: #F3ECE2; font-size: 17px; }
 .nx-pay { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 18px; font-size: 18px; color: var(--soft); } .nx-pay b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
 .nx-hold { position: relative; overflow: hidden; touch-action: none; }

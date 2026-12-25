@@ -82,7 +82,7 @@ export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase
     db.from('products').select(cols.products),
     db.from('modifier_groups').select('id, name, max_select, sort'),
     db.from('modifiers').select(cols.modifiers),
-    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own']),
+    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount']),
     db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
   let rs = await read(SELECTS)

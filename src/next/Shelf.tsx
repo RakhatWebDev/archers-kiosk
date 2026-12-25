@@ -1,7 +1,7 @@
 // The menu: every drink in one list by category, on the whole screen. A tap opens the drink, «+» puts its first size
 // straight into the order.
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
-import { CATS, PRODUCTS, UI, pctAt, serverNow, sizePrice, tenge, type CatId, type Lang, type Product } from '../data'
+import { CATS, PRODUCTS, UI, fill, pctNow, shopPct, sizePrice, tenge, type CatId, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
 import { dye } from './palette'
 import { Behind } from './Behind'
@@ -42,7 +42,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
     el.scrollTo({ top: s.offsetTop - 6, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }
 
-  const now = serverNow()
+  const all = shopPct()
   let nth = 0
   return (
     <>
@@ -53,6 +53,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
         ))}
       </div>
       <div ref={scroller} className="nx-scroll" onScroll={spy}>
+        {all > 0 && <p className="nx-sale">{fill(TX.allOff[lang], { p: all })}</p>}
         {CATS.map((c) => {
           const items = PRODUCTS.filter((p) => p.cat === c.id)
           return items.length > 0 && (
@@ -60,7 +61,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
               <h2>{c.name[lang]}</h2>
               <div className="nx-grid">
                 {items.map((p) => {
-                  const pct = pctAt(p, now)
+                  const pct = pctNow(p)
                   return (
                     <div key={p.id} data-id={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ ...dye(look, p), ...standing(p), '--i': Math.min(nth++, 14) } as CSSProperties}>
                       <button type="button" className="nx-pick" disabled={p.off} onClick={() => onPick(p)}>

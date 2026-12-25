@@ -1,11 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
 import {
-  CATS, PRODUCTS, MODS, GROUPS, SEED, fill, addLine, editLine, MAX_QTY, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
+  CATS, PRODUCTS, MODS, GROUPS, SEED, fill, addLine, cheapen, editLine, endVisit, pctNow, shopPct, startVisit, MAX_QTY, cartSaving, cartSums, pctSignature, UI, cartTotal, listPrice, pctAt, serverNow, setClockOffset, sizePrice, stepLine, drinks, inventName, isQuick, lineOff, lineSize, modById, NAME_MAX, NOTE_MAX,
   productById, pruneCart, room, setMenu, ticketMod, ticketName, toggleMod, unitPrice, type CartLine,
 } from './data'
 import { typeChar } from './typeChar'
 
-afterEach(() => { setMenu(SEED); setClockOffset(0) })
+afterEach(() => { setMenu(SEED); setClockOffset(0); endVisit() })
 
 it('prices a 450 ml latte with oat milk and two syrups', () => {
   expect(unitPrice({ pid: 'latte', size: 1, mods: ['m-oat', 's-vanilla', 's-caramel'] })).toBe(1390 + 690 + 150 + 150)
@@ -195,6 +195,58 @@ it('a stop-listed drink shows no discount: full price and no saving', () => {
   const c = addLine([], 'latte', 0, [], 1, IN)
   expect(unitPrice(c[0])).toBe(1290)
   expect(cartSaving(c)).toBe(0)
+})
+
+// «Скидка на все напитки»: −20% every day from 20:00 till closing, beside latte's and raf's own
+const SHOP = { on: true, pct: 20, mode: 'schedule' as const, days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 300 }
+const at = (t: number) => setClockOffset(t - Date.now())
+function shopMenu(own: Record<string, number> = {}) {
+  setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, shop: SHOP, ...(own[p.id] ? { disc: { on: true, pct: own[p.id], mode: 'always' as const, days: [], from: 1200, to: 1320 } } : {}) })) })
+}
+
+it('the shop\'s discount is on every drink, and the larger of it and the drink\'s own holds', () => {
+  shopMenu({ latte: 30, raf: 15 })
+  expect(PRODUCTS.every((p) => pctAt(p, IN) >= 20)).toBe(true)
+  expect(['latte', 'raf', 'americano'].map((id) => pctAt(productById[id], IN))).toEqual([30, 20, 20])
+  expect(['latte', 'raf', 'americano'].map((id) => pctAt(productById[id], BEFORE))).toEqual([30, 15, 0])
+  expect(pctAt({ ...productById.latte, off: true }, IN)).toBe(0)
+})
+
+it('chosen at 19:59, it gets the discount of 20:00, and never a higher price', () => {
+  shopMenu({ raf: 30 })
+  at(BEFORE)
+  startVisit()
+  const c = addLine(addLine([], 'latte', 0, ['m-oat'], 2), 'raf', 0, [])
+  expect(cheapen(c)).toBe(c)   // nothing has changed yet: the same array
+  expect(cartTotal(c)).toBe(2 * (1290 + 690) + 970)
+  at(almaty(20, 1))
+  const now = cheapen(c)
+  expect(now[0]).toMatchObject({ key: c[0].key, pct: 20, base: 1290, qty: 2 })
+  expect(pctAt(productById.latte, now[0].at)).toBe(20)   // the moment the server will price it by
+  expect(now[1]).toBe(c[1])   // its own 30% is larger
+  expect(cartTotal(now)).toBe(2 * (1030 + 690) + 970)
+  expect(cheapen(now)).toBe(now)
+  expect(shopPct()).toBe(20)
+  at(almaty(29, 0))   // 05:00, the window is over
+  expect(cheapen(now)).toBe(now)
+})
+
+it('a guest who came while the discount was on keeps it to the end of the visit, the next one does not', () => {
+  setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, shop: { ...SHOP, to: 1320 } })) })
+  const came = almaty(21, 58), p = productById.latte
+  at(came)
+  startVisit()
+  at(almaty(22, 1))
+  expect([pctNow(p), sizePrice(p, 0), shopPct()]).toEqual([20, 1030, 20])
+  const c = addLine([], 'latte', 0, [])
+  expect(unitPrice(c[0])).toBe(1030)
+  expect(pctAt(p, c[0].at)).toBe(20)   // priced_at is of the visit's beginning, so the server says the same
+  expect(stepLine(c, c[0].key, 1)).toMatchObject([{ qty: 2, pct: 20 }])
+  expect(editLine(c, c[0].key, 1, [])).toMatchObject([{ size: 1, pct: 20 }])
+  endVisit()
+  expect([pctNow(p), sizePrice(p, 0), shopPct()]).toEqual([0, 1290, 0])
+  startVisit()
+  expect(unitPrice(addLine([], 'latte', 0, [])[0])).toBe(1290)
 })
 
 it('merges only lines with the same discount; a merge keeps the first line\'s moment', () => {

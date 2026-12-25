@@ -49,7 +49,7 @@ function Lines({ lines }: { lines: Entry['lines'] }) {
   return (
     <div className="nx-list">
       <ul ref={box} onScroll={look}>
-        {lines.map((l, i) => <li key={i}><b>{l.qty} ×</b> {l.name}{l.ml ? ` ${l.ml} мл` : ''}{l.mods.length > 0 && <small>{l.mods.join(', ')}</small>}</li>)}
+        {lines.map((l, i) => <li key={i}><b>{l.qty} ×</b> {l.name}{l.ml ? ` ${l.ml} мл` : ''}{l.mods.length > 0 && <small>{l.mods.join(', ')}</small>}{l.disc && <small className="nx-cut-price">{l.disc}</small>}</li>)}
       </ul>
       {below > 0 && <button type="button" onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8, behavior: 'smooth' })}>Ещё {below} ↓</button>}
     </div>
@@ -111,7 +111,7 @@ export function Shot({ lang, entry, drinks, accepted, failed, unsent, onAccept, 
           </div>
           <Lines lines={entry.lines} />
           {entry.note && <p className="nx-note">{entry.note}</p>}
-          <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{tenge(entry.total)}</b></p>
+          <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{entry.saving > 0 && <s>{tenge(entry.total + entry.saving)}</s>}{tenge(entry.total)}</b></p>
           {accepted ? <button type="button" className="nx-btn" lang={lang} onClick={onClose}>{TX.gotIt[lang]}</button> : <Hold onDone={onAccept} onTap={() => setTold((n) => n + 1)} />}
           {failed && !accepted && <p role="alert" lang={lang} className="nx-fail">{UI.saveFailed[lang]}</p>}
           {unsent > 0 && !accepted && <p className="nx-unsent">Не отправлено в отчёт: {unsent}</p>}

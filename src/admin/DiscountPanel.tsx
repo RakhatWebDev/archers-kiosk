@@ -1,12 +1,16 @@
 // The discount editor for one drink or many (a category, a selection): %, always or on a schedule in Almaty time,
 // live prices, the guest's card, and for many drinks a summary of what changes. Saving is one set_discount call.
+// The same editor makes «Скидка на все напитки» (shop): one rule beside the drinks' own, saved by set_shop_discount.
 import { useRef, useState } from 'react'
 import { tenge, type Product } from '../data'
 import {
-  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtTime, isActive, parsePct, runsPastMidnight,
-  parseTime, ruleStatus, validateRule, type Rule,
+  DAYS, TILL_CLOSING, almaty, cleanRule, defaultRule, defaultShopRule, describeRule, describeWhen, discounted, fmtTime, isActive, parsePct,
+  runsPastMidnight, parseTime, ruleStatus, tillClosing, validateRule, type Rule,
 } from '../discount'
+import { neverCloses, type Hours } from '../hours'
+import { neverOpenIn } from '../adminMath'
 import { Face, Tile } from '../next/Podium'
+import { OpenFrom, OpenTill } from './Times'
 import { nDat, nDrinks, nGen, nPrices, useModalKeys, type AskFn } from './ui'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
@@ -21,19 +25,22 @@ export function StatusChip({ rule, now }: { rule: Rule | null | undefined; now: 
 export type PanelProps = {
   products: Product[]
   kicker?: string
+  /** «Скидка на все напитки»: its rule, null = none yet, and the opening hours it is checked against. products: the whole menu. */
+  shop?: { rule: Rule | null; hours: Hours | null }
   now: number
   ask: AskFn
   onClose: () => void
-  /** Saves (rule null = delete) and resolves true when the server took it. */
+  /** Saves (rule null = delete; ids: whose, of the shop's all) and resolves true when the server took it. */
   onSave: (ids: string[], rule: Rule | null, text: string) => Promise<boolean>
 }
 
-export default function DiscountPanel({ products, kicker, now, ask, onClose, onSave }: PanelProps) {
-  const one = products.length === 1 ? products[0] : null
-  const first = products.find((p) => p.disc)?.disc
-  const allSame = products.every((p) => key(p.disc) === key(first))
-  const base = (one ? first : allSame ? first : undefined) ?? defaultRule()
-  const existing = !!(one && one.disc)
+export default function DiscountPanel({ products, kicker, shop, now, ask, onClose, onSave }: PanelProps) {
+  const one = !shop && products.length === 1 ? products[0] : null
+  const saved = (p: Product) => (shop ? shop.rule ?? undefined : p.disc)
+  const first = shop ? shop.rule ?? undefined : products.find((p) => p.disc)?.disc
+  const allSame = products.every((p) => key(saved(p)) === key(first))
+  const base = (one ? first : allSame ? first : undefined) ?? (shop ? defaultShopRule() : defaultRule())
+  const existing = !!(shop ? shop.rule : one?.disc)
   // the switch starts where the other fields do: from the shared rule (one drink, or several with the same rule)
   const [on, setOn] = useState(base === first && first ? first.on : true)
   const [pct, setPct] = useState(String(base.pct))
@@ -53,8 +60,8 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
   const pctErr = p.ok || (!tried && pct.trim() === '') ? '' : p.ok ? '' : p.error
   const sched = mode === 'schedule'
   const ids = products.map((x) => x.id)
-  const many = products.length > 1
-  const name = one ? one.name.ru : nGen(products.length)
+  const many = !one
+  const name = shop ? 'Скидка на все напитки' : one ? one.name.ru : nGen(products.length)
 
   async function save() {
     setTried(true)
@@ -65,10 +72,10 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
       text: `${products[0].name.ru}: ${tenge(ex)} → ${tenge(discounted(ex, rule.pct))}${many ? ` (и ещё ${nDrinks(products.length - 1)})` : ''}. Сохранить?`,
       yes: 'Сохранить',
     }))) return
-    const changed = products.filter((x) => key(x.disc) !== key(rule)).map((x) => x.id)
+    const changed = products.filter((x) => key(saved(x)) !== key(rule)).map((x) => x.id)
     if (!changed.length) return onClose()
     setBusy(true)
-    const ok = await onSave(changed, rule, `${many ? `Скидка для ${name}` : name}: ${ruleText(rule)}`)
+    const ok = await onSave(changed, rule, `${many && !shop ? `Скидка для ${name}` : name}: ${ruleText(rule)}`)
     setBusy(false)
     if (ok) onClose()
   }
@@ -78,11 +85,18 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
     setBusy(false)
     if (ok) onClose()
   }
+  /** An end the new start has reached goes to «закрытия»: 20:00–19:00 would be a discount for 23 hours. */
+  const pickFrom = (hm: string) => {
+    const end = parseTime(to) ?? 0
+    setFrom(hm)
+    if (end > TILL_CLOSING && end <= (parseTime(hm) ?? 0)) setTo(fmtTime(TILL_CLOSING))
+  }
   const toggleDay = (d: number) => setDays((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d].sort()))
 
   const a = almaty(now)
   const st = rule && ruleStatus(rule, now)
-  const replaced = many ? products.filter((x) => x.disc && key(x.disc) !== key(rule)) : []
+  const own = products.filter((x) => x.disc?.on)
+  const replaced = many && !shop ? products.filter((x) => x.disc && key(x.disc) !== key(rule)) : []
   const offToday = products.filter((x) => x.off)
   const ex = products[0].sizes[0].price
   const exact = p.ok ? (ex * (100 - p.value)) / 100 : null
@@ -96,8 +110,8 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
         <div className="a-p-head">
           {one && <Face p={one} />}
           <div>
-            <p className="a-p-kicker">{one ? 'Скидка' : (kicker ?? 'Скидка для выбранных')}</p>
-            <h2 id="a-panel-title">{one ? one.name.ru : nDrinks(products.length)}</h2>
+            <p className="a-p-kicker">{one || shop ? 'Скидка' : (kicker ?? 'Скидка для выбранных')}</p>
+            <h2 id="a-panel-title">{shop ? 'На все напитки' : one ? one.name.ru : nDrinks(products.length)}</h2>
           </div>
           <button type="button" className="a-close" onClick={onClose} aria-label="Закрыть">×</button>
         </div>
@@ -107,7 +121,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
               <span className="a-track"><span className="a-knob" /></span>
               <span className="a-lbl">{on ? 'Скидка включена' : 'Скидка выключена'}</span>
             </button>
-            <p className="a-hint">Выключенная скидка не удаляется: её можно включить одним нажатием, в том числе из списка.</p>
+            <p className="a-hint">Выключенная скидка не удаляется: её можно включить одним нажатием, {shop ? 'в том числе вверху «Меню»' : 'в том числе из списка'}.</p>
           </div>
 
           <div className="a-p-sec">
@@ -172,14 +186,20 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
                 </div>
                 <p className="a-err" role="alert">{v.errors.days ?? ''}</p>
                 <div className="a-time-row">
-                  <label>С<input type="time" step={300} value={from} onChange={(e) => setFrom(e.target.value)} aria-invalid={v.errors.time ? true : undefined} aria-label="С (время Алматы)" /></label>
+                  <label>С<OpenFrom value={from} label="С (время Алматы)" bad={!!v.errors.time} says="a-time-err" onPick={pickFrom} /></label>
                   <span className="a-dash">—</span>
-                  <label>До<input type="time" step={300} value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={v.errors.time ? true : undefined} aria-label="До (время Алматы)" /></label>
+                  <label>До<OpenTill value={to} from={from} closing label="До (время Алматы)" bad={!!v.errors.time} says="a-time-err" onPick={setTo} /></label>
                   <span className="a-tz">время Алматы</span>
                 </div>
-                <p className="a-err" role="alert">{v.errors.time ?? ''}</p>
+                <p className="a-err" id="a-time-err" role="alert">{v.errors.time ?? ''}</p>
                 {!v.errors.time && runsPastMidnight(draft) && (
                   <p className="a-hint">Через полночь: начинается в выбранный день в {from} и идёт до {to} следующего дня.</p>
+                )}
+                {shop && rule && tillClosing(rule) && neverCloses(shop.hours, now) && (
+                  <p className="a-hint">Киоск сейчас работает круглосуточно, поэтому скидка закончится в 05:00.</p>
+                )}
+                {shop && rule && neverOpenIn(rule, shop.hours, now) && (
+                  <p className="a-err" role="alert">В эти часы киоск закрыт, гости скидку не увидят. Проверьте время или режим работы в «Настройках».</p>
                 )}
               </div>
             )}
@@ -221,7 +241,11 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
             <div className="a-p-sec">
               <div className="a-summary">
                 <p className="a-s-main">{rule ? ruleText(rule) : 'Исправьте поля выше'}</p>
-                <p>Для {nGen(products.length)} ({nPrices(nSizes)}): {products.map((x) => x.name.ru).join(', ')}.</p>
+                <p>Для {nGen(products.length)} ({nPrices(nSizes)}){shop ? '.' : <>: {products.map((x) => x.name.ru).join(', ')}.</>}</p>
+                {shop && <p>Новые напитки попадут под неё сами.</p>}
+                {shop && own.length > 0 && (
+                  <p><b>Своя скидка есть у {nGen(own.length)}:</b> {own.map((x) => `${x.name.ru} −${x.disc!.pct}%`).join(', ')}. Скидки не складываются: гость получит ту, что больше.</p>
+                )}
                 {replaced.length > 0 && (
                   <p><b>Заменит текущую скидку:</b> {replaced.map((x) => `${x.name.ru} (${ruleText(x.disc!)})`).join('; ')}.</p>
                 )}
@@ -237,7 +261,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
           <span className="a-grow" />
           <button type="button" className="a-btn a-btn-ghost a-cancel" onClick={onClose}>Отмена</button>
           <button type="button" className="a-btn a-btn-primary" disabled={!rule || busy} onClick={save}>
-            {many ? `Применить к ${nDat(products.length)}` : 'Сохранить'}
+            {many && !shop ? `Применить к ${nDat(products.length)}` : 'Сохранить'}
           </button>
         </div>
       </aside>

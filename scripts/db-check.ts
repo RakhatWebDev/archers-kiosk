@@ -108,7 +108,7 @@ check('env has project url and anon key', async () => {
 const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, splash_own: 20, unpaid_expire_min: 15 }
 // The owner's own settings have no launch value: the first check notes them, the checks that touch them put back
 // what they found, and the last check compares with the first.
-const OWNER_KEYS = ['hours', 'hours_override', 'splash', 'telegram_chat_id']
+const OWNER_KEYS = ['hours', 'hours_override', 'shop_discount', 'splash', 'telegram_chat_id']
 let ownerAtStart: string | undefined
 async function readSettings(): Promise<Record<string, unknown>> {
   const { data, error } = await service().from('settings').select('key, value').order('key')
@@ -551,7 +551,7 @@ writeCheck('kiosk event', async () => {
 
 // --- Discounts (20261208000000_discounts.sql): run by the owner after applying the migration ---
 // The SQL half of the rule against the same vectors as src/discount.test.ts. Latte's discount is changed for the
-// run and put back as it was in a finally block.
+// run and put back as it was in a finally block; «Скидка на все напитки» is off meanwhile, or it would answer for latte's.
 
 const V = JSON.parse(readFileSync(new URL('../src/discount.vectors.json', import.meta.url), 'utf8')) as {
   discounted: [number, number, number][]
@@ -565,9 +565,12 @@ async function withLatteDiscount(fn: Fn): Promise<void> {
     .select('enabled, pct, mode, days, from_min, to_min').eq('product_id', 'latte').maybeSingle()
   if (error) throw new Error(`read latte discount: ${error.message}`)
   const before = data && { on: data.enabled, pct: data.pct, mode: data.mode, days: data.days, from: data.from_min, to: data.to_min }
+  const shop = (await readSettings()).shop_discount
   try {
+    await call(await as('admin'), 'set_shop_discount', { p_rule: null })
     await fn()
   } finally {
+    await call(await as('admin'), 'set_shop_discount', { p_rule: shop })
     await call(await as('admin'), 'set_discount', { p_product_ids: ['latte'], p_rule: before })
   }
 }
@@ -613,6 +616,19 @@ writeCheck('discount: set_discount validates, logs admin_events, and only for th
     .eq('ref', 'product:latte').gte('at', since).order('id')
   if (error) throw new Error(`admin_events: ${error.message}`)
   expectEq(data?.at(-1), { kind: 'discount', ref: 'product:latte', before: null, after: rule }, 'admin_events row')
+}))
+
+writeCheck('discount: the shop\'s holds for a drink without its own, the larger of two wins, and only the admin sets it', () => withLatteDiscount(async () => {
+  const kiosk = await as('testkiosk')
+  const latteNow = () => call(kiosk, 'discount_pct', { p_product: 'latte', p_at: new Date().toISOString() })
+  await setLatte(null)
+  await call(await as('admin'), 'set_shop_discount', { p_rule: ALWAYS_20 })
+  expectEq(await latteNow(), 20, 'the shop\'s alone')
+  await setLatte({ ...ALWAYS_20, pct: 30 })
+  expectEq(await latteNow(), 30, 'the drink\'s own is larger')
+  await expectError((await as('admin')).rpc('set_shop_discount', { p_rule: { ...ALWAYS_20, pct: 0 } }), 'invalid_input: pct')
+  await expectError(kiosk.rpc('set_shop_discount', { p_rule: null }), '42501')
+  await expectError((await as('anon')).rpc('set_shop_discount', { p_rule: null }))
 }))
 
 orderCheck('discount: old lines pay full price, priced_at lines the discount of their moment', () => withLatteDiscount(async () => {
