@@ -1,5 +1,5 @@
 // The barista's screen of the new kiosk, behind the held logo (Logo.tsx) and the PIN: the day's orders, the drinks (how
-// many were sold, and a switch for what has run out) and the opening hours (Shift.tsx). The PIN, the tabs and the writes
+// many were sold, and a switch for what has run out) and the opening hours (ShiftTab.tsx). The PIN, the tabs and the writes
 // are the working kiosk's (../Staff.tsx); what the tabs show is laid out anew. Always Russian.
 import './crew.css'
 import { useState, type CSSProperties } from 'react'
@@ -16,7 +16,7 @@ import { Cut } from './Cut'
 import { contents, dayOf, waiting } from './day'
 import { useLook } from './looks'
 import { dye } from './palette'
-import { ShiftTab } from './Shift'
+import { ShiftTab } from './ShiftTab'
 
 const THUMBS = 3
 

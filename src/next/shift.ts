@@ -1,4 +1,4 @@
-// The moment behind the barista's «Режим работы» (Shift.tsx): is the kiosk open, until when, what comes next by itself, and
+// The moment behind the barista's «Режим работы» (ShiftTab.tsx): is the kiosk open, until when, what comes next by itself, and
 // which buttons make sense now. The rules are ../hours.ts's; here they become what a person at the counter asks for: close
 // earlier, close later, open again.
 import { almaty, bizDay } from '../discount'
