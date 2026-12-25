@@ -79,4 +79,9 @@ describe('what is wrong with the photo', () => {
     expect(flaws({ x: 900, y: 600, w: 1100, h: 2400 }, photo, make(20, 20, (x) => (x > 9 ? 0.5 : x > 6 ? 1 : 0)))).toEqual(['rough'])
     expect(flaws({ x: 500, y: 600, w: 2000, h: 1000 }, photo, sharp)).toEqual(['wide'])
   })
+  it('one the owner cut out before may touch every side; only its size and its shape are looked at', () => {
+    expect(flaws({ x: 0, y: 0, w: 1100, h: 2400 }, null, null)).toEqual([])
+    expect(flaws({ x: 0, y: 0, w: 300, h: 500 }, null, null)).toEqual(['small'])
+    expect(flaws({ x: 0, y: 0, w: 2000, h: 1000 }, null, null)).toEqual(['wide'])
+  })
 })

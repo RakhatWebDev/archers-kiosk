@@ -142,7 +142,9 @@
 .adm .a-mform { display: block; padding: 6px 20px 18px; background: var(--a-well); box-shadow: inset 0 0 0 6px var(--color-sheet); } .adm .a-mform input { background: var(--color-sheet); } .adm .a-mform form { display: grid; grid-template-columns: minmax(0, 3fr) minmax(130px, 1fr); gap: 0 14px; }
 .adm .a-mform-names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 10px; } .adm .a-mform-names .a-err { grid-column: 1 / -1; }
 .adm .a-mform-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 14px; } .adm .a-mform-acts .a-err { flex: 1; margin: 0; } .adm .a-mform-acts > .a-quiet { margin-right: auto; }
-@media (max-width: 759px) { .adm .a-mform form, .adm .a-mform-names { grid-template-columns: minmax(0, 1fr); } .adm .a-cat-tools .a-max span { display: none; } }
+@media (max-width: 759px) { .adm .a-mform form, .adm .a-mform-names { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 759px) { /* the group's name, then what can be done with it */ .adm .a-mods .a-cat-head { flex-wrap: wrap; } .adm .a-mods .a-cat-tools { flex: 1 0 100%; justify-content: space-between; margin: 0 0 4px; } }
+@media (max-width: 379px) { .adm .a-logo { display: none; } .adm .a-mrow .a-pf-box input { width: 3.3em; } }
 
 /* ---- the bar at the bottom: what to do with the chosen, or an unsaved change; the toast ---- */
 .adm :is(.a-dock, .a-toast) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 7px 7px 22px; border-radius: 30px; background: var(--color-ink); color: #fff; box-shadow: 0 14px 40px -12px rgb(31 21 20 / .55); animation: a-rise .24s var(--ease-out); }
@@ -240,7 +242,7 @@
 .adm .a-closed { margin-top: 8px; } .adm .a-closed li { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--a-line); } .adm .a-closed-past { color: var(--color-muted); }
 .adm :is(.a-set-pin, .a-set-tg, .a-set-hc) { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; } .adm .a-set-pin .a-field { flex: 1 1 110px; } .adm :is(.a-set-tg, .a-set-hc) .a-field { flex: 1 1 220px; }
 .adm .a-set-in { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--a-line); } .adm .a-set-in h2 { font-weight: 700; } .adm summary { font-size: 16px; }
-@media (max-width: 420px) { .adm .a-hours-row .a-seg > button { padding: 0 9px; font-size: 13px; } .adm .a-hours-times { margin-left: 2.5em; } }
+@media (max-width: 420px) { .adm .a-hours-row .a-seg > button { padding: 0 9px; font-size: 13px; } .adm .a-hours-times { margin-left: 2.5em; } } @media (max-width: 339px) { .adm .a-hours-row .a-seg > button { padding: 0 5px; } }
 
 /* ---- confirm (a <dialog> in the top layer) ---- */
 .adm .a-ask { margin: auto; border: 0; border-radius: 26px; padding: 26px 26px 20px; width: min(440px, calc(100vw - 32px)); background: var(--color-sheet); color: inherit; box-shadow: 0 24px 70px -20px rgb(31 21 20 / .6); } .adm .a-ask::backdrop { background: rgb(31 21 20 / .45); }

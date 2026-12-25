@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, bizDay, DAYS, fmtEnd, fmtTime, parseTime } from '../discount'
-import { ALWAYS_OPEN, keptClosed, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { ALWAYS_OPEN, closesAt, keptClosed, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
 import { addClosed, closedDateText, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
@@ -57,6 +57,7 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
   hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; ask: AskFn; run: RunFn; actions: HoursActions
 }) {
   const s = openStatus(hours, override, oldPause, now)
+  const always = s.open && closesAt(hours, override, now) === null // round the clock on every day, as a new database has it
   // «до» starts an hour past today's closing, on the half hour: the usual «ещё немного поработаем»
   const [until, setUntil] = useState(() => fmtTime(longerGuess(hours, override, serverNow())))
   const [bad, setBad] = useState(false)
@@ -98,7 +99,9 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
         </>
       ) : (
         <>
-          <p className="a-hint">По графику сегодня: {byPlan(hours, now)}.{s.manual === null && s.open && ' Потом киоск закроется сам и снова откроется по графику.'}</p>
+          <p className="a-hint">По графику сегодня: {byPlan(hours, now)}.{s.manual === null && s.open && (always
+            ? ' Так на все дни, поэтому сам киоск не закрывается. Часы работы можно задать в «Графике».'
+            : ' Потом киоск закроется сам и снова откроется по графику.')}</p>
           <div className="a-set-acts">
             {s.open && <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.closeNow()}>Закрыть сейчас</button>}
             {s.manual && (
@@ -106,9 +109,9 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
                 {s.manual === 'closed' ? 'Открыть киоск' : 'Закрыться по графику'}
               </button>
             )}
-            <button type="button" className="a-btn a-btn-outline" aria-expanded={later} onClick={() => setLater(!later)}>Работать дольше</button>
+            {!always && <button type="button" className="a-btn a-btn-outline" aria-expanded={later} onClick={() => setLater(!later)}>Работать дольше</button>}
           </div>
-          {later && <>
+          {later && !always && <>
             <form className="a-time-row" onSubmit={(e) => void longer(e)} noValidate>
               <label>Сегодня работаем до
                 <input type="time" step={300} value={until} aria-invalid={bad || undefined} autoFocus

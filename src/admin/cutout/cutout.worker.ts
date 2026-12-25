@@ -93,7 +93,7 @@ async function cut(file: Blob, say: (step: Step) => void): Promise<Cutout> {
   bmp.close()
   const box = bounds(a, 0.12)
   if (!box) throw new Error('empty')
-  wrong ??= flaws({ ...box, x: 9, y: 9, h: (box.h * H) / a.h }, { w: 1e6, h: 1e6 }, { w: 0, h: 0, d: new Float32Array(0) }) // only its size and its shape can be wrong
+  wrong ??= flaws({ x: 0, y: 0, w: (box.w * W) / a.w, h: (box.h * H) / a.h }, null, null)
   const { c, g } = canvas(box.w, box.h)
   g.putImageData(px, -box.x, -box.y)
   const lone: Mask = { w: box.w, h: box.h, d: new Float32Array(box.w * box.h) }

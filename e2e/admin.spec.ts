@@ -78,3 +78,51 @@ test('the report: a day, a week, and the drinks in the order the owner put them'
   await page.getByRole('button', { name: 'Заказать' }).click()
   await expect(page.locator('.nx-pick').first()).toContainText('Американо')
 })
+
+test('an arrow pressed three times in a row moves a drink three places, though each is saved in its turn', async ({ page }) => {
+  await section(page, 'Напитки')
+  await page.getByRole('button', { name: 'Порядок', exact: true }).click()
+  await page.getByRole('button', { name: /^Переставить: Эспрессо/ }).first().focus()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.a-sort').first().locator('.a-name').nth(3)).toHaveText('Эспрессо')
+  await expect(page.getByText('Эспрессо: 4-е место')).toBeVisible()
+  await toKiosk(page)
+  await page.getByRole('button', { name: 'Заказать' }).click()
+  await expect(page.locator('.nx-pick').nth(3)).toContainText('Эспрессо')
+})
+
+test('a card or an add-on closed from the keyboard gives the focus back to what opened it', async ({ page }) => {
+  await section(page, 'Напитки')
+  const drink = page.getByRole('button', { name: 'Изменить: Капучино', exact: true })
+  await drink.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(drink).toBeFocused()
+  await section(page, 'Добавки')
+  const milk = page.getByRole('button', { name: 'Изменить: Овсяное', exact: true })
+  await milk.press('Enter')
+  await page.getByRole('button', { name: 'Отмена', exact: true }).press('Enter')
+  await expect(milk).toBeFocused()
+})
+
+test('open round the clock, the kiosk is not said to close by itself', async ({ page }) => {
+  await section(page, 'Настройки')
+  await expect(page.getByText('киоск закроется сам')).toBeVisible()
+  await page.getByRole('group', { name: 'Понедельник' }).getByRole('button', { name: 'Круглые сутки' }).click()
+  await page.getByRole('button', { name: 'Все дни как понедельник' }).click()
+  await page.locator('form', { has: page.locator('.a-hours') }).getByRole('button', { name: 'Сохранить' }).click()
+  await expect(page.locator('.a-set-status')).toHaveText('Открыто круглосуточно')
+  await expect(page.getByText('киоск закроется сам')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Работать дольше' })).toHaveCount(0)   // there is nothing longer
+})
+
+test.describe('a small phone', () => {
+  test.use({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true })
+  test('no page of the admin runs off its side', async ({ page }) => {
+    for (const s of ['Отчёт', 'Напитки', 'Добавки', 'Заставка', 'Настройки']) {
+      await section(page, s)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), s).toBe(360)
+    }
+  })
+})

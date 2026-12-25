@@ -1,6 +1,6 @@
 // «Напитки»: the menu in short rows. A tap on a drink opens it, the switch takes it off the kiosk for today, and where there is room
 // the prices and the discount stand in the row. «Выбрать» marks several for one action, «Порядок» puts them in order by hand.
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { num, type Call } from '../adminMath'
 import { tenge, type CatId, type Product } from '../data'
 import { describeRule, discounted, isActive, type Rule } from '../discount'
@@ -31,7 +31,8 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
   const [mode, setMode] = useState<'view' | 'pick' | 'order'>('view')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [more, setMore] = useState(false) // a phone keeps the rare actions behind «⋯»
-  const [order, setOrder] = useState<string[] | null>(null) // a drink just put in its new place, till the server has it
+  const [order, setOrder] = useState<Partial<Record<CatId, string[]>>>({}) // the drinks just put in their new places, till the server has them
+  const moves = useRef({ left: 0, last: Promise.resolve(true) })
   const live = (p: Product) => !p.off && isActive(p.disc, now)   // a stop-listed drink shows the guest no discount
 
   const test: Record<Filter, (p: Product) => boolean> = { all: () => true, now: live, disc: (p) => !!p.disc, off: (p) => !!p.off }
@@ -58,15 +59,20 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
     const call = (rule: Rule): Call => ({ fn: 'set_discount', args: { p_product_ids: [p.id], p_rule: rule } })
     void run([call(next)], `${p.name.ru}: скидка ${next.on ? 'включена' : 'выключена'} (${describeRule(next)})`, [call(r)])
   }
-  /** The server moves a drink one place at a time. */
-  async function move(items: Product[], from: number, to: number) {
-    const p = items[from], dir = to > from ? 1 : -1, n = Math.abs(to - from)
+  /** The server moves a drink one place at a time, from where it stands there. So the owner's next move is seen at once, but goes
+   *  after the one before it; when that is refused, those made on top of it go with it. */
+  function move(cat: CatId, items: Product[], from: number, to: number) {
+    const p = items[from], dir = to > from ? 1 : -1, n = Math.abs(to - from), m = moves.current
     const calls = (d: number): Call[] => Array.from({ length: n }, () => ({ fn: 'move_product', args: { p_id: p.id, p_dir: d } }))
-    setOrder(moved(items, from, to).map((x) => x.id))
-    await run(calls(dir), `${p.name.ru}: ${to + 1}-е место`, calls(-dir))
-    setOrder(null)
+    setOrder((o) => ({ ...o, [cat]: moved(items, from, to).map((x) => x.id) }))
+    m.left++
+    m.last = m.last.then(async (ok) => {
+      const saved = ok && await run(calls(dir), `${p.name.ru}: ${to + 1}-е место`, calls(-dir)), all = !--m.left
+      if (all) setOrder({})
+      return saved || all
+    })
   }
-  const inOrder = (items: Product[]) => (order?.includes(items[0]?.id) ? order.flatMap((id) => items.filter((p) => p.id === id)) : items)
+  const inOrder = (cat: CatId, items: Product[]) => order[cat]?.flatMap((id) => items.filter((p) => p.id === id)) ?? items
   const archived = data.rows.products.filter((r) => r.archived)
 
   return (
@@ -125,8 +131,8 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
               )}
             </div>
             {!items.length ? <p className="a-cat-empty">Здесь пока нет напитков.</p> : mode === 'order' ? (
-              <div className={`a-card a-card-list${busy ? ' is-busy' : ''}`}>
-                <Sortable items={inOrder(items)} keyOf={(p) => p.id} nameOf={(p) => p.name.ru} disabled={busy} onMove={(from, to) => void move(inOrder(items), from, to)}>
+              <div className="a-card a-card-list">
+                <Sortable items={inOrder(c.id, items)} keyOf={(p) => p.id} nameOf={(p) => p.name.ru} onMove={(from, to) => move(c.id, inOrder(c.id, items), from, to)}>
                   {(p) => <><Face p={p} /><p className="a-name">{p.name.ru}</p></>}
                 </Sortable>
               </div>
@@ -189,7 +195,7 @@ function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDis
       <span className="a-row-what">
         <span className="a-name">{p.name.ru}{!picking && <Icon name="edit" />}</span>
         <span className="a-sub a-wide-only">{p.off ? <b>Гости видят «Сегодня нет»</b> : p.desc.ru}</span>
-        <span className="a-sub a-slim-only">{p.off && <b>Сегодня нет · </b>}{p.sizes.map((s) => `${s.ml ? `${s.ml} мл ` : ''}${tenge(s.price)}`).join(' · ')}</span>
+        <span className="a-sub a-slim-only">{p.off && <b>Сегодня нет · </b>}{p.sizes.map((s) => `${s.ml ? `${s.ml}\u00a0мл\u00a0` : ''}${tenge(s.price)}`).join(' · ')}</span>
       </span>
     </>
   )

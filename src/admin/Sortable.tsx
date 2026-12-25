@@ -8,11 +8,10 @@ const EDGE = 110 // px from the top or the bottom of the screen
 const STEP = 16 // px a frame, at the very edge
 
 type Row = { el: HTMLElement; top: number; h: number }
-type Held = { id: number; from: number; to: number; y: number; at: number; scroll: number; rows: Row[]; frame: number }
+type Held = { id: number; key: string; from: number; to: number; y: number; at: number; scroll: number; rows: Row[]; frame: number }
 
-export function Sortable<T>({ items, keyOf, nameOf, onMove, disabled, children }: {
+export function Sortable<T>({ items, keyOf, nameOf, onMove, children }: {
   items: readonly T[]; keyOf: (x: T) => string; nameOf: (x: T) => string; onMove: (from: number, to: number) => void
-  disabled?: boolean // a move is being saved
   children: (x: T, i: number) => ReactNode
 }) {
   const box = useRef<HTMLUListElement>(null)
@@ -35,10 +34,10 @@ export function Sortable<T>({ items, keyOf, nameOf, onMove, disabled, children }
     d.frame = requestAnimationFrame(() => follow(d))
   }
   const take = (from: number) => (e: PointerEvent<HTMLElement>) => {
-    if (e.button > 0 || held.current || disabled || items.length < 2) return
+    if (e.button > 0 || held.current || items.length < 2) return
     e.currentTarget.setPointerCapture(e.pointerId)
     const rows = [...box.current!.children].map((el) => { const r = el.getBoundingClientRect(); return { el: el as HTMLElement, top: r.top, h: r.height } })
-    const d: Held = { id: e.pointerId, from, to: from, y: e.clientY, at: e.clientY, scroll: scrollY, rows, frame: 0 }
+    const d: Held = { id: e.pointerId, key: keyOf(items[from]), from, to: from, y: e.clientY, at: e.clientY, scroll: scrollY, rows, frame: 0 }
     held.current = d
     box.current!.dataset.sorting = ''
     rows[from].el.dataset.held = ''
@@ -59,7 +58,8 @@ export function Sortable<T>({ items, keyOf, nameOf, onMove, disabled, children }
     delete box.current!.dataset.sorting // with it goes the rows' transition: they stand in the new order at once
     delete el.dataset.held
     for (const r of d.rows) r.el.style.translate = ''
-    if (d.to !== d.from && e.type === 'pointerup') flushSync(() => onMove(d.from, d.to))
+    const same = items[d.from] && keyOf(items[d.from]) === d.key // a move before this one may have been refused meanwhile
+    if (d.to !== d.from && e.type === 'pointerup' && same) flushSync(() => onMove(d.from, d.to))
     const dy = was - el.getBoundingClientRect().top
     if (dy && !reduced()) el.animate([{ translate: `0 ${dy}px` }, { translate: '0 0' }], { duration: 180, easing: 'cubic-bezier(.23, 1, .32, 1)' })
   }
@@ -67,7 +67,7 @@ export function Sortable<T>({ items, keyOf, nameOf, onMove, disabled, children }
     const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : i
     if (to === i) return
     e.preventDefault()
-    if (disabled || to < 0 || to >= items.length) return
+    if (to < 0 || to >= items.length) return
     const el = e.currentTarget
     flushSync(() => onMove(i, to))
     el.focus() // its row was moved in the page, which can take the focus away

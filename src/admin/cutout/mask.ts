@@ -198,13 +198,17 @@ export function guess(a: Mask): Stand {
 }
 
 export type Flaw = 'edge' | 'small' | 'rough' | 'wide'
-/** What is wrong with the photo, for the owner. box: the drink in the photo, photo: the photo's own size, rough: the network's mask. */
-export function flaws(box: Rect, photo: { w: number; h: number }, rough: Mask): Flaw[] {
-  const out: Flaw[] = [], m = Math.max(2, photo.w * 0.004)
-  if (box.x < m || box.x + box.w > photo.w - m || box.y + box.h > photo.h - m) out.push('edge') // the top may touch: a straw, a sprig
+/** What is wrong with the photo, for the owner. box: the drink in the photo, photo: the photo's own size, rough: the network's mask. A
+ *  picture the owner cut out before has neither: it is trimmed to the drink, and its edge is theirs. */
+export function flaws(box: Rect, photo: { w: number; h: number } | null, rough: Mask | null): Flaw[] {
+  const out: Flaw[] = []
+  if (photo) {
+    const m = Math.max(2, photo.w * 0.004)
+    if (box.x < m || box.x + box.w > photo.w - m || box.y + box.h > photo.h - m) out.push('edge') // the top may touch: a straw, a sprig
+  }
   if (box.h < 560) out.push('small')
   let sure = 0, maybe = 0
-  for (const v of rough.d) { if (v > 0.8) sure++; else if (v > 0.2) maybe++ }
+  for (const v of rough?.d ?? []) { if (v > 0.8) sure++; else if (v > 0.2) maybe++ }
   if (maybe > sure * 0.22) out.push('rough')
   if (box.w > box.h * 1.45) out.push('wide')
   return out

@@ -122,8 +122,15 @@ export function useConfirm(): [AskFn, ReactNode] {
   return [ask, el]
 }
 
-/** Esc closes, Tab stays inside: for the side panel and the guest view. */
+/** After what had the focus is gone. Where the focus is already elsewhere, it stays there. */
+export function focusAgain(el: Element | null | undefined) {
+  if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus({ preventScroll: true })
+}
+
+/** Esc closes, Tab stays inside, and once it is closed the focus is back on what opened it: for the side panel and the guest view. */
 export function useModalKeys(box: RefObject<HTMLElement | null>, onClose: () => void) {
+  const [opener] = useState(() => document.activeElement)
+  useEffect(() => () => focusAgain(opener), [opener])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = box.current

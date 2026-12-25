@@ -35,7 +35,7 @@ export default function Journal({ db, menu, rows, paused, rev, busy, ask, run, o
     try {
       if (plan.needsConfirm && !(await ask({
         title: 'После этого меняли ещё раз',
-        text: `После этого меняли ещё раз. Вернуть как было до записи «${eventText(e, menu, rows)}»?`,
+        text: `Вернётся то, что было до записи «${eventText(e, menu, rows)}». Более поздняя правка пропадёт.`,
         yes: 'Вернуть',
       }))) return
       await run([plan], `Вернули: ${eventText(e, menu, rows)}`)

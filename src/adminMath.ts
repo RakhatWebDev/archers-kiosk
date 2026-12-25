@@ -45,10 +45,10 @@ export function modInput(r: MenuRows['modifiers'][number]) {
 
 /** One form row: times as the time inputs hold them («08:00»; a closing at midnight is «00:00»). */
 export type HoursDraft = { mode: DayMode; from: string; to: string }[]
-const DEFAULT_DAY = { from: 480, to: 1440 }   // what «С–до» starts from on a day that has no usable times yet
+const DEFAULT_DAY = { from: 480, to: 1440 }   // what «По часам» starts from on a day that has no usable times yet
 const openPair = (from: number, to: number) => validateHours({ days: Array.from({ length: 7 }, () => ({ mode: 'open', from, to })) }).ok
 
-/** The schedule → the form. A day off or 24h keeps its times (set_hours stores them), so «С–до» brings them back. */
+/** The schedule → the form. A day off or 24h keeps its times (set_hours stores them), so «По часам» brings them back. */
 export function hoursDraft(h: Hours | null): HoursDraft {
   return Array.from({ length: 7 }, (_, i) => {
     const d: Day = h?.days[i] ?? { mode: '24h', ...DEFAULT_DAY }

@@ -1,11 +1,12 @@
 // «Добавки»: the groups are fixed (Молоко, Сироп, Дополнительно); their add-ons are added, edited, archived and brought back here.
 import { useId, useRef, useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { errText, modChecks, modInput, num, parsePrice, type Call } from '../adminMath'
 import { tenge, type GroupId, type L, type Menu } from '../data'
 import type { MenuRows } from '../menuRows'
 import { Archive, type Data } from './Drinks'
 import { PriceField } from './PriceField'
-import { Icon, Switch, type AskFn, type RunFn } from './ui'
+import { Icon, Switch, focusAgain, type AskFn, type RunFn } from './ui'
 
 type RawMod = MenuRows['modifiers'][number]
 const bySort = (a: RawMod, b: RawMod) => a.sort - b.sort
@@ -13,12 +14,16 @@ const bySort = (a: RawMod, b: RawMod) => a.sort - b.sort
 export default function Mods({ data, busy, ask, run }: { data: Data; busy: boolean; ask: AskFn; run: RunFn }) {
   const menu = data.menu
   const [open, setOpen] = useState<Set<string>>(new Set())   // open editors: an add-on's id, or `new:<group>`
-  const edit = (k: string, on: boolean) => setOpen((s) => {
-    const n = new Set(s)
-    if (on) n.add(k)
-    else n.delete(k)
-    return n
-  })
+  const box = useRef<HTMLElement>(null)
+  const edit = (k: string, on: boolean) => {
+    flushSync(() => setOpen((s) => {
+      const n = new Set(s)
+      if (on) n.add(k)
+      else n.delete(k)
+      return n
+    }))
+    if (!on) focusAgain(box.current?.querySelector(`[data-edit="${k}"]`))
+  }
   const rawOf = (id: string) => data.rows.modifiers.find((r) => r.id === id)
 
   const archive = async (x: Menu['mods'][number]) => {
@@ -38,7 +43,7 @@ export default function Mods({ data, busy, ask, run }: { data: Data; busy: boole
   }
 
   return (
-    <main className="a-mods">
+    <main ref={box} className="a-mods">
       {(Object.keys(menu.groups) as GroupId[]).map((g) => {
         const group = menu.groups[g]
         const mods = menu.mods.filter((x) => x.group === g)
@@ -57,7 +62,7 @@ export default function Mods({ data, busy, ask, run }: { data: Data; busy: boole
                     {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
-                <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={adding} aria-label={`Добавить: ${group.name.ru}`} onClick={() => edit(`new:${g}`, true)}>+ Добавить</button>
+                <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={adding} data-edit={`new:${g}`} aria-label={`Добавить: ${group.name.ru}`} onClick={() => edit(`new:${g}`, true)}>+ Добавить</button>
               </span>
             </div>
             {mods.length || adding ? (
@@ -68,7 +73,7 @@ export default function Mods({ data, busy, ask, run }: { data: Data; busy: boole
                     ? <ModForm key={x.id} raw={raw} group={g} run={run} ask={ask} onArchive={() => void archive(x)} onClose={() => edit(x.id, false)} />
                     : (
                       <li key={x.id} className={`a-mrow${x.off ? ' is-off' : ''}`}>
-                        <button type="button" className="a-row-open" onClick={() => edit(x.id, true)} disabled={!raw} aria-label={`Изменить: ${x.name.ru}`}>
+                        <button type="button" className="a-row-open" data-edit={x.id} onClick={() => edit(x.id, true)} disabled={!raw} aria-label={`Изменить: ${x.name.ru}`}>
                           <span className="a-name">{x.name.ru}<Icon name="edit" /></span>
                         </button>
                         <PriceField label="" owner={x.name.ru} value={x.price} ask={ask}
