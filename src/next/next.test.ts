@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
+import type { Status } from '../orders'
+import { contents, dayOf, waiting } from './day'
 import { fit } from './fit'
 import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
@@ -69,4 +71,32 @@ test('a film of the splash is downloaded once, only as a film, and an old versio
   load.mockRejectedValueOnce(new TypeError('no network'))
   expect(await reel('/rolik/a-3.mp4')).toBeNull()
   vi.unstubAllGlobals()
+})
+
+test('the day of the barista: accepted orders are counted, and the ones nobody took stand out', () => {
+  const e = (id: string, status: Status, no: number, at: number, cart: [string, number, number, string[]][]) => ({
+    id, status, no, at, day: '', name: '', here: true, note: '', saving: 0, total: 100,
+    lines: cart.map(([name, ml, qty]) => ({ qty, name, ml, mods: [], disc: null })), cart: cart.map(([pid, , qty, mods]) => ({ key: pid, pid, size: 0, mods, qty, at })),
+  })
+  const all = [
+    e('f', 'changed', 5, 6, [['raf', 350, 1, []]]), // went back to change it and never returned
+    e('e', 'missed', 4, 5, [['latte', 350, 1, []]]),
+    e('d', 'accepted', 3, 4, [['latte', 450, 1, ['m-oat']], ['latte', 350, 1, []]]),
+    e('c', 'changed', 3, 3, [['latte', 350, 1, []]]), // came again as d
+    e('b', 'cancelled', 2, 2, [['latte', 350, 9, []]]),
+    e('a', 'accepted', 1, 1, [['latte', 350, 2, ['m-oat']], ['raf', 350, 1, []]]),
+  ]
+  const d = dayOf(all)
+  expect([d.orders, d.cups, d.total]).toEqual([2, 5, 200])
+  expect(d.drinks.get('latte')).toEqual({ qty: 4, sizes: [[350, 3], [450, 1]] })
+  expect(d.mods.get('m-oat')).toBe(3)
+  expect(waiting(all, 6).map((o) => o.id)).toEqual(['f', 'e'])
+  expect(waiting(all, 40 * 60_000)).toEqual([]) // nobody waits that long
+})
+
+test('a line of the barista’s list says all there is to make: the add-ons and the guest’s wish too', () => {
+  const line = (qty: number, name: string, ml: number | null, mods: string[]) => ({ qty, name, ml, mods, disc: null })
+  const say = (note: string, ...lines: ReturnType<typeof line>[]) => contents({ lines, note }).replace(/\u00a0/g, ' ')
+  expect(say('', line(1, 'Капучино', 350, ['Овсяное молоко', 'Ваниль']), line(2, 'Эспрессо', 30, []))).toBe('Капучино 350 мл + Овсяное молоко + Ваниль, 2 × Эспрессо 30 мл')
+  expect(say('без сахара', line(1, 'Чай', null, []))).toBe('Чай · «без сахара»')
 })
