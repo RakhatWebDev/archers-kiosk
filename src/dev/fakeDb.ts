@@ -638,7 +638,18 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       files[path] = URL.createObjectURL(body)
       return { data: { id: path, path, fullPath: `${bucket}/${path}` }, error: null }
     },
-    getPublicUrl: (path: string) => ({ data: { publicUrl: files[path] ?? `blob:menu-photos/${path}` } }),
+    async copy(from: string, to: string) {
+      await new Promise((res) => setTimeout(res, delay))
+      if (!files[from] || files[to]) return { data: null, error: { name: 'StorageApiError', message: files[from] ? 'The resource already exists' : 'Object not found', statusCode: files[from] ? '409' : '404' } }
+      files[to] = files[from]
+      return { data: { path: to }, error: null }
+    },
+    async download(path: string) {
+      if (!files[path]) return { data: null, error: { name: 'StorageApiError', message: 'Object not found', statusCode: '404' } }
+      return { data: await (await fetch(files[path])).blob(), error: null }
+    },
+    // the name goes along after «#», which a blob URL ignores: how a cut-out drink stands is in it (next/own.ts)
+    getPublicUrl: (path: string) => ({ data: { publicUrl: `${files[path] ?? 'blob:menu-photos/'}#${path}` } }),
   })
 
   const fake = {

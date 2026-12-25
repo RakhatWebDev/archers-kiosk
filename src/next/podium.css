@@ -1,0 +1,8 @@
+/* The owner's own photos (own.ts), «Стекло». One that kept its background is a card on the podium, and fills a tile of the menu. */
+.look-steklo .nx-size .nx-round { position: absolute; left: 50%; bottom: 0; width: auto; height: 100%; max-height: none; aspect-ratio: 4 / 5; translate: -50% 0; border-radius: 36px; box-shadow: 0 0 0 8px #fff; }
+.look-steklo :is(.nx-pic, .nx-dot) .nx-round { inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-position: 50% 50%; }
+.look-steklo .nx-served .nx-round { height: 100%; aspect-ratio: auto; border-radius: 14px; box-shadow: 0 0 0 4px #fff; }
+
+/* A drink as the guest sees it, inside another page: the admin shows a new photo before it is saved (Podium.tsx). */
+.nx.nx-podium { position: relative; inset: auto; isolation: isolate; font-size: inherit; background: none; }
+.nx-podium .nx-spot { top: 14% !important; bottom: 30% !important; } .nx-podium .nx-world { transition: none; }

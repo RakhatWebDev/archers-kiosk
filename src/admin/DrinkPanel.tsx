@@ -1,11 +1,13 @@
 // The drink editor: a new drink in a category, or an existing one. Names and descriptions (ru required), photo, sizes,
 // badge, add-on groups, the barista's name. Saving is one save_product call (after the photo upload, if any).
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
-import { defaultTicket, type CatId, type L, type Menu } from '../data'
+import { defaultTicket, type CatId, type L, type Menu, type Product } from '../data'
 import { errText, num, parsePrice, type Call } from '../adminMath'
 import type { MenuRows } from '../menuRows'
-import { carriesFiles, droppedFile, toWebp, uploadPhoto } from './photo'
-import { photoUrl, useModalKeys, type AskFn, type Db } from './ui'
+import type { Step } from './cutout/cutout'
+import { carriesFiles } from './photo'
+import PhotoField, { savePhoto, type Photo } from './PhotoField'
+import { useModalKeys, type AskFn, type Db } from './ui'
 
 export type RawProduct = MenuRows['products'][number]
 type Sizes = { id?: number; ml: number | null; price: number }[]
@@ -19,7 +21,6 @@ type Run = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => bo
 const LANGS = [['ru', 'RU'], ['kk', 'KK'], ['en', 'EN']] as const
 const len = (s: string) => [...s.trim()].length
 const liveSizes = (r: RawProduct) => r.product_sizes.filter((s) => !s.archived).sort((a, b) => a.sort - b.sort)
-const isUpload = (photo: string | null | undefined) => !!photo && /^(https?:\/\/|blob:)/.test(photo)
 const emptyL = (): L => ({ ru: '', kk: '', en: '' })
 
 /** save_product's input for the drink as it is now: what «Отменить» saves back. */
@@ -48,7 +49,6 @@ type SizeRow = { key: number; id?: number; ml: string; price: string }
 let keys = 0   // React keys for size rows: a removed row must not hand its key (and its typed text) to the next one
 const sizeRow = (id: number | undefined, ml: number | null, price: number | null): SizeRow =>
   ({ key: keys++, id, ml: ml === null ? '' : String(ml), price: price === null ? '' : num(price) })
-type Photo = { kind: 'keep' } | { kind: 'none' } | { kind: 'new'; blob: Blob; url: string }
 
 export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, onClose }: {
   raw?: RawProduct   // undefined: a new drink in `cat`
@@ -68,16 +68,12 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   // the default name shows as the placeholder, so renaming the drink renames the barista's ticket too
   const [ticket, setTicket] = useState(() => raw && raw.ticket_name !== defaultTicket(raw.category_id as CatId, raw.name.ru) ? raw.ticket_name : '')
   const [photo, setPhoto] = useState<Photo>({ kind: 'keep' })
-  const [reading, setReading] = useState(false)
+  const [step, setStep] = useState<Step | null>(null)
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [broken, setBroken] = useState<string | null>(null)   // the preview src that failed to load
-  const [over, setOver] = useState(false)   // a file is being dragged over the photo area
-  const depth = useRef(0)   // dragenter minus dragleave: moving over the area's own children must not blink the outline
   const box = useRef<HTMLElement>(null)
-  const file = useRef<HTMLInputElement>(null)
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closing.current), []) // closed by hand first: the late timer must not close again
   const id = useId()
@@ -92,8 +88,6 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     onClose()
   }
   useModalKeys(box, close)
-  // the preview of a picked photo is an object URL: let it go when it is replaced or the panel closes
-  useEffect(() => () => { if (photo.kind === 'new') URL.revokeObjectURL(photo.url) }, [photo])
 
   // the form's own checks, the same limits save_product applies
   const check: Record<string, string> = {}
@@ -112,47 +106,6 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   if (len(ticket) > 60) check.ticket = 'Не длиннее 60 знаков'
   const shown = (k: string) => (tried ? check[k] : '') || errs[k] || ''
 
-  async function pick(f: File | undefined) {
-    if (!f) return
-    setReading(true)
-    setErrs((e) => ({ ...e, photo: '' }))
-    try {
-      const blob = await toWebp(f)
-      setPhoto({ kind: 'new', blob, url: URL.createObjectURL(blob) })
-    } catch {
-      setErrs((e) => ({ ...e, photo: 'Не удалось прочитать фото. Подойдёт JPEG, PNG или WebP до 15 МБ' }))
-    } finally {
-      setReading(false)
-    }
-  }
-
-  // A file dropped on the photo area goes the way of «Загрузить фото»: pick(), its checks and its error text.
-  // Only drags of files from the computer count; text or a dragged element of the page is left alone.
-  const drag = {
-    onDragEnter: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()
-      depth.current++
-      setOver(true)
-    },
-    onDragOver: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()   // without it the browser refuses the drop
-      e.dataTransfer.dropEffect = reading || busy ? 'none' : 'copy'
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      depth.current = Math.max(0, depth.current - 1)
-      if (!depth.current) setOver(false)
-    },
-    onDrop: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()
-      depth.current = 0
-      setOver(false)
-      if (!reading && !busy) void pick(droppedFile(e.dataTransfer))   // the button is disabled then: so is the drop
-    },
-  }
   // a file dropped anywhere else on the panel (or its scrim) must not open in the tab and lose the edit
   // ("not allowed" there; the photo area's own dragover runs first and has already said 'copy')
   const keep = (e: DragEvent) => {
@@ -160,8 +113,6 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     if (e.type === 'dragover' && !e.defaultPrevented) e.dataTransfer.dropEffect = 'none'
     e.preventDefault()
   }
-  // reading or saving: the drop is refused, so no «Отпустите…» invitation either
-  const inviting = over && !reading && !busy
 
   async function save() {
     setTried(true)
@@ -172,14 +123,12 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     }
     setBusy(true)
     let url: string | null | undefined
-    if (photo.kind === 'new') {
-      try {
-        url = await uploadPhoto(db, photo.blob, raw?.id)
-      } catch {
-        setErrs({ photo: 'Не удалось загрузить фото. Проверьте интернет и нажмите «Сохранить» ещё раз' })
-        return setBusy(false)
-      }
-    } else if (photo.kind === 'none') url = null
+    try {
+      url = await savePhoto(db, photo, raw?.photo, raw?.id)
+    } catch {
+      setErrs({ photo: 'Не удалось загрузить фото. Проверьте интернет и нажмите «Сохранить» ещё раз' })
+      return setBusy(false)
+    }
     const input: DrinkInput = {
       ...(raw ? { id: raw.id } : {}),
       category_id: raw?.category_id ?? cat,
@@ -206,9 +155,11 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     closing.current = setTimeout(onClose, 700)   // long enough to read «Сохранено ✓»
   }
 
-  const preview = photo.kind === 'new' ? photo.url : photoUrl({ id: raw?.id ?? '', photo: photo.kind === 'none' ? null : raw?.photo })
-  const hasPreview = !!(raw || photo.kind === 'new') && broken !== preview
-  const uploaded = photo.kind === 'new' || (photo.kind === 'keep' && isUpload(raw?.photo))
+  // the drink as it is typed now, for the preview on the podium
+  const typed: Product = {
+    id: raw?.id ?? 'new', cat: (raw?.category_id ?? cat) as CatId, art: (raw?.art ?? { v: 'cup' }) as Product['art'], badge: badge ?? undefined, desc,
+    name: { ...name, ru: name.ru.trim() || 'Название' }, sizes: sizes.map((s) => ({ ml: +s.ml || undefined, price: parsePrice(s.price) ?? 0 })),
+  }
   const setL = (set: (f: (l: L) => L) => void, k: keyof L, v: string) => set((l) => ({ ...l, [k]: v }))
   const err = (k: string) => {
     const t = shown(k)
@@ -230,27 +181,8 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
         <div className="a-p-body">
           <div className="a-p-sec">
             <h3>Фото</h3>
-            <div className={`a-photo${inviting ? ' is-over' : ''}`} {...drag}>
-              {inviting && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
-              <div className="a-photo-box">
-                {hasPreview
-                  ? <img key={preview} src={preview} alt="" onError={() => setBroken(preview)} />
-                  : <span>Нет фото: гость увидит рисунок чашки</span>}
-              </div>
-              <div className="a-photo-acts">
-                <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={reading || busy} onClick={() => file.current?.click()}
-                  aria-describedby={`${id}-photo`}>
-                  {reading ? 'Читаем фото…' : 'Загрузить фото'}
-                </button>
-                {uploaded && (
-                  <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={reading || busy}
-                    onClick={() => { setPhoto({ kind: 'none' }); setBroken(null) }}>Убрать фото</button>
-                )}
-                <p className="a-hint">Лучше вертикальное, напиток по центру. Сожмём до 800 px. На своём фото пар и капли не показываются.</p>
-              </div>
-            </div>
-            {err('photo')}
+            <PhotoField p={typed} stored={raw?.photo} photo={photo} onPhoto={setPhoto} step={step} onStep={setStep} busy={busy} db={db}
+              err={shown('photo')} onErr={(t) => setErrs((e) => ({ ...e, photo: t }))} errId={`${id}-photo`} />
           </div>
 
           <div className="a-p-sec">
@@ -363,7 +295,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
           <p className="a-err a-p-err" role="alert">{errs.form ?? ''}</p>
           <span className="a-grow" />
           <button type="button" className="a-btn a-btn-ghost" disabled={busy} onClick={close}>Отмена</button>
-          <button type="button" className="a-btn a-btn-primary" disabled={busy || reading || saved} onClick={save}>
+          <button type="button" className="a-btn a-btn-primary" disabled={busy || step !== null || saved} onClick={save}>
             {saved ? 'Сохранено ✓' : busy ? 'Сохраняем…' : raw ? 'Сохранить' : 'Добавить'}
           </button>
         </div>

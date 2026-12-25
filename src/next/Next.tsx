@@ -9,6 +9,7 @@ import './steklo.css'
 import './svet.css'
 import './stakan.css'
 import './vecher.css'
+import './podium.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {

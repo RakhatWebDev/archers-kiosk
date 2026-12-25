@@ -12,20 +12,18 @@ import { Cut } from './Cut'
 import { Back } from './Page'
 import { Rider } from './Rider'
 import { standOf } from './stand'
-import CUTS from './cuts.json'
 import { TX } from './texts'
 
 const AIM_MS = 1350 // the rider comes in and draws
 const FLIGHT_MS = 240
 const MOST = 4 // drinks in the picture; the ticket names them all
-const cuts: Record<string, { w: number; h: number }> = CUTS
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
 /** The drinks of the order side by side, each in its own size, all on one line. */
 function Served({ drinks }: { drinks: readonly Product[] }) {
   const all = [...new Map(drinks.map((p) => [p.id, p])).values()].slice(0, MOST).map((p) => {
-    const s = standOf(p), c = p.photo ? undefined : cuts[p.id]
-    return { p, ...s, wide: s.tall * (c ? c.w / c.h : 1) }
+    const s = standOf(p)
+    return { p, ...s }
   })
   return (
     <div className="nx-served" style={{ '--sum': all.reduce((n, x) => n + x.wide, 0).toFixed(3), '--low': Math.max(...all.map((x) => x.sink)).toFixed(3) } as CSSProperties} aria-hidden="true">

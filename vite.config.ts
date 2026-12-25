@@ -8,12 +8,18 @@ import { defineConfig } from 'vite'
 // can try the work on any device and no order reaches the shop. Production and every other branch never carry it.
 const demo = process.env.VERCEL_ENV === 'preview' && !!process.env.VERCEL_GIT_COMMIT_REF?.startsWith('claude/')
 
+// Out of /assets/, which the service worker keeps whole and never prunes: the splash films (src/next/rolik; it would also
+// answer a player that asks for a part of a film with all of it), and the 20 MB that cut a drink out of its photo.
+const assetFileNames = ({ names: [name = ''] }: { names: string[] }) =>
+  `${name.endsWith('.mp4') ? 'rolik' : /\.(wasm|onnx)$/.test(name) ? 'vyrez' : 'assets'}/[name]-[hash][extname]`
+
 export default defineConfig(({ command }) => ({
   define: { __DEMO__: JSON.stringify(demo), __FAKE__: JSON.stringify(demo || command === 'serve') },
   plugins: [react(), tailwindcss()],
-  // The splash films (src/next/rolik) stay out of /assets/: the service worker keeps that folder whole, and it answers a
-  // player that asks for a part of a film with all of it.
-  build: { rolldownOptions: { output: { assetFileNames: ({ names }) => (names[0]?.endsWith('.mp4') ? 'rolik/[name]-[hash][extname]' : 'assets/[name]-[hash][extname]') } } },
+  build: { rolldownOptions: { output: { assetFileNames } } },
+  // the admin's worker that cuts a drink out of its photo (src/admin/cutout)
+  worker: { format: 'es', rolldownOptions: { output: { assetFileNames } } },
+  optimizeDeps: { exclude: ['onnxruntime-web', '@jsquash/webp'] }, // both find their .wasm beside themselves
   // host: true lets a phone on the same Wi-Fi open the dev server
   server: { host: true },
   preview: { host: true },
