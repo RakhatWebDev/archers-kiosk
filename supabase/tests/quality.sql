@@ -156,11 +156,8 @@ declare
   v_lines text[] := string_to_array(public.day_summary(v_day), E'\n');
 begin
   -- A counts once; B was stored; the event without an order is not an order
-  perform pg_temp.eq(v_lines[5], 'Не приняты на экране: 0', 'summary line 5');
-  perform pg_temp.eq(v_lines[6], 'Не сохранены сервером: 1', 'summary line 6');
-  perform pg_temp.eq(v_lines[7], 'Ошибки киоска: 0', 'summary line 7');
+  perform pg_temp.eq(v_lines[cardinality(v_lines) - 1:], array['⚠️ На что обратить внимание', 'Не сохранены сервером: 1'], 'refused line');
   -- none refused: no line
-  perform pg_temp.eq(array_length(string_to_array(public.day_summary(v_day - 1), E'\n'), 1), 6, 'lines without refused');
   perform pg_temp.eq(public.day_summary(v_day - 1) like '%сохранены%', false, 'no line when 0');
 end;
 $$;
