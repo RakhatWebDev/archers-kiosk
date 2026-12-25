@@ -1,7 +1,7 @@
 // The «Чашка дня» concept (src/next) on the offline kiosk, ?next: a whole order, from the splash to «Заказ принят».
 import { expect, test, type Page } from '@playwright/test'
 
-type Row = { id: string; name: string | null }
+type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
   const r = await (window as unknown as { akDevDb: () => { from: (t: string) => { select: (c: string) => PromiseLike<{ data: unknown }> } } }).akDevDb().from('orders').select('*')
   return r.data as unknown as Row[]
@@ -15,14 +15,24 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/?next#/dev-kiosk')
 })
 
-/** Only the barista's hold accepts the order. */
+/** The owner changes something in the admin, and the kiosk reads the menu again. */
+const change = (page: Page, fn: string, args: Record<string, unknown>) => page.evaluate(async ([fn, args]) => {
+  const r = await (window as unknown as { akDevDb: () => { rpc: (f: string, a: unknown) => PromiseLike<{ error: unknown }> } }).akDevDb().rpc(fn as string, args)
+  if (r.error) throw new Error(JSON.stringify(r.error))
+  dispatchEvent(new Event('online'))
+}, [fn, args] as const)
+
+/** Only the barista's hold accepts the order, ten seconds of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
-  await hold.click()                                       // a guest's tap accepts nothing
-  await expect(page.locator('.nx-show.ok')).toHaveCount(0)
+  await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
+  await expect(page.getByText('Эту кнопку нажимает бариста')).toBeVisible()
   await hold.hover()
+  const from = Date.now()
   await page.mouse.down()
-  await expect(page.locator('.nx-show.ok')).toBeVisible()
+  await expect(btn(page, 'Бариста: держите ещё')).toBeVisible()
+  await expect(page.locator('.nx-show.ok')).toBeVisible({ timeout: 20_000 })
+  expect(Date.now() - from).toBeGreaterThan(9_000)
   await page.mouse.up()
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
@@ -39,7 +49,7 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   await expect(page.locator('.nx-served img')).toHaveCount(1)                                   // the guest's own drink
   await accepted(page)
   await expect(page.getByText('Заказ принят')).toBeVisible()
-  await expect(page.locator('.nx-day')).toContainText(/1.290/)
+  await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
   await btn(page, 'Понятно').click()
   await expect(page.locator('.nx.is-splash')).toBeVisible()
@@ -134,6 +144,60 @@ test('the cup never covers the name, in any size', async ({ page }) => {
   }
 })
 
+test('«Ваш заказ» shows what to touch next: where, the name, «Заказать»', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
+  await page.locator('.nx-tray').click()
+  /** The light lies around this, and nothing else. */
+  const lit = (q: string) => expect.poll(() => page.evaluate((q) => {
+    const [a, b] = ['.nx-light', q].map((x) => document.querySelector(x)!.getBoundingClientRect())
+    return Math.max(...(['left', 'top', 'right', 'bottom'] as const).map((k) => Math.abs(a[k] - b[k])))
+  }, q)).toBeLessThanOrEqual(1)
+  await expect(page.locator('.nx-now')).toHaveText('Выберите: здесь или с собой')
+  await lit('.nx-two')
+  await page.getByRole('button', { name: 'С собой', exact: true }).click()
+  await expect(page.locator('.nx-now')).toContainText('Напишите имя')
+  await lit('.nx-namebtn')
+  await btn(page, /^Имя для заказа/).click()
+  await page.locator('[data-k="А"]').click()
+  await page.keyboard.type('san')                          // a computer's own keys, with a button of the screen in focus
+  await page.locator('.nk-field').first().click()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.nx-namebtn')).toContainText('Аsan')
+  await expect(page.locator('.nx-now')).toContainText('Нажмите «Заказать»')
+  await lit('.nx-fin .nx-main')
+})
+
+test('the menu changes under the guest: no drink, add-on or sum turns into another', async ({ page }) => {
+  test.slow()
+  await btn(page, 'Заказать').click()
+  await page.waitForTimeout(500)                           // so that this is not the second tap of a double one
+  await page.locator('.nx-pick', { hasText: 'Гляссе' }).click()
+  await change(page, 'set_archived', { p_kind: 'product', p_id: 'glace', p_archived: true })
+  await expect(page.locator('.nx-add')).toHaveText('Сегодня нет')
+  await expect(page.locator('.nx-name.now')).toHaveText('Гляссе')
+  await btn(page, 'Меню').click()
+
+  await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
+  await btn(page, /^Ваниль/).click()
+  await btn(page, /^Карамель/).click()
+  await page.locator('.nx-add').click()
+  await page.locator('.nx-tray').click()
+  await change(page, 'set_available', { p_kind: 'modifier', p_id: 's-vanilla', p_available: false })
+  await expect(page.locator('.nx-lines')).toContainText('Сегодня нет: ваниль')
+  await btn(page, /^Изменить Капучино/).click()            // the drink itself is on sale: it opens, and stays without the vanilla
+  await btn(page, /^Сохранить/).click()
+  await expect(page.locator('.nx-lines')).toContainText('350 мл · Карамель')
+
+  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-pay')).toContainText(/1.440/)
+  const before = await orders(page)
+  await change(page, 'set_price', { p_kind: 'modifier', p_id: 's-caramel', p_price: 400 })
+  await accepted(page)
+  await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).map((o) => o.total)).toEqual([1440]) // what the guest has read
+})
+
 test('the last cup out goes back to the menu', async ({ page }) => {
   await btn(page, 'Заказать').click()
   await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
@@ -196,6 +260,26 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
   await page.mouse.up()
   await settled()
   await expect(page.locator('.nx-cup.now img')).toHaveAttribute('src', new RegExp(`/${next.id}\\.webp`))
+})
+
+test('a drink swiped away and back keeps the size and the add-ons chosen for it', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
+  await page.getByRole('button', { name: '450 мл', exact: true }).click()
+  await btn(page, /^Ваниль/).click()
+  const box = (await page.locator('.nx-stage').boundingBox())!, y = box.y + box.height * 0.35, by = box.width * 0.4
+  const swipe = async (to: -1 | 1, name: string) => {
+    await page.mouse.move(box.width / 2 - to * by / 2, y)
+    await page.mouse.down()
+    await page.mouse.move(box.width / 2 + to * by / 2, y, { steps: 6 })
+    await page.mouse.up()
+    await expect(page.locator('.nx-optbody .sr-only')).toHaveText(name)
+  }
+  await swipe(-1, 'Латте. ')
+  await expect(btn(page, /^Ваниль/)).toHaveAttribute('aria-pressed', 'false')
+  await swipe(1, 'Капучино. ')
+  await expect(btn(page, /^Ваниль/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: '450 мл', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {

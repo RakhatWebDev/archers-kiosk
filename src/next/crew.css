@@ -27,7 +27,7 @@
 
 /* ---- the head: the studio's wall, and glass on it ---- */
 .nx-crew .ord { background: var(--w-paper); }
-.nx-crew .ord-head { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 18px; padding: max(24px, env(safe-area-inset-top)) 24px 22px; border: 0; background: url("/photos/set/wall.webp") 60% 100% / cover, color-mix(in oklab, var(--lit, var(--c)) 68%, var(--c3)); background-blend-mode: multiply; color: #fff; }
+.nx-crew .ord-head { flex: none; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 18px; padding: max(24px, env(safe-area-inset-top)) 24px 22px; border: 0; background: url("./photos/set/wall.webp") 60% 100% / cover, color-mix(in oklab, var(--lit, var(--c)) 68%, var(--c3)); color: #fff; }
 .nx-crew .ord-head h1 { font-size: 44px; line-height: 1; }
 .nx .nx-crew .ord-head .btn-outline { background: rgb(255 255 255 / .18); color: #fff; box-shadow: var(--rim); }
 .nx-crew .stf-tabs { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 5px; border-radius: 99px; background: rgb(255 255 255 / .16); box-shadow: var(--rim); }

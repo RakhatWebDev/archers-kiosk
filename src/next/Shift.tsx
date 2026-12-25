@@ -7,6 +7,7 @@ import { DAYS, almaty } from '../discount'
 import { tooFresh } from '../gesture'
 import { closeNow, closeNowUntil, closeNowWarn, closedText, dayWord, endHm, longerOvernight, type Override } from '../hours'
 import type { HoursProps } from '../Staff'
+import { HOLD_MS } from './Hold'
 import { shiftOf, weekOf, type Later, type Shift, type WeekDay } from './shift'
 
 const TICK_MS = 15_000 // the line of the day moves, and a closing that has come shows, without a touch
@@ -100,7 +101,7 @@ export function ShiftTab({ status, busy, save }: HoursProps) {
           <h2>Как работает киоск</h2>
           <ol className="sh-how">
             {!always && <Part name="Утром" icon={RISE}>Открывается сам, по графику. Включать его не нужно.</Part>}
-            <Part name={always ? 'Гость заказал' : 'Днём'} icon={CUP}>Гость покажет заказ. Удерживайте кнопку до слов «Заказ принят».</Part>
+            <Part name={always ? 'Гость заказал' : 'Днём'} icon={CUP}>Гость покажет заказ. Удерживайте кнопку {HOLD_MS / 1000} секунд, и он принят.</Part>
             <Part name={always ? 'Вы уходите' : 'Вечером'} icon={MOON}>{always ? 'Сам киоск не закрывается. Нажмите «Закрыть сейчас».' : 'Закрывается сам. Гость видит «Мы закрыты» и не может заказать.'}</Part>
             {always && <Part name="Вы вернулись" icon={RISE}>Сам киоск не откроется. Нажмите «Открыть снова».</Part>}
           </ol>

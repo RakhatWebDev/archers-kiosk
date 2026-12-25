@@ -1,21 +1,25 @@
 // «Стекло»: the photo studio a drink stands in. A set is one rendered picture of a wall, a podium and a low sun
-// (public/photos/set), measured in cups: `UP` over the foot of the cup, `DOWN` under it, `HALF` to each side. The cup and
+// (photos/set, pics.ts), measured in cups: `UP` over the foot of the cup, `DOWN` under it, `HALF` to each side. The cup and
 // its set are one world that moves and scales as a whole, so from the splash to a drink's own screen it is the camera that
 // steps back. A drink photographed for the kiosk has a set of its own with what it is made of; the others share a grey one,
 // dyed in the drink's colour.
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Product } from '../data'
 import { dye } from './palette'
-import { OWN, file, hasSet } from './sets'
+import { set } from './pics'
+import { hasSet } from './sets'
 import { poseOf, standOf } from './stand'
 
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
 const PLAIN = { low: 'plain', mid: 'plain-mid', high: 'plain-high' }
 
-export function Studio({ on, shelf, cupRef, children }: {
-  on: boolean; shelf: readonly { p: Product; at: number; kind: string }[]; cupRef: RefObject<HTMLDivElement | null>; children: ReactNode
+/** onCamera: the room changed and the camera went to another place, so a screen's width is another length in the world. */
+export function Studio({ on, shelf, cupRef, onCamera, children }: {
+  on: boolean; shelf: readonly { p: Product; at: number; kind: string }[]; cupRef: RefObject<HTMLDivElement | null>; onCamera: () => void; children: ReactNode
 }) {
+  const told = useRef(onCamera)
+  useEffect(() => void (told.current = onCamera))
   const now = shelf.find((s) => s.kind.startsWith('now'))?.p, { tall, sink } = now ? standOf(now) : { tall: 1, sink: 0 }
   const spot = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
@@ -36,23 +40,21 @@ export function Studio({ on, shelf, cupRef, children }: {
       w.style.setProperty('--wide', String(Math.max(1, x / HALF / u, (W - x) / HALF / u, y / UP / u, (H - y) / DOWN / u)))
     }
     put()
-    const ro = new ResizeObserver(put)
+    const ro = new ResizeObserver(() => { put(); told.current() }) // with another drink the stage looks for itself
     ro.observe(el)
     ro.observe(all)
     return () => ro.disconnect()
   }, [on, tall, sink])
-  // the next set is ready before its turn
-  useEffect(() => { if (on) for (const f of [...OWN.flatMap((id) => [id, `${id}-near`, `${id}-cast`]), ...Object.values(PLAIN).flatMap((id) => [id, `${id}-cast`])]) new Image().src = file(f) }, [on])
   if (!on) return <div ref={cupRef} className="nx-cupbox">{children}</div>
   return (
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
         {shelf.map(({ p, at, kind }) => (
-          <div key={p.id} data-at={at} className={`nx-set ${kind}`} style={dye('steklo', p)}>
+          <div key={p.id} data-at={at} className={`nx-set ${kind} ${hasSet(p) ? '' : 'plain'}`} style={dye('steklo', p)}>
             {hasSet(p)
-              ? <><img src={file(p.id)} alt="" draggable={false} /><img src={file(`${p.id}-near`)} alt="" draggable={false} className="near" /></>
-              : <i style={{ backgroundImage: `url(${file(PLAIN[poseOf(p)])})` }} />}
+              ? <><img src={set(p.id)} alt="" draggable={false} /><img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" /></>
+              : <img src={set(PLAIN[poseOf(p)])} alt="" draggable={false} />}
           </div>
         ))}
         <div ref={cupRef} className="nx-cupbox">{children}</div>

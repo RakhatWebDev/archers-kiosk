@@ -2,7 +2,7 @@
 // many were sold, and a switch for what has run out) and the opening hours (Shift.tsx). The PIN, the tabs and the writes
 // are the working kiosk's (../Staff.tsx); what the tabs show is laid out anew. Always Russian.
 import './crew.css'
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, UI, productById, serverNow, tenge, type GroupId, type Product } from '../data'
 import { almaty } from '../discount'
 import { acceptOrder, type AcceptDeps } from '../orderFlow'
@@ -141,9 +141,9 @@ const SKIN: StaffSkin = {
 }
 const DEMO: StaffSkin = __FAKE__ ? { ...SKIN, hint: 'Это превью, PIN 4321' } : SKIN // DEV_PIN of src/dev/fakeDb.ts
 
-export function Crew({ status, signedOut, demo, deps, inert, onClose }: { status: KioskStatus; signedOut: boolean; demo: boolean; deps: AcceptDeps; inert: boolean; onClose: () => void }) {
+export function Crew({ tint, status, signedOut, demo, deps, inert, onClose }: { tint: CSSProperties; status: KioskStatus; signedOut: boolean; demo: boolean; deps: AcceptDeps; inert: boolean; onClose: () => void }) {
   return (
-    <div className="nx-crew" inert={inert || undefined}>
+    <div className="nx-crew" style={tint} inert={inert || undefined}>
       <Staff status={status} signedOut={signedOut} onClose={onClose} onAccept={(e) => acceptLate(e, deps)} skin={demo ? DEMO : SKIN} />
     </div>
   )

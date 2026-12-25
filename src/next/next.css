@@ -89,7 +89,7 @@
 /* ---- a drink's options ---- */
 .nx-opts { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; max-height: 68dvh; display: flex; flex-direction: column; background: var(--plain), var(--paper); padding: 22px var(--pad) max(20px, env(safe-area-inset-bottom)); transition: transform .6s var(--out); }
 .nx:not(.is-drink) .nx-opts { transform: translateY(105%); }
-.nx-optbody { overflow-y: auto; min-height: 0; display: grid; gap: 16px; padding-bottom: 18px; scrollbar-width: none; }
+.nx-optbox { display: contents; } .nx-optbody { overflow-y: auto; min-height: 0; display: grid; gap: 16px; padding-bottom: 18px; scrollbar-width: none; }
 .nx-desc { margin: 0; text-align: center; font-size: 19px; line-height: 1.3; text-wrap: balance; }
 .nx-optbody h2 { font-size: 18px; margin: 0 0 9px; } .nx h2 small { margin-left: 10px; font: 400 16px var(--font-ui); letter-spacing: 0; opacity: .7; }
 .nx-sizes { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line); }
@@ -166,6 +166,8 @@
 .nx-cups .nx-dot { animation: nx-flip .45s .5s var(--out) backwards; }
 .nx-dot em { position: absolute; right: 0; bottom: 0; min-width: 24px; height: 24px; background: var(--cream); color: var(--ink); font: 700 15px/24px var(--font-ui); text-align: center; }
 .nx-go { min-height: 60px; padding: 0 26px; background: var(--cream); color: var(--go); display: flex; align-items: center; gap: 16px; font-size: 21px; }
+/* a cup came in: a wave runs off «Ваш заказ» twice, that is where the way goes on */
+.nx-go { position: relative; } .nx-go::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px currentColor; opacity: 0; animation: nx-ping 1.5s .9s ease-out 2; } @keyframes nx-ping { from { opacity: .7; transform: none; } to { opacity: 0; transform: scale(1.09, 1.4); } }
 .nx-fly { position: absolute; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
 .nx-flying { position: absolute; }
 .nx-drop i { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(42 13 16 / .14), inset 6px 7px 9px rgb(255 255 255 / .5), 0 6px 14px rgb(30 6 8 / .22); }
@@ -188,8 +190,19 @@
 .nx-body .nx-low { margin-top: auto; padding-top: 28px; } /* a short order: the offer stays by the buttons, under the thumb */
 .nx-page > footer { flex: none; background: var(--card); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .nx-page > footer::before { content: ""; display: block; height: 28px; background: var(--tri); }
-.nx-fin, .nx-page > footer .nx-fail { width: calc(100% - 2 * var(--pad)); max-width: var(--w); margin: 16px auto 0; }
-.nx-fin { display: grid; gap: 12px; }
+.nx-fin { position: relative; width: calc(100% - 2 * var(--pad)); max-width: var(--w); margin: 20px auto 0; display: grid; gap: 14px; }
+/* what comes next, in words, and how far the guest is */
+.nx-now { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 16px; font: 700 24px/1.2 var(--font-ui); letter-spacing: -.01em; } .nx-now > span:first-child { animation: nx-say .4s var(--out); } .nx-now.loud { color: #A3161D; }
+@keyframes nx-say { from { opacity: 0; transform: translateY(8px); } }
+.nx-dots { flex: none; display: flex; gap: 7px; } .nx-dots i { width: 10px; height: 10px; border-radius: 10px; background: color-mix(in oklab, var(--ink) 18%, transparent); transition: width .4s var(--out), background-color .4s; } .nx-dots .on { width: 30px; background: var(--go); } .nx-dots .done { background: #2F7F4F; }
+/* the light around what is to be touched (Order.tsx): it goes over to the next thing, and a wave runs off it until that is touched. What comes later is paler */
+.nx-light { position: absolute; z-index: 2; pointer-events: none; border-radius: var(--r, 0); transition: left .5s var(--out), top .5s var(--out), width .5s var(--out), height .5s var(--out); }
+.nx-light > i, .nx-light > i::after { position: absolute; border-radius: inherit; box-shadow: 0 0 0 3.5px var(--go); } .nx-light > i { inset: -4px; border-radius: calc(var(--r, 0px) + 4px); animation: nx-fade .45s .3s backwards; }
+.nx-light > i::after { content: ""; inset: 0; animation: nx-wave 1.9s .8s ease-out infinite backwards; }
+@keyframes nx-wave { from { opacity: 0; transform: none; } 12% { opacity: .7; } 70%, to { opacity: 0; transform: scale(var(--wide), var(--high)); } }
+.nx-way svg, .nx-namebtn { transition: opacity .4s, color .4s; } .at-where .nx-way svg { color: var(--go); animation: nx-nod 1.9s .8s ease-in-out infinite; } .at-where .nx-way + .nx-way svg { animation-delay: 1.05s; } .at-where .nx-namebtn { opacity: .55; }
+@keyframes nx-nod { 0%, 45%, to { transform: none; } 12% { transform: translateY(-6px) rotate(-6deg); } 26% { transform: rotate(4deg); } }
+.at-name .nx-namebtn em { padding: 12px 22px; border-radius: 99px; background: var(--go); color: #fff; text-decoration: none; }
 .nx-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5px; padding: 1.5px; background: var(--line); }
 .nx-way { min-height: 84px; background: var(--card); display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 22px; transition: background-color .25s, color .25s; }
 .nx-way svg { width: 32px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
@@ -204,11 +217,11 @@
 .nx-main { width: 100%; min-height: 84px; font-size: 25px; background: var(--go); }
 .nx-type .nx-main { min-height: 72px; }
 .nx-main:has(b) { justify-content: space-between; } .nx-main > span { text-align: left; } .nx-main small { display: block; font: 400 17px/1.2 var(--font-ui); letter-spacing: 0; margin: 0 0 4px; }
-.nx-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5px; }
+.nx-lines { list-style: none; margin-block: 0; padding: 0; display: grid; gap: 1.5px; }
 .nx-lines li { display: flex; align-items: center; gap: 14px; background: var(--card); }
 .nx-line-open { flex: 1; min-width: 0; padding: 0; background: none; display: flex; align-items: center; gap: 20px; text-align: left; }
 .nx-lines .nx-dot { width: 132px; height: 116px; }
-.nx-lines .off .nx-dot { filter: grayscale(1); opacity: .5; }
+.nx-lines .off .nx-dot { filter: grayscale(1); opacity: .5; } .nx-lines .part small { color: #A3161D; opacity: 1; font-weight: 600; }
 .nx-what { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; gap: 3px; }
 .nx-what b { font-size: 22px; line-height: 1.2; } .nx-what small { font-size: 17px; opacity: .75; } .nx-sum { font-weight: 600; font-size: 20px; }
 .nx-change { flex: none; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; opacity: .75; }
@@ -236,9 +249,13 @@
   position: absolute; inset: 0; z-index: 25; overflow: hidden auto; color: var(--on); padding: 0 var(--pad) max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; animation: nx-fade .5s;
 }
 .nx-show > * { flex: none; }
-@media (orientation: portrait) { .nx .nx-show.ok { --d: calc(25dvh - var(--many, 0) * 2.5dvh); } } /* the drinks step back: the rider needs room under the ticket */
+/* however long the order, the barista's button stays on the screen: only the list of drinks is scrolled */
+.nx-show > .nx-main-side { flex: 0 1 auto; min-height: 340px; display: flex; flex-direction: column; align-items: center; } .nx-ticket { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .nx-ticket > * { flex: none; }
+.nx-ticket > .nx-list { position: relative; flex: 0 1 auto; min-height: 84px; margin: 16px 0; border-block: 1.5px solid var(--line); display: flex; flex-direction: column; }
+.nx-list button { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; padding: 34px 0 8px; background: linear-gradient(transparent, #FFFDF9 58%); color: #A3161D; font-weight: 600; font-size: 17px; }
+@media (orientation: portrait) { .nx .nx-show.ok { --d: calc(25dvh - var(--many, 0) * 2.5dvh); padding-bottom: calc(min(78vw, 34dvh) * .64 + 26px); } } /* the drinks step back: the rider needs room under the ticket */
 .nx-show > header { position: relative; z-index: 3; width: 100%; min-height: 84px; display: flex; gap: 10px; padding: max(20px, env(safe-area-inset-top)) 0 0; } .nx-show > header img { display: block; width: 64px; height: 64px; margin: 0 auto; animation: nx-fade .5s; }
-.nx-main-side { position: relative; width: 100%; display: grid; justify-items: center; }
+.nx-main-side { position: relative; width: 100%; }
 /* --u: one cup (stand.ts); an order wider than the screen is drawn smaller as a whole. --low: how far a saucer or a tray hangs under the line */
 .nx-served { --u: min(var(--d), calc((var(--room) - 60px) / var(--sum))); position: relative; height: calc(var(--d) * 1.04 + var(--low) * var(--u)); padding-bottom: calc(var(--low) * var(--u)); display: flex; justify-content: center; align-items: flex-end; gap: 20px; transition: transform .8s var(--out), height .7s var(--out); }
 .nx-served span { position: relative; flex: none; width: calc(var(--w) * var(--u)); height: calc(var(--tall) * var(--u)); translate: 0 calc(var(--sink) * var(--u)); transition: width .7s var(--out), height .7s var(--out); animation: nx-serve .6s calc(80ms + var(--i) * 90ms) var(--out) backwards; } @keyframes nx-serve { from { transform: translateY(-46px); opacity: 0; } }
@@ -249,21 +266,20 @@
 .nx-ticket::before { content: ""; display: block; height: 28px; margin: 0 -28px 22px; background: var(--tri); }
 .nx-thead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 20px; color: var(--soft); }
 .nx-no { font: var(--fw) 44px/1.1 var(--face); letter-spacing: var(--track); color: var(--ink); }
-.nx-ticket ul { list-style: none; margin: 16px 0; padding: 16px 0; border-block: 1.5px solid var(--line); display: grid; gap: 8px; font-size: 20px; }
+.nx-ticket ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; list-style: none; margin: 0; padding: 16px 0; display: grid; gap: 8px; font-size: 20px; }
 .nx-ticket li b { font-weight: 600; } .nx-ticket li small { display: block; padding-left: 1.7em; font-size: 17px; color: var(--soft); }
 .nx-note { margin: 0 0 14px; padding: 10px 14px; background: #F3ECE2; font-size: 17px; }
 .nx-pay { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 18px; font-size: 18px; color: var(--soft); } .nx-pay b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
 .nx-hold { position: relative; overflow: hidden; touch-action: none; }
-.nx-hold::before { content: ""; position: absolute; inset: 0; background: #2F7F4F; transform: scaleX(0); transform-origin: 0 0; transition: transform .2s; }
-.nx-hold.is::before { transform: none; transition: transform var(--hold) linear; }
-.nx-hold span { position: relative; }
-/* the mark the rider shoots at: rings, and on the hit a green disc with a tick */
-.ok .nx-day { display: grid; justify-items: center; gap: 8px; text-align: center; animation: nx-rise .5s var(--out); }
-.nx-day::before { justify-self: stretch; }
-.nx-mark { width: 104px; margin-bottom: 4px; overflow: visible; fill: none; stroke: var(--line); stroke-width: 6; } .nx-mark > circle:nth-of-type(3) { fill: #D2351F; stroke: none; }
+.nx-hold i { position: absolute; inset: 0; background: linear-gradient(90deg, #2F7F4F, #3C9A62); box-shadow: 0 0 30px 4px rgb(214 255 226 / .7); transform: translateX(-100%); will-change: transform; }
+.nx-hold :is(span, b) { position: relative; } .nx-hold b { font-variant-numeric: tabular-nums; } .nx-hold.is { transform: none; }
+.nx-show h1.told { animation: nx-told .55s var(--out); } @keyframes nx-told { 0% { transform: scale(.94); opacity: .4; } 35% { transform: scale(1.07); opacity: 1; } }
+/* the mark the rider shoots at, beside the number: rings, and on the hit a green disc with a tick */
+.nx-day .nx-thead { align-items: center; justify-content: flex-start; } .nx-day .nx-thead span { margin-left: auto; text-align: right; }
+.nx-mark { flex: none; width: 74px; margin: 3px; overflow: visible; fill: none; stroke: var(--line); stroke-width: 6; } .nx-mark > circle:nth-of-type(3) { fill: #D2351F; stroke: none; }
 .nx-mark g { opacity: 0; } .nx-mark g circle { fill: #2F7F4F; stroke: none; } .nx-mark path { stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; }
 .at-hit .nx-mark { animation: nx-knock .5s var(--out); } .at-hit .nx-mark g { opacity: 1; animation: nx-pop .3s var(--out); } .at-hit .nx-mark path { animation: nx-tick .35s .2s ease-out backwards; } @keyframes nx-tick { from { stroke-dashoffset: 60; } } @keyframes nx-knock { 25% { transform: translate(5px, -7px) scale(1.12); } }
-.nx-day p b { color: var(--ink); font-weight: 600; } .nx-day p { margin: 0; color: var(--soft); text-wrap: balance; } .nx-day .nx-btn { width: 100%; margin-top: 12px; }
+.nx-day .nx-btn { width: 100%; }
 .nx-fail { margin: 10px 0 0; color: #A3161D; font-weight: 600; text-align: center; }
 .nx-rider { position: absolute; z-index: 2; --w: min(78vw, 34dvh); left: 6%; bottom: 18px; width: var(--w); color: var(--on); animation: nx-gallop 1.15s cubic-bezier(.2, .6, .3, 1) backwards; pointer-events: none; }
 @keyframes nx-gallop { from { transform: translateX(-105vw); } 30% { transform: translate(-60vw, -10px) rotate(-1.5deg); } 60% { transform: translate(-22vw, 0) rotate(1deg); } 80% { transform: translate(-7vw, -5px) rotate(-.5deg); } }
@@ -296,13 +312,13 @@
   .nx-pic { height: 142px; margin-bottom: 10px; } .nx-tname { font-size: 16px; padding: 0 48px 0 11px; } .nx-tprice { font-size: 17px; padding: 3px 48px 12px 11px; } .nx-plus { width: 48px; height: 48px; } .nx-badge { font-size: 13px; padding: 5px 9px; }
   .nx-go { min-height: 48px; } .nx-dot { width: 48px; height: 48px; }
   .nx-body { padding-top: 16px; } .nx-body h1 { font-size: 30px; margin-bottom: 10px; } .nx-body h2 { font-size: 21px; margin-block: 16px 8px; } .nx-body .nx-low { padding-top: 14px; } .nx-main { min-height: 66px; font-size: 20px; } .nx-main small { font-size: 14px; }
-  .nx-page > footer { padding-bottom: 14px; } .nx-page > footer::before, .nx-sheet::before { height: 14px; } .nx-fin { gap: 8px; margin-top: 10px; }
+  .nx-page > footer { padding-bottom: 14px; } .nx-page > footer::before, .nx-sheet::before { height: 14px; } .nx-fin { gap: 11px; margin-top: 12px; } .nx-now { min-height: 2.4em; margin-bottom: 1px; font-size: 17px; line-height: 1.15; } .nx-now > span:first-child { text-wrap: balance; }
   .nx-lines li { gap: 6px; } .nx-line-open { gap: 11px; } .nx-lines .nx-dot { width: 76px; height: 84px; } .nx-what b { font-size: 17px; } .nx-what small { font-size: 14px; } .nx-sum { font-size: 16px; } .nx-change { display: none; } .nx-step { grid-template-columns: 44px 26px 44px; margin: 0; }
   .nx-more .nx-pic { height: 84px; margin-bottom: 8px; } .nx .nx-more button { padding-bottom: 10px; } .nx-more .nx-tname { font-size: 14px; padding-right: 6px; } .nx-more small { font-size: 14px; padding: 3px 11px 0; }
   .nx-way { min-height: 60px; font-size: 17px; gap: 10px; } .nx .nk-field { font-size: 22px; min-height: 58px; } .nx .nk-field.nk-note { font-size: 16px; min-height: 52px; }
   .nx-namerow .nx-chip { white-space: normal; line-height: 1.1; max-width: 104px; }
-  .nx-show > header { min-height: 60px; padding-top: 12px; gap: 6px; } .nx-show > header .nx-chip { padding: 0 13px; font-size: 14.5px; gap: 6px; } .nx-show h1 { font-size: 25px; margin: 14px 0; } .nx-ticket { padding: 0 18px 18px; } .nx-ticket::before { height: 14px; margin: 0 -18px 16px; } .nx-no { font-size: 34px; } .nx-thead { font-size: 17px; } .nx-ticket ul { font-size: 17px; margin: 12px 0; padding: 12px 0; } .nx-pay { margin-bottom: 12px; font-size: 16px; } .nx-pay b { font-size: 23px; } .nx-show > header img { width: 48px; height: 48px; } .nx-served { gap: 12px; }
-  .nx-mark { width: 76px; } .ok .nx-day { gap: 4px; } .nx-day .nx-btn { margin-top: 8px; }
+  .nx-show > header { min-height: 60px; padding-top: 12px; gap: 6px; } .nx-show > header .nx-chip { padding: 0 13px; font-size: 14.5px; gap: 6px; } .nx-show h1 { font-size: 25px; margin: 14px 0; } .nx-ticket { padding: 0 18px 18px; } .nx-ticket::before { height: 14px; margin: 0 -18px 16px; } .nx-no { font-size: 34px; } .nx-thead { font-size: 17px; } .nx-ticket > .nx-list { margin: 12px 0; } .nx-ticket ul { font-size: 17px; padding: 12px 0; } .nx-pay { margin-bottom: 12px; font-size: 16px; } .nx-pay b { font-size: 23px; } .nx-show > header img { width: 48px; height: 48px; } .nx-served { gap: 12px; }
+  .nx-mark { width: 54px; }
   .nx-namebtn { min-height: 58px; padding: 6px 16px; } .nx-namebtn b { font-size: 17px; } .nx-namebtn small { font-size: 14px; } .nx-type { padding-top: 16px; gap: 10px; }
 }
 
@@ -317,8 +333,8 @@
   .nx-intro { left: 53%; right: 5%; bottom: 13%; width: auto; margin: 0; }
   .is-splash .nx-head img { transform: translateX(calc(50vw - var(--pad) - 48px)) scale(1.25); }
   .nx-page { --w: 1120px; }
-  .nx-fin { grid-template-columns: 1.15fr 1fr; } .nx-fin .nx-main { grid-column: 1 / -1; min-height: 72px; } .nx-fin .nx-way { min-height: 69px; } .nx-type { gap: 10px; }
-  .nx-show { --d: 46dvh !important; --room: calc(50vw - var(--pad) - 16px); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; align-items: center; gap: 0 32px; } .nx-show > header { grid-column: 1 / -1; }
+  .nx-fin { grid-template-columns: 1.15fr 1fr; } .nx-fin :is(.nx-main, .nx-now) { grid-column: 1 / -1; } .nx-fin .nx-main { min-height: 72px; } .nx-fin .nx-way { min-height: 69px; } .nx-type { gap: 10px; }
+  .nx-show { --d: 46dvh !important; --room: calc(50vw - var(--pad) - 16px); display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 0 32px; } .nx-show > header { grid-column: 1 / -1; } .nx-show > .nx-main-side { max-height: 100%; min-height: 0; }
   .nx-show.ok .nx-served { transform: translateY(-15dvh) scale(.82); } .nx-rider { --w: min(38vw, 54dvh); left: 8%; bottom: 6%; }
 }
 /* a short stage (a laptop window) */
@@ -343,5 +359,5 @@
   .is-splash .nx-cupbox { top: 30%; bottom: 236px; } .nx-cta { min-height: 62px; }
   .nx-opts { max-height: 56dvh; } .nx-desc { display: none; } .nx:not(.is-splash) .nx-namebox { top: 64px; height: 22%; } .nx:not(.is-splash) .nx-cupbox { top: 47%; bottom: 10px; }
   .nx .nx-show { --d: calc(26dvh - var(--many, 0) * 3dvh); } .nx .nx-show.ok { --d: calc(20dvh - var(--many, 0) * 2dvh); } .nx-rider { --w: 31dvh; bottom: 12px; } .nx .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
-  .nx-ticket ul { margin: 8px 0; padding: 8px 0; } .nx-hold { min-height: 58px; } .nx-day p { font-size: 15px; }
+  .nx-ticket > .nx-list { margin: 8px 0; } .nx-ticket ul { padding: 8px 0; } .nx-hold { min-height: 58px; }
 }

@@ -32,6 +32,7 @@ import type { Who } from './Name'
 import { Film } from './Film'
 import { useFreshBuild } from './fresh'
 import { Options } from './Options'
+import { makeRoom } from './makeRoom'
 import { Order } from './Order'
 import { Back } from './Page'
 import { Behind } from './Behind'
@@ -39,6 +40,7 @@ import { LOOKS, LookCtx, compare, keepLook, lookNow, type Look } from './looks'
 import { dye, fourOf, modColor, parade, stir, vars } from './palette'
 import { Logo } from './Logo'
 import { Motifs } from './Quilt'
+import { loadAll } from './pics'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
@@ -94,14 +96,15 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const touched = useRef(0)
   const opts = useRef<HTMLDivElement>(null)
   const orderNo = useRef<number | null>(null) // kept through «Изменить заказ»
+  const chosen = useRef<Record<string, { size: number; mods: string[] }>>({}) // of the drinks the guest swiped past, till they leave the drink's screen
   const t = (k: keyof typeof UI) => UI[k][lang]
   const x = (k: keyof typeof TX) => TX[k][lang]
 
   // the preview is looked at by night too: only the barista's own «Закрыть сейчас» closes it
   const isShut = (s: KioskStatus) => (demo ? s.override?.kind === 'closed' && overrideActive(s.override, serverNow()) : closedNow(s))
   const closed = isShut(status)
-  // a menu re-read may drop the drink on stage: the first one takes its place
-  const p = PRODUCTS.find((q) => q.id === pid) ?? PRODUCTS[0]
+  // a menu re-read may take the drink off the menu while the guest looks at it: it stays, with «Сегодня нет», and no other takes its place
+  const p = productById[pid] ?? PRODUCTS[0]
   const lines = pruneCart(cart)
   if (lines !== cart) setCart(lines)
   const sums = cartSums(lines)
@@ -169,6 +172,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const resting = phase !== 'splash' || crew
   // in «Стекло» the film about the coffee shop comes after the last of them
   const [film, setFilm] = useState(false)
+  const rolls = film && !resting && !closed // by night, over «Мы закрыты», the drinks alone
   // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
   const [showing] = useState(() => (demo ? new URLSearchParams(location.search).get('roliki') : null))
   const next = useCallback(() => {
@@ -178,14 +182,17 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     if (all.length) setPid(all[i % all.length].id)
   }, [look, pid])
   useEffect(() => {
-    if (resting || film) return
+    if (resting || rolls) return
     const t = setTimeout(() => {
-      if (look.id === 'steklo' && (showing !== null || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
+      if (look.id === 'steklo' && !closed && (showing !== null || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
       else next()
     }, showing !== null ? FILMS_ONLY_MS : PARADE_MS)
     return () => clearTimeout(t)
-  }, [showing, resting, film, look, pid, next])
+  }, [showing, resting, rolls, closed, look, pid, next])
   useFreshBuild(!resting)
+  // the pictures of all drinks are here before anybody asks for them; only then do the films take the network
+  const [pictures, setPictures] = useState(false)
+  useEffect(() => { if (look.id === 'steklo') void loadAll(PRODUCTS.map((q) => q.id)).then(() => setPictures(true)) }, [look])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -209,6 +216,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     setIdle(null)
     setCrew(false)
     orderNo.current = null
+    chosen.current = {}
     fly.current?.replaceChildren()
     sync()
   }
@@ -248,11 +256,12 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     go('menu')
   }
   // The menu lies over the splash and is pulled down by its head: the logo's row, the handle, the tabs. It goes with the finger.
+  // While the menu is still on its way up, the finger that means its head meets what is under it: anything but the list and the tray counts.
   const pull = useRef<{ id: number; x: number; y: number; at: number; dy: number; on: boolean } | null>(null)
   const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head')]
   const lay = (dy: number | null) => sheets().forEach((el) => { el.style.transition = dy === null ? '' : 'none'; el.style.transform = dy === null ? '' : `translateY(${dy}px)` })
   function pullDown(e: PE<HTMLElement>) {
-    if (phase !== 'menu' || e.button > 0 || pull.current || !(e.target as HTMLElement).closest('.nx-head, .nx-grab, .nx-tabs')) return
+    if (phase !== 'menu' || e.button > 0 || pull.current || (e.target as HTMLElement).closest('.nx-scroll, .nx-tray')) return
     pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, dy: 0, on: false }
   }
   function pullMove(e: PE<HTMLElement>) {
@@ -290,7 +299,11 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const beside = (d: 1 | -1) => (onSale.length > 1 ? onSale[(onSale.findIndex((y) => y.id === p.id) + d + onSale.length) % onSale.length] : null)
   const swipe = (d: 1 | -1) => {
     const q = beside(d)
-    if (q) show(q, d)
+    if (!q) return
+    chosen.current[p.id] = { size, mods }
+    show(q, d)
+    const before = chosen.current[q.id] // back at a drink: with the size and the add-ons they had chosen for it
+    if (before) { setSize(before.size); setMods(before.mods) }
   }
   // the stage takes what the drink's options leave of the screen
   useLayoutEffect(() => {
@@ -298,8 +311,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     if (!el) return
     // the pane on its way to another height (Options.tsx): the stage goes straight to where it ends
     const ro = new ResizeObserver(() => {
-      const pane = el.firstElementChild as HTMLElement
-      if (!pane.getAnimations().some((a) => a.playState === 'running')) root.current?.style.setProperty('--opt', `${el.offsetHeight}px`)
+      const pane = el.querySelector<HTMLElement>('.nx-optbody')!
+      if (!pane.getAnimations().some((a) => a.playState === 'running')) makeRoom(pane)
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -308,7 +321,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const cupNow = () => cup.current?.querySelector<HTMLElement>('.nx-cup.now')
   const cartNow = useRef(lines)
   useEffect(() => void (cartNow.current = lines))
-  const onPick = useCallback((q: Product) => { show(q); go('drink') }, [show, go])
+  const onPick = useCallback((q: Product) => { chosen.current = {}; show(q); go('drink') }, [show, go])
   const onQuick = useCallback((q: Product, img: HTMLElement | null) => {
     if (room(cartNow.current, q.id, 0, []) <= 0) return
     setCart((c) => addLine(c, q.id, 0, []))
@@ -374,7 +387,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }
   function baristaAccepts() {
     if (phase !== 'show' || !entry) return
-    const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no }, deps)
+    // the sum the guest has read on the ticket, whatever the menu's prices are by now
+    const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no, total: entry.total }, deps)
     setFailed(!r.ok)
     if (r.ok) go('done')
   }
@@ -389,6 +403,9 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     e.stopPropagation()
   }
 
+  // A colour set on the root is worked out again for everything under it, the whole menu too, and that is what held a swipe
+  // up. In «Стекло» only the parts that show the drink's colours have them.
+  const tint = vars(four)
   const shut = closedLines(status)
   const modal = idle !== null || ask || crew
   const alone = crew && phase === 'splash' // the barista's screen with no guest's order under it
@@ -402,17 +419,17 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} is-${phase} was-${was}`} style={vars(four)}
+    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
       onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {look.id === 'steklo' && <Film on={film && !resting} first={showing} onEnd={next} />}
-        <div ref={opts} className="nx-opts" inert={phase !== 'drink' || undefined}>
+        {look.id === 'steklo' && <Film on={rolls} ready={pictures && !closed} first={showing} onEnd={next} />}
+        <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
-        <header className="nx-head">
+        <header className="nx-head" style={tint}>
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <Logo onHold={() => { lay(null); pull.current = null; setCrew(true) }} onTap={phase === 'splash' ? () => enter(lang) : undefined} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
@@ -422,7 +439,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
         </header>
 
         {phase === 'splash' && (
-          <div className="nx-intro">
+          <div className="nx-intro" style={tint}>
             {closed ? (
               <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
             ) : (
@@ -433,20 +450,20 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
 
         <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
           <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} onDown={onDown} />
-          <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} disabled={!lines.length} onClick={() => go('order')}>
+          <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} style={tint} disabled={!lines.length} onClick={() => go('order')}>
             {lines.length ? (
               <>
                 <span className="nx-cups" aria-hidden="true">
                   {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={dye(look.id, productById[l.pid])}><Behind cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
                 </span>
-                <span className="nx-go">{t('yourOrder')}<b key={sums.total}>{tenge(sums.total)}</b></span>
+                <span key={sums.total} className="nx-go">{t('yourOrder')}<b>{tenge(sums.total)}</b></span>
               </>
             ) : x('empty')}
           </button>
         </div>
       </div>
 
-      <div className="nx-steps" inert={modal || undefined}>
+      <div className="nx-steps" style={tint} inert={modal || undefined}>
         {phase === 'order' && lines.length > 0 && (
           <Order lang={lang} lines={lines} total={sums.total} saving={sums.saving} anyOff={sums.anyOff} who={who} back={back} onBack={() => go('menu')} onPlace={place}
             onWho={(w) => setWho((o) => ({ ...o, ...w }))}
@@ -457,7 +474,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
             onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')} />
         )}
       </div>
-      {crew && <Crew status={status} signedOut={signedOut} demo={demo} deps={deps} inert={idle !== null} onClose={() => setCrew(false)} />}
+      {crew && <Crew tint={tint} status={status} signedOut={signedOut} demo={demo} deps={deps} inert={idle !== null} onClose={() => setCrew(false)} />}
       {ask && idle === null && (
         <div className="nx-veil">
           <div role="alertdialog" aria-modal="true" aria-label={t('restartAsk')} className="nx-still">
