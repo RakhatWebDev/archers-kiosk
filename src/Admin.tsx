@@ -53,7 +53,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   // the phone's browser bar in the admin's colour, not in the kiosk's wine
   useEffect(() => {
     const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'), was = bar?.content
-    if (bar) bar.content = '#8A5434'
+    if (bar) bar.content = '#774C2C' // what the head has at its upper edge
     return () => { if (bar) bar.content = was! }
   }, [])
 
