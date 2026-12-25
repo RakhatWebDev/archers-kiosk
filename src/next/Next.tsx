@@ -48,6 +48,7 @@ import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
 import { stars } from './sets'
+import { standing } from './stand'
 import { TX } from './texts'
 
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
@@ -315,10 +316,10 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     const before = chosen.current[q.id] // back at a drink: with the size and the add-ons they had chosen for it
     if (before) { setSize(before.size); setMods(before.mods) }
   }
-  // the stage takes what the drink's options leave of the screen
+  // the stage takes what the drink's options leave of the screen. In «Стекло» its place is the same for all of them (roomOf in makeRoom.ts)
   useLayoutEffect(() => {
     const el = opts.current
-    if (!el) return
+    if (!el || look.id === 'steklo') return
     // the pane on its way to another height (Options.tsx): the stage goes straight to where it ends
     const ro = new ResizeObserver(() => {
       const pane = el.querySelector<HTMLElement>('.nx-optbody')!
@@ -326,7 +327,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [look])
   const tray = () => root.current?.querySelector<HTMLElement>('.nx-tray')
   const cupNow = () => cup.current?.querySelector<HTMLElement>('.nx-cup.now')
   const cartNow = useRef(lines)
@@ -464,7 +465,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
             {lines.length ? (
               <>
                 <span className="nx-cups" aria-hidden="true">
-                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={dye(look.id, productById[l.pid])}><Behind cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
+                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={{ ...dye(look.id, productById[l.pid]), ...standing(productById[l.pid]) }}><Behind cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
                 </span>
                 <span key={sums.total} className="nx-go">{t('yourOrder')}<b>{tenge(sums.total)}</b></span>
               </>

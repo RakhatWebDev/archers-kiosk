@@ -7,12 +7,12 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import type { Product } from '../data'
 import { dye } from './palette'
 import { set } from './pics'
-import { hasSet } from './sets'
-import { poseOf, standOf } from './stand'
+import { hasSet, setOf } from './sets'
+import { poseOf, standOf, standing } from './stand'
 
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
-const PLAIN = { low: 'plain', mid: 'plain-mid', high: 'plain-high' }
+const UNDER = 0.25 // what is kept free under a drink on its own screen, in cups: the podium is seen there
 
 /** onCamera: the room changed and the camera went to another place, so a screen's width is another length in the world. */
 export function Studio({ on, shelf, cupRef, onCamera, children }: {
@@ -20,41 +20,42 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
 }) {
   const told = useRef(onCamera)
   useEffect(() => void (told.current = onCamera))
-  const now = shelf.find((s) => s.kind.startsWith('now'))?.p, { tall, sink } = now ? standOf(now) : { tall: 1, sink: 0 }
+  const now = shelf.find((s) => s.kind.startsWith('now'))?.p, sink = now ? standOf(now).sink : 0
   const spot = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = spot.current, w = world.current, all = el?.parentElement
     if (!el || !w || !all) return
     const put = () => {
-      // On a drink's own screen (--most) a cup takes the height its picture has and leaves the podium in sight under it, and
-      // it never grows past --most of the screen: the drinks are of one size, whatever room their options leave.
-      const most = parseFloat(getComputedStyle(el).getPropertyValue('--most')), h = el.offsetHeight, W = all.offsetWidth, H = all.offsetHeight
-      const over = most ? tall - sink : 1, whole = over + (most ? sink + 0.23 : 0), u = Math.min(h / whole, (most || 1) * H)
-      const x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + (h - u * whole) / 2 + u * over
+      // The world's middle is the line that the pictures' lower edges stand on (stand.ts). On a drink's own screen (--most: the most of the
+      // screen that a cup may take) it depends on the screen alone: all the drinks stand on one line in one scale, and a swipe moves
+      // the shelf, not the camera. On the splash the line is where it leaves the middle of the foot at the foot of the spot.
+      const css = getComputedStyle(el), most = parseFloat(css.getPropertyValue('--most')), h = el.offsetHeight, W = all.offsetWidth, H = all.offsetHeight
+      const whole = most ? 1 + UNDER : 1, u = Math.min(h / whole, (most || 1) * H)
+      const x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + (h - u * whole) / 2 + u * (most ? 1 : 1 + sink)
       if (!u) return
       w.style.transform = `translate(${x}px,${y}px) scale(${u / UNIT})`
       w.style.setProperty('--beside', `${(W / u) * UNIT}px`) // the drinks beside this one stand a screen away (Stage.tsx)
       w.style.setProperty('--far', `${(W / 2 / u) * UNIT + 400}px`) // past the edge of the screen, for the cups that come and go
-      // a small cup on a wide screen: the set alone grows, so its edge never shows
-      w.style.setProperty('--wide', String(Math.max(1, x / HALF / u, (W - x) / HALF / u, y / UP / u, (H - y) / DOWN / u)))
+      // The set reaches the edges of the screen, however small the cup is there. Where it fades out on the right (--ends) it need not.
+      const right = css.getPropertyValue('--ends') ? 0 : W - x, up = (most ? 0.35 : sink) * u // a set's own middle is this far over the line, or less
+      w.style.setProperty('--wide', String(Math.max(x / HALF, right / HALF, y / UP, (H - y + up) / DOWN) / u))
     }
     put()
     const ro = new ResizeObserver(() => { put(); told.current() }) // with another drink the stage looks for itself
     ro.observe(el)
     ro.observe(all)
     return () => ro.disconnect()
-  }, [on, tall, sink])
+  }, [on, sink])
   if (!on) return <div ref={cupRef} className="nx-cupbox">{children}</div>
   return (
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
         {shelf.map(({ p, at, kind }) => (
-          <div key={p.id} data-at={at} className={`nx-set ${kind} ${hasSet(p) ? '' : 'plain'}`} style={dye('steklo', p)}>
-            {hasSet(p)
-              ? <><img src={set(p.id)} alt="" draggable={false} /><img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" /></>
-              : <img src={set(PLAIN[poseOf(p)])} alt="" draggable={false} />}
+          <div key={p.id} data-at={at} className={`nx-set ${kind} ${hasSet(p) ? '' : 'plain'}`} style={{ ...dye('steklo', p), ...standing(p) }}>
+            <img src={set(setOf(p, poseOf(p)))} alt="" draggable={false} />
+            {hasSet(p) && <img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" />}
           </div>
         ))}
         <div ref={cupRef} className="nx-cupbox">{children}</div>

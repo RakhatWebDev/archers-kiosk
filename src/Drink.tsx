@@ -8,10 +8,11 @@ const LINE = 'rgba(43,27,30,.22)'
 const glassLine = { stroke: 'var(--glass-line)' }
 const glassFill = { fill: 'var(--glass-fill)' }
 
-export function Drink({ art, className = '' }: { art: Art; className?: string }) {
+/** box: a part of the drawing alone, as a viewBox. */
+export function Drink({ art, box = '0 0 160 200', className = '' }: { art: Art; box?: string; className?: string }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '')
   return (
-    <svg viewBox="0 0 160 200" className={className} aria-hidden="true">
+    <svg viewBox={box} className={className} aria-hidden="true">
       <ellipse cx="80" cy="188" rx="56" ry="6" fill="rgba(0,0,0,.18)" />
       {art.v === 'cup' && <Cup art={art} />}
       {art.v === 'espresso' && <Espresso />}

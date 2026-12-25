@@ -21,14 +21,11 @@ const TOLD_MS = 4000 // «Эту кнопку нажимает бариста» 
 const MOST = 4 // drinks in the picture; the ticket names them all
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
-/** The drinks of the order side by side, each in its own size, all on one line. */
+/** The drinks of the order side by side, as they stand in the menu: their sizes to each other, and one line under them all. */
 function Served({ drinks }: { drinks: readonly Product[] }) {
-  const all = [...new Map(drinks.map((p) => [p.id, p])).values()].slice(0, MOST).map((p) => {
-    const s = standOf(p)
-    return { p, ...s }
-  })
+  const all = [...new Map(drinks.map((p) => [p.id, p])).values()].slice(0, MOST).map((p) => ({ p, ...standOf(p) }))
   return (
-    <div className="nx-served" style={{ '--sum': all.reduce((n, x) => n + x.wide, 0).toFixed(3), '--low': Math.max(...all.map((x) => x.sink)).toFixed(3) } as CSSProperties} aria-hidden="true">
+    <div className="nx-served" style={{ '--sum': all.reduce((n, x) => n + x.wide, 0).toFixed(3) } as CSSProperties} aria-hidden="true">
       {all.map(({ p, tall, wide, sink, foot, tilt, x }, i) => (
         <span key={p.id} style={{ '--tall': tall, '--w': wide.toFixed(3), '--sink': sink.toFixed(3), '--foot': foot.toFixed(3), '--tilt': tilt.toFixed(3), '--x': x.toFixed(3), '--i': i } as CSSProperties}><Cut p={p} /></span>
       ))}
@@ -93,9 +90,8 @@ export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, 
     return () => clearTimeout(tm)
   }, [told])
 
-  const rows = entry.lines.reduce((n, l) => n + (l.mods.length ? 2 : 1), entry.note ? 1 : 0)
   return (
-    <section ref={root} className={`nx-show at-${act} ${accepted ? 'ok' : ''}`} style={{ '--many': Math.min(6, Math.max(0, rows - 2)) } as CSSProperties}>
+    <section ref={root} className={`nx-show at-${act} ${accepted ? 'ok' : ''}`}>
       <header>
         {accepted
           ? <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />
