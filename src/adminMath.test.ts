@@ -175,7 +175,7 @@ it('errText never shows the raw Postgres text', () => {
   expect(errText({ code: '42501', message: 'forbidden' })).toBe('Нет прав: войдите как администратор')
   expect(errText({ code: '22023', message: 'invalid_input: price' })).toBe('Сервер не принял значение')
   expect(errText({ code: '', message: 'TypeError: Failed to fetch' })).toBe('Нет связи с сервером')
-  expect(errText({ code: 'P0001', message: 'boom' })).toBe('Не сохранилось. Попробуйте ещё раз')
+  expect(errText({ code: 'P0001', message: 'boom' })).toBe('Ошибка на сервере. Попробуйте ещё раз')   // after «Не сохранилось:» or «Не удалось загрузить:»
 })
 
 it('modChecks: the limits save_modifier applies (ru 1..30, kk/en up to 30, price 1..100000)', () => {
@@ -244,6 +244,16 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
   // the old «Пауза» is stronger than anything else
   expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 1) }, true, AT(7, 23)))
     .toEqual({ open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' })
+})
+
+it('openStatus: «Работаем дольше» only where the kiosk closes later than its schedule does', () => {
+  const till = (d: number, h: number) => ({ kind: 'open_until' as const, until: isoAt(d, h) })
+  const always = { days: Array.from({ length: 7 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day) }
+  // the schedule was changed after «Работать дольше»: it is open then anyway
+  expect(openStatus(always, till(7, 23), false, AT(7, 10))).toEqual({ open: true, text: 'Открыто круглосуточно', manual: null })
+  expect(openStatus(week, till(7, 23), false, AT(7, 10))).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
+  // opened before its hours: it closes as on any day, and «Закрыться по графику» can still take it back
+  expect(openStatus(week, till(7, 9), false, AT(7, 7))).toEqual({ open: true, text: 'Открыто до 24:00', manual: 'open_until' })
 })
 
 const rows = seedRows({ hours: week })

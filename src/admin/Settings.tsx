@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, bizDay, DAYS, fmtEnd, fmtTime, parseTime } from '../discount'
-import { ALWAYS_OPEN, closesAt, keptClosed, longerEnd, longerGuess, longerOvernight, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
-import { addClosed, closedDateText, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
+import { ALWAYS_OPEN, closesAt, keptClosed, longerEnd, longerGuess, longerOvernight, neverCloses, nextTime, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { addClosed, closedDateText, closeTime, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
 import { hashPin } from '../pin'
 import type { AskFn, Db, RunFn } from './ui'
@@ -57,10 +57,10 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
   hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; ask: AskFn; run: RunFn; actions: HoursActions
 }) {
   const s = openStatus(hours, override, oldPause, now)
-  const always = s.open && closesAt(hours, override, now) === null // round the clock on every day, as a new database has it
+  const always = neverCloses(hours, now) // then there is nothing to prolong, also while it is closed by hand: at the time set the schedule would keep it open
   // «до» starts an hour past today's closing, on the half hour: the usual «ещё немного поработаем»
-  const [until, setUntil] = useState(() => fmtTime(longerGuess(hours, override, serverNow())))
-  const [bad, setBad] = useState(false)
+  const [until, setUntil] = useState(() => fmtTime(longerGuess(hours, s.manual === 'closed' ? null : override, serverNow())))
+  const [bad, setBad] = useState('')
   const [later, setLater] = useState(false)
   const id = useId()
   const prev = s.manual === 'closed' || s.manual === 'open_until' ? override : null
@@ -72,9 +72,10 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
 
   async function longer(e: FormEvent) {
     e.preventDefault()
-    const min = parseTime(until)
-    setBad(min === null)
-    if (min === null) return
+    const min = parseTime(until), usual = closesAt(hours, null, serverNow())
+    setBad('')
+    if (min === null) return setBad('Время в формате ЧЧ:ММ, например 23:00')
+    if (usual !== null && nextTime(serverNow(), min) <= usual) return setBad(`По графику работаем до ${closeTime(usual, serverNow())}, укажите время позже`)
     const end = longerEnd(serverNow(), min)
     const when = `${end.tomorrow ? 'завтра ' : ''}${end.hm}`
     if (longerOvernight(serverNow(), min) && !(await ask({
@@ -114,15 +115,15 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
           {later && !always && <>
             <form className="a-time-row" onSubmit={(e) => void longer(e)} noValidate>
               <label>Сегодня работаем до
-                <input type="time" step={300} value={until} aria-invalid={bad || undefined} autoFocus
+                <input type="time" step={300} value={until} aria-invalid={!!bad || undefined} autoFocus
                   aria-describedby={note ? `${id}-n ${id}-l` : `${id}-l`}
-                  onChange={(e) => { setUntil(e.target.value); setBad(false) }} />
+                  onChange={(e) => { setUntil(e.target.value); setBad('') }} />
               </label>
               {/* a time input cannot hold 24:00: midnight stays «00:00» in the field, and this says what it means */}
               {note && <span className="a-tomorrow" id={`${id}-n`}>{note}</span>}
               <button type="submit" className="a-btn a-btn-primary" disabled={busy}>Сохранить</button>
             </form>
-            <p className="a-err" id={`${id}-l`} role="alert">{bad ? 'Время в формате ЧЧ:ММ, например 23:00' : ''}</p>
+            <p className="a-err" id={`${id}-l`} role="alert">{bad}</p>
             <p className="a-hint">Только на сегодня: завтра киоск снова работает по графику.</p>
           </>}
         </>
