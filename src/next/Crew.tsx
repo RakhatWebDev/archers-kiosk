@@ -1,6 +1,6 @@
 // The barista's screen of the new kiosk, behind the held logo (Logo.tsx) and the PIN: the day's orders, the drinks (how
-// many were sold, and a switch for what has run out) and the opening hours. The PIN, the tabs, the writes and the hours
-// are the working kiosk's (../Staff.tsx); only the first two tabs are laid out anew here. Always Russian.
+// many were sold, and a switch for what has run out) and the opening hours (Shift.tsx). The PIN, the tabs and the writes
+// are the working kiosk's (../Staff.tsx); what the tabs show is laid out anew. Always Russian.
 import './crew.css'
 import { useState } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, UI, productById, serverNow, tenge, type GroupId, type Product } from '../data'
@@ -16,6 +16,7 @@ import { Cut } from './Cut'
 import { dayOf, waiting } from './day'
 import { useLook } from './looks'
 import { dye } from './palette'
+import { ShiftTab } from './Shift'
 
 const THUMBS = 3
 
@@ -133,7 +134,7 @@ const Goods: StaffSkin['Stop'] = ({ busy, save }) => {
 }
 
 const SKIN: StaffSkin = {
-  title: 'Бариста', tabs: [['orders', 'Заказы'], ['stop', 'Позиции'], ['hours', 'Режим работы']], hint: 'Экран бариста', Orders: DayOrders, Stop: Goods,
+  title: 'Бариста', tabs: [['orders', 'Заказы'], ['stop', 'Позиции'], ['hours', 'Режим работы']], hint: 'Экран бариста', Orders: DayOrders, Stop: Goods, Hours: ShiftTab,
 }
 const DEMO: StaffSkin = __FAKE__ ? { ...SKIN, hint: 'Это превью, PIN 4321' } : SKIN // DEV_PIN of src/dev/fakeDb.ts
 

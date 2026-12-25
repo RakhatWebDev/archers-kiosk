@@ -80,11 +80,28 @@
 .cr-good.is-off .nx-dot { filter: grayscale(1); opacity: .55; } .cr-good.is-off .cr-who b { opacity: .62; } .cr-good.is-off .cr-who span { color: var(--w-go); font-weight: 600; }
 .cr-good[aria-busy="true"] { opacity: .6; }
 
-/* ---- the hours ---- */
-.nx-crew .stf-hours > * { max-width: none; }
-.nx-crew .stf-now { margin: 6px 4px; font: var(--fw) 30px/1.25 var(--face); letter-spacing: -.025em; } .nx-crew .stf-now.is-open i { background: var(--w-on); }
-.nx-crew .stf-card { gap: 14px; padding: 24px 26px 26px; border: 0; border-radius: 30px; background: #fff; } .nx-crew .stf-h { font-size: 26px; } .nx-crew .stf-hint { margin: 0; font-size: 18px; color: var(--w-soft); } .nx-crew .stf-warn { font-size: 19px; }
-.nx-crew .stepper { padding: 4px; border: 0; border-radius: 99px; background: #F3ECE5; } .nx .nx-crew .stepper button { width: 58px; height: 58px; border-radius: 50%; background: #fff; font-size: 28px; } .nx-crew .stf-time { font-size: 22px; } .nx .nx-crew .stf-until .btn-primary { background: var(--w-ink); box-shadow: none; }
+/* ---- the hours: the day as a line, the week, and a button for each wish (Shift.tsx) ---- */
+.sh-card { display: grid; align-content: start; gap: 13px; padding: 21px 24px 24px; border-radius: 30px; background: #fff; } .sh-card > p { margin: 0; font-size: 18px; line-height: 1.38; color: var(--w-soft); text-wrap: pretty; }
+.nx-crew .cr-list .sh-card h2 { margin: 0; }
+.sh-day { gap: 15px; } .sh-day header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .sh-day header > b { font-size: 20px; }
+.nx-crew .sh-now { display: inline-flex; align-items: center; gap: 10px; justify-self: start; margin: 0; padding: 9px 18px 9px 15px; border-radius: 99px; background: #F9DDD5; color: #8E1C0C; font: 600 19px/1.2 var(--font-ui); outline: none; } .sh-now i { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.nx-crew .is-open .sh-now { background: #E3EFE6; color: #1E5A34; } .is-open .sh-now i { background: var(--w-on); }
+.nx-crew .sh-big { font: var(--fw) 42px/1.12 var(--face); letter-spacing: -.03em; color: var(--w-ink); text-wrap: balance; }
+.sh-line { display: grid; grid-template-columns: auto 1fr auto; align-items: start; column-gap: 22px; padding-top: 10px; }
+.sh-line p { display: grid; gap: 7px; margin: 0; } .sh-line p:last-child { justify-items: end; } .sh-line b { font: var(--fw) 54px/1 var(--face); letter-spacing: -.035em; font-variant-numeric: tabular-nums; } .sh-line p span { font-size: 17px; color: var(--w-soft); }
+.sh-bar { position: relative; height: 16px; margin-top: 21px; border-radius: 99px; background: #DDEBE1; } .sh-bar i { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--now) * 100%); border-radius: 99px; background: var(--w-on); }
+.is-longer .sh-bar { background: linear-gradient(90deg, #DDEBE1 calc(var(--usual) * 100%), #F3B654 0); } .is-longer p:last-child b { color: #A85A00; }
+.sh-bar::after { content: ""; position: absolute; top: 50%; left: calc(var(--now) * 100%); width: 34px; height: 34px; margin: -17px; box-sizing: border-box; border: 8px solid var(--w-on); border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgb(31 21 20 / .22); }
+.sh-bar span { position: absolute; bottom: 32px; left: calc(var(--now) * 100%); transform: translateX(calc(var(--now) * -100%)); font-size: 17px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nx-crew .cr-list .sh-week { grid-template-columns: repeat(7, 1fr); gap: 6px; } .sh-week li { display: grid; align-content: start; justify-items: center; gap: 1px; text-align: center; padding: 10px 2px 11px; border-radius: 16px; background: var(--w-paper); font-size: 17px; line-height: 1.3; color: var(--w-soft); font-variant-numeric: tabular-nums; } .sh-week b { margin-bottom: 3px; color: var(--w-ink); }
+.sh-week .is-today { background: var(--w-ink); color: rgb(255 255 255 / .82); } .sh-week .is-today b { color: #fff; }
+.sh-card > .sh-small { margin-top: -5px; font-size: 16px; }
+.sh-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; } .sh-two .sh-card { align-content: stretch; grid-template-rows: auto 1fr; } /* the last buttons of both stand in line */
+.nx-crew .sh-card .sh-ask { color: #8E1C0C; font-weight: 600; }
+.nx .nx-crew .sh-btn { min-height: 70px; padding: 0 24px; border-radius: 99px; background: #EFE7DF; color: var(--w-ink); font: 600 21px var(--font-ui); } .nx .nx-crew .sh-btn.is-red { background: linear-gradient(#E4492F, #C92C17); color: #fff; } .nx .nx-crew .sh-btn.is-dark { background: var(--w-ink); color: #fff; } .nx .nx-crew .sh-btn.is-green { background: var(--w-on); color: #fff; }
+.sh-step { display: grid; grid-template-columns: auto 1fr auto; align-items: center; padding: 5px; border-radius: 99px; background: #F3ECE5; } .nx .nx-crew .sh-step button { width: 60px; height: 60px; border-radius: 50%; background: #fff; color: var(--w-ink); font-size: 30px; line-height: 1; } .sh-step output { font: var(--fw) 32px/1 var(--face); letter-spacing: -.02em; text-align: center; font-variant-numeric: tabular-nums; }
+.nx-crew .cr-list .sh-how { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px 24px; margin: 0; padding: 0; list-style: none; } .sh-how li { display: grid; grid-template-columns: 48px 1fr; align-items: center; align-content: start; gap: 8px 12px; font-size: 18px; line-height: 1.38; color: var(--w-soft); } .sh-how b { font-size: 21px; color: var(--w-ink); } .sh-how span { grid-column: 1 / -1; text-wrap: pretty; }
+.sh-how svg { width: 48px; height: 48px; padding: 11px; box-sizing: border-box; border-radius: 50%; background: #F9DDD5; fill: none; stroke: #8E1C0C; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 @media (min-width: 1000px) { .nx-crew :is(.ord-head, .ord-list) { padding-inline: max(24px, calc(50% - 480px)); } }
 @media (max-width: 639.98px) {
@@ -96,6 +113,8 @@
   .nx .nx-crew .cr-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 13px 15px; } .cr-thumbs { display: none; } .cr-row .ord-chip { grid-column: 2; } .cr-who b, .cr-end b { font-size: 18px; } .cr-who span { font-size: 15px; } .cr-end span { font-size: 14px; }
   .cr-wait p, .cr-hint { font-size: 15.5px; } .nx-crew .cr-list .cr-goods { grid-template-columns: minmax(0, 1fr); } .nx .nx-crew .cr-good { min-height: 70px; padding: 9px 12px 9px 9px; } .nx .cr-good .nx-dot { width: 50px; height: 50px; }
   .nx-crew .ord-detail { padding: 14px 14px 24px; } .nx-crew .ord-top { gap: 10px; } .nx-crew .ord-when { order: 3; width: 100%; justify-content: center; font-size: 17px; } .nx-crew .receipt { padding: 20px; border-radius: 22px; } .nx .nx-crew .ord-card :is(.btn-primary, .btn-outline) { min-height: 58px; font-size: 18px; }
-  .nx-crew .stf-card { padding: 18px; border-radius: 22px; } .nx-crew .stf-now { font-size: 22px; } .nx-crew .stf-hint { font-size: 16px; }
+  .sh-card { gap: 12px; padding: 18px; border-radius: 22px; } .sh-card > p, .sh-how li { font-size: 16px; } .nx-crew .sh-big { font-size: 28px; } .nx-crew .sh-now { font-size: 16px; } .sh-day header > b { font-size: 17px; }
+  .sh-line { column-gap: 12px; } .sh-line b { font-size: 31px; } .sh-line p span, .sh-bar span { font-size: 13.5px; } .sh-bar { height: 12px; margin-top: 10px; } .sh-bar::after { width: 26px; height: 26px; margin: -13px; border-width: 6px; } .sh-bar span { bottom: 23px; }
+  .nx-crew .cr-list .sh-week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; } .sh-week li { padding: 8px 0; border-radius: 11px; font-size: 12.5px; } .sh-card > .sh-small { font-size: 14px; } .nx .nx-crew .sh-btn { min-height: 58px; font-size: 18px; } .nx .nx-crew .sh-step button { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .nx .nx-crew .stf-msg.fade-in:not(.is-alert) { animation-duration: .01s, 3.4s !important; } } /* time to read it, not motion */

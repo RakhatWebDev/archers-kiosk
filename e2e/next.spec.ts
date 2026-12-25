@@ -308,11 +308,26 @@ test('the barista closes the kiosk: the splash says so and takes no order', asyn
   await page.getByRole('button', { name: 'Закрыть сейчас', exact: true }).click()
   await page.waitForTimeout(400)                           // a double tap is not a «yes»
   await page.getByRole('button', { name: 'Да, закрыть', exact: true }).click()
-  await expect(page.locator('.stf-now')).toContainText('Мы закрыты')
+  await expect(page.locator('.sh-now')).toHaveText('Сейчас закрыто')
+  await expect(page.locator('.sh-now')).toBeFocused()      // the button pressed is gone: what it led to is read out
   await page.getByRole('button', { name: 'Выйти', exact: true }).click()
   await expect(page.locator('.nx-shut')).toContainText('Мы закрыты')
   await page.locator('.nx-shut').click()
   await expect(page.locator('.nx.is-splash')).toBeVisible()
+})
+
+test('the barista sees today’s hours, closes later, and puts the usual closing back', async ({ page }) => {
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Режим работы', exact: true }).click()
+  const day = page.locator('.sh-line'), sooner = page.getByRole('button', { name: 'На полчаса раньше', exact: true })
+  await expect(day).toContainText(/08:00.*сейчас 12:0\d.*24:00/)
+  await expect(page.getByRole('button', { name: 'Закрыть в 01:00', exact: true })).toBeVisible()
+  await sooner.click()
+  await expect(sooner).toBeDisabled()                      // nothing to choose before the usual closing: it would do nothing
+  await page.getByRole('button', { name: 'Закрыть в 00:30', exact: true }).click()
+  await expect(day).toContainText(/08:00.*00:30/)
+  await page.getByRole('button', { name: 'Как обычно, в 24:00', exact: true }).click()
+  await expect(day).toContainText(/08:00.*24:00/)
 })
 
 test('the barista walked away: their screen closes by itself', async ({ page }) => {

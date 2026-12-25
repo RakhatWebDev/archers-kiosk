@@ -25,9 +25,9 @@ const TABS: [Tab, string][] = [['orders', 'Последние заказы'], ['
 /** What the new kiosk (src/next/Crew.tsx) puts in its own way; the logic of the screen stays here. */
 export type StaffSkin = {
   title: string; tabs: [Tab, string][]; hint: string
-  Orders: (p: OrdersProps) => ReactNode; Stop: (p: StopProps) => ReactNode
+  Orders: (p: OrdersProps) => ReactNode; Stop: (p: StopProps) => ReactNode; Hours: (p: HoursProps) => ReactNode
 }
-const PLAIN: StaffSkin = { title: '', tabs: TABS, hint: 'Для бариста и старшего смены', Orders, Stop: StopList }
+const PLAIN: StaffSkin = { title: '', tabs: TABS, hint: 'Для бариста и старшего смены', Orders, Stop: StopList, Hours: HoursTab }
 
 // What a staff write that did not go through says. 'pin' never shows here: it sends the barista back to the pad.
 const FAILED: Record<Exclude<StaffAnswer, 'ok' | 'pin'>, string> = {
@@ -209,12 +209,13 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected, skin
       {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
       {tab === 'orders' && <skin.Orders onClose={onClose} onAccept={onAccept} onCancel={cancel} />}
       {tab === 'stop' && <skin.Stop busy={busy} save={save} />}
-      {tab === 'hours' && <HoursTab status={status} busy={busy} save={save} />}
+      {tab === 'hours' && <skin.Hours status={status} busy={busy} save={save} />}
     </div>
   )
 }
 
 type StopProps = { busy: string | null; save: Save }
+export type HoursProps = StopProps & { status: KioskStatus }
 
 /** «Сегодня нет»: a switch per drink (by category) and per add-on (by group). */
 function StopList({ busy, save }: StopProps) {
@@ -261,7 +262,7 @@ function StopList({ busy, save }: StopProps) {
 const untilHm = (o: Override) => (o?.until ? endHm(Date.parse(o.until)) : '')
 
 /** «Режим работы»: where the kiosk is now, and the three buttons of the day. */
-function HoursTab({ status, busy, save }: { status: KioskStatus; busy: string | null; save: Save }) {
+function HoursTab({ status, busy, save }: HoursProps) {
   // the state is asked at the moment of each render, so a «Закрыть сейчас» that runs out shows here without a re-read
   const [, setTick] = useState(0)
   useEffect(() => {
