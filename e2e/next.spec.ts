@@ -22,7 +22,7 @@ const change = (page: Page, fn: string, args: Record<string, unknown>) => page.e
   dispatchEvent(new Event('online'))
 }, [fn, args] as const)
 
-/** Only the barista's hold accepts the order, ten seconds of it. */
+/** Only the barista's hold accepts the order, three seconds of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
   await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
@@ -32,7 +32,7 @@ async function accepted(page: Page) {
   await page.mouse.down()
   await expect(btn(page, 'Бариста: держите ещё')).toBeVisible()
   await expect(page.locator('.nx-show.ok')).toBeVisible({ timeout: 20_000 })
-  expect(Date.now() - from).toBeGreaterThan(9_000)
+  expect(Date.now() - from).toBeGreaterThan(2_700)
   await page.mouse.up()
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
