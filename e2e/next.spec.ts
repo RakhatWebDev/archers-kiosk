@@ -34,7 +34,7 @@ const noted = (page: Page, kind: string) => page.evaluate(async (kind) => {
 /** Only the barista's hold accepts the order, a second and a half of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
-  await expect(hold.locator('b')).toHaveText('1,5 с')
+  await expect(hold).toHaveText('Бариста: удерживайте')     // no seconds: the green shows how long
   await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
   await expect(page.getByText('Эту кнопку нажимает бариста')).toBeVisible()
   await hold.hover()
@@ -60,11 +60,11 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   const said = await btn(page, 'Бариста: удерживайте').evaluate(async (e) => {                   // let go too early
     const key = (type: string) => e.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true })), seen = new Set<string>()
     key('keydown')
-    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.querySelector('b')!.textContent!) }
+    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.textContent!) }
     key('keyup')
     return [...seen]
   })
-  expect(said).toEqual(['1,5 с', '1,0 с'])                                                      // it counts down, by halves
+  expect(said).toEqual(['Бариста: держите ещё'])
   await page.waitForTimeout(800)
   await expect(page.locator('.nx-show.ok')).toHaveCount(0)
   await accepted(page)
