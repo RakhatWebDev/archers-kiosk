@@ -51,6 +51,7 @@
 .nx-head > * { pointer-events: auto; }
 .nx-head img { width: 68px; height: 68px; margin-right: auto; transition: transform .8s var(--out); pointer-events: none; transform-origin: 0 0; }
 .is-splash .nx-head img { transform: translateX(calc(50vw - var(--pad) - 58px)) scale(1.7); }
+.nx-logo { display: contents; } .nx-logo img { pointer-events: auto; touch-action: none; }
 .nx-langs { display: flex; padding: 4px; background: var(--cream); color: var(--ink); }
 .nx-langs button { min-width: 64px; min-height: 52px; background: none; font-weight: 600; font-size: 18px; }
 .nx-langs [aria-pressed="true"] { background: var(--ink); color: var(--cream); }

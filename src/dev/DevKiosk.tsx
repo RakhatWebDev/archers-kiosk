@@ -11,6 +11,7 @@ import { subscribe, sync } from '../sync'
 import { devDb } from './fakeDb'
 import { DevBar } from './DevBar'
 import { devOffset } from './seedRows'
+import { replayDay, seedDay } from './seedDay'
 
 const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 
@@ -23,11 +24,16 @@ window.akDevDb = devDb
 const query = new URLSearchParams(location.search)
 const NEXT = query.has('next') || (__DEMO__ && !query.has('old'))
 
+// ?day, on the dev server: the made-up day of the preview (seedDay.ts)
 export default function DevKiosk() {
   const [, redraw] = useReducer((x: number) => x + 1, 0)
   useEffect(() => {
     setClockOffset(devOffset())   // before the shared fake is made: it seeds its orders on the dev clock's day
     apply()
+    if (NEXT) {
+      if (__DEMO__ || query.has('day')) seedDay()
+      void replayDay()
+    }
     return subscribe(() => { apply(); redraw() })
   }, [])
   if (NEXT) return <Next demo />

@@ -331,3 +331,119 @@ test('a double tap does one thing, and the next guest finds the menu at its top'
   await btn(page, 'Заказать').click()
   await expect.poll(() => page.locator('.nx-scroll').evaluate((e) => e.scrollTop)).toBe(0)
 })
+
+/** The logo held on the splash, then the PIN of the fake database. */
+async function openCrew(page: Page) {
+  const logo = page.locator('.nx-logo img')
+  // on the way back to the splash the logo still travels: press it where it stops
+  await logo.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => null))
+  const at = (await logo.boundingBox())!
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+  await page.mouse.down()
+  await expect(page.locator('.nx-crew .pin')).toBeVisible()
+  await page.mouse.up()
+  for (const d of '4321') await page.getByRole('button', { name: d, exact: true }).click()
+  await page.getByRole('button', { name: 'Войти', exact: true }).click()
+  await expect(page.locator('.nx-crew .ord')).toBeVisible()
+}
+
+test('the barista finds an order its guest closed, and takes it', async ({ page }) => {
+  test.slow()
+  await btn(page, 'Заказать').click()
+  const before = await orders(page)
+  await page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true }).click()
+  await page.locator('.nx-tray').click()
+  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await btn(page, 'Новый заказ').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Начать заново' }).click()
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+
+  await openCrew(page)
+  await page.locator('.cr-wait .cr-row', { hasText: 'Эспрессо' }).click()
+  await page.getByRole('button', { name: 'Принять', exact: true }).click()
+  await expect(page.locator('.ord-when')).toContainText('принят')
+  await expect.poll(async () => (await orders(page)).length).toBe(before.length + 1)
+  await btn(page, 'Все заказы').click()
+  await expect(page.locator('.cr-wait')).toHaveCount(0)
+  await expect(page.locator('.cr-sums')).toContainText('650')
+
+  // sold out: the guest cannot order it any more
+  await page.getByRole('button', { name: 'Позиции', exact: true }).click()
+  const espresso = page.locator('.cr-good', { hasText: 'Эспрессо' }).first()
+  await expect(espresso.locator('.cr-sold')).toHaveText('1')
+  await espresso.click()
+  await expect(espresso).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await btn(page, 'Заказать').click()
+  await expect(page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true })).toHaveCount(0)
+})
+
+test('a tap on the logo opens the menu like the rest of the splash, never the PIN', async ({ page }) => {
+  await page.locator('.nx-logo img').click()
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+  await page.locator('.nx-logo img').click({ delay: 400 })
+  await expect(page.locator('.nx-crew')).toHaveCount(0)
+})
+
+test('the barista closes the kiosk: the splash says so and takes no order', async ({ page }) => {
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Режим работы', exact: true }).click()
+  await page.getByRole('button', { name: 'Закрыть сейчас', exact: true }).click()
+  await page.waitForTimeout(400)                           // a double tap is not a «yes»
+  await page.getByRole('button', { name: 'Да, закрыть', exact: true }).click()
+  await expect(page.locator('.sh-now')).toHaveText('Сейчас закрыто')
+  await expect(page.locator('.sh-now')).toBeFocused()      // the button pressed is gone: what it led to is read out
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  await expect(page.locator('.nx-shut')).toContainText('Мы закрыты')
+  await page.locator('.nx-shut').click()
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+})
+
+test('the barista sees today’s hours, closes later, and puts the usual closing back', async ({ page }) => {
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Режим работы', exact: true }).click()
+  const day = page.locator('.sh-line'), sooner = page.getByRole('button', { name: 'На полчаса раньше', exact: true })
+  await expect(day).toContainText(/08:00.*сейчас 12:0\d.*24:00/)
+  await expect(page.getByRole('button', { name: 'Закрыть в 01:00', exact: true })).toBeVisible()
+  await sooner.click()
+  await expect(sooner).toBeDisabled()                      // nothing to choose before the usual closing: it would do nothing
+  await page.getByRole('button', { name: 'Закрыть в 00:30', exact: true }).click()
+  await expect(day).toContainText(/08:00.*00:30/)
+  await page.getByRole('button', { name: 'Как обычно, в 24:00', exact: true }).click()
+  await expect(day).toContainText(/08:00.*24:00/)
+})
+
+test('a kiosk with no hours set yet: the barista closes it, and it waits for them; a slow save says so', async ({ page }) => {
+  await expect(btn(page, 'Заказать')).toBeVisible()        // the kiosk is up, and its database with it
+  await page.evaluate(async () => {
+    const db = (window as unknown as { akDevDb: () => { rpc: (...a: unknown[]) => PromiseLike<unknown> } }).akDevDb(), rpc = db.rpc
+    await rpc.call(db, 'set_hours', { p_hours: { days: Array(7).fill({ mode: '24h', from: 0, to: 0 }) } })
+    db.rpc = (...a) => new Promise((ok) => setTimeout(ok, 1500)).then(() => rpc.apply(db, a))
+    dispatchEvent(new Event('online'))                     // read the menu again
+  })
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Режим работы', exact: true }).click()
+  await expect(page.getByText('Открыт круглосуточно')).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть сейчас', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Киоск будет закрыт, пока вы сами его не откроете. Закрыть?')
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: 'Да, закрыть', exact: true }).click()
+  await expect(page.locator('.stf-msg')).toHaveText('Сохраняю…')
+  await expect(page.locator('.stf-msg')).toHaveText('Киоск закрыт')
+  await expect(page.getByText('Закрыт, пока вы не откроете')).toBeVisible()
+  await page.getByRole('button', { name: 'Открыть снова', exact: true }).click()
+  await expect(page.locator('.sh-now')).toHaveText('Сейчас открыто')
+})
+
+test('the barista walked away: their screen closes by itself', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })     // no drawing loop: the fake clock would run its every frame
+  await page.clock.install()
+  await page.reload()
+  await openCrew(page)
+  await page.clock.fastForward(63_000)
+  await expect(page.getByRole('alertdialog')).toContainText('экран бариста закроется')
+  await page.clock.runFor(17_000)
+  await expect(page.locator('.nx-crew')).toHaveCount(0)
+  await expect(btn(page, 'Заказать')).toBeVisible()
+})

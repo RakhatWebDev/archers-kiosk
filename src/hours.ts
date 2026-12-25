@@ -106,6 +106,13 @@ function businessDayOf(v: number) {
   return { dow: prev ? (a.dow + 6) % 7 : a.dow, L, start: v - (L - CUT) * MIN_MS - (((v % MIN_MS) + MIN_MS) % MIN_MS) }
 }
 
+/** The open interval (ms) of the business day of t, whatever the hour now: «сегодня 08:00–22:00». null = a day off. */
+export function dayOpen(h: Hours | null, t: number | Date): [number, number] | null {
+  const { dow, start } = businessDayOf(ms(t))
+  const s = daySpan(valid(h), dow, start)
+  return s && [start + (s[0] - CUT) * MIN_MS, start + (s[1] - CUT) * MIN_MS]
+}
+
 export function overrideActive(o: Override, t: number | Date): boolean {
   if (!o || (o.kind !== 'closed' && o.kind !== 'open_until')) return false
   // an unreadable until is treated as passed: the schedule decides
@@ -265,7 +272,7 @@ export function closedText(h: Hours | null, t: number | Date, lang: Lang, o: Ove
 
 /** The day of `next` as seen at t: «сегодня», «завтра» or «в пятницу» (by the calendar, as the splash says it); more
  *  than a week ahead, where a weekday would be the wrong one, the date: «5 января». */
-function dayWord(t: number | Date, next: number, lang: Lang): string {
+export function dayWord(t: number | Date, next: number, lang: Lang): string {
   const a = almaty(t), b = almaty(next)
   const days = Math.round((Date.UTC(b.y, b.m - 1, b.day) - Date.UTC(a.y, a.m - 1, a.day)) / 86400000)
   const [today, tomorrow] = WHEN[lang]
