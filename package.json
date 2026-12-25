@@ -17,7 +17,7 @@
     "db:check": "node scripts/db-check.ts",
     "db:clean": "node scripts/clean-test-data.ts",
     "tg:setup": "node scripts/tg-setup.ts",
-    "deploy": "npm run build && npx --yes wrangler@4 deploy",
+    "deploy": "node scripts/deploy.ts",
     "rollback": "node scripts/rollback.ts"
   },
   "dependencies": {
