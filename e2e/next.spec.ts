@@ -25,9 +25,10 @@ const change = (page: Page, fn: string, args: Record<string, unknown>) => page.e
   dispatchEvent(new Event('online'))
 }, [fn, args] as const)
 
-/** Only the barista's hold accepts the order, three seconds of it. */
+/** Only the barista's hold accepts the order, a second and a half of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
+  await expect(hold.locator('b')).toHaveText('1,5 с')
   await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
   await expect(page.getByText('Эту кнопку нажимает бариста')).toBeVisible()
   await hold.hover()
@@ -35,7 +36,7 @@ async function accepted(page: Page) {
   await page.mouse.down()
   await expect(btn(page, 'Бариста: держите ещё')).toBeVisible()
   await expect(page.locator('.nx-show.ok')).toBeVisible({ timeout: 20_000 })
-  expect(Date.now() - from).toBeGreaterThan(2_700)
+  expect(Date.now() - from).toBeGreaterThan(1_400)
   await page.mouse.up()
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
@@ -50,6 +51,16 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   await page.getByRole('button', { name: 'С собой', exact: true }).click()                      // 5
   await btn(page, /^Заказать/).click()                                                          // 6
   await expect(page.locator('.nx-served img')).toHaveCount(1)                                   // the guest's own drink
+  const said = await btn(page, 'Бариста: удерживайте').evaluate(async (e) => {                   // let go too early
+    const key = (type: string) => e.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true })), seen = new Set<string>()
+    key('keydown')
+    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.querySelector('b')!.textContent!) }
+    key('keyup')
+    return [...seen]
+  })
+  expect(said).toEqual(['1,5 с', '1,0 с'])                                                      // it counts down, by halves
+  await page.waitForTimeout(800)
+  await expect(page.locator('.nx-show.ok')).toHaveCount(0)
   await accepted(page)
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
@@ -577,6 +588,7 @@ test('the barista sees today’s hours, closes later, and puts the usual closing
   const day = page.locator('.sh-line'), sooner = page.getByRole('button', { name: 'На полчаса раньше', exact: true })
   await expect(day).toContainText(/08:00.*сейчас 12:0\d.*24:00/)
   await expect(page.getByRole('button', { name: 'Закрыть в 01:00', exact: true })).toBeVisible()
+  await expect(page.locator('.sh-how')).toContainText('Удерживайте кнопку 1,5 секунды')
   await sooner.click()
   await expect(sooner).toBeDisabled()                      // nothing to choose before the usual closing: it would do nothing
   await page.getByRole('button', { name: 'Закрыть в 00:30', exact: true }).click()

@@ -9,7 +9,7 @@ import { roundClock, shiftOf } from './shift'
 const RISE = 'M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M9.500 6.500L12 4l2.500 2.500M4.500 11l1.500 1M19.500 11l-1.500 1'
 const CUP = 'M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.500h1.500a2.700 2.700 0 0 1 0 5.500H16M8 3v3M12 3v3'
 const MOON = 'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z'
-/** «3 секунды», «10 секунд»: how long the barista's button is held (Hold.tsx), with the word the number takes. */
+/** «1,5 секунды»: how long the barista's button is held (Hold.tsx), with the word the number takes. */
 const HELD = new Intl.NumberFormat('ru', { style: 'unit', unit: 'second', unitDisplay: 'long' }).format(HOLD_MS / 1000).replace(' ', '\u00a0')
 
 export function ShiftTab({ status, busy, save }: HoursProps) {
