@@ -3,14 +3,15 @@
 // «Работать дольше», «Отменить»). The pad checks the PIN against the cached PBKDF2 record (pin.ts), so it opens offline;
 // every write sends the PIN again and the server checks it (staff_* RPCs). The PIN lives in this component's state
 // only: closing the screen, or the idle reset, forgets it.
-import { useEffect, useRef, useState, type KeyboardEvent as KE } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent as KE, type ReactNode } from 'react'
 import { CATS, GROUPS, MODS, PRODUCTS, serverNow, type GroupId } from './data'
 import { closeNow, closeNowForeverWhy, closeNowWarn, closedText, endHm, isOpen, longerEnd, longerGuess, longerOvernight, overrideActive, workLonger, type Override } from './hours'
 import { checkPin, clearFails, lockLeft, noteFail } from './pin'
-import { Orders } from './StaffOrders'
+import { Orders, type OrdersProps } from './StaffOrders'
 import { getPinLocal, queued, staffCall, sync, type KioskStatus, type StaffAnswer } from './sync'
 import { reduced } from './fx/loop'
 import { tooFresh } from './gesture'
+import { useStop, type Save } from './useStop'
 import { mark, type CancelReason, type Entry } from './orders'
 
 const PIN_MIN = 4
@@ -20,6 +21,13 @@ const TICK_MS = 30_000 // «Режим работы» looks again whether the ki
 
 type Tab = 'orders' | 'stop' | 'hours'
 const TABS: [Tab, string][] = [['orders', 'Последние заказы'], ['stop', 'Сегодня нет'], ['hours', 'Режим работы']]
+
+/** What the new kiosk (src/next/Crew.tsx) puts in its own way; the logic of the screen stays here. */
+export type StaffSkin = {
+  title: string; tabs: [Tab, string][]; hint: string
+  Orders: (p: OrdersProps) => ReactNode; Stop: (p: StopProps) => ReactNode
+}
+const PLAIN: StaffSkin = { title: '', tabs: TABS, hint: 'Для бариста и старшего смены', Orders, Stop: StopList }
 
 // What a staff write that did not go through says. 'pin' never shows here: it sends the barista back to the pad.
 const FAILED: Record<Exclude<StaffAnswer, 'ok' | 'pin'>, string> = {
@@ -40,25 +48,25 @@ export function SignedOutNotice({ className }: { className: string }) {
   )
 }
 
-type StaffProps = { status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null }
+type StaffProps = { status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null; skin?: StaffSkin }
 
-export function Staff({ status, signedOut, onClose, onAccept }: StaffProps) {
+export function Staff({ status, signedOut, onClose, onAccept, skin = PLAIN }: StaffProps) {
   const [pin, setPin] = useState<string | null>(null)
   const [why, setWhy] = useState<string | null>(null)
-  if (pin === null) return <PinPad note={why} signedOut={signedOut} onClose={onClose} onOpen={(p) => { setWhy(null); setPin(p) }} />
+  if (pin === null) return <PinPad note={why} hint={skin.hint} signedOut={signedOut} onClose={onClose} onOpen={(p) => { setWhy(null); setPin(p) }} />
   // the server knows another PIN (changed in the admin since this iPad cached it): back to the pad with the new one
   const rejected = () => {
     setWhy('PIN сменили в админке. Введите новый')
     setPin(null)
     sync()
   }
-  return <StaffTabs pin={pin} status={status} signedOut={signedOut} onClose={onClose} onAccept={onAccept} onRejected={rejected} />
+  return <StaffTabs pin={pin} status={status} signedOut={signedOut} onClose={onClose} onAccept={onAccept} onRejected={rejected} skin={skin} />
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The kiosk's own digit pad, on the night ground like its keyboard. note: why the pad is back (a changed PIN). */
-function PinPad({ note, signedOut, onClose, onOpen }: { note: string | null; signedOut: boolean; onClose: () => void; onOpen: (pin: string) => void }) {
+function PinPad({ note, hint, signedOut, onClose, onOpen }: { note: string | null; hint: string; signedOut: boolean; onClose: () => void; onOpen: (pin: string) => void }) {
   const [digits, setDigits] = useState('')
   const [msg, setMsg] = useState<string | null>(note)
   const [busy, setBusy] = useState(false)
@@ -117,7 +125,7 @@ function PinPad({ note, signedOut, onClose, onOpen }: { note: string | null; sig
 
   const line = locked ? `Слишком много попыток. Попробуйте через ${Math.ceil(locked / 1000)} с`
     : busy ? 'Проверяем…'
-    : msg ?? (none ? 'PIN не задан. Задайте его в админке' : 'Для бариста и старшего смены')
+    : msg ?? (none ? 'PIN не задан. Задайте его в админке' : hint)
   const alert = !!locked || !!msg || none
   return (
     <div role="dialog" aria-modal="true" aria-label="Вход для персонала" lang="ru" data-theme="c" className="pin safe fade-in"
@@ -152,9 +160,9 @@ function PinPad({ note, signedOut, onClose, onOpen }: { note: string | null; sig
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-type TabsProps = { pin: string; status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null; onRejected: () => void }
+type TabsProps = { pin: string; status: KioskStatus; signedOut: boolean; onClose: () => void; onAccept: (e: Entry) => string | null; onRejected: () => void; skin: StaffSkin }
 
-function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: TabsProps) {
+function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected, skin }: TabsProps) {
   const [tab, setTab] = useState<Tab>('orders')
   const [msg, setMsg] = useState<{ text: string; ok: boolean; n: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // what is being saved: one write at a time
@@ -191,47 +199,29 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected }: Ta
   return (
     <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Экран персонала" lang="ru" className="ord safe fade-in">
       <header className="ord-head stf-head">
+        {skin.title && <h1>{skin.title}</h1>}
         <nav className="seg stf-tabs" aria-label="Разделы">
-          {TABS.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => pick(id)}>{label}</button>)}
+          {skin.tabs.map(([id, label]) => <button key={id} aria-pressed={tab === id} onClick={() => pick(id)}>{label}</button>)}
         </nav>
         <button className="btn-outline" onClick={onClose}>Выйти</button>
       </header>
       {signedOut && <SignedOutNotice className="stf-msg is-alert" />}
       {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
-      {tab === 'orders' && <Orders onClose={onClose} onAccept={onAccept} onCancel={cancel} />}
-      {tab === 'stop' && <StopList busy={busy} save={save} />}
+      {tab === 'orders' && <skin.Orders onClose={onClose} onAccept={onAccept} onCancel={cancel} />}
+      {tab === 'stop' && <skin.Stop busy={busy} save={save} />}
       {tab === 'hours' && <HoursTab status={status} busy={busy} save={save} />}
     </div>
   )
 }
 
-/** What the menu says of a «product:id» or «modifier:id» switch now. */
-const menuOff = (key: string) => {
-  const i = key.indexOf(':')
-  const kind = key.slice(0, i), id = key.slice(i + 1)
-  return !!(kind === 'product' ? PRODUCTS.find((p) => p.id === id) : MODS.find((m) => m.id === id))?.off
-}
+type StopProps = { busy: string | null; save: Save }
 
-type Save = (what: string, fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>, done: string) => Promise<boolean>
-
-/** «Сегодня нет»: a switch per drink (by category) and per add-on (by group). The menu re-read after a save confirms it. */
-function StopList({ busy, save }: { busy: string | null; save: Save }) {
-  // saved but not yet re-read: what the switch shows meanwhile, while the menu still says what it said at the save
-  // (`was`). Any re-read that changes it (ours confirming, or the owner in the admin) hands the switch back to the menu.
-  const [mine, setMine] = useState<Record<string, { off: boolean; was: boolean }>>({})
-  // dropped during render (React's «adjust state on a prop change»), so the overlay never comes back with an old value
-  const stale = Object.keys(mine).filter((k) => mine[k].was !== menuOff(k))
-  if (stale.length) setMine((m) => Object.fromEntries(Object.entries(m).filter(([k]) => !stale.includes(k))))
-  const flip = async (kind: 'product' | 'modifier', id: string, name: string, off: boolean) => {
-    const key = `${kind}:${id}`
-    const was = menuOff(key)
-    const ok = await save(key, 'staff_set_available', { p_kind: kind, p_id: id, p_available: off }, off ? `«${name}» снова есть` : `«${name}» — сегодня нет`)
-    if (ok) setMine((m) => ({ ...m, [key]: { off: !off, was } }))
-  }
+/** «Сегодня нет»: a switch per drink (by category) and per add-on (by group). */
+function StopList({ busy, save }: StopProps) {
+  const { isOff, flip } = useStop(save)
   const row = (kind: 'product' | 'modifier', id: string, name: string, inMenu: boolean) => {
     const key = `${kind}:${id}`
-    const m = mine[key]
-    const off = m && m.was === inMenu ? m.off : inMenu
+    const off = isOff(key, inMenu)
     return (
       <li key={key}>
         <button role="switch" aria-checked={!off} aria-busy={busy === key || undefined} disabled={!!busy && busy !== key}

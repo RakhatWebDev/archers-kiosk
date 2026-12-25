@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react'
 import { almaty } from './discount'
 import { tenge } from './data'
-import { CANCEL_REASONS, ORDERS_MAX, STATUS_RU, fullTotal, list, type CancelReason, type Entry, type OrderLine, type Status } from './orders'
+import { CANCEL_REASONS, ORDERS_MAX, STATUS_RU, fullTotal, list, whoOf, type CancelReason, type Entry, type OrderLine, type Status } from './orders'
 
 /**
  * The barista card: Russian, big enough to read with the tablet turned at arm's length. children: under the total.
@@ -79,14 +79,16 @@ const NOTE: Record<Status, string> = {
   cancelled: 'Заказ отменён — в отчёт и итоги дня не входит.',
 }
 const what = (o: Entry) => o.lines.slice(0, 2).map((l) => l.name).join(', ') + (o.lines.length > 2 ? ` +${o.lines.length - 2}` : '')
-// one rule for the row and the detail's label: the number, then the name; «Без имени» only when there is neither
-const whoOf = (o: Entry) => ({ no: o.no ? `№\u00a0${o.no}` : '', name: o.name || (o.no ? '' : 'Без имени') })
 const who = (o: Entry) => { const w = whoOf(o); return [w.no, w.name].filter(Boolean).join(' · ') }
 const Who = ({ o }: { o: Entry }) => {
   const w = whoOf(o)
   return <>{w.no ? <span className="ord-no">{w.no}</span> : null}{w.no && w.name ? ' · ' : ''}{w.name}</>
 }
-const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STATUS_RU[s]}</span>
+export const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STATUS_RU[s]}</span>
+
+export type OrdersProps = {
+  onClose: () => void; onAccept: (e: Entry) => string | null; onCancel: (e: Entry, cancel: boolean, reason?: CancelReason) => Promise<string | null>
+}
 
 /**
  * The tab's body inside the staff screen (its .ord column). onAccept(entry) sends the order and returns null, or an
@@ -94,27 +96,11 @@ const Chip = ({ s }: { s: Status }) => <span className={`ord-chip is-${s}`}>{STA
  * server to cancel (true) or put back (false) an accepted order: null when done, else the error text. An open order
  * covers the whole screen.
  */
-export function Orders({ onClose, onAccept, onCancel }: {
-  onClose: () => void; onAccept: (e: Entry) => string | null; onCancel: (e: Entry, cancel: boolean, reason?: CancelReason) => Promise<string | null>
-}) {
-  const [, redraw] = useState(0)
+export function Orders(on: OrdersProps) {
   const [openId, setOpenId] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)   // «Отменить заказ» opened its reasons
-  const [busy, setBusy] = useState(false)       // a cancel or a restore is on its way: one at a time
   const all = list()
   const missed = all.filter((o) => o.status === 'missed').length
   const o = openId ? all.find((x) => x.id === openId) : undefined
-  const show = (id: string | null) => { setOpenId(id); setError(null); setAsking(false) }
-  async function cancel(x: Entry, yes: boolean, reason?: CancelReason) {
-    setBusy(true)
-    const e = await onCancel(x, yes, reason)
-    setBusy(false)
-    setError(e)
-    if (!e) setAsking(false)
-    redraw((n) => n + 1)
-  }
-  const big = 'w-full min-h-18 text-2xl'
   return (
     <>
       <p className="ord-sub stf-pad">
@@ -123,7 +109,7 @@ export function Orders({ onClose, onAccept, onCancel }: {
       <ul className="ord-list">
         {all.length ? all.map((x) => (
           <li key={x.id}>
-            <button className={`ord-row${x.status === 'cancelled' ? ' is-cancelled' : ''}`} onClick={() => show(x.id)}>
+            <button className={`ord-row${x.status === 'cancelled' ? ' is-cancelled' : ''}`} onClick={() => setOpenId(x.id)}>
               <span className="ord-time">{almaty(x.at).hm}</span>
               <span className="ord-who">
                 <b><Who o={x} /></b>
@@ -135,44 +121,63 @@ export function Orders({ onClose, onAccept, onCancel }: {
           </li>
         )) : <li className="ord-empty">Сегодня заказов ещё не было.</li>}
       </ul>
-      {o && (
-        <section className="ord-detail panel-in" aria-label={`Заказ ${who(o)}`}>
-          <div className="ord-top">
-            <button className="btn-outline btn-back" onClick={() => show(null)}>
-              <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M19 12H5M11 6l-6 6 6 6" />
-              </svg>
-              Все заказы
-            </button>
-            <span className="ord-when">{almaty(o.at).hm} <Chip s={o.status} /></span>
-            <button className="btn-outline" onClick={onClose}>Выйти</button>
-          </div>
-          <div className="ord-card">
-            <Receipt e={o}>
-              <p className="barista-only">{NOTE[o.status]}</p>
-              {error && <p role="alert" className="text-primary font-semibold text-center mt-2">{error}</p>}
-              {o.status !== 'accepted' && o.status !== 'cancelled' && (
-                <button className="btn-primary w-full min-h-18 text-2xl mt-2" onClick={() => { setError(onAccept(o)); redraw((n) => n + 1) }}>
-                  Принять
-                </button>
-              )}
-              {o.status === 'accepted' && (asking ? (
-                <div role="group" aria-label="Причина отмены" className="grid gap-3 mt-2">
-                  {(Object.keys(CANCEL_REASONS) as CancelReason[]).map((k) => (
-                    <button key={k} className={`btn-outline ${big}`} disabled={busy} onClick={() => void cancel(o, true, k)}>{CANCEL_REASONS[k].label}</button>
-                  ))}
-                  <button className={`btn-primary ${big}`} disabled={busy} onClick={() => { setAsking(false); setError(null) }}>Не отменять</button>
-                </div>
-              ) : (
-                <button className={`btn-outline ${big} mt-2`} disabled={busy} onClick={() => { setAsking(true); setError(null) }}>Отменить заказ</button>
-              ))}
-              {o.status === 'cancelled' && (
-                <button className={`btn-primary ${big} mt-2`} disabled={busy} onClick={() => void cancel(o, false)}>Вернуть заказ</button>
-              )}
-            </Receipt>
-          </div>
-        </section>
-      )}
+      {o && <OrderDetail key={o.id} o={o} {...on} onBack={() => setOpenId(null)} />}
     </>
+  )
+}
+
+/** One order over the whole screen: its card, and what staff can do with it. The list behind it re-reads on the way back. */
+export function OrderDetail({ o: opened, onBack, onClose, onAccept, onCancel }: OrdersProps & { o: Entry; onBack: () => void }) {
+  const [, redraw] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)   // «Отменить заказ» opened its reasons
+  const [busy, setBusy] = useState(false)       // a cancel or a restore is on its way: one at a time
+  const o = list().find((x) => x.id === opened.id) ?? opened
+  async function cancel(x: Entry, yes: boolean, reason?: CancelReason) {
+    setBusy(true)
+    const e = await onCancel(x, yes, reason)
+    setBusy(false)
+    setError(e)
+    if (!e) setAsking(false)
+    redraw((n) => n + 1)
+  }
+  const big = 'w-full min-h-18 text-2xl'
+  return (
+    <section className="ord-detail panel-in" aria-label={`Заказ ${who(o)}`}>
+      <div className="ord-top">
+        <button className="btn-outline btn-back" onClick={onBack}>
+          <svg viewBox="0 0 24 24" className="w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5M11 6l-6 6 6 6" />
+          </svg>
+          Все заказы
+        </button>
+        <span className="ord-when">{almaty(o.at).hm} <Chip s={o.status} /></span>
+        <button className="btn-outline" onClick={onClose}>Выйти</button>
+      </div>
+      <div className="ord-card">
+        <Receipt e={o}>
+          <p className="barista-only">{NOTE[o.status]}</p>
+          {error && <p role="alert" className="text-primary font-semibold text-center mt-2">{error}</p>}
+          {o.status !== 'accepted' && o.status !== 'cancelled' && (
+            <button className="btn-primary w-full min-h-18 text-2xl mt-2" onClick={() => { setError(onAccept(o)); redraw((n) => n + 1) }}>
+              Принять
+            </button>
+          )}
+          {o.status === 'accepted' && (asking ? (
+            <div role="group" aria-label="Причина отмены" className="grid gap-3 mt-2">
+              {(Object.keys(CANCEL_REASONS) as CancelReason[]).map((k) => (
+                <button key={k} className={`btn-outline ${big}`} disabled={busy} onClick={() => void cancel(o, true, k)}>{CANCEL_REASONS[k].label}</button>
+              ))}
+              <button className={`btn-primary ${big}`} disabled={busy} onClick={() => { setAsking(false); setError(null) }}>Не отменять</button>
+            </div>
+          ) : (
+            <button className={`btn-outline ${big} mt-2`} disabled={busy} onClick={() => { setAsking(true); setError(null) }}>Отменить заказ</button>
+          ))}
+          {o.status === 'cancelled' && (
+            <button className={`btn-primary ${big} mt-2`} disabled={busy} onClick={() => void cancel(o, false)}>Вернуть заказ</button>
+          )}
+        </Receipt>
+      </div>
+    </section>
   )
 }
