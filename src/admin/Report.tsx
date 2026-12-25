@@ -1,8 +1,9 @@
-// «Отчёт»: a day, or the last 7 or 30: the money first, then what went wrong, then what people buy, every drink of the menu if asked.
+// «Отчёт»: a day, or the last 7 or 30: the money first, then what went wrong, then what people buy, every drink of the menu if asked,
+// and with which add-ons.
 // A cancelled order counts only in «Отменено»; the orders themselves are in «Заказы».
-import { useCallback, useState } from 'react'
-import { everyDrink } from '../adminMath'
-import { serverNow, tenge, type Product } from '../data'
+import { useCallback, useState, type ReactNode } from 'react'
+import { everyDrink, everyMod } from '../adminMath'
+import { serverNow, tenge, type Mod, type Product } from '../data'
 import { almaty, bizDay } from '../discount'
 import { Thumb } from '../next/OrderRow'
 import { Bars } from './Bars'
@@ -14,7 +15,7 @@ import { nCups, nDrinks, type Db } from './ui'
 
 const FIRST = 5
 
-export default function Report({ db, products, canDiscount }: { db: Db; products: Product[]; canDiscount?: boolean }) {
+export default function Report({ db, products, mods, canDiscount }: { db: Db; products: Product[]; mods: Mod[]; canDiscount?: boolean }) {
   const [pick, setPick] = useState<Choice>('today')
   const today = bizDay(serverNow()), { from, to } = periodOf(pick, today)
   const read = useCallback(async () => {
@@ -33,6 +34,7 @@ export default function Report({ db, products, canDiscount }: { db: Db; products
           <Numbers got={got} then={got.then} canDiscount={canDiscount} today={today} />
           <Trouble got={got} errors={got.errors} canDiscount={canDiscount} />
           {got.rows.length > 0 && <Drinks rows={got.rows} products={products} />}
+          <Mods rows={got.rows} mods={mods} />
         </div>
       )}
       <p className="cr-hint">{got && got.p.from === got.p.to ? `Обновлено в ${almaty(got.at).hm}. ` : ''}Здесь заказы с iPad по ценам киоска. Точные продажи смотрите в Quick Resto.</p>
@@ -41,8 +43,8 @@ export default function Report({ db, products, canDiscount }: { db: Db; products
 }
 
 function Numbers({ got: { r, p, rows }, then, canDiscount, today }: { got: Sales; then: Sold[]; canDiscount?: boolean; today: string }) {
-  const g = growth(r.sum, p, then, today, serverNow()), one = p.from === p.to
-  const tile = (label: string, value: string, sub?: string) => (
+  const g = growth(r.sum, p, then, today, serverNow()), one = p.from === p.to, away = rows.filter((o) => o.here === false && o.status !== 'cancelled').length
+  const tile = (label: string, value: string, sub?: ReactNode) => (
     <div className="a-tile"><p className="a-tile-lbl">{label}</p><p className="a-tile-val">{value}</p>{sub && <p className="a-tile-sub">{sub}</p>}</div>
   )
   return (
@@ -56,7 +58,7 @@ function Numbers({ got: { r, p, rows }, then, canDiscount, today }: { got: Sales
         {!one && r.count > 0 && <Bars bars={byHour(rows)} title={`По часам, за все ${daysOf(p).length} дней`} />}
       </section>
       <div className="a-tiles">
-        {tile('Заказов', String(r.count), nDrinks(cupsOf(rows)))}
+        {tile('Заказов', String(r.count), <>{nDrinks(cupsOf(rows))}{away > 0 && <><br />с собой: {away}</>}</>)}
         {tile('Средний чек', r.avg === null ? '—' : tenge(r.avg))}
         {canDiscount && tile('Скидки', r.discount ? `−${tenge(r.discount)}` : '0 ₸', r.discountCups ? `чашек со скидкой: ${r.discountCups}` : undefined)}
         {r.cancelled > 0 && tile('Отменено', String(r.cancelled), 'не входят в сумму')}
@@ -102,6 +104,23 @@ function Drinks({ rows, products }: { rows: Sales['rows']; products: Product[] }
         })}
       </ol>
       {every.length > FIRST && <button type="button" className="a-btn a-btn-outline a-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Только первые ${FIRST}` : 'Все напитки'}</button>}
+    </section>
+  )
+}
+
+function Mods({ rows, mods }: { rows: Sales['rows']; mods: Mod[] }) {
+  const every = everyMod(rows, mods)
+  return every.length > 0 && (
+    <section aria-label="Добавки">
+      <h2>Добавки</h2>
+      <ol className="a-sales is-mods">
+        {every.map((m) => (
+          <li key={m.id}>
+            <span className="a-sales-name"><b>{m.title}</b><i style={{ width: `${(m.qty / every[0].qty) * 100}%` }} /></span>
+            <span className="a-sales-end"><b>{nCups(m.qty)}</b><span>{tenge(m.sum)}</span></span>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

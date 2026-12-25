@@ -120,7 +120,9 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
 
 // ---- report ----
 
-export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
+export type ReportItem = {
+  product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null; mods?: { id: string; name_ru: string; price: number }[] | null
+}
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
 /** A kiosk_events row of kind 'not_accepted'. detail: orderFlow.ts notAccepted(); total is what the guest saw on the screen. */
@@ -166,8 +168,20 @@ export function everyDrink(all: { status?: string; order_items: (ReportItem & { 
     d.sum += it.qty * (it.unit_price ?? 0)
     by.set(it.product_id, d)
   }
-  return [...[...by.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')),
-    ...menu.filter((p) => !by.has(p.id)).map((p) => ({ id: p.id, title: p.name.ru, qty: 0, sum: 0 }))]
+  return [...[...by.values()].sort(most), ...menu.filter((p) => !by.has(p.id)).map((p) => ({ id: p.id, title: p.name.ru, qty: 0, sum: 0 }))]
+}
+const most = (a: { qty: number; title: string }, b: { qty: number; title: string }) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')
+
+/** The add-ons by how many cups they went into. sum: what they brought. */
+export function everyMod(all: { status?: string; order_items: ReportItem[] }[], menu: { id: string; name: { ru: string } }[]) {
+  const by = new Map<string, { id: string; title: string; qty: number; sum: number }>()
+  for (const it of all.flatMap((r) => (r.status === 'cancelled' ? [] : r.order_items))) for (const m of it.mods ?? []) {
+    const d = by.get(m.id) ?? { id: m.id, title: menu.find((x) => x.id === m.id)?.name.ru ?? m.name_ru, qty: 0, sum: 0 }
+    d.qty += it.qty
+    d.sum += it.qty * m.price
+    by.set(m.id, d)
+  }
+  return [...by.values()].sort(most)
 }
 
 /**

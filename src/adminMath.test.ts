@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, everyDrink, eventText, healthcheckUrlOk, hoursDraft, lostOrders, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
+import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, everyDrink, everyMod, eventText, healthcheckUrlOk, hoursDraft, lostOrders, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -123,6 +123,18 @@ it('everyDrink: the whole menu by what was sold, and a drink since gone from it;
   expect(got).toEqual([
     { id: 'latte', title: 'Латте', qty: 3, sum: 4560 }, { id: 'espresso', title: 'Эспрессо', qty: 3, sum: 1950 }, { id: 'gone', title: 'Старый', qty: 1, sum: 700 },
     { id: 'raf', title: 'Раф', qty: 0, sum: 0 }, { id: 'cocoa', title: 'Какао', qty: 0, sum: 0 },
+  ])
+})
+
+it('everyMod: the add-ons by how many cups they went into, by their names of today; what nobody took is not there', () => {
+  const oat = { id: 'oat', name_ru: 'Овсяное старое', price: 690 }, nut = { id: 'nut', name_ru: 'Лесной орех', price: 150 }
+  const cups = (qty: number, ...mods: (typeof oat)[]) => ({ product_id: 'latte', title: 'Латте', qty, mods })
+  expect(everyMod([
+    { order_items: [cups(2, oat, nut), cups(1)] },
+    { order_items: [cups(1, { ...nut, price: 100 }), { product_id: 'tea', title: 'Чай', qty: 1 }] },   // a dearer syrup since, and a row without the column
+    { status: 'cancelled', order_items: [cups(5, oat)] },
+  ], [{ id: 'oat', name: { ru: 'Овсяное' } }, { id: 'lemon', name: { ru: 'Лимон' } }])).toEqual([
+    { id: 'nut', title: 'Лесной орех', qty: 3, sum: 400 }, { id: 'oat', title: 'Овсяное', qty: 2, sum: 1380 },
   ])
 })
 

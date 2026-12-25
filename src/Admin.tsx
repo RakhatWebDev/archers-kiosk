@@ -167,7 +167,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {!data && !loadError && <p className="a-empty a-loading">Загружаем…</p>}
         {/* after the menu: what may be asked about discounts depends on the database; a menu that failed hides neither */}
         {(data || loadError) && (tab === 'orders' ? <Orders db={db} menu={m ?? NO_MENU} open={status?.open ?? false} canDiscount={data?.canDiscount} />
-          : tab === 'report' && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} />)}
+          : tab === 'report' && <Report db={db} products={m?.products ?? []} mods={m?.mods ?? []} canDiscount={data?.canDiscount} />)}
         {m && data && (tab === 'menu'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
           : tab === 'splash'

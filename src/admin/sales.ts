@@ -10,7 +10,7 @@ import type { Db } from './ui'
 /** unsaved: whether the server refused an order could be read at all. at: when all this was read. */
 export type Sales = { p: Period; rows: DbOrder[]; lost: Lost[]; r: Report; unsaved: boolean; at: number }
 
-const SOME = 'id, number, kiosk_no, status, total, price_mismatch, created_at, accepted_at, biz_day, order_items(product_id, title, qty, unit_price, base_price, discount_pct)'
+const SOME = 'id, number, kiosk_no, status, total, price_mismatch, created_at, accepted_at, biz_day, here, order_items(product_id, title, qty, unit_price, base_price, discount_pct, mods)'
 /** A failed read of the trouble loses its lines, never the orders. */
 const quiet = <T,>(q: PromiseLike<T>): Promise<T | null> => Promise.resolve(q).catch(() => null)
 const events = <T,>(db: Db, p: Period, kind: string, cols: string) => {

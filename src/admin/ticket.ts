@@ -6,7 +6,7 @@ import { discounted } from '../discount'
 import type { Entry, OrderLine } from '../orders'
 import type { Sold } from './period'
 
-export type Item = ReportItem & { id?: number; unit_price: number; size_ml?: number | null; mods?: { id: string; name_ru: string; price: number }[] | null }
+export type Item = ReportItem & { id?: number; unit_price: number; size_ml?: number | null }
 /** An orders row with its items (kiosk_no, cancel_reason, accepted_at and the discounts are absent on an old database). */
 export type DbOrder = ReportRow & Sold & {
   id: string; number: number; kiosk_no?: number | null; here?: boolean; name?: string | null; comment?: string | null; cancel_reason?: string | null; order_items: Item[]
