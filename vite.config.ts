@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
+// Cloudflare builds a repository linked to a Worker on every push to main and publishes the result, here without the keys
+// of the database and before its migrations. The shop's kiosk changes only by npm run deploy, so that build stops.
+if (process.env.WORKERS_CI) throw new Error('Живой киоск публикует только npm run deploy (README, Deploy). Сборка остановлена, на сайте ничего не изменилось.')
+
 // https://vite.dev/config/
 // A Vercel preview of a claude/* branch opens the kiosk on the in-memory fake (src/dev), with no sign-in, so the owner
 // can try the work on any device and no order reaches the shop. Production and every other branch never carry it.

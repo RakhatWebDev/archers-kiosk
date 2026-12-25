@@ -53,6 +53,9 @@ Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github
 
 A new client needs the new database columns, so migrations always go before the deploy.
 
+A push or a merge publishes nothing to the shop: if the Worker is ever linked to this repository on Cloudflare, the build
+Cloudflare starts by itself stops (`vite.config.ts`).
+
 ## Rollback (Откат)
 
 When a fresh deploy breaks the kiosk, admin or barista screen: `npm run rollback` puts the previous Worker version
