@@ -81,7 +81,7 @@
 .cr-good.is-off .nx-dot { filter: grayscale(1); opacity: .55; } .cr-good.is-off .cr-who b { opacity: .62; } .cr-good.is-off .cr-who span { color: var(--w-go); font-weight: 600; }
 .cr-good[aria-busy="true"] { opacity: .6; }
 
-/* ---- the hours: the day as a line, the week, and a button for each wish (Shift.tsx) ---- */
+/* ---- the hours: the day as a line, the week, and a button for each wish (ShiftTab.tsx) ---- */
 .sh-card { display: grid; align-content: start; gap: 13px; padding: 21px 24px 24px; border-radius: 30px; background: #fff; } .sh-card > p { margin: 0; font-size: 18px; line-height: 1.38; color: var(--w-soft); text-wrap: pretty; }
 .nx-crew .cr-list .sh-card h2 { margin: 0; }
 .sh-day { gap: 15px; } .sh-day header { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .sh-day header > b { font-size: 20px; }
