@@ -19,6 +19,7 @@ export type DrinkInput = {
 
 const LANGS = [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']] as const
 const len = (s: string) => [...s.trim()].length
+const SEEN = 140 // the letters of a description that surely fit in its two lines on the kiosk (About in next/Stage.tsx); an iPad shows 147 to 190
 const liveSizes = (r: RawProduct) => r.product_sizes.filter((s) => !s.archived).sort((a, b) => a.sort - b.sort)
 const emptyL = (): L => ({ ru: '', kk: '', en: '' })
 
@@ -215,6 +216,7 @@ export default function DrinkPanel({ raw, drink, now, cat, catName, groups, db, 
                 aria-invalid={lang === 'ru' ? inv('description') : undefined} aria-describedby={`${id}-description`} onChange={(e) => setL(setDesc, lang, e.target.value)} />
             </label>
             {err('description')}
+            {len(desc[lang]) > SEEN && <p className="a-hint">Гость увидит только начало: на экране напитка помещается около {SEEN} знаков, а здесь {len(desc[lang])}.</p>}
           </div>
 
           <div className="a-p-sec">

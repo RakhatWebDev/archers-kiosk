@@ -222,7 +222,8 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
   // to: 0 (as the SQL may store it) reads the same as 1440
   expect(openStatus({ days: week.days.map((d) => (d.mode === 'open' && d.to === 1440 ? { ...d, to: 0 } : d)) }, null, false, AT(7, 10)))
     .toMatchObject({ open: true, text: 'Открыто до 24:00' })
-  expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 0) }, false, AT(7, 23)))
+  const till22 = { days: Array.from({ length: 7 }, () => open(480, 1320)) }
+  expect(openStatus(till22, { kind: 'open_until', until: isoAt(8, 0) }, false, AT(7, 21)))
     .toMatchObject({ open: true, text: 'Работаем дольше: до 24:00', manual: 'open_until' })
   expect(openStatus(week, null, false, AT(7, 7))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
   expect(openStatus(week, null, false, AT(13, 12))).toMatchObject({ open: false, text: 'Закрыто. Откроемся завтра в 08:00' })
@@ -246,14 +247,21 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
     .toEqual({ open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' })
 })
 
-it('openStatus: «Работаем дольше» only where the kiosk closes later than its schedule does', () => {
-  const till = (d: number, h: number) => ({ kind: 'open_until' as const, until: isoAt(d, h) })
+it('openStatus: «Работаем дольше» and «вручную» only where the hand changes what the schedule would do', () => {
+  const till = (d: number, h: number, kind: 'open_until' | 'closed' = 'open_until') => ({ kind, until: isoAt(d, h) })
   const always = { days: Array.from({ length: 7 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day) }
-  // the schedule was changed after «Работать дольше»: it is open then anyway
+  // open at that time anyway: the schedule was changed after «Работать дольше», or it closes then itself
   expect(openStatus(always, till(7, 23), false, AT(7, 10))).toEqual({ open: true, text: 'Открыто круглосуточно', manual: null })
-  expect(openStatus(week, till(7, 23), false, AT(7, 10))).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
-  // opened before its hours: it closes as on any day, and «Закрыться по графику» can still take it back
+  for (const h of [23, 24]) expect(openStatus(week, till(7, h), false, AT(7, 10)), String(h)).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
+  // through the night into the next day's hours: 09:00 set at 21:00 instead of 21:00
+  expect(openStatus(week, till(8, 9), false, AT(7, 21))).toEqual({ open: true, text: 'Работаем дольше: до вт 24:00', manual: 'open_until' })
+  // opened while the schedule keeps it closed: it closes as on any day, and «Закрыться по графику» can still take it back
   expect(openStatus(week, till(7, 9), false, AT(7, 7))).toEqual({ open: true, text: 'Открыто до 24:00', manual: 'open_until' })
+  expect(openStatus(week, till(8, 9), false, AT(8, 1))).toEqual({ open: true, text: 'Открыто до вт 24:00', manual: 'open_until' })
+  // closed by hand in the evening; at night the schedule has closed it too, and in the morning opens it
+  expect(openStatus(week, till(8, 8, 'closed'), false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
+  expect(openStatus(week, till(8, 10, 'closed'), false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто вручную. Откроемся сегодня в 10:00', manual: 'closed' })
+  expect(openStatus(week, { kind: 'closed', until: null }, false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто до отмены', manual: 'closed' })
 })
 
 const rows = seedRows({ hours: week })

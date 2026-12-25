@@ -60,6 +60,41 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   expect((await film).url()).toContain('pervyy-sneg')
 })
 
+test('the widest cup is whole in every small picture of it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  // the room beside the drink, in its frame's width: below 0 the edge cuts it off
+  const room = async (frame: string) => {
+    await expect(page.locator(`${frame} .nx-cut`).first()).toBeVisible()
+    return page.locator(frame).evaluateAll((all) => Math.min(...all.map((f) => {
+      const a = f.getBoundingClientRect(), b = f.querySelector('.nx-cut')!.getBoundingClientRect()
+      return Math.min(b.left - a.left, a.right - b.right) / a.width
+    })))
+  }
+  await section(page, 'Напитки')
+  expect(await room('.a-row .nx-face')).toBeGreaterThan(0.05)
+  await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
+  expect(await room('.a-photo-tile .nx-pic')).toBeGreaterThan(0.05)
+  await page.keyboard.press('Escape')
+  await section(page, 'Заставка')
+  await page.getByRole('button', { name: 'Выбрать напитки' }).click()
+  expect(await room('.a-pick .nx-face')).toBeGreaterThan(0.05)
+  await page.getByRole('dialog').getByRole('button', { name: 'Фруктовый', exact: true }).click()
+  await page.getByRole('button', { name: 'Готово' }).click()
+  expect(await room('.a-strip .nx-face')).toBeGreaterThan(0.05)
+})
+
+test('a description longer than the kiosk shows says so', async ({ page }) => {
+  await section(page, 'Напитки')
+  await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
+  const text = page.getByLabel('Описание'), warned = page.getByText('Гость увидит только начало')
+  await text.fill('а'.repeat(140))
+  await expect(warned).toHaveCount(0)
+  await text.fill('а'.repeat(141))
+  await expect(warned).toContainText('а здесь 141')
+  await page.getByRole('button', { name: 'English', exact: true }).click()   // each language is its own text
+  await expect(warned).toHaveCount(0)
+})
+
 test('the report: a day, a week, and the drinks in the order the owner put them', async ({ page }) => {
   const orders = page.locator('.a-tiles .a-tile').filter({ hasText: 'Заказов' }).locator('.a-tile-val')
   await expect(orders).toHaveText('3')
@@ -125,27 +160,44 @@ test('a card or an add-on closed from the keyboard gives the focus back to what 
   await expect(milk).toBeFocused()
 })
 
-test('open round the clock, the kiosk is not said to close by itself', async ({ page }) => {
+const saveHours = (page: Page) => page.locator('form', { has: page.locator('.a-hours') }).getByRole('button', { name: 'Сохранить' }).click()
+const yes = async (page: Page, name: RegExp) => {
+  await page.waitForTimeout(400)                           // the question takes no double tap for a yes
+  await page.getByRole('dialog').getByRole('button', { name }).click()
+}
+
+test('open round the clock, the kiosk is not said to close by itself; closed by hand, it waits for the owner', async ({ page }) => {
+  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
+  const monday = page.getByRole('group', { name: 'Понедельник' })
   await section(page, 'Настройки')
   await expect(page.getByText('киоск закроется сам')).toBeVisible()
-  await page.getByRole('group', { name: 'Понедельник' }).getByRole('button', { name: 'Круглые сутки' }).click()
-  await page.getByRole('button', { name: 'Все дни как понедельник' }).click()
-  await page.locator('form', { has: page.locator('.a-hours') }).getByRole('button', { name: 'Сохранить' }).click()
-  await expect(page.locator('.a-set-status')).toHaveText('Открыто круглосуточно')
+  await monday.getByRole('button', { name: 'Круглые сутки' }).click()
+  await button('Все дни как понедельник').click()
+  await saveHours(page)
+  await expect(status).toHaveText('Открыто круглосуточно')
   await expect(page.getByText('киоск закроется сам')).toHaveCount(0)
-  const longer = page.getByRole('button', { name: 'Работать дольше' })
-  await expect(longer).toHaveCount(0)                      // there is nothing longer
-  await page.getByRole('button', { name: 'Закрыть сейчас' }).click()
-  await page.waitForTimeout(400)                           // the question takes no double tap for a yes
-  await page.getByRole('dialog').getByRole('button', { name: /Закрыть/ }).click()
-  await expect(page.getByRole('button', { name: 'Открыть киоск' })).toBeVisible()
-  await expect(longer).toHaveCount(0)                      // closed by hand too: «до 23:00» would not close it at 23:00
+  await expect(button('Работать дольше')).toHaveCount(0)   // there is nothing longer
+  await button('Закрыть сейчас').click()
+  await yes(page, /Закрыть/)
+  await expect(button('Открыть киоск')).toBeVisible()
+  await expect(button('Работать дольше')).toHaveCount(0)
+  // the hours are set only now, and by them it is closed at noon: nothing here opens it, so nothing is called so
+  await monday.getByRole('button', { name: 'По часам' }).click()
+  await page.getByLabel('Понедельник: с').fill('13:00')
+  await button('Все дни как понедельник').click()
+  await saveHours(page)
+  await expect(status).toHaveText('Закрыто до отмены')
+  await expect(button('Открыть киоск')).toHaveCount(0)
+  await button('Вернуться к графику').click()
+  await expect(status).toHaveText('Закрыто. Откроемся сегодня в 13:00')
 })
 
-test('«Работать дольше» takes only a time past the closing by the schedule, and offers one', async ({ page }) => {
-  const status = page.locator('.a-set-status'), until = page.getByLabel('Сегодня работаем до'), save = page.locator('.a-time-row').getByRole('button', { name: 'Сохранить' })
+test('«Работать дольше» takes only a time past the closing by the schedule, and the card says how long it really is', async ({ page }) => {
+  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
+  const until = page.getByLabel('Сегодня работаем до'), save = page.locator('.a-time-row').getByRole('button', { name: 'Сохранить' })
   await section(page, 'Настройки')
-  await page.getByRole('button', { name: 'Работать дольше' }).click()
+  await button('Работать дольше').click()
+  await expect(until).toHaveValue('01:00')                 // an hour past the closing
   await until.fill('23:00')
   await save.click()
   await expect(page.getByText('По графику работаем до 24:00, укажите время позже')).toBeVisible()
@@ -153,14 +205,36 @@ test('«Работать дольше» takes only a time past the closing by th
   await until.fill('01:00')
   await save.click()
   await expect(status).toHaveText('Работаем дольше: до 01:00')
-  await page.getByRole('button', { name: 'Закрыть сейчас' }).click()
-  await page.waitForTimeout(400)                           // the question takes no double tap for a yes
-  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
-  await expect(status).toHaveText(/^Закрыто вручную/)
-  await section(page, 'Отчёт')
+  await expect(page.locator('.a-toast')).toContainText('Работаем дольше: до 01:00')
+  // nine in the morning for nine in the evening, and yes to the question: at nine the schedule keeps it open till midnight
+  await button('Работать дольше').click()
+  await until.fill('09:00')
+  await save.click()
+  await yes(page, /^Работать до/)
+  await expect(status).toHaveText('Работаем дольше: до ср 24:00')
+  await button('Закрыться по графику').click()
+  await expect(status).toHaveText('Открыто до 24:00')
+  // all day today, a day off tomorrow: what it offers is past the closing too
+  await page.getByRole('group', { name: 'Вторник' }).getByRole('button', { name: 'Круглые сутки' }).click()
+  await page.getByRole('group', { name: 'Среда' }).getByRole('button', { name: 'Выходной' }).click()
+  await saveHours(page)
+  await expect(status).toHaveText('Открыто до 05:00')
+  await button('Работать дольше').click()
+  await expect(until).toHaveValue('05:30')
+})
+
+test('before its hours the kiosk opens at one press and then goes by the schedule', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ak.dev.v1', JSON.stringify({ off: [], now: '2026-12-22T02:10:00.000Z' }))) // 07:10
+  await page.reload()
+  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
   await section(page, 'Настройки')
-  await page.getByRole('button', { name: 'Работать дольше' }).click()
-  await expect(until).toHaveValue('01:00')                 // not an hour from now: closed by hand at noon, its day is not over
+  await expect(status).toHaveText('Закрыто. Откроемся сегодня в 08:00')
+  await expect(button('Работать дольше')).toHaveCount(0)
+  await button('Открыть сейчас').click()
+  await expect(status).toHaveText('Открыто до 24:00')
+  await expect(page.locator('.a-toast')).toContainText('Открыто до 24:00')
+  await button('Закрыться по графику').click()
+  await expect(status).toHaveText('Закрыто. Откроемся сегодня в 08:00')
 })
 
 test.describe('a small phone', () => {

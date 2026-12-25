@@ -108,6 +108,10 @@
 .adm .a-cat-tools { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .adm .a-cat-empty { padding: 18px 22px; border-radius: var(--a-r); box-shadow: inset 0 0 0 1.5px var(--a-line); color: var(--color-muted); }
 .adm .nx-face { width: 50px; height: 54px; border-radius: 14px; }
+/* These frames are narrower than a tile of the kiosk: the drinks are a little smaller in them, or the handle of a wide cup is cut off.
+   Their podium is not: its picture reaches the top of the frame. */
+.adm .look-steklo.nx-face { container-type: size; --one: min(74cqh, 70cqw); --set: max(calc(var(--pod) * var(--one)), 66cqh); }
+.adm .look-steklo.nx-face::before { bottom: calc(var(--base) + var(--sink) * var(--one) - var(--set) * .7); height: calc(var(--set) * 1.95); }
 .adm :is(.a-row, .a-mrow) { position: relative; display: flex; align-items: center; gap: 8px 16px; min-height: 66px; padding: 5px 18px 5px 10px; }
 .adm .a-card-list > li + li::before { content: ""; position: absolute; top: 0; right: 18px; left: 74px; height: 1px; background: var(--a-line); } .adm .a-card-list > .a-mrow::before { left: 20px !important; }
 .adm .a-mrow { min-height: 58px; padding-left: 20px; } .adm .a-mrow > .a-name { flex: 1; }
@@ -182,9 +186,10 @@
 /* a file dragged over the photo area (a computer's mouse; the iPad has no drag): the dashed outline and the hint */
 .adm .a-photo.is-over { outline-color: var(--color-ink); } .adm .a-photo-drop { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; border-radius: 22px; background: rgb(246 240 234 / .92); font-size: 17px; font-weight: 600; text-align: center; pointer-events: none; }
 .adm .a-photo-seen { display: grid; grid-template-columns: minmax(0, 1fr) 152px; gap: 14px; align-items: end; } .adm .a-photo-seen figcaption { margin-top: 7px; font-size: 13px; color: var(--color-muted); }
-.adm .a-photo-big .nx-podium { height: 300px; border-radius: 22px; overflow: hidden; } .adm :is(.a-photo-tile, .a-tile1) .nx-tile { box-shadow: 0 0 0 1px var(--a-line); }
-.adm :is(.a-photo-tile, .a-tile1) .nx-tile { border-radius: 20px; } .adm :is(.a-photo-tile, .a-tile1) .nx-pic { height: 146px; margin: 5px 5px 9px; border-radius: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-tname { padding: 0 44px 0 14px; font-size: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-tprice { padding: 3px 44px 14px 14px; font-size: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-plus { right: 8px; bottom: 9px; width: 40px; height: 40px; } .adm :is(.a-photo-tile, .a-tile1) .nx-plus svg { width: 20px; } .adm :is(.a-photo-tile, .a-tile1) .nx-badge { left: 11px; top: 11px; padding: 4px 9px; font-size: 12.5px; }
-.adm .nx-tprice s { display: block; margin: 0; font-size: .8em; font-weight: 400; opacity: .6; }
+.adm .a-photo-big .nx-podium { height: 300px; border-radius: 22px; overflow: hidden; } .adm :is(.a-photo-tile, .a-tile1) .nx-tile { box-shadow: inset 0 0 0 1px var(--a-line); }
+.adm .look-steklo .nx-tile .nx-pic { height: auto; aspect-ratio: 237 / 214; } /* as on the iPad, so a drink takes as much of it */
+.adm :is(.a-photo-tile, .a-tile1) .nx-tile { border-radius: 20px; } .adm :is(.a-photo-tile, .a-tile1) .nx-pic { margin: 5px 5px 9px; border-radius: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-tname { padding: 0 44px 0 14px; font-size: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-tprice { padding: 3px 44px 14px 14px; font-size: 16px; } .adm :is(.a-photo-tile, .a-tile1) .nx-plus { right: 8px; bottom: 9px; width: 40px; height: 40px; } .adm :is(.a-photo-tile, .a-tile1) .nx-plus svg { width: 20px; } .adm :is(.a-photo-tile, .a-tile1) .nx-badge { left: 11px; top: 11px; padding: 4px 9px; font-size: 12.5px; }
+.adm :is(.a-photo-tile, .a-tile1) .nx-tprice s { display: block; margin: 0; font-size: .8em; font-weight: 400; opacity: .6; }
 .adm .a-photo-acts:not(:has(button)) { display: none; } .adm .a-photo-none i { margin-top: 10px; font-style: normal; } .adm .a-photo-none { display: grid; gap: 5px; width: 100%; justify-items: center; padding: 38px 20px; border-radius: 22px; background: var(--a-well); text-align: center; } .adm .a-photo-none b { font-size: 17px; } .adm .a-photo-none span { max-width: 34ch; font-size: 14px; color: var(--color-muted); }
 .adm .a-photo-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px 12px 18px; border-radius: var(--a-r2); background: var(--a-well); } .adm .a-photo-wait b { flex: 1 1 180px; font-weight: 600; } .adm .a-photo-wait i { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--color-ink); border-right-color: transparent; animation: a-spin .8s linear infinite; }
 .adm .a-photo-acts { display: flex; flex-wrap: wrap; gap: 6px; } .adm .a-photo-flaws { display: grid; gap: 6px; padding: 12px 16px; border-radius: var(--a-r2); background: var(--a-warn); font-size: 14.5px; }
@@ -196,7 +201,7 @@
 
 /* ---- «Как видит гость» ---- */
 .adm .a-modal { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--color-bg); animation: a-fade .2s; } .adm .a-m-head { display: flex; align-items: center; gap: 16px; padding: 14px var(--a-pad); } .adm .a-m-head .a-close { background: var(--color-sheet); } .adm .a-m-body { flex: 1; overflow-y: auto; padding: 0 var(--a-pad) 40px; } .adm .a-m-body h3 { margin: 22px 0 12px; font: var(--a-head); font-size: 22px; }
-.adm .a-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; } .adm .a-grid .nx-tile { height: 100%; } @media (max-width: 759px) { .adm .a-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+.adm .a-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap: 14px; } .adm .a-grid .nx-tile { height: 100%; } @media (max-width: 759px) { .adm .a-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } } @media (max-width: 379px) { .adm .a-grid .nx-tprice s { display: block; margin: 0; } }
 
 /* ---- report ---- */
 .adm .a-day { position: relative; } .adm .a-day input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .adm .a-day.is-on input { position: static; width: auto; opacity: 1; background: none; color: #fff; color-scheme: dark; font-size: 15px; } .adm .a-day.is-on span { display: none; } .adm .a-day input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
