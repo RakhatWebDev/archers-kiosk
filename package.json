@@ -21,7 +21,9 @@
     "rollback": "node scripts/rollback.ts"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@supabase/supabase-js": "^2.120.0",
+    "onnxruntime-web": "^1.31.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

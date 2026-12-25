@@ -1,0 +1,84 @@
+/* «Тамғалы»: a wall of painted rock with a living herd on it, and slabs of pale sandstone laid over it for what is read:
+   the menu, the options, the order. A drink stands before the sun of the rock (Behind.tsx, Sun), so it leaves any ground.
+   Corners are cut, letters as if chiselled. --c is the rock in the sun, --c1 in the shade, --c2 the pecked line, --c3 the
+   varnish. */
+@font-face { font-family: "Tektur"; src: url("./art/tektur-latin.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
+@font-face { font-family: "Tektur"; src: url("./art/tektur-cyrillic.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
+@font-face { font-family: "Tektur"; src: url("./art/tektur-cyrillic-ext.woff2") format("woff2"); font-weight: 800; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
+.look-tamgaly {
+  --face: "Tektur", sans-serif; --track: -.02em; --ink: #2B1826; --cream: #FFF4E3; --go: #D9401F; --card: #FFFBF4; --line: rgb(43 24 38 / .16); --soft: rgb(43 24 38 / .74); --paper: rgb(245 230 206 / .996); --weave: linear-gradient(transparent, transparent);
+  --rock: url("./art/rock.webp") 0 0 / 460px; --plain: linear-gradient(transparent, transparent); --cut: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  --slab: linear-gradient(rgb(246 232 210 / .8), rgb(246 232 210 / .8)), var(--rock), var(--paper); /* pale sandstone: the relief is barely there */
+  --nt: 88px; --nh: 21%; --gap: 14px; --cb: 26px; /* the stage: the name's top and height, the air under it, the air under the cup. The cup's box begins where the name's ends */
+}
+.look-tamgaly :is(.nx-tile, .nx-dot, .nx-band, .nx-more button) { --wall: var(--rock), linear-gradient(150deg, color-mix(in oklab, var(--c) 88%, var(--c2)), var(--c) 45%, var(--c1)); } /* set where the drink's own colours are */
+.look-tamgaly :is(.nx-sheet, .nx-opts, .nx-page, .nx-type) { background: var(--slab); background-blend-mode: normal, soft-light, normal; }
+.look-tamgaly :is(.nx-btn, .nx-chip, .nx-langs, .nx-cta, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go, .nx-sizes, .nx-lines li, .nx-more button, .nx-still, .nx-ticket) { clip-path: var(--cut); }
+.look-tamgaly .nx-btn { color: #FFF8EE !important; } .look-tamgaly .nx-btn:not(.ghost) { background: var(--go); } .look-tamgaly .nx-btn.ghost { color: var(--ink) !important; } .look-tamgaly .nx-btn.wait { opacity: 1; }
+.look-tamgaly .nx-name { text-shadow: 0 3px 0 color-mix(in oklab, var(--c3) 55%, transparent), 0 0 34px color-mix(in oklab, var(--c3) 55%, transparent); color: #FFF6E8 !important; }
+
+/* the sun behind a drink */
+.nx-sun { display: block; overflow: visible; } .nx-sun .disc { fill: #FFF6E6; } .nx-sun .dots, .nx-sun .rays { fill: none; stroke: #FFF6E6; stroke-linecap: round; } .nx-sun .dots { stroke-width: 4.6; } .nx-sun .rays { stroke-width: 3.6; stroke-dasharray: 0 7 100; }
+.nx-sunbox { container-type: size; } .nx-sunbox .nx-sun { position: absolute; left: 50%; bottom: 0; width: 100cqmin; height: 100cqmin; margin-left: -50cqmin; will-change: rotate; animation: nx-sunrise .7s var(--out) backwards, nx-spin 90s linear infinite; }
+.is-menu :is(.nx-sunbox .nx-sun, .nx-stage .nx-herd > div, .nx-stage .nx-herd span) { animation-play-state: paused; } /* nothing moves under the menu */
+@keyframes nx-spin { to { rotate: 1turn; } } @keyframes nx-sunrise { from { transform: scale(.7) rotate(-50deg); opacity: 0; } }
+
+/* the herd goes round the wall, behind the cup */
+.nx-herd { --h: 118px; position: absolute; left: 0; right: 0; overflow: hidden; pointer-events: none; color: var(--c2); -webkit-mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); mask: linear-gradient(90deg, transparent, #000 8% 92%, transparent); }
+.nx-herd > div { display: flex; width: max-content; animation: nx-herd 46s linear infinite; }
+.nx-herd span { flex: none; width: var(--h); height: var(--h); margin-right: 34px; animation: nx-hoof .64s calc(var(--i) * -.23s) ease-in-out infinite alternate; }
+.nx-herd .nx-beast { width: 100%; height: 100%; fill: currentColor; stroke: currentColor; stroke-width: 0; --hole: var(--c1); } .nx-herd .nx-beast [stroke="#fff"] { stroke: currentColor; } .nx-herd .nx-beast [fill="#fff"] { fill: currentColor; }
+@keyframes nx-herd { to { transform: translateX(-50%); } } @keyframes nx-hoof { from { transform: translateY(3px) rotate(-1.6deg); } to { transform: translateY(-4px) rotate(1.6deg); } }
+/* the stage: a cup never reaches the name, whatever its size */
+.look-tamgaly .nx-stage .nx-namebox { top: var(--nt); height: var(--nh); } .look-tamgaly .nx-stage .nx-cupbox { left: 0; width: 100%; margin: 0; top: calc(var(--nt) + var(--nh) + var(--gap)); bottom: var(--cb); }
+.look-tamgaly .nx-cup { container-type: size; } .look-tamgaly .nx-size { inset: auto auto 2cqmin 50%; width: 88cqmin; height: 84cqmin; margin-left: -44cqmin; } .look-tamgaly .nx-stage .nx-cut { filter: drop-shadow(0 14px 12px rgb(60 24 20 / .34)); }
+.look-tamgaly .nx-shadow { left: calc(50% - 30cqmin); right: calc(50% - 30cqmin); bottom: 0; }
+.look-tamgaly .nx-stage .nx-herd { top: 58%; opacity: .95; }
+.look-tamgaly.is-splash { --nt: 12.5%; --nh: 19%; --gap: 22px; --cb: 178px; } .look-tamgaly.is-splash .nx-stage .nx-herd { top: 51%; --h: 168px; }
+.look-tamgaly .nx-intro { background: none; width: min(100% - 2 * var(--pad), 460px); margin-left: calc(min(100% - 2 * var(--pad), 460px) / -2); } .look-tamgaly .nx-cta { min-height: 96px; background: var(--go); color: #FFF8EE !important; font-size: 34px !important; }
+
+/* the menu: a slab of sandstone, the drinks on pieces of the painted wall */
+.look-tamgaly .nx-sheet { clip-path: polygon(0 16px, 16px 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); } .look-tamgaly .nx-sheet::before { height: 0; }
+.look-tamgaly .nx-tabs [aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.look-tamgaly .nx-grid { --cols: 2; gap: 10px; } .look-tamgaly .nx-rest:nth-child(n) { display: none; }
+.look-tamgaly .nx-tile { height: 244px; color: #FFF6E8; background: linear-gradient(96deg, color-mix(in oklab, var(--c3) 74%, transparent), color-mix(in oklab, var(--c3) 26%, transparent) 40%, transparent 58%), var(--wall); background-blend-mode: normal, soft-light, normal; }
+.look-tamgaly .nx-tile:nth-child(4n + 1) { clip-path: polygon(0 3%, 97% 0, 100% 95%, 2% 100%); background-position: 0 0, 40px 90px, 0 0; } .look-tamgaly .nx-tile:nth-child(4n + 2) { clip-path: polygon(0 0, 100% 4%, 98% 100%, 3% 95%); background-position: 0 0, 220px 10px, 0 0; }
+.look-tamgaly .nx-tile:nth-child(4n + 3) { clip-path: polygon(2% 0, 100% 2%, 98% 100%, 0 96%); background-position: 0 0, 330px 260px, 0 0; } .look-tamgaly .nx-tile:nth-child(4n) { clip-path: polygon(1% 3%, 98% 0, 100% 97%, 0 100%); background-position: 0 0, 120px 320px, 0 0; }
+.look-tamgaly.is-menu.was-splash .nx-tile { animation: nx-slab .7s calc(80ms + var(--i) * 45ms) var(--out) backwards; } .look-tamgaly .nx-tile:nth-child(even) { --from: 60%; }
+@keyframes nx-slab { from { transform: translateX(var(--from, -60%)) rotate(-5deg); opacity: 0; } }
+.look-tamgaly .nx-pick { justify-content: flex-start; padding: 30px 0 0 26px; } .look-tamgaly .nx-pic { position: absolute; right: 2px; top: 50%; width: 216px; height: 216px; margin: -108px 0 0; } .look-tamgaly .nx-pic::after { display: none; }
+.look-tamgaly .nx-pic .nx-sun { position: absolute; inset: 0; width: 100%; height: 100%; } .look-tamgaly .nx-pic .nx-cut { left: 12%; top: 7%; width: 76%; height: 80%; filter: drop-shadow(0 9px 8px rgb(60 24 20 / .36)); } .look-tamgaly .nx-pic .nx-round { left: 16%; top: 16%; width: 68%; height: auto; }
+.look-tamgaly .nx-tname { flex: none; max-width: calc(100% - 194px); padding: 0; position: relative; z-index: 1; font-size: 24px; line-height: 1.06; overflow-wrap: normal; text-shadow: 0 1px 8px color-mix(in oklab, var(--c3) 85%, transparent); } .look-tamgaly .nx-tprice { padding: 8px 0 0; position: relative; z-index: 1; font-size: 22px; text-shadow: 0 1px 8px color-mix(in oklab, var(--c3) 85%, transparent); }
+.look-tamgaly .nx-plus { right: auto; left: 24px; bottom: 26px; width: 60px; height: 60px; background: #FFF6E6; color: #2B1826 !important; clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); } .look-tamgaly .nx-plus:has(b) { background: var(--go); color: #FFF8EE !important; }
+.look-tamgaly .nx-tprice s { display: block; margin: 0; } .look-tamgaly .nx-badge { left: 98px; top: auto; bottom: 40px; background: var(--go); color: #FFF8EE; }
+.look-tamgaly .nx-tray { color: #FFF8EE !important; } .look-tamgaly .nx-go { background: #FFF4E3; color: #A92A12; }
+.look-tamgaly .nx-dot { background: var(--wall); background-blend-mode: soft-light, normal; } .look-tamgaly .nx-dot em { background: #2B1826; color: #FFF4E3; } .look-tamgaly .nx-dot .nx-sun { position: absolute; left: 50%; top: 50%; width: min(100%, 120px); translate: -50% -50%; } .look-tamgaly .nx-dot .nx-cut { left: 16%; bottom: 13%; width: 68%; height: 74%; }
+
+/* the options */
+.look-tamgaly .nx-sizes { gap: 8px; background: none; box-shadow: none; clip-path: none; } .look-tamgaly .nx-sizes i { display: none; } .look-tamgaly .nx-sizes button { background: var(--card); clip-path: var(--cut); transition: background-color .25s, color .25s; }
+.look-tamgaly .nx-mods { background: none; padding: 0; gap: 8px; } .look-tamgaly .nx-mods button { clip-path: var(--cut); } .look-tamgaly :is(.nx-sizes, .nx-mods) [aria-pressed="true"] { background: var(--ink); color: var(--cream); animation: none; } .look-tamgaly .nx-mods [aria-pressed="true"] i::after { border-color: #2B1826; }
+
+/* the order and the signs */
+.look-tamgaly .nx-page > header { height: 138px; } .look-tamgaly .nx-band { background: var(--wall); background-blend-mode: soft-light, normal; } .look-tamgaly .nx-band .nx-herd { top: 18px; left: 180px; --h: 98px; } .look-tamgaly .nx-band span { aspect-ratio: auto; height: var(--h); animation: nx-hoof .64s calc(var(--i) * -.23s) ease-in-out infinite alternate; } .look-tamgaly .nx-band::after { inset: auto 0 0; height: 10px; background: #F6E8D2; clip-path: polygon(0 60%, 12% 10%, 31% 70%, 48% 20%, 66% 80%, 84% 10%, 100% 60%, 100% 100%, 0 100%); }
+.look-tamgaly .nx-page > footer { background: none; } .look-tamgaly .nx-page > footer::before { height: 0; } .look-tamgaly .nx-lines { gap: 10px; } .look-tamgaly .nx-lines .nx-dot { width: 156px; height: 146px; } .look-tamgaly .nx-what b { font-size: 25px; } .look-tamgaly .nx-sum { font-size: 23px; } .look-tamgaly .nx-step b { font-size: 24px; }
+.look-tamgaly .nx-more { gap: 10px; } .look-tamgaly.nx .nx-more button { color: #FFF6E8; background: linear-gradient(transparent 45%, color-mix(in oklab, var(--c3) 62%, transparent) 78%), var(--wall); background-blend-mode: normal, soft-light, normal; animation-name: nx-rise; } .look-tamgaly .nx-more .nx-pic { position: relative; inset: auto; width: 176px; height: 176px; margin: 8px auto 4px; } .look-tamgaly .nx-more .nx-tname { max-width: none; font-size: 21px; padding: 0 10px 0 18px; } .look-tamgaly .nx-more small { padding-left: 18px; text-shadow: 0 1px 6px var(--c3); }
+.look-tamgaly .nx-two { background: none; padding: 0; gap: 10px; } .look-tamgaly .nx-namebtn { box-shadow: none; } .look-tamgaly .nx-way[aria-pressed="true"] { background: var(--ink); color: var(--cream); }
+.look-tamgaly .nx-still { padding-top: 32px; } .look-tamgaly .nx-still::before { display: none; } .look-tamgaly .nk-kz .nk-key:not(.is-down) { background-color: #F6CFA0; }
+.look-tamgaly .nx-show { color: #FFF6E8; text-shadow: 0 2px 8px color-mix(in oklab, var(--c3) 85%, transparent); } .look-tamgaly .nx-rider { color: #FFF6E8; } .look-tamgaly .nx-arrow { background: #FFF6E8; } .look-tamgaly .nx-arrow::after { border-color: #FFF6E8; }
+.look-tamgaly .nx-ticket { padding-top: 26px; text-shadow: none; } .look-tamgaly .nx-ticket::before { display: none; }
+
+@media (max-width: 639.98px) {
+  .look-tamgaly { --nt: 72px; --nh: 23%; --gap: 6px; --cb: 10px; } .look-tamgaly.is-splash { --nt: 14.5%; --nh: 17%; --gap: 16px; --cb: 118px; } .look-tamgaly .nx-intro { width: calc(100% - 2 * var(--pad)); margin-left: calc(var(--pad) - 50%); bottom: max(20px, env(safe-area-inset-bottom)); } .look-tamgaly .nx-cta { min-height: 74px; font-size: 26px !important; }
+  .nx-herd { --h: 78px; } .nx-herd span { margin-right: 20px; } .look-tamgaly.is-splash .nx-stage .nx-herd { --h: 104px; top: 50%; }
+  .look-tamgaly .nx-grid { --cols: 1; } .look-tamgaly .nx-tile { height: 172px; } .look-tamgaly .nx-pick { padding: 19px 0 0 20px; } .look-tamgaly .nx-pic { width: 166px; height: 166px; margin-top: -83px; } .look-tamgaly .nx-tname { max-width: calc(100% - 170px); font-size: 23px; } .look-tamgaly .nx-tprice { font-size: 19px; padding-top: 5px; } .look-tamgaly .nx-plus { width: 52px; height: 52px; left: 18px; bottom: 14px; } .look-tamgaly .nx-badge { left: 84px; bottom: 26px; } .look-tamgaly.is-menu .nx-head { gap: 8px; } .look-tamgaly.is-menu .nx-head .nx-chip { padding: 0 11px; font-size: 14px; }
+  .look-tamgaly .nx-page > header { height: 88px; } .look-tamgaly .nx-band .nx-herd { --h: 62px; top: 12px; left: 118px; }
+  .look-tamgaly .nx-lines .nx-dot { width: 96px; height: 90px; } .look-tamgaly .nx-what b { font-size: 19px; } .look-tamgaly .nx-sum { font-size: 18px; } .look-tamgaly .nx-step b { font-size: 19px; }
+  .look-tamgaly .nx-more .nx-pic { width: 78px; height: 78px; margin: 4px auto 0; } .look-tamgaly .nx-more .nx-tname { font-size: 15px; padding: 0 6px 0 12px; } .look-tamgaly .nx-more small { padding-left: 12px; } .look-tamgaly .nx-mods, .look-tamgaly .nx-sizes { gap: 6px; }
+  .look-tamgaly .nx-ticket { padding-top: 18px; }
+}
+@media (orientation: landscape) and (min-width: 900px) {
+  .look-tamgaly { --nt: 104px; --nh: 20%; --cb: 40px; } .look-tamgaly.is-splash { --nt: 13%; --nh: 27%; --gap: 0px; --cb: 40px; } .look-tamgaly.is-splash .nx-stage .nx-herd { top: 40%; }
+  .look-tamgaly.is-splash .nx-stage .nx-cupbox { left: 4%; width: 48%; } .look-tamgaly .nx-intro { left: 55%; right: 6%; bottom: 20%; width: auto; margin: 0; } .look-tamgaly .nx-cta { min-height: 120px; font-size: 40px !important; }
+  .look-tamgaly .nx-grid { --cols: 3; } .look-tamgaly .nx-tile { height: 212px; } .look-tamgaly .nx-pic { width: 190px; height: 190px; margin-top: -95px; } .look-tamgaly .nx-tname { max-width: calc(100% - 186px); font-size: 23px; }
+  .look-tamgaly .nx-more .nx-pic { width: 130px; height: 130px; } .look-tamgaly .nx-lines .nx-dot { width: 130px; height: 116px; }
+}

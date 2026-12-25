@@ -59,6 +59,10 @@ export const isEntry = (o: unknown): o is Entry => isObj(o) && str(o.id) && Numb
   && Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every(isLine) && Array.isArray(o.cart) && o.cart.length > 0 && o.cart.every(isCartLine)
   && (o.no === undefined || int(o.no, 1))
 
+let keep = ORDERS_MAX
+/** The new kiosk (src/next) keeps the whole day: its staff screen counts what was sold. An entry is about 1 KB. */
+export const keepOrders = (n: number) => { keep = n }
+
 let mem: Entry[] = []
 let broken = false // the last write failed: this session's truth is `mem`
 
@@ -76,10 +80,10 @@ function readAll(): Entry[] {
   return mem
 }
 
-/** Today's entries (the business day of `now`), newest first, at most 30. Never throws. */
+/** Today's entries (the business day of `now`), newest first, at most `keep`. Never throws. */
 export function list(now = serverNow()): Entry[] {
   const today = bizDay(now)
-  mem = readAll().filter((o) => o.day === today).sort((a, b) => b.at - a.at).slice(0, ORDERS_MAX)
+  mem = readAll().filter((o) => o.day === today).sort((a, b) => b.at - a.at).slice(0, keep)
   return mem
 }
 
@@ -130,7 +134,7 @@ export function snapshot(o: { id: string; name: string; here: boolean; note: str
 export function record(e: Entry): string | null {
   if (!isEntry(e)) return null
   const rest = list(e.at).filter((o) => o.id !== e.id).map((o) => (o.status === 'shown' ? { ...o, status: 'missed' as const } : o))
-  write([{ ...e }, ...rest].slice(0, ORDERS_MAX))
+  write([{ ...e }, ...rest].slice(0, keep))
   return e.id
 }
 
@@ -198,3 +202,6 @@ export function acceptBlock(cart: CartLine[]): string | null {
 
 /** What the full price would have been: «Без скидки» on the card. */
 export const fullTotal = (e: Pick<Entry, 'total' | 'saving'>) => e.total + e.saving
+
+/** Whose order: the number, then the name; «Без имени» only when there is neither. */
+export const whoOf = (o: Entry) => ({ no: o.no ? `№\u00a0${o.no}` : '', name: o.name || (o.no ? '' : 'Без имени') })

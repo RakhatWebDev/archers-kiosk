@@ -1,5 +1,5 @@
 // Dropping a photo onto a drink's photo area in the admin (#/dev-admin on the in-memory fake DB): the drop goes through
-// the same pick() as «Загрузить фото» — a PNG turns into the preview, a text file gets the same error text — and a file
+// the same read() as «Загрузить фото» — a PNG turns into the preview, a text file gets the same error text — and a file
 // dropped elsewhere on the panel does not open in the tab. Synthetic drag events: a DataTransfer made in the page.
 import { expect, test, type Page } from '@playwright/test'
 
@@ -43,28 +43,30 @@ test('a PNG dropped on the photo area becomes the preview, through the same path
   await openDrink(page)
   const area = page.locator('.a-photo')
   // over the area: the dashed outline and the hint; a dragenter on a child and a dragleave off it do not drop them
-  expect(await drag(page, '.a-photo-box', 'png', 'enter')).toEqual({ entered: true, over: true, dropped: false })
+  expect(await drag(page, '.a-photo-big', 'png', 'enter')).toEqual({ entered: true, over: true, dropped: false })
   await expect(area).toHaveClass(/is-over/)
   await expect(page.getByText('Отпустите, чтобы загрузить фото')).toBeVisible()
   await page.evaluate(() => {
     const dt = new DataTransfer()
     dt.items.add(new File(['x'], 'x.png', { type: 'image/png' }))
     document.querySelector('.a-photo')!.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer: dt }))
-    document.querySelector('.a-photo-box')!.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: dt }))
+    document.querySelector('.a-photo-big')!.dispatchEvent(new DragEvent('dragleave', { bubbles: true, dataTransfer: dt }))
   })
   await expect(area).toHaveClass(/is-over/)
-  expect((await drag(page, '.a-photo-box', 'png')).dropped).toBe(true)
+  expect((await drag(page, '.a-photo-big', 'png')).dropped).toBe(true)
   await expect(area).not.toHaveClass(/is-over/)
   await expect(page.getByText('Отпустите, чтобы загрузить фото')).toHaveCount(0)
-  await expect(page.locator('.a-photo-box img')).toHaveAttribute('src', /^blob:/)
-  await expect(page.getByRole('button', { name: 'Убрать фото' })).toBeVisible()
+  // a black square is no drink: it is tried, kept with its background, and the reason said
+  await expect(page.getByRole('button', { name: 'Убрать фото' })).toBeVisible({ timeout: 25_000 })
+  await expect(page.locator('.a-photo-big :is(.nx-cut, .nx-round)')).toHaveAttribute('src', /^blob:/)
+  await expect(page.locator('.a-photo-flaws')).toBeVisible()
   await expect(page.locator('.a-p-sec').first().locator('.a-err')).toHaveText('')
 })
 
-test('a text file dropped on the photo area gets pick()\'s error text', async ({ page }) => {
+test('a text file dropped on the photo area gets the button\'s error text', async ({ page }) => {
   await openDrink(page)
   await drag(page, '.a-photo', 'txt')
-  await expect(page.getByText('Не удалось прочитать фото. Подойдёт JPEG, PNG или WebP до 15 МБ')).toBeVisible()
+  await expect(page.getByText('Не удалось прочитать фото. Подойдёт JPEG, PNG или WebP до 25 МБ')).toBeVisible()
   await expect(page.locator('.a-photo')).not.toHaveClass(/is-over/)
 })
 
@@ -73,7 +75,7 @@ test('a file dropped elsewhere on the panel does not open in the tab; a text dra
   // the browser opens a dropped file unless the drop's default is prevented
   expect((await drag(page, '#a-panel-title', 'png')).dropped).toBe(true)
   expect((await drag(page, '.a-scrim', 'png')).dropped).toBe(true)
-  await expect(page.locator('.a-photo-box img')).not.toHaveAttribute('src', /^blob:/)
+  await expect(page.locator('.a-photo-big :is(.nx-cut, .nx-round)')).not.toHaveAttribute('src', /^blob:/)
   const text = await page.evaluate(() => {
     const dt = new DataTransfer()
     dt.setData('text/plain', 'hello')

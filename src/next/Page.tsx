@@ -1,6 +1,8 @@
 // A full-screen step of the order. Every one has the same way back in the same corner. What is under it is inert
 // (Next.tsx), so focus stays inside.
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { Product } from '../data'
+import { Band } from './Behind'
 
 export function Back({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -10,21 +12,22 @@ export function Back({ label, onClick }: { label: string; onClick: () => void })
   )
 }
 
-/** back: this step was reached by going back, so it comes in from the left. */
-export function Page({ title, lead, backLabel, onBack, back = false, children, foot }: {
-  title: string; lead?: ReactNode; backLabel: string; onBack: () => void; back?: boolean; children: ReactNode; foot?: ReactNode
+/** back: this step was reached by going back, so it comes in from the left. band: the drinks the head is made of. over: what lies on
+ *  top of the step. */
+export function Page({ title, backLabel, onBack, back = false, band, children, foot, over }: {
+  title: string; backLabel: string; onBack: () => void; back?: boolean; band?: readonly Product[]; children: ReactNode; foot?: ReactNode; over?: ReactNode
 }) {
   const h = useRef<HTMLHeadingElement>(null)
   useEffect(() => h.current?.focus({ preventScroll: true }), [])
   return (
     <section className={`nx-page ${back ? 'back' : ''}`} aria-label={title}>
-      <header><Back label={backLabel} onClick={onBack} /></header>
-      <div className="nx-body">
+      <header inert={!!over}><Band of={band} /><Back label={backLabel} onClick={onBack} /></header>
+      <div className="nx-body" inert={!!over}>
         <h1 ref={h} tabIndex={-1}>{title}</h1>
-        {lead && <p className="nx-lead">{lead}</p>}
         {children}
       </div>
-      {foot && <footer>{foot}</footer>}
+      {foot && <footer inert={!!over}>{foot}</footer>}
+      {over}
     </section>
   )
 }

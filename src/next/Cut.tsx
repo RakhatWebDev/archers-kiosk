@@ -1,29 +1,25 @@
-// A drink cut out of its photo (public/photos/cut), so it stands on any colour. A drink the build has no cut-out for
-// (new in the menu, or with an uploaded photo) shows its photo in a round frame instead.
+// A drink cut out of its photo, so it stands on any colour: the build's own picture (photos/cut, pics.ts), or the owner's,
+// cut out in the admin (own.ts). An uploaded photo that kept its background is shown whole, in a frame. A drink with no
+// photo at all is drawn.
 import { useState } from 'react'
 import type { Product } from '../data'
 import { photoFiles } from '../photos'
 import { Drink } from '../Drink'
-import { SIGNS, type Sign } from './signs'
-import CUTS from './cuts.json'
+import { smallOf, srcOf } from './own'
+import { cut } from './pics'
+import { cutOf, drawn } from './stand'
 
-const cuts: Record<string, { w: number; h: number }> = CUTS
-const hasCut = (p: Product) => !p.photo && Object.hasOwn(cuts, p.id)
-const url = (id: string, small: boolean) => `${import.meta.env.BASE_URL}photos/cut/${id}${small ? '-s' : ''}.webp`
+type Props = { p: Product; small?: boolean; className?: string }
 
-export function Cut({ p, small = false, className = '' }: { p: Product; small?: boolean; className?: string }) {
+/** A new photo starts anew: what failed to load was the old one. */
+export const Cut = (props: Props) => <Picture key={srcOf(props.p.photo ?? '')} {...props} />
+
+function Picture({ p, small = false, className = '' }: Props) {
   const [bad, setBad] = useState(0)
-  if (hasCut(p) && !bad) {
-    const { w, h } = cuts[p.id]
-    return <img src={url(p.id, small)} width={w} height={h} alt="" draggable={false} decoding="async" onError={() => setBad(1)} className={`nx-cut ${className}`} />
-  }
-  const src = photoFiles(p, !small)[Math.max(0, bad - 1)]
-  if (src && bad < 4) return <img src={src} alt="" draggable={false} onError={() => setBad((n) => n + 1)} className={`nx-cut nx-round ${className}`} />
-  return <Drink art={p.art} className={`nx-cut ${className}`} />
-}
-
-/** A sign as a flat picture: milk on coffee. */
-export function SignArt({ sign = SIGNS[0], className = '' }: { sign?: Sign; className?: string }) {
-  // the markup is this build's own constant (signs.ts), never data from outside
-  return <svg viewBox="0 0 200 200" className={`nx-sign ${className}`} aria-hidden="true" dangerouslySetInnerHTML={{ __html: sign.art.replaceAll('#000', 'var(--hole)') }} />
+  const next = () => setBad((n) => n + 1), size = cutOf(p)
+  const files = size ? (p.photo ? [...(small ? [smallOf(p.photo)] : []), srcOf(p.photo)] : [cut(p.id, small)]) : []
+  if (files[bad]) return <img src={files[bad]} width={size!.w} height={size!.h} alt="" draggable={false} decoding="async" onError={next} className={`nx-cut ${className}`} />
+  const whole = size && p.photo ? [] : photoFiles(p, !small), src = whole[bad - files.length]
+  if (src) return <img src={src} alt="" draggable={false} onError={next} className={`nx-cut nx-round ${className}`} />
+  return <Drink art={p.art} box={drawn(p).box.join(' ')} className={`nx-cut nx-drawn ${className}`} />
 }

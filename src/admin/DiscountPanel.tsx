@@ -3,11 +3,11 @@
 import { useRef, useState } from 'react'
 import { tenge, type Product } from '../data'
 import {
-  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtEnd, fmtTime, isActive, parsePct, runsPastMidnight,
+  DAYS, almaty, cleanRule, defaultRule, describeRule, describeWhen, discounted, fmtTime, isActive, parsePct, runsPastMidnight,
   parseTime, ruleStatus, validateRule, type Rule,
 } from '../discount'
-import { GuestCard } from './GuestView'
-import { nDat, nDrinks, nGen, nPrices, photoUrl, useModalKeys, type AskFn } from './ui'
+import { Face, Tile } from '../next/Podium'
+import { nDat, nDrinks, nGen, nPrices, useModalKeys, type AskFn } from './ui'
 
 const ALL = [0, 1, 2, 3, 4, 5, 6]
 const key = (r: Rule | null | undefined) => (r ? JSON.stringify(cleanRule(r)) : 'null')
@@ -94,7 +94,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
       <div className="a-scrim" onClick={onClose} />
       <aside ref={box} className="a-panel" role="dialog" aria-modal="true" aria-labelledby="a-panel-title">
         <div className="a-p-head">
-          {one && <img src={photoUrl(one)} alt="" />}
+          {one && <Face p={one} />}
           <div>
             <p className="a-p-kicker">{one ? 'Скидка' : (kicker ?? 'Скидка для выбранных')}</p>
             <h2 id="a-panel-title">{one ? one.name.ru : nDrinks(products.length)}</h2>
@@ -152,9 +152,9 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
                 </tbody>
               </table>
             </div>
-            <p className="a-round">
+            <p className="a-hint">
               Цена со скидкой округляется вниз до 10 ₸, в пользу гостя; скидка только на напиток, добавки по полной цене.
-              {exact !== null && p.ok && <> Например: {tenge(ex)} − {p.value}% = {String(exact).replace('.', ',')} → <b>{tenge(discounted(ex, p.value))}</b>.</>}
+              {exact !== null && p.ok && <> Например: <span className="a-nobr">{tenge(ex)} − {p.value}% = {String(exact).replace('.', ',')}</span> → <b className="a-nobr">{tenge(discounted(ex, p.value))}</b>.</>}
             </p>
           </div>
 
@@ -188,7 +188,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
           <div className="a-p-sec">
             <h3>Сейчас</h3>
             <div className="a-now-line">
-              <span>Сейчас: {DAYS[a.dow].toLowerCase()} {a.hm} по Алматы.</span>
+              <span>{DAYS[a.dow]} {a.hm} по Алматы</span>
               {!rule || !st ? <span className="a-st a-st-invalid">Исправьте поля выше</span> : (
                 <>
                   <StatusChip rule={rule} now={now} />
@@ -201,7 +201,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
           <div className="a-p-sec">
             <h3>Как видит гость</h3>
             <div className="a-p-guest">
-              <ul><GuestCard p={products[0]} pct={showPct} until={rule?.mode === 'schedule' ? `до ${fmtEnd(rule.to)}` : undefined} /></ul>
+              <div className="nx look-steklo nx-podium a-tile1"><Tile p={products[0]} pct={products[0].off ? 0 : showPct} /></div>
               <p className="a-cap">
                 {!on ? 'Скидка выключена: гость видит обычную цену.'
                   : !p.ok ? 'Введите процент, чтобы увидеть карточку со скидкой.'
@@ -235,7 +235,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
         <div className="a-p-foot">
           {existing && <button type="button" className="a-btn a-btn-ghost a-btn-danger" disabled={busy} onClick={remove}>Удалить скидку</button>}
           <span className="a-grow" />
-          <button type="button" className="a-btn a-btn-ghost" onClick={onClose}>Отмена</button>
+          <button type="button" className="a-btn a-btn-ghost a-cancel" onClick={onClose}>Отмена</button>
           <button type="button" className="a-btn a-btn-primary" disabled={!rule || busy} onClick={save}>
             {many ? `Применить к ${nDat(products.length)}` : 'Сохранить'}
           </button>

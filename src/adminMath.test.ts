@@ -55,8 +55,8 @@ it('report counts, sums, averages and ranks the top five', () => {
     o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
     o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
   ])).toEqual({
-    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0,
-    top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
+    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0,
+    top: [['latte', 'Латте', 3], ['espresso', 'Эспрессо', 3], ['bumble', 'Бамбл кофе', 1], ['cocoa', 'Какао', 1], ['mocha', 'Мокко', 1]].map(([id, title, qty]) => ({ id, title, qty })),
   })
 })
 
@@ -67,7 +67,7 @@ it('report groups by product, keeps the first title and rounds the average', () 
 })
 
 it('an empty day reports zeros', () => {
-  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0 })
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0 })
 })
 
 it('report adds the discounts, the price mismatches and the unaccepted Shows', () => {
@@ -81,12 +81,12 @@ it('report adds the discounts, the price mismatches and the unaccepted Shows', (
     { id: 'c', total: 990, order_items: [{ product_id: 'espresso', title: 'Эспрессо', qty: 1 }] },
   ]
   const r = report(rows, [
-    { order_id: 'x' }, { order_id: 'x' },   // one Show, logged twice: one
-    { order_id: 'b' },                      // accepted later from «Последние заказы»: not counted
-    { order_id: 'y' }, { order_id: null },
+    { order_id: 'x', detail: { total: 1290 } }, { order_id: 'x', detail: { total: 1290 } },   // one Show, logged twice: one
+    { order_id: 'b', detail: { total: 1290 } },   // accepted later from «Последние заказы»: not counted
+    { order_id: 'y', detail: { total: 9e9 } }, { order_id: null, detail: { total: 500 } },   // no order is worth more than a million
   ])
   // 1290 −15% = 1096.5 → 1090: 200 off
-  expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3 })
+  expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3, notAcceptedSum: 1290 + 1_000_000 + 500 })
 })
 
 it('report leaves a cancelled order out of every sum; it still was accepted and stored', () => {
@@ -95,8 +95,8 @@ it('report leaves a cancelled order out of every sum; it still was accepted and 
     { id: 'b', total: 2580, status: 'cancelled', price_mismatch: true, order_items: [{ product_id: 'raf', title: 'Раф', qty: 2, base_price: 1590, discount_pct: 20 }] },
   ]
   expect(report(rows, [{ order_id: 'b' }], [{ order_id: 'b' }])).toEqual({
-    count: 1, sum: 1110, avg: 1110, top: [{ title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
-    notAccepted: 0, notSaved: 0, cancelled: 1,
+    count: 1, sum: 1110, avg: 1110, top: [{ id: 'latte', title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
+    notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 1,
   })
 })
 
@@ -175,7 +175,7 @@ it('errText never shows the raw Postgres text', () => {
   expect(errText({ code: '42501', message: 'forbidden' })).toBe('Нет прав: войдите как администратор')
   expect(errText({ code: '22023', message: 'invalid_input: price' })).toBe('Сервер не принял значение')
   expect(errText({ code: '', message: 'TypeError: Failed to fetch' })).toBe('Нет связи с сервером')
-  expect(errText({ code: 'P0001', message: 'boom' })).toBe('Не сохранилось. Попробуйте ещё раз')
+  expect(errText({ code: 'P0001', message: 'boom' })).toBe('Ошибка на сервере. Попробуйте ещё раз')   // after «Не сохранилось:» or «Не удалось загрузить:»
 })
 
 it('modChecks: the limits save_modifier applies (ru 1..30, kk/en up to 30, price 1..100000)', () => {
@@ -222,7 +222,8 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
   // to: 0 (as the SQL may store it) reads the same as 1440
   expect(openStatus({ days: week.days.map((d) => (d.mode === 'open' && d.to === 1440 ? { ...d, to: 0 } : d)) }, null, false, AT(7, 10)))
     .toMatchObject({ open: true, text: 'Открыто до 24:00' })
-  expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 0) }, false, AT(7, 23)))
+  const till22 = { days: Array.from({ length: 7 }, () => open(480, 1320)) }
+  expect(openStatus(till22, { kind: 'open_until', until: isoAt(8, 0) }, false, AT(7, 21)))
     .toMatchObject({ open: true, text: 'Работаем дольше: до 24:00', manual: 'open_until' })
   expect(openStatus(week, null, false, AT(7, 7))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
   expect(openStatus(week, null, false, AT(13, 12))).toMatchObject({ open: false, text: 'Закрыто. Откроемся завтра в 08:00' })
@@ -244,6 +245,23 @@ it('openStatus: the admin\'s line «Открыто до …» / «Закрыто
   // the old «Пауза» is stronger than anything else
   expect(openStatus(week, { kind: 'open_until', until: isoAt(8, 1) }, true, AT(7, 23)))
     .toEqual({ open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' })
+})
+
+it('openStatus: «Работаем дольше» and «вручную» only where the hand changes what the schedule would do', () => {
+  const till = (d: number, h: number, kind: 'open_until' | 'closed' = 'open_until') => ({ kind, until: isoAt(d, h) })
+  const always = { days: Array.from({ length: 7 }, () => ({ mode: '24h', from: 0, to: 0 }) as Day) }
+  // open at that time anyway: the schedule was changed after «Работать дольше», or it closes then itself
+  expect(openStatus(always, till(7, 23), false, AT(7, 10))).toEqual({ open: true, text: 'Открыто круглосуточно', manual: null })
+  for (const h of [23, 24]) expect(openStatus(week, till(7, h), false, AT(7, 10)), String(h)).toEqual({ open: true, text: 'Открыто до 24:00', manual: null })
+  // through the night into the next day's hours: 09:00 set at 21:00 instead of 21:00
+  expect(openStatus(week, till(8, 9), false, AT(7, 21))).toEqual({ open: true, text: 'Работаем дольше: до вт 24:00', manual: 'open_until' })
+  // opened while the schedule keeps it closed: it closes as on any day, and «Закрыться по графику» can still take it back
+  expect(openStatus(week, till(7, 9), false, AT(7, 7))).toEqual({ open: true, text: 'Открыто до 24:00', manual: 'open_until' })
+  expect(openStatus(week, till(8, 9), false, AT(8, 1))).toEqual({ open: true, text: 'Открыто до вт 24:00', manual: 'open_until' })
+  // closed by hand in the evening; at night the schedule has closed it too, and in the morning opens it
+  expect(openStatus(week, till(8, 8, 'closed'), false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто. Откроемся сегодня в 08:00', manual: null })
+  expect(openStatus(week, till(8, 10, 'closed'), false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто вручную. Откроемся сегодня в 10:00', manual: 'closed' })
+  expect(openStatus(week, { kind: 'closed', until: null }, false, AT(8, 1))).toEqual({ open: false, text: 'Закрыто до отмены', manual: 'closed' })
 })
 
 const rows = seedRows({ hours: week })
@@ -310,6 +328,21 @@ it('journal: an add-on — edit, new, archive; a group\'s limit', () => {
   expect(at(g)).toEqual({ fn: 'set_group_max', args: { p_group: 'syrup', p_max: 1 }, needsConfirm: false })   // syrup max is 2 now
   expect(at(ev('group', 'group:syrup', 2, 3))).toBeNull()
   expect(at(ev('group', 'group:milk', 3, 2))).toMatchObject({ args: { p_group: 'milk', p_max: 3 }, needsConfirm: true })
+})
+
+it('journal: the splash', () => {
+  const s = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta', 'qalqan'], off: ['puta'], every: 3 }
+  const text = (before: unknown, after: unknown) => eventText(ev('splash', 'splash', before, after), menu, rows)
+  expect(text(null, s)).toBe('Заставка: настроили напитки и ролики')
+  expect(text(s, null)).toBe('Заставка: вернули обычный показ')
+  expect(text(s, { ...s, drinks: ['latte', 'raf'] })).toBe('Заставка: изменили порядок напитков')
+  expect(text(s, { ...s, drinks: ['latte'], off: [] })).toBe('Заставка: изменили напитки и ролики')
+  expect(text(s, { ...s, films: ['qalqan', 's-lukom', 'puta'], every: 2 })).toBe('Заставка: изменили порядок роликов, напитков между роликами 3 → 2')
+  const is = (value: unknown) => currentOf(ev('splash', 'splash', null, null), menu, false, { ...rows, settings: [...rows.settings, { key: 'splash', value }] })
+  expect(revertPlan(ev('splash', 'splash', null, s), is(s))).toEqual({ fn: 'set_splash', args: { p_splash: null }, needsConfirm: false })
+  expect(revertPlan(ev('splash', 'splash', s, null), is({ ...s, every: 1 }))).toEqual({ fn: 'set_splash', args: { p_splash: s }, needsConfirm: true })
+  expect(revertPlan(ev('splash', 'splash', s, null), is(s))).toBeNull()   // already as before
+  expect(at(ev('splash', 'splash', s, null))).toBeNull()   // a DB without it
 })
 
 it('journal: opening hours and «Закрыть сейчас» / «Работать дольше»', () => {

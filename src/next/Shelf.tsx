@@ -3,15 +3,19 @@
 import { memo, useEffect, useRef, type CSSProperties } from 'react'
 import { CATS, PRODUCTS, UI, pctAt, serverNow, sizePrice, tenge, type CatId, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
-import { colorOf, inkOn } from './palette'
+import { dye } from './palette'
+import { Behind } from './Behind'
+import { useLook } from './looks'
+import { standing } from './stand'
 import { TX } from './texts'
 
 type Props = {
   lang: Lang; cat: CatId; counts: Record<string, number>; priceSig: string; menu: unknown // priceSig, menu: never read, a change re-renders the list
-  onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void
+  onPick: (p: Product) => void; onQuick: (p: Product, img: HTMLElement | null) => void; onCat: (c: CatId) => void; onDown: () => void // the handle over the tabs: the menu goes down
 }
 
-export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, onCat }: Props) {
+export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, onCat, onDown }: Props) {
+  const look = useLook().id
   const scroller = useRef<HTMLDivElement>(null)
   const tabs = useRef<HTMLDivElement>(null)
   const jump = useRef(0) // a tab's own scroll must not move the tab mark on its way
@@ -42,6 +46,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
   let nth = 0
   return (
     <>
+      <button type="button" className="nx-grab" aria-label={TX.toSplash[lang]} onClick={onDown} />
       <div ref={tabs} className="nx-tabs">
         {CATS.filter((c) => PRODUCTS.some((p) => p.cat === c.id)).map((c) => (
           <button key={c.id} type="button" aria-pressed={c.id === cat} onClick={() => go(c.id)}>{c.name[lang]}</button>
@@ -55,18 +60,15 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
               <h2>{c.name[lang]}</h2>
               <div className="nx-grid">
                 {items.map((p) => {
-                  const pct = pctAt(p, now), bg = colorOf(p)
+                  const pct = pctAt(p, now)
                   return (
-                    <div key={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ background: bg, color: inkOn(bg), '--i': Math.min(nth++, 14) } as CSSProperties}>
+                    <div key={p.id} data-id={p.id} className={`nx-tile ${p.off ? 'off' : ''}`} style={{ ...dye(look, p), ...standing(p), '--i': Math.min(nth++, 14) } as CSSProperties}>
                       <button type="button" className="nx-pick" disabled={p.off} onClick={() => onPick(p)}>
-                        <span className="nx-pic"><Cut p={p} small /></span>
+                        <span className="nx-pic"><Behind cat={p.cat} /><Cut p={p} small /></span>
                         <span className="nx-tname">{p.name[lang]}</span>
                         <span className="nx-tprice">
                           {p.off ? UI.soldOut[lang] : (
-                            <>
-                              {p.sizes[0].ml ? <small>{p.sizes[0].ml} {UI.ml[lang]}</small> : null}
-                              <span>{tenge(sizePrice(p, 0))}{pct > 0 && <s>{tenge(p.sizes[0].price)}</s>}</span>
-                            </>
+                            <>{tenge(sizePrice(p, 0))}{pct > 0 && <s>{tenge(p.sizes[0].price)}</s>}</>
                           )}
                         </span>
                       </button>
@@ -81,6 +83,7 @@ export const Shelf = memo(function Shelf({ lang, cat, counts, onPick, onQuick, o
                     </div>
                   )
                 })}
+                <i className="nx-rest" />{/* plain cloth to the end of the last row */}
               </div>
             </section>
           )

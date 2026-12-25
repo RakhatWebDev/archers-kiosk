@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { carriesFiles, droppedFile, photoPath, toWebp, uploadPhoto } from './photo'
+import { carriesFiles, droppedFile, fits, photoPath, restand, storedPhoto, toWebp, uploadCut, uploadPhoto } from './photo'
 import { createFakeDb } from '../dev/fakeDb'
+import { own } from '../next/own'
 
 const file = (bytes: number, type: string, name = 'x') => new File([new Uint8Array(bytes)], name, { type })
 
@@ -25,10 +26,11 @@ function stubBrowser(bmp: { width: number; height: number } | Error, canvas = fa
 afterEach(() => void vi.unstubAllGlobals())
 
 describe('toWebp', () => {
-  it('rejects a file over 15 MB before reading it', async () => {
+  it('rejects a file over 25 MB before reading it', async () => {
     const decode = vi.fn()
     vi.stubGlobal('createImageBitmap', decode)
-    await expect(toWebp(file(20 * 1024 * 1024, 'image/jpeg'))).rejects.toThrow('photo')
+    expect(fits(file(20 * 1024 * 1024, 'image/jpeg'))).toBe(true)
+    await expect(toWebp(file(26 * 1024 * 1024, 'image/jpeg'))).rejects.toThrow('photo')
     expect(decode).not.toHaveBeenCalled()
   })
   it('rejects a file that is not an image', async () => {
@@ -74,6 +76,30 @@ describe('uploadPhoto', () => {
   it('throws upload when Storage refuses the file', async () => {
     const db = createFakeDb({ delay: 0 })
     await expect(uploadPhoto(db, new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'image/webp' }), 'latte')).rejects.toThrow('upload')
+  })
+})
+
+describe('a drink cut out of its photo', () => {
+  const blob = (n: number) => new Blob([new Uint8Array(n)], { type: 'image/webp' })
+  const cut = { big: blob(20), small: blob(5), w: 812, h: 1100, stand: ['mid', 0.92, 0.56, 0.03] as ['mid', number, number, number] }
+  it('goes up as two files, and how it stands is in the address', async () => {
+    const db = createFakeDb({ delay: 0 }), url = await uploadCut(db, cut, 'latte')
+    expect(url).toMatch(/latte-\d+-cut_812x1100_mid_92_56_3\.webp$/)
+    expect(own(url)).toEqual({ w: 812, h: 1100, stand: cut.stand })
+    expect((await storedPhoto(db, url)).size).toBe(20)
+    expect((await storedPhoto(db, url.replace(/\.webp$/, '-s.webp'))).size).toBe(5)
+  })
+  it('stands otherwise without a new photo', async () => {
+    const db = createFakeDb({ delay: 0 }), url = await uploadCut(db, cut, 'latte')
+    const next = await restand(db, url, ['high', 0.7, 0.56, 0.03], 'latte')
+    expect(own(next)!.stand).toEqual(['high', 0.7, 0.56, 0.03])
+    expect((await storedPhoto(db, next)).size).toBe(20)
+    expect((await storedPhoto(db, url)).size).toBe(20) // the old one stays: «Отменить» goes back to it
+  })
+  it('throws upload when Storage refuses either file', async () => {
+    const db = createFakeDb({ delay: 0 })
+    await expect(uploadCut(db, { ...cut, big: blob(3 * 1024 * 1024) }, 'latte')).rejects.toThrow('upload')
+    await expect(restand(db, 'blob:x#latte-1-cut_1x1_low_90_50_0.webp', cut.stand)).rejects.toThrow('upload')
   })
 })
 
