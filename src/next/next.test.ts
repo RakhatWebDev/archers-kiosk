@@ -4,6 +4,7 @@ import { fit } from './fit'
 import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
+import { reel, tidy } from './reel'
 import { OWN, stars } from './sets'
 import { STANDS, standOf } from './stand'
 
@@ -42,8 +43,30 @@ test('a long name takes two lines when that makes it larger', () => {
 
 test('the splash of «Стекло» shows only drinks with a set of their own, or every drink when none of those is on sale', () => {
   expect(stars(PRODUCTS).map((p) => p.id).sort()).toEqual([...OWN].sort())
-  const files = Object.keys(import.meta.glob('/public/photos/set/*.webp'))
-  for (const id of OWN) for (const k of ['', '-near']) expect(files).toContain(`/public/photos/set/${id}${k}.webp`)
+  const files = Object.keys(import.meta.glob('./photos/set/*.webp'))
+  for (const id of OWN) for (const k of ['', '-near']) expect(files).toContain(`./photos/set/${id}${k}.webp`)
   const rest = PRODUCTS.filter((p) => !OWN.includes(p.id))
   expect(stars(rest)).toEqual(rest)
+})
+
+test('a film of the splash is downloaded once, only as a film, and an old version of it leaves the iPad', async () => {
+  const kept = new Map<string, Response>()
+  const shelf = {
+    match: async (u: string) => kept.get(u)?.clone(), put: async (u: string, r: Response) => void kept.set(u, r),
+    keys: async () => [...kept.keys()].map((u) => ({ url: `https://kiosk${u}` })), delete: async (r: { url: string }) => kept.delete(new URL(r.url).pathname),
+  }
+  const load = vi.fn(async (u: string) => new Response(u, { headers: { 'content-type': u.endsWith('.mp4') ? 'video/mp4' : 'text/html' } }))
+  vi.stubGlobal('caches', { open: async () => shelf })
+  vi.stubGlobal('fetch', load)
+  for (let i = 0; i < 2; i++) expect(await (await reel('/rolik/a-1.mp4'))?.text()).toBe('/rolik/a-1.mp4')
+  expect(load).toHaveBeenCalledTimes(1)
+  expect(await reel('/rolik/gone')).toBeNull()             // the site's page instead of a film
+  await reel('/rolik/a-2.mp4')
+  await tidy(['/rolik/a-2.mp4'])
+  expect([...kept.keys()]).toEqual(['/rolik/a-2.mp4'])
+  vi.stubGlobal('caches', { open: async () => { throw new Error('storage is blocked') } })
+  expect(await reel('/rolik/a-2.mp4')).not.toBeNull()
+  load.mockRejectedValueOnce(new TypeError('no network'))
+  expect(await reel('/rolik/a-3.mp4')).toBeNull()
+  vi.unstubAllGlobals()
 })

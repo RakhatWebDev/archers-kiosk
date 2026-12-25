@@ -23,6 +23,9 @@ export const TX = {
   change: l('Изменить', 'Өзгерту', 'Change'),
   write: l('Написать', 'Жазу', 'Write'),
   order: l('Заказать', 'Тапсырыс беру', 'Order'),
+  // «Ваш заказ» says what to do next (Order.tsx): first UI.pickWhere, then these two
+  thenName: l('Напишите имя или сразу нажмите «Заказать»', 'Атыңызды жазыңыз немесе бірден «Тапсырыс беру» түймесін басыңыз', 'Add a name, or just tap “Order”'),
+  thenOrder: l('Всё верно? Нажмите «Заказать»', 'Бәрі дұрыс па? «Тапсырыс беру» түймесін басыңыз', 'All good? Tap “Order”'),
   empty: l('Коснитесь напитка, чтобы его открыть', 'Ашу үшін сусынды түртіңіз', 'Tap a drink to open it'),
   included: l('в цене', 'бағада', 'included'),
   name: l('Имя для заказа', 'Тапсырысқа есім', 'Name for the order'),

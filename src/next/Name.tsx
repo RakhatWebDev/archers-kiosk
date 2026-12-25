@@ -55,8 +55,9 @@ export function NameSheet({ lang, who, onWho, onClose }: { lang: Lang; who: Who;
   // a laptop can type on its own keyboard too; no deps: always bound to the current field
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || (document.activeElement as HTMLElement | null)?.closest('button')) return
-      if (e.key === 'Escape') onClose()
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.key === 'Enter' || e.key === ' ') && (document.activeElement as HTMLElement | null)?.closest('button')) return // that button's own
+      if (e.key === 'Escape' || e.key === 'Enter') onClose()
       else if (e.key === 'Backspace') { e.preventDefault(); erase() }
       else if (e.key.length === 1 && /[\p{L}\d ,-]/u.test(e.key)) { e.preventDefault(); type(e.key) }
     }
