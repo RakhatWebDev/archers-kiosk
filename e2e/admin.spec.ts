@@ -60,6 +60,41 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   expect((await film).url()).toContain('pervyy-sneg')
 })
 
+test('the widest cup is whole in every small picture of it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  // the room beside the drink, in its frame's width: below 0 the edge cuts it off
+  const room = async (frame: string) => {
+    await expect(page.locator(`${frame} .nx-cut`).first()).toBeVisible()
+    return page.locator(frame).evaluateAll((all) => Math.min(...all.map((f) => {
+      const a = f.getBoundingClientRect(), b = f.querySelector('.nx-cut')!.getBoundingClientRect()
+      return Math.min(b.left - a.left, a.right - b.right) / a.width
+    })))
+  }
+  await section(page, 'Напитки')
+  expect(await room('.a-row .nx-face')).toBeGreaterThan(0.05)
+  await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
+  expect(await room('.a-photo-tile .nx-pic')).toBeGreaterThan(0.05)
+  await page.keyboard.press('Escape')
+  await section(page, 'Заставка')
+  await page.getByRole('button', { name: 'Выбрать напитки' }).click()
+  expect(await room('.a-pick .nx-face')).toBeGreaterThan(0.05)
+  await page.getByRole('dialog').getByRole('button', { name: 'Фруктовый', exact: true }).click()
+  await page.getByRole('button', { name: 'Готово' }).click()
+  expect(await room('.a-strip .nx-face')).toBeGreaterThan(0.05)
+})
+
+test('a description longer than the kiosk shows says so', async ({ page }) => {
+  await section(page, 'Напитки')
+  await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
+  const text = page.getByLabel('Описание'), warned = page.getByText('Гость увидит только начало')
+  await text.fill('а'.repeat(140))
+  await expect(warned).toHaveCount(0)
+  await text.fill('а'.repeat(141))
+  await expect(warned).toContainText('а здесь 141')
+  await page.getByRole('button', { name: 'English', exact: true }).click()   // each language is its own text
+  await expect(warned).toHaveCount(0)
+})
+
 test('the report: a day, a week, and the drinks in the order the owner put them', async ({ page }) => {
   const orders = page.locator('.a-tiles .a-tile').filter({ hasText: 'Заказов' }).locator('.a-tile-val')
   await expect(orders).toHaveText('3')
