@@ -2,7 +2,7 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lt / order / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql; 20261209000300_quality.sql drops only RPCs the fake never had); and
+// 20261210000100_cancel_order.sql, 20261225000000_splash.sql; 20261209000300_quality.sql drops only RPCs the fake never had); and
 // storage.from('menu-photos') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
@@ -14,6 +14,7 @@ import { SEED, serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
+import { EVERY_MAX, type Splash } from '../splash'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
 type Row = Record<string, unknown>
@@ -131,7 +132,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const clock = o.clock ?? serverNow
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
-  menu.settings.push({ key: 'telegram_chat_id', value: null })
+  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }]))
   const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
@@ -442,6 +443,27 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('modifier', `modifier:${row.id}`, before, shape(row))
       return row.id
     },
+    // ---- 20261225000000_splash.sql ----
+    set_splash({ p_splash: p }) {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_splash'))
+      let after: Splash | null = null
+      if (p != null) {
+        if (!isObj(p)) bad('splash')
+        const x = p as Row
+        const list = (v: unknown, max: number, what: string): string[] =>
+          Array.isArray(v) && v.length <= max && v.every((i) => typeof i === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(i)) && new Set(v).size === v.length ? v : bad(what)
+        const drinks = list(x.drinks, 40, 'drinks')
+        if (!drinks.every((id) => productOf(id))) bad('drinks')
+        const films = list(x.films, 100, 'films'), off = list(x.off, 100, 'films')
+        if (!off.every((id) => films.includes(id))) bad('films')
+        if (!int(x.every, 1, EVERY_MAX)) bad('every')
+        after = { drinks, films, off, every: x.every as number }
+      }
+      const row = setting('splash'), before = row.value
+      if (JSON.stringify(before) === JSON.stringify(after)) return
+      row.value = after
+      log('splash', 'splash', before, after)
+    },
     set_group_max(a) {
       if (!int(a.p_max, 1, 5)) bad('max')
       const g = st.menu.groups.find((y) => y.id === a.p_group) ?? bad('group')
@@ -671,7 +693,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     storage: { from: photos },
     rows: (): MenuRows => clone({
       ...st.menu,
-      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override'].includes(s.key)),
+      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash'].includes(s.key)),
       discounts: o.oldDb ? null : st.discounts,
     }),
   }

@@ -5,6 +5,7 @@ import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseT
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
+import { splashOf, type Splash } from './splash'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -192,12 +193,12 @@ export function dayRange(day: string): [string, string] {
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
 export type Call = {
   fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
-    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
+    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_splash' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
   args: Record<string, unknown>
 }
 /**
  * What the journal entry's thing is now: a price, a boolean (available / paused), a discount rule (null = none), a
- * drink or an add-on as productJson / modJson, a group's limit, the hours or the override setting. undefined: gone.
+ * drink or an add-on as productJson / modJson, a group's limit, the hours, the override or the splash setting. undefined: gone.
  */
 export type Current = unknown
 
@@ -294,7 +295,26 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
     const s = rows?.settings.find((x) => x.key === (e.ref === 'override' ? 'hours_override' : 'hours'))
     return s && (s.value ?? null)
   }
+  if (e.kind === 'splash') {
+    const s = rows?.settings.find((x) => x.key === 'splash')
+    return s && splashOf(s.value)
+  }
   return undefined
+}
+
+const sameSplash = (a: unknown, b: unknown) => JSON.stringify(splashOf(a)) === JSON.stringify(splashOf(b))
+/** What changed on the splash between two settings: «изменили напитки и порядок роликов». */
+function splashText(b: Splash | null, a: Splash | null): string {
+  if (!a) return 'вернули обычный показ'
+  if (!b) return 'настроили напитки и ролики'
+  const change = (was: string[], is: string[], word: string) =>
+    [...was].sort().join() !== [...is].sort().join() ? [word] : was.join() !== is.join() ? [`порядок ${word === 'напитки' ? 'напитков' : 'роликов'}`] : []
+  const shown = (s: Splash) => s.films.filter((f) => !s.off.includes(f))
+  const what = [...change(b.drinks, a.drinks, 'напитки'), ...change(shown(b), shown(a), 'ролики')]
+  return [
+    ...(what.length ? [`изменили ${what.join(' и ')}`] : []),
+    ...(a.every !== b.every ? [`напитков между роликами ${b.every} → ${a.every}`] : []),
+  ].join(', ') || 'сохранили без изменений'
 }
 
 /**
@@ -303,7 +323,7 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
  *   discount → before, or none;
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
- * - hours → before; an override → the one before if it is still in force, else none;
+ * - hours → before; an override → the one before if it is still in force, else none; the splash → before;
  * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again); order:
  *   none, «Отчёт» puts a cancelled order back.
  * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
@@ -371,6 +391,10 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     call = { fn: 'set_override', args: { p_override: target } }
     isTarget = (v) => sameOverride(liveOverride(v, now), target)
     isAfter = (v) => sameOverride(liveOverride(v, now), liveOverride(e.after, now))
+  } else if (e.kind === 'splash') {
+    call = { fn: 'set_splash', args: { p_splash: splashOf(e.before) } }
+    isTarget = (v) => sameSplash(v, e.before)
+    isAfter = (v) => sameSplash(v, e.after)
   } else return null
   if (isTarget(current)) return null
   return { ...call, needsConfirm: !isAfter(current) }
@@ -461,6 +485,7 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
         : days.map((i) => `${DAYS[i]} ${dayText(b[i])} → ${dayText(a[i])}`).join('; ')
       return `Режим работы: ${text}${closed ? `; ${closed}` : ''}`
     }
+    case 'splash': return `Заставка: ${splashText(splashOf(e.before), splashOf(e.after))}`
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
     case 'order': {

@@ -312,6 +312,21 @@ it('journal: an add-on — edit, new, archive; a group\'s limit', () => {
   expect(at(ev('group', 'group:milk', 3, 2))).toMatchObject({ args: { p_group: 'milk', p_max: 3 }, needsConfirm: true })
 })
 
+it('journal: the splash', () => {
+  const s = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta', 'qalqan'], off: ['puta'], every: 3 }
+  const text = (before: unknown, after: unknown) => eventText(ev('splash', 'splash', before, after), menu, rows)
+  expect(text(null, s)).toBe('Заставка: настроили напитки и ролики')
+  expect(text(s, null)).toBe('Заставка: вернули обычный показ')
+  expect(text(s, { ...s, drinks: ['latte', 'raf'] })).toBe('Заставка: изменили порядок напитков')
+  expect(text(s, { ...s, drinks: ['latte'], off: [] })).toBe('Заставка: изменили напитки и ролики')
+  expect(text(s, { ...s, films: ['qalqan', 's-lukom', 'puta'], every: 2 })).toBe('Заставка: изменили порядок роликов, напитков между роликами 3 → 2')
+  const is = (value: unknown) => currentOf(ev('splash', 'splash', null, null), menu, false, { ...rows, settings: [...rows.settings, { key: 'splash', value }] })
+  expect(revertPlan(ev('splash', 'splash', null, s), is(s))).toEqual({ fn: 'set_splash', args: { p_splash: null }, needsConfirm: false })
+  expect(revertPlan(ev('splash', 'splash', s, null), is({ ...s, every: 1 }))).toEqual({ fn: 'set_splash', args: { p_splash: s }, needsConfirm: true })
+  expect(revertPlan(ev('splash', 'splash', s, null), is(s))).toBeNull()   // already as before
+  expect(at(ev('splash', 'splash', s, null))).toBeNull()   // a DB without it
+})
+
 it('journal: opening hours and «Закрыть сейчас» / «Работать дольше»', () => {
   const was: Hours = { days: [...week.days.slice(0, 6), open(600, 1200)] }
   const h = ev('hours', 'hours', was, week)

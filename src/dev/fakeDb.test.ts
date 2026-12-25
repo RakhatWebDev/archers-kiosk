@@ -1,5 +1,5 @@
 // The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql,
-// 20261209000300_quality.sql and 20261209000400_pilot.sql: the dev routes and later tests trust it, so its answers are pinned here.
+// 20261209000300_quality.sql, 20261209000400_pilot.sql and 20261225000000_splash.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
 import { rowsToMenu, type MenuRows } from '../menuRows'
@@ -34,9 +34,9 @@ const drink = (o: Record<string, unknown> = {}) => ({
 })
 const product = (id: string) => db.rows().products.find((p) => p.id === id)!
 
-it('fetchMenuRows reads the fake: new columns, the three settings, the hours', async () => {
+it('fetchMenuRows reads the fake: new columns, the kiosk\'s settings, the hours', async () => {
   const rows = await fetchMenuRows(db)
-  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused'])
+  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'splash'])
   expect(rows.products[0]).toMatchObject({ archived: false, photo: null, ticket_name: 'Эспрессо' })
   expect(rowsToMenu(rows, T0).hours?.days[6].mode).toBe('closed')
 })
@@ -282,6 +282,26 @@ it('hours and «Закрыть сейчас»: set_hours, set_override', async (
   // «Пауза» of an old admin touches only its own row
   await ok('set_paused', { p_paused: true })
   expect(rowsToMenu(db.rows(), T0)).toMatchObject({ paused: true, hours, override: { kind: 'closed', until: null } })
+})
+
+it('the splash: set_splash stores, logs and refuses like the SQL', async () => {
+  const set = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta'], off: ['puta'], every: 2 }
+  expect(rowsToMenu(db.rows(), T0)).toMatchObject({ splash: null, canSplash: true })
+  await ok('set_splash', { p_splash: { ...set, more: 1 } })
+  expect(rowsToMenu(db.rows(), T0).splash).toEqual(set)
+  expect((await journal())[0]).toMatchObject({ kind: 'splash', ref: 'splash', before: null, after: set })
+  const n = (await journal()).length
+  await ok('set_splash', { p_splash: set })   // a repeat logs nothing
+  expect(await journal()).toHaveLength(n)
+  await refused('set_splash', { p_splash: [] }, 'invalid_input: splash')
+  await refused('set_splash', { p_splash: { ...set, drinks: ['no-such'] } }, 'invalid_input: drinks')
+  await refused('set_splash', { p_splash: { ...set, drinks: ['raf', 'raf'] } }, 'invalid_input: drinks')
+  await refused('set_splash', { p_splash: { ...set, off: ['qalqan'] } }, 'invalid_input: films')
+  await refused('set_splash', { p_splash: { ...set, every: 11 } }, 'invalid_input: every')
+  await ok('set_splash', { p_splash: null })
+  expect(rowsToMenu(db.rows(), T0).splash).toBeNull()
+  const old = createFakeDb({ delay: 0, now: T0, clock: () => now, oldDb: true })
+  expect(rowsToMenu(old.rows(), T0).canSplash).toBe(false)
 })
 
 it(`staff PIN: the seed is ${DEV_PIN}; wrong answers pin, the 5th pin_locked, a minute later it works`, async () => {

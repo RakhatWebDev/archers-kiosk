@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { cleanTestData } from './clean-test-data.ts'
 import { loadEnv } from './env.ts'
 import { readOnlyFetch } from './read-only-fetch.ts'
+import { splashOf } from '../src/splash.ts'
 
 loadEnv()
 const url = process.env.VITE_SUPABASE_URL ?? ''
@@ -107,7 +108,7 @@ check('env has project url and anon key', async () => {
 const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, unpaid_expire_min: 15 }
 // The owner's own settings have no launch value: the first check notes them, the checks that touch them put back
 // what they found, and the last check compares with the first.
-const OWNER_KEYS = ['hours', 'hours_override', 'telegram_chat_id']
+const OWNER_KEYS = ['hours', 'hours_override', 'splash', 'telegram_chat_id']
 let ownerAtStart: string | undefined
 async function readSettings(): Promise<Record<string, unknown>> {
   const { data, error } = await service().from('settings').select('key, value').order('key')
@@ -183,7 +184,7 @@ check('anon cannot call RPCs', async () => {
 })
 
 // The owner's settings, as the kiosk will read them: valid hours (else the kiosk falls back to «always open»), an
-// override it understands, a chat id the bot can use.
+// override and a splash it understands, a chat id the bot can use.
 check('owner settings sane', async () => {
   const all = await readSettings()
   expectEq(await call(service(), 'hours_valid', { p: all.hours }), true, 'hours valid')
@@ -191,6 +192,7 @@ check('owner settings sane', async () => {
   if (o !== null && !(typeof o === 'object' && ['closed', 'open_until'].includes(String(o.kind))
     && (o.until === null || (typeof o.until === 'string' && !Number.isNaN(Date.parse(o.until))))))
     throw new Error(`hours_override: ${JSON.stringify(o)}`)
+  if (all.splash !== null && !splashOf(all.splash)) throw new Error(`splash: ${JSON.stringify(all.splash)}`)
   const chat = all.telegram_chat_id
   if (!(chat === null || (typeof chat === 'string' && /^-?\d{5,20}$/.test(chat)))) throw new Error(`telegram_chat_id: ${JSON.stringify(chat)}`)
 })
