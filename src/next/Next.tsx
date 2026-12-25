@@ -18,10 +18,12 @@ import {
 import { bizDay } from '../discount'
 import { closedLines, closedNow } from '../closed'
 import { acceptOrder, notAccepted, showNo, type AcceptDeps, type ExitWhy } from '../orderFlow'
-import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '../orders'
+import { keepOrders, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '../orders'
 import { uuid } from '../outbox'
-import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
+import { accept, getStatus, logEvent, reportError, start, subscribe, sync, type KioskStatus } from '../sync'
 import { reduced } from '../fx/loop'
+import { overrideActive } from '../hours'
+import { Crew } from './Crew'
 import { Cta } from './Cta'
 import { Cut } from './Cut'
 import { drip, toss } from './flights'
@@ -35,6 +37,7 @@ import { Back } from './Page'
 import { Behind } from './Behind'
 import { LOOKS, LookCtx, compare, keepLook, lookNow, type Look } from './looks'
 import { dye, fourOf, modColor, parade, stir, vars } from './palette'
+import { Logo } from './Logo'
 import { Motifs } from './Quilt'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
@@ -49,6 +52,7 @@ const IDLE_COUNT = 15
 const SHOW_MS = 120_000 // the ticket without the barista's hold
 const BYE_MS = 14_000 // after it, back to the splash
 const TWICE_MS = 450 // two taps on one spot this close are a double tap
+const DAY_ORDERS = 400 // the barista's screen counts the whole day
 const TICK_MS = 15_000 // discounts and opening hours are looked at this often
 const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng']]
 
@@ -59,8 +63,9 @@ const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, drink: 2, order: 3, s
 const turns = (look: Look) => (look.id === 'steklo' ? stars(parade(PRODUCTS)) : parade(PRODUCTS))
 const NOBODY: Who = { here: null, name: '', note: '' }
 
-/** demo: the preview, on made-up data. It has no opening hours, and may show the strip of looks. */
-export default function Next({ demo = false }: { demo?: boolean }) {
+/** demo: the preview, on made-up data. It has no opening hours, and may show the strip of looks. signedOut: App.tsx's gate,
+ *  for the barista's screen. */
+export default function Next({ demo = false, signedOut = false }: { demo?: boolean; signedOut?: boolean }) {
   const status = useSyncExternalStore(subscribe, getStatus)
   const [[phase, was], setNav] = useState<[Phase, Phase]>(['splash', 'splash'])
   const go = useCallback((to: Phase) => setNav(([at, before]) => (at === to ? [at, before] : [to, at])), [])
@@ -77,6 +82,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
   const [look, setLook] = useState<Look>(lookNow)
+  const [crew, setCrew] = useState(false) // the barista's screen, or its PIN, is open
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
   const [, tick] = useState(0)
@@ -91,8 +97,9 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   const t = (k: keyof typeof UI) => UI[k][lang]
   const x = (k: keyof typeof TX) => TX[k][lang]
 
-  const shutNow = () => !demo && closedNow(getStatus()) // the preview is looked at by night too
-  const closed = !demo && closedNow(status)
+  // the preview is looked at by night too: only the barista's own «Закрыть сейчас» closes it
+  const isShut = (s: KioskStatus) => (demo ? s.override?.kind === 'closed' && overrideActive(s.override, serverNow()) : closedNow(s))
+  const closed = isShut(status)
   // a menu re-read may drop the drink on stage: the first one takes its place
   const p = PRODUCTS.find((q) => q.id === pid) ?? PRODUCTS[0]
   const lines = pruneCart(cart)
@@ -105,7 +112,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   const counts = useMemo(() => cart.reduce<Record<string, number>>((s, l) => ({ ...s, [l.pid]: (s[l.pid] ?? 0) + l.qty }), {}), [cart])
 
   useEffect(() => start(), [])
-  useEffect(() => { for (const e of settle()) logEvent('not_accepted', e.id, notAccepted(e, 'reload')) }, [])
+  useEffect(() => { keepOrders(DAY_ORDERS); for (const e of settle()) logEvent('not_accepted', e.id, notAccepted(e, 'reload')) }, [])
   useEffect(() => {
     document.documentElement.lang = lang
     return () => void (document.documentElement.lang = 'ru')
@@ -159,7 +166,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   }, [phase, shown, covered, look])
 
   // ---- the splash: the drinks take turns ----
-  const resting = phase !== 'splash'
+  const resting = phase !== 'splash' || crew
   // in «Стекло» the film about the coffee shop comes after the last of them
   const [film, setFilm] = useState(false)
   // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
@@ -200,6 +207,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
     setEntry(null)
     setFailed(false)
     setIdle(null)
+    setCrew(false)
     orderNo.current = null
     fly.current?.replaceChildren()
     sync()
@@ -208,7 +216,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   useEffect(() => void (resetNow.current = reset))
 
   // ---- a guest who left ----
-  const asleep = phase === 'splash'
+  const asleep = phase === 'splash' && !crew
   const accepted = phase === 'done'
   useEffect(() => {
     if (asleep || accepted) return
@@ -232,7 +240,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
 
   // ---- the menu and a drink ----
   function enter(l: Lang) {
-    if (shutNow()) return sync()
+    if (isShut(getStatus())) return sync()
     setFilm(false)
     setLang(l)
     setCat(PRODUCTS[0].cat)
@@ -382,7 +390,8 @@ export default function Next({ demo = false }: { demo?: boolean }) {
   }
 
   const shut = closedLines(status)
-  const modal = idle !== null || ask
+  const modal = idle !== null || ask || crew
+  const alone = crew && phase === 'splash' // the barista's screen with no guest's order under it
   const back = DEPTH[phase] < DEPTH[was]
   const scene = phase === 'splash' || phase === 'menu' || phase === 'drink'
   const strips = demo && compare()
@@ -404,7 +413,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
         <header className="nx-head">
-          {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />}
+          {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <Logo onHold={() => { lay(null); pull.current = null; setCrew(true) }} onTap={phase === 'splash' ? () => enter(lang) : undefined} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
               <div className="nx-langs">{LANGS.map(([c, s]) => <button key={c} type="button" lang={c} aria-pressed={c === lang} onClick={() => setLang(c)}>{s}</button>)}</div>
@@ -448,6 +457,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
             onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')} />
         )}
       </div>
+      {crew && <Crew status={status} signedOut={signedOut} demo={demo} deps={deps} inert={idle !== null} onClose={() => setCrew(false)} />}
       {ask && idle === null && (
         <div className="nx-veil">
           <div role="alertdialog" aria-modal="true" aria-label={t('restartAsk')} className="nx-still">
@@ -461,9 +471,9 @@ export default function Next({ demo = false }: { demo?: boolean }) {
         <div className="nx-veil">
           <div role="alertdialog" aria-modal="true" aria-label={t('idleTitle')} className="nx-still">
             <h2>{t('idleTitle')}</h2>
-            <p>{fill(t('idleText'), { s: Math.max(0, idle) })}</p>
+            <p>{alone ? `Через ${Math.max(0, idle)} с экран бариста закроется` : fill(t('idleText'), { s: Math.max(0, idle) })}</p>
             <button type="button" autoFocus className="nx-btn" onClick={() => { touched.current = Date.now(); setIdle(null) }}>{t('keep')}</button>
-            <button type="button" className="nx-btn ghost" onClick={() => reset('new_order')}>{t('restart')}</button>
+            <button type="button" className="nx-btn ghost" onClick={() => reset('new_order')}>{alone ? 'Закрыть' : t('restart')}</button>
           </div>
         </div>
       )}

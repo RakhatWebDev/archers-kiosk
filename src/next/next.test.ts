@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
+import type { Status } from '../orders'
+import { dayOf, waiting } from './day'
 import { fit } from './fit'
 import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
@@ -46,4 +48,25 @@ test('the splash of «Стекло» shows only drinks with a set of their own, 
   for (const id of OWN) for (const k of ['', '-near']) expect(files).toContain(`/public/photos/set/${id}${k}.webp`)
   const rest = PRODUCTS.filter((p) => !OWN.includes(p.id))
   expect(stars(rest)).toEqual(rest)
+})
+
+test('the day of the barista: accepted orders are counted, and the ones nobody took stand out', () => {
+  const e = (id: string, status: Status, no: number, at: number, cart: [string, number, number, string[]][]) => ({
+    id, status, no, at, day: '', name: '', here: true, note: '', saving: 0, total: 100,
+    lines: cart.map(([name, ml, qty]) => ({ qty, name, ml, mods: [], disc: null })), cart: cart.map(([pid, , qty, mods]) => ({ key: pid, pid, size: 0, mods, qty, at })),
+  })
+  const all = [
+    e('f', 'changed', 5, 6, [['raf', 350, 1, []]]), // went back to change it and never returned
+    e('e', 'missed', 4, 5, [['latte', 350, 1, []]]),
+    e('d', 'accepted', 3, 4, [['latte', 450, 1, ['m-oat']], ['latte', 350, 1, []]]),
+    e('c', 'changed', 3, 3, [['latte', 350, 1, []]]), // came again as d
+    e('b', 'cancelled', 2, 2, [['latte', 350, 9, []]]),
+    e('a', 'accepted', 1, 1, [['latte', 350, 2, ['m-oat']], ['raf', 350, 1, []]]),
+  ]
+  const d = dayOf(all)
+  expect([d.orders, d.cups, d.total]).toEqual([2, 5, 200])
+  expect(d.drinks.get('latte')).toEqual({ qty: 4, sizes: [[350, 3], [450, 1]] })
+  expect(d.mods.get('m-oat')).toBe(3)
+  expect(waiting(all, 6).map((o) => o.id)).toEqual(['f', 'e'])
+  expect(waiting(all, 40 * 60_000)).toEqual([]) // nobody waits that long
 })

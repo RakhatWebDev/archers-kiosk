@@ -52,12 +52,12 @@
 .look-steklo .nx-cta { position: relative; overflow: hidden; min-height: 92px; font-size: 30px !important; background: rgb(255 255 255 / .8); color: var(--ink) !important; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 2px 0 #fff, inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -14px 22px -14px rgb(255 255 255 / .9), 0 18px 44px color-mix(in srgb, var(--c3) 45%, transparent); }
 .look-steklo .nx-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 40%, rgb(255 255 255 / .85) 50%, transparent 60%); transform: translateX(-100%); animation: nx-glint 5.2s 1.6s ease-in-out infinite; }
 @keyframes nx-glint { 26%, 100% { transform: translateX(100%); } }
-.look-steklo .nx-shut { border-radius: var(--r); }
+.look-steklo .nx-shut { border-radius: var(--r); background: rgb(255 255 255 / .82); color: var(--ink) !important; text-wrap: balance; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: inset 0 1px 0 #fff, 0 18px 44px color-mix(in srgb, var(--c3) 45%, transparent); }
 
 /* the film: 3 to 4, whole; what is left around it is its own darkness */
 .nx-film { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: #060302; opacity: 0; visibility: hidden; transition: opacity .9s ease-in-out, visibility 0s .9s; } .nx-film.on { opacity: 1; visibility: visible; transition-delay: 0s; }
 .nx-film video { position: absolute; top: 0; left: 50%; height: 92%; width: 100%; max-width: 69dvh; transform: translateX(-50%); object-fit: cover; -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
-.look-steklo .nx-head { transition: transform .6s var(--out), opacity .5s .6s; } .look-steklo:has(.nx-film.on) .nx-head { opacity: 0; transition-delay: 0s; } /* the film has the sign of its own */
+.look-steklo .nx-head { transition: transform .6s var(--out), opacity .5s .6s; } .look-steklo:has(.nx-film.on) .nx-head:not(:has(.held)) { opacity: 0; } .look-steklo .nx-head:has(.held), .look-steklo:has(.nx-film.on) .nx-head { transition-delay: 0s; } /* the film has the sign of its own */
 
 /* glass: the head, a drink's options, the bar of the order */
 .look-steklo :is(.nx-head, .nx-show > header, .nx-page > header) :is(.nx-chip, .nx-langs) { background: var(--glass); color: #fff; box-shadow: var(--rim); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
