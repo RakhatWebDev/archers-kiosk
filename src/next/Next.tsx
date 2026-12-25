@@ -9,6 +9,7 @@ import './steklo.css'
 import './svet.css'
 import './stakan.css'
 import './vecher.css'
+import './podium.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -22,6 +23,7 @@ import { keepOrders, list, mark, nextKioskNo, record, settle, snapshot, type Ent
 import { uuid } from '../outbox'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync, type KioskStatus } from '../sync'
 import { reduced } from '../fx/loop'
+import { DRINK_MS, drinksOf, filmsOf } from '../splash'
 import { overrideActive } from '../hours'
 import { Crew } from './Crew'
 import { Cta } from './Cta'
@@ -30,6 +32,7 @@ import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Film } from './Film'
+import { FILMS, inSeason } from './films'
 import { useFreshBuild } from './fresh'
 import { Options } from './Options'
 import { makeRoom } from './makeRoom'
@@ -40,14 +43,13 @@ import { LOOKS, LookCtx, compare, keepLook, lookNow, type Look } from './looks'
 import { dye, fourOf, modColor, parade, stir, vars } from './palette'
 import { Logo } from './Logo'
 import { Motifs } from './Quilt'
-import { loadAll } from './pics'
+import { loadAll, pictureOf } from './pics'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
 import { stars } from './sets'
 import { TX } from './texts'
 
-const PARADE_MS = 4600 // a drink's turn on the splash
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
@@ -61,8 +63,8 @@ const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng
 const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
 type Phase = 'splash' | 'menu' | 'drink' | 'order' | 'show' | 'done'
 const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, drink: 2, order: 3, show: 4, done: 5 }
-/** Who takes a turn on the splash: every drink, in «Стекло» the ones photographed for it. */
-const turns = (look: Look) => (look.id === 'steklo' ? stars(parade(PRODUCTS)) : parade(PRODUCTS))
+/** Who takes a turn on the splash: every drink, in «Стекло» the owner's choice, or else the ones photographed for it. */
+const turns = (look: Look) => (look.id === 'steklo' ? drinksOf(PRODUCTS, getStatus().splash, (on) => stars(parade(on))) : parade(PRODUCTS))
 const NOBODY: Who = { here: null, name: '', note: '' }
 
 /** demo: the preview, on made-up data. It has no opening hours, and may show the strip of looks. signedOut: App.tsx's gate,
@@ -170,29 +172,37 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
 
   // ---- the splash: the drinks take turns ----
   const resting = phase !== 'splash' || crew
-  // in «Стекло» the film about the coffee shop comes after the last of them
+  // in «Стекло» a film about the coffee shop comes after a round of them, or after as many as the owner said
   const [film, setFilm] = useState(false)
   const rolls = film && !resting && !closed // by night, over «Мы закрыты», the drinks alone
+  const since = useRef(0) // drinks since the last film
+  const [turn, setTurn] = useState(0) // also when the owner left one drink only, and nothing else changes from turn to turn
   // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
   const [showing] = useState(() => (demo ? new URLSearchParams(location.search).get('roliki') : null))
+  const films = showing === null ? inSeason(filmsOf(FILMS, status.splash)) : FILMS, any = films.length > 0
   const next = useCallback(() => {
     const all = turns(look), i = all.findIndex((q) => q.id === pid) + 1
     setFilm(false)
     setDir(1)
+    setTurn((n) => n + 1)
     if (all.length) setPid(all[i % all.length].id)
   }, [look, pid])
   useEffect(() => {
+    if (resting) since.current = 0
     if (resting || rolls) return
     const t = setTimeout(() => {
-      if (look.id === 'steklo' && !closed && (showing !== null || (!reduced() && turns(look).at(-1)?.id === pid))) setFilm(true)
-      else next()
-    }, showing !== null ? FILMS_ONLY_MS : PARADE_MS)
+      const due = ++since.current >= (getStatus().splash?.every ?? turns(look).length)
+      if (look.id !== 'steklo' || closed || !any || (showing === null && (reduced() || !due))) return next()
+      since.current = 0
+      setFilm(true)
+    }, showing !== null ? FILMS_ONLY_MS : DRINK_MS)
     return () => clearTimeout(t)
-  }, [showing, resting, rolls, closed, look, pid, next])
+  }, [showing, resting, rolls, closed, look, turn, next, any])
   useFreshBuild(!resting)
   // the pictures of all drinks are here before anybody asks for them; only then do the films take the network
   const [pictures, setPictures] = useState(false)
-  useEffect(() => { if (look.id === 'steklo') void loadAll(PRODUCTS.map((q) => q.id)).then(() => setPictures(true)) }, [look])
+  const theirs = PRODUCTS.flatMap((q) => pictureOf(q) ?? []).join(' ') // the owner may change a photo while the kiosk is on
+  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' ')).then(() => setPictures(true)) }, [look, theirs])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -425,7 +435,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {look.id === 'steklo' && <Film on={rolls} ready={pictures && !closed} first={showing} onEnd={next} />}
+        {look.id === 'steklo' && <Film on={rolls} films={films} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>

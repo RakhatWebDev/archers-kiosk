@@ -4,8 +4,9 @@ import { useState, type CSSProperties, type ReactNode } from 'react'
 import { DAYS, almaty, almatyMoment, parseTime } from '../discount'
 import { readDev, writeDev } from './seedRows'
 
-export function DevBar({ onClock, drinks, onStop, children }: {
+export function DevBar({ onClock, low, drinks, onStop, children }: {
   onClock: () => void
+  low?: boolean   // at the bottom: the admin's logo stands at the top left
   children?: ReactNode   // more dev controls (#/dev-admin: «Старая БД»)
   /** #/dev-kiosk only: the drinks and their stop-list state. */
   drinks?: { id: string; name: string; off: boolean }[]
@@ -29,7 +30,7 @@ export function DevBar({ onClock, drinks, onStop, children }: {
   }
   const picked = drinks?.find((d) => d.id === pid)
   const box: CSSProperties = {
-    position: 'fixed', left: 8, top: 8, zIndex: 1000, font: '13px/1.3 system-ui, sans-serif', color: '#fff',
+    position: 'fixed', left: 8, ...(low ? { bottom: 76 } : { top: 8 }), zIndex: 1000, font: '13px/1.3 system-ui, sans-serif', color: '#fff',
     background: 'rgb(20 20 20 / .88)', borderRadius: 10, padding: open ? 10 : 0, maxWidth: 'calc(100vw - 16px)',
   }
   const btn: CSSProperties = { padding: '4px 8px', borderRadius: 6, background: '#444', color: '#fff', minHeight: 28 }

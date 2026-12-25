@@ -8,6 +8,7 @@ import {
 import { bizDay, fmtEnd } from './discount'
 import { closedLines, closedNow, restIn } from './closed'
 import { photoFiles } from './photos'
+import { own } from './next/own'
 import { rpcArgs, uuid } from './outbox'
 import { acceptBlock, acceptCart, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { Receipt } from './StaffOrders'
@@ -1213,6 +1214,7 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
   const key = files.join()
   const [failed, setFailed] = useState({ key, n: 0 })
   const step = failed.key === key ? failed.n : 0
+  const cut = !!own(p.photo) // the owner's picture without its background: whole, on the paper of the card
   if (step >= files.length)
     return (
       <div className={`grid place-items-center bg-sheet ${className}`}>
@@ -1227,8 +1229,8 @@ function Photo({ p, className = '', big }: { p: Product; className?: string; big
       decoding="async"
       draggable={false}
       onError={() => setFailed({ key, n: step + 1 })}
-      className={`object-cover ${className}`}
-      style={big ? { backgroundImage: `url("${photoFiles(p)[0]}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+      className={`${cut ? 'object-contain' : 'object-cover'} ${className}`}
+      style={big && !cut ? { backgroundImage: `url("${photoFiles(p)[0]}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
     />
   )
 }

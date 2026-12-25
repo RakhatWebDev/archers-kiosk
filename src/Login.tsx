@@ -1,11 +1,16 @@
-import { useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
 import { supabase } from './lib/supabase'
 import { within, REQUEST_MS } from './outbox'
 import { getStatus, subscribe } from './sync'
-import { Mark } from './Drink'
 import type { SessionState } from './session'
 
 const HOME: Record<string, string> = { kiosk: '#/', admin: '#/admin' }
+
+/** The colours of the admin behind it (admin/admin.css). */
+const LOOK = {
+  '--color-bg': '#F6F0EA', '--color-sheet': '#fff', '--color-ink': '#1F1514', '--color-muted': '#6B5F5C', '--color-primary': '#B92B17', '--focus': '#1F1514',
+  '--btn-bg': '#D2351F', '--btn-fg': '#fff', '--line-ctl': 'transparent', '--r-md': '99px', '--r-sm': '14px',
+} as CSSProperties
 
 /**
  * Staff sign-in, Russian only. backToKiosk: this page ran as the kiosk (App.tsx), so while nobody is signed in a link
@@ -36,12 +41,10 @@ export default function Login({ session, backToKiosk = false }: { session: Sessi
 
   const role: string | undefined = session && session !== 'offline' ? session.user.app_metadata.role : undefined
   return (
-    <div className="min-h-dvh grid place-items-center bg-bg text-ink font-ui px-4 py-10">
-      <main className="w-full max-w-md rounded-3xl bg-sheet border border-line p-6 md:p-8">
-        <div className="flex items-center gap-3 text-primary mb-6">
-          <Mark className="w-10" />
-          <h1 className="font-display text-2xl">Вход для персонала</h1>
-        </div>
+    <div className="min-h-dvh grid place-items-center bg-bg text-ink font-ui px-4 py-10" style={LOOK}>
+      <main className="w-full max-w-md rounded-[28px] bg-sheet p-6 md:p-8">
+        <img className="w-16 mb-4" src="/brand/logo-round.svg" alt="Archer's Coffee" />
+        <h1 className="text-2xl font-bold tracking-tight mb-6">Вход для персонала</h1>
         {session && session !== 'offline' ? (
           <>
             <p className="text-lg">Вы вошли как {session.user.email} ({role ?? 'без роли'})</p>
@@ -57,12 +60,12 @@ export default function Login({ session, backToKiosk = false }: { session: Sessi
           <form onSubmit={signIn} className="flex flex-col gap-4">
             {session === 'offline' && <p role="alert" className="font-semibold text-primary">Нет связи с сервером</p>}
             <label>
-              <span className="field-label">Email</span>
-              <input className="field w-full" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+              <span className="field-label">Почта</span>
+              <input className="field w-full bg-bg" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
             </label>
             <label>
               <span className="field-label">Пароль</span>
-              <input className="field w-full" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input className="field w-full bg-bg" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
             </label>
             {error && <p role="alert" className="text-primary"><b>Не получилось войти.</b> {error}</p>}
             <button className="btn-primary" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>

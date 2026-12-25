@@ -4,6 +4,7 @@
 import { serverNow, type Art, type CatId, type GroupId, type L, type Menu, type Product } from './data'
 import { ruleFromRow, validateRule, type DiscountRow } from './discount'
 import { overrideActive, validateHours, type Hours, type Override } from './hours'
+import { splashOf, type Splash } from './splash'
 
 export const MENU_KEY = 'ak.menu.v1'
 
@@ -54,9 +55,11 @@ function overrideOf(v: unknown): Override {
  * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`. That is a
  * snapshot of the read: whatever keeps a copy for later (the kiosk) asks oldPause, which has no end, and asks the
  * override and the schedule themselves (isOpen at that moment), so a «Закрыть сейчас» lifts itself on time offline too.
+ * canSplash: the DB has the splash setting, so the admin can save one.
  */
 export function rowsToMenu(rows: MenuRows, at = serverNow()): {
   menu: Menu; paused: boolean; oldPause: boolean; canDiscount: boolean; hours: Hours | null; override: Override
+  splash: Splash | null; canSplash: boolean
 } {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
@@ -100,5 +103,7 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
     canDiscount: rows.discounts != null,
     hours: hoursOf(setting('hours')?.value),
     override,
+    splash: splashOf(setting('splash')?.value),
+    canSplash: !!setting('splash'),
   }
 }

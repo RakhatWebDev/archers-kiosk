@@ -1,11 +1,14 @@
 // The drink editor: a new drink in a category, or an existing one. Names and descriptions (ru required), photo, sizes,
 // badge, add-on groups, the barista's name. Saving is one save_product call (after the photo upload, if any).
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react'
-import { defaultTicket, type CatId, type L, type Menu } from '../data'
+import { defaultTicket, type CatId, type L, type Menu, type Product } from '../data'
 import { errText, num, parsePrice, type Call } from '../adminMath'
 import type { MenuRows } from '../menuRows'
-import { carriesFiles, droppedFile, toWebp, uploadPhoto } from './photo'
-import { photoUrl, useModalKeys, type AskFn, type Db } from './ui'
+import type { Step } from './cutout/cutout'
+import { StatusChip } from './DiscountPanel'
+import { carriesFiles } from './photo'
+import PhotoField, { savePhoto, type Photo } from './PhotoField'
+import { useModalKeys, type AskFn, type Db, type RunFn } from './ui'
 
 export type RawProduct = MenuRows['products'][number]
 type Sizes = { id?: number; ml: number | null; price: number }[]
@@ -13,13 +16,10 @@ export type DrinkInput = {
   id?: string; category_id: string; name: L; description: L; badge: 'hit' | 'season' | null; ticket_name: string
   photo?: string | null; sizes: Sizes; groups: string[]
 }
-type Err = { code?: string; message?: string }
-type Run = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
 
-const LANGS = [['ru', 'RU'], ['kk', 'KK'], ['en', 'EN']] as const
+const LANGS = [['ru', 'Русский'], ['kk', 'Қазақша'], ['en', 'English']] as const
 const len = (s: string) => [...s.trim()].length
 const liveSizes = (r: RawProduct) => r.product_sizes.filter((s) => !s.archived).sort((a, b) => a.sort - b.sort)
-const isUpload = (photo: string | null | undefined) => !!photo && /^(https?:\/\/|blob:)/.test(photo)
 const emptyL = (): L => ({ ru: '', kk: '', en: '' })
 
 /** save_product's input for the drink as it is now: what «Отменить» saves back. */
@@ -48,16 +48,18 @@ type SizeRow = { key: number; id?: number; ml: string; price: string }
 let keys = 0   // React keys for size rows: a removed row must not hand its key (and its typed text) to the next one
 const sizeRow = (id: number | undefined, ml: number | null, price: number | null): SizeRow =>
   ({ key: keys++, id, ml: ml === null ? '' : String(ml), price: price === null ? '' : num(price) })
-type Photo = { kind: 'keep' } | { kind: 'none' } | { kind: 'new'; blob: Blob; url: string }
 
-export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, onClose }: {
+export default function DrinkPanel({ raw, drink, now, cat, catName, groups, db, ask, run, onDiscount, onClose }: {
   raw?: RawProduct   // undefined: a new drink in `cat`
+  drink?: Product   // the same drink as the menu has it: its discount
+  now: number
   cat: CatId
   catName: string
   groups: Menu['groups']
   db: Db
   ask: AskFn
-  run: Run
+  run: RunFn
+  onDiscount?: (id: string) => void   // undefined: a database without discounts
   onClose: () => void
 }) {
   const [name, setName] = useState<L>(() => raw ? { ...emptyL(), ...raw.name } : emptyL())
@@ -68,16 +70,13 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   // the default name shows as the placeholder, so renaming the drink renames the barista's ticket too
   const [ticket, setTicket] = useState(() => raw && raw.ticket_name !== defaultTicket(raw.category_id as CatId, raw.name.ru) ? raw.ticket_name : '')
   const [photo, setPhoto] = useState<Photo>({ kind: 'keep' })
-  const [reading, setReading] = useState(false)
+  const [step, setStep] = useState<Step | null>(null)
   const [errs, setErrs] = useState<Record<string, string>>({})
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [broken, setBroken] = useState<string | null>(null)   // the preview src that failed to load
-  const [over, setOver] = useState(false)   // a file is being dragged over the photo area
-  const depth = useRef(0)   // dragenter minus dragleave: moving over the area's own children must not blink the outline
+  const [lang, setLang] = useState<keyof L>('ru')
   const box = useRef<HTMLElement>(null)
-  const file = useRef<HTMLInputElement>(null)
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(closing.current), []) // closed by hand first: the late timer must not close again
   const id = useId()
@@ -86,14 +85,18 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   const [start] = useState(() => JSON.stringify(draft))
   const dirty = JSON.stringify(draft) !== start
 
-  async function close() {
+  async function close(then: () => void = onClose) {
     if (busy) return
     if (dirty && !saved && !(await ask({ title: 'Закрыть без сохранения?', text: 'Изменения в напитке пропадут.', yes: 'Закрыть', no: 'Остаться' }))) return
-    onClose()
+    then()
   }
-  useModalKeys(box, close)
-  // the preview of a picked photo is an object URL: let it go when it is replaced or the panel closes
-  useEffect(() => () => { if (photo.kind === 'new') URL.revokeObjectURL(photo.url) }, [photo])
+  useModalKeys(box, () => void close())
+  async function archive(r: RawProduct) {
+    if (!(await ask({ title: `Убрать «${r.name.ru}» в архив?`, yes: 'В архив',
+      text: 'Гости перестанут его видеть. Вернуть можно из «Архива» в конце списка: с ценами, фото и добавками.' }))) return
+    const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: 'product', p_id: r.id, p_archived: a } })
+    if (await run([call(true)], `${r.name.ru}: в архиве`, [call(false)])) onClose()
+  }
 
   // the form's own checks, the same limits save_product applies
   const check: Record<string, string> = {}
@@ -112,47 +115,6 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
   if (len(ticket) > 60) check.ticket = 'Не длиннее 60 знаков'
   const shown = (k: string) => (tried ? check[k] : '') || errs[k] || ''
 
-  async function pick(f: File | undefined) {
-    if (!f) return
-    setReading(true)
-    setErrs((e) => ({ ...e, photo: '' }))
-    try {
-      const blob = await toWebp(f)
-      setPhoto({ kind: 'new', blob, url: URL.createObjectURL(blob) })
-    } catch {
-      setErrs((e) => ({ ...e, photo: 'Не удалось прочитать фото. Подойдёт JPEG, PNG или WebP до 15 МБ' }))
-    } finally {
-      setReading(false)
-    }
-  }
-
-  // A file dropped on the photo area goes the way of «Загрузить фото»: pick(), its checks and its error text.
-  // Only drags of files from the computer count; text or a dragged element of the page is left alone.
-  const drag = {
-    onDragEnter: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()
-      depth.current++
-      setOver(true)
-    },
-    onDragOver: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()   // without it the browser refuses the drop
-      e.dataTransfer.dropEffect = reading || busy ? 'none' : 'copy'
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      depth.current = Math.max(0, depth.current - 1)
-      if (!depth.current) setOver(false)
-    },
-    onDrop: (e: DragEvent) => {
-      if (!carriesFiles(e.dataTransfer)) return
-      e.preventDefault()
-      depth.current = 0
-      setOver(false)
-      if (!reading && !busy) void pick(droppedFile(e.dataTransfer))   // the button is disabled then: so is the drop
-    },
-  }
   // a file dropped anywhere else on the panel (or its scrim) must not open in the tab and lose the edit
   // ("not allowed" there; the photo area's own dragover runs first and has already said 'copy')
   const keep = (e: DragEvent) => {
@@ -160,26 +122,23 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     if (e.type === 'dragover' && !e.defaultPrevented) e.dataTransfer.dropEffect = 'none'
     e.preventDefault()
   }
-  // reading or saving: the drop is refused, so no «Отпустите…» invitation either
-  const inviting = over && !reading && !busy
 
   async function save() {
     setTried(true)
     setErrs({})
     if (Object.keys(check).length) {
+      if (check.name || check.description) setLang('ru')
       requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
     setBusy(true)
     let url: string | null | undefined
-    if (photo.kind === 'new') {
-      try {
-        url = await uploadPhoto(db, photo.blob, raw?.id)
-      } catch {
-        setErrs({ photo: 'Не удалось загрузить фото. Проверьте интернет и нажмите «Сохранить» ещё раз' })
-        return setBusy(false)
-      }
-    } else if (photo.kind === 'none') url = null
+    try {
+      url = await savePhoto(db, photo, raw?.photo, raw?.id)
+    } catch {
+      setErrs({ photo: 'Не удалось загрузить фото. Проверьте интернет и нажмите «Сохранить» ещё раз' })
+      return setBusy(false)
+    }
     const input: DrinkInput = {
       ...(raw ? { id: raw.id } : {}),
       category_id: raw?.category_id ?? cat,
@@ -197,6 +156,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
       (e) => {
         const f = /^invalid_input: (\w+)$/.exec(e.message ?? '')?.[1]
         const [field, text] = (e.code === '22023' && f && SERVER[f]) || ['form', `Не сохранилось: ${errText(e)}`]
+        if (field === 'name' || field === 'description') setLang('ru')
         setErrs({ [field]: text })
         return true
       })
@@ -206,9 +166,11 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
     closing.current = setTimeout(onClose, 700)   // long enough to read «Сохранено ✓»
   }
 
-  const preview = photo.kind === 'new' ? photo.url : photoUrl({ id: raw?.id ?? '', photo: photo.kind === 'none' ? null : raw?.photo })
-  const hasPreview = !!(raw || photo.kind === 'new') && broken !== preview
-  const uploaded = photo.kind === 'new' || (photo.kind === 'keep' && isUpload(raw?.photo))
+  // the drink as it is typed now, for the preview on the podium
+  const typed: Product = {
+    id: raw?.id ?? 'new', cat: (raw?.category_id ?? cat) as CatId, art: (raw?.art ?? { v: 'cup' }) as Product['art'], badge: badge ?? undefined, desc,
+    name: { ...name, ru: name.ru.trim() || 'Название' }, sizes: sizes.map((s) => ({ ml: +s.ml || undefined, price: parsePrice(s.price) ?? 0 })),
+  }
   const setL = (set: (f: (l: L) => L) => void, k: keyof L, v: string) => set((l) => ({ ...l, [k]: v }))
   const err = (k: string) => {
     const t = shown(k)
@@ -218,69 +180,40 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
 
   return (
     <>
-      <div className="a-scrim" onClick={close} onDragOver={keep} onDrop={keep} />
+      <div className="a-scrim" onClick={() => void close()} onDragOver={keep} onDrop={keep} />
       <aside ref={box} className="a-panel" role="dialog" aria-modal="true" aria-labelledby="a-panel-title" onDragOver={keep} onDrop={keep}>
         <div className="a-p-head">
           <div>
             <p className="a-p-kicker">{raw ? 'Напиток' : `Новый напиток · ${catName}`}</p>
             <h2 id="a-panel-title">{raw ? raw.name.ru : 'Добавить напиток'}</h2>
           </div>
-          <button type="button" className="a-close" onClick={close} aria-label="Закрыть">×</button>
+          <button type="button" className="a-close" onClick={() => void close()} aria-label="Закрыть" autoFocus>×</button>
         </div>
         <div className="a-p-body">
           <div className="a-p-sec">
             <h3>Фото</h3>
-            <div className={`a-photo${inviting ? ' is-over' : ''}`} {...drag}>
-              {inviting && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
-              <div className="a-photo-box">
-                {hasPreview
-                  ? <img key={preview} src={preview} alt="" onError={() => setBroken(preview)} />
-                  : <span>Нет фото: гость увидит рисунок чашки</span>}
-              </div>
-              <div className="a-photo-acts">
-                <input ref={file} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }} />
-                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={reading || busy} onClick={() => file.current?.click()}
-                  aria-describedby={`${id}-photo`}>
-                  {reading ? 'Читаем фото…' : 'Загрузить фото'}
-                </button>
-                {uploaded && (
-                  <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={reading || busy}
-                    onClick={() => { setPhoto({ kind: 'none' }); setBroken(null) }}>Убрать фото</button>
-                )}
-                <p className="a-hint">Лучше вертикальное, напиток по центру. Сожмём до 800 px. На своём фото пар и капли не показываются.</p>
-              </div>
-            </div>
-            {err('photo')}
+            <PhotoField p={typed} stored={raw?.photo} photo={photo} onPhoto={setPhoto} step={step} onStep={setStep} busy={busy} db={db}
+              err={shown('photo')} onErr={(t) => setErrs((e) => ({ ...e, photo: t }))} errId={`${id}-photo`} />
           </div>
 
           <div className="a-p-sec">
-            <h3>Название</h3>
-            <div className="a-langs">
-              {LANGS.map(([k, t]) => (
-                <label key={k} className="a-field">
-                  <span>{t}{k === 'ru' ? ' *' : ''}</span>
-                  <input aria-label={`Название, ${t}`} value={name[k]} maxLength={40} autoComplete="off" autoFocus={!raw && k === 'ru'}
-                    placeholder={k === 'ru' ? '' : name.ru || 'Как по-русски'}
-                    aria-invalid={k === 'ru' ? inv('name') : undefined} aria-describedby={`${id}-name`}
-                    onChange={(e) => setL(setName, k, e.target.value)} />
-                </label>
-              ))}
+            <div className="a-p-row">
+              <h3>Название и описание</h3>
+              <div className="a-seg" role="group" aria-label="Язык">
+                {LANGS.map(([k, t]) => <button key={k} type="button" aria-pressed={lang === k} onClick={() => setLang(k)}>{t}</button>)}
+              </div>
             </div>
+            <label className="a-field">
+              <span>Название</span>
+              <input value={name[lang]} maxLength={40} autoComplete="off" placeholder={lang === 'ru' ? '' : name.ru || 'Как по-русски'}
+                aria-invalid={lang === 'ru' ? inv('name') : undefined} aria-describedby={`${id}-name`} onChange={(e) => setL(setName, lang, e.target.value)} />
+            </label>
             {err('name')}
-          </div>
-
-          <div className="a-p-sec">
-            <h3>Описание</h3>
-            <div className="a-langs">
-              {LANGS.map(([k, t]) => (
-                <label key={k} className="a-field">
-                  <span>{t}{k === 'ru' ? ' *' : ''}</span>
-                  <textarea aria-label={`Описание, ${t}`} value={desc[k]} maxLength={200} rows={2} placeholder={k === 'ru' ? '' : 'Пусто — покажем русское'}
-                    aria-invalid={k === 'ru' ? inv('description') : undefined} aria-describedby={`${id}-description`}
-                    onChange={(e) => setL(setDesc, k, e.target.value)} />
-                </label>
-              ))}
-            </div>
+            <label className="a-field">
+              <span>Описание</span>
+              <textarea value={desc[lang]} maxLength={200} rows={3} placeholder={lang === 'ru' ? '' : 'Пусто: покажем русское'}
+                aria-invalid={lang === 'ru' ? inv('description') : undefined} aria-describedby={`${id}-description`} onChange={(e) => setL(setDesc, lang, e.target.value)} />
+            </label>
             {err('description')}
           </div>
 
@@ -295,7 +228,7 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
                     <label className="a-field a-ml">
                       <span>Объём</span>
                       <span className="a-unit">
-                        <input inputMode="numeric" autoComplete="off" value={s.ml} placeholder="—" aria-label={`Размер ${i + 1}, объём в мл`}
+                        <input inputMode="numeric" autoComplete="off" value={s.ml} aria-label={`Размер ${i + 1}, объём в мл`}
                           aria-invalid={bad || undefined} onChange={(e) => set({ ml: e.target.value })} />
                         <span aria-hidden="true">мл</span>
                       </span>
@@ -318,10 +251,20 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
             </ul>
             {err('sizes')}
             {sizes.length < 3 && (
-              <button type="button" className="a-add-disc a-add-size" onClick={() => setSizes((xs) => [...xs, sizeRow(undefined, null, null)])}>+ размер</button>
+              <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => setSizes((xs) => [...xs, sizeRow(undefined, null, null)])}>+ Размер</button>
             )}
-            <p className="a-hint">Объём можно не указывать, если размер один. Убранный размер уходит в архив: старые заказы его сохранят.</p>
+            <p className="a-hint">Объём можно не указывать, если размер один. Старые заказы сохранят и убранный размер.</p>
           </div>
+
+          {raw && drink && onDiscount && (
+            <div className="a-p-sec">
+              <h3>Скидка</h3>
+              <div className="a-now-line">
+                {drink.disc ? <><b>−{drink.disc.pct}%</b><StatusChip rule={drink.disc} now={now} /></> : <span className="a-sub">Скидки нет</span>}
+                <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => void close(() => onDiscount(raw.id))}>{drink.disc ? 'Изменить скидку' : 'Сделать скидку'}</button>
+              </div>
+            </div>
+          )}
 
           <div className="a-p-sec">
             <h3 id={`${id}-badge-h`}>Значок</h3>
@@ -355,15 +298,16 @@ export default function DrinkPanel({ raw, cat, catName, groups, db, ask, run, on
               <input value={ticket} maxLength={60} autoComplete="off" placeholder={defaultTicket(cat, name.ru.trim()) || 'Как в меню'}
                 aria-invalid={inv('ticket')} aria-describedby={`${id}-ticket`} onChange={(e) => setTicket(e.target.value)} />
             </label>
-            <p className="a-hint">Так напиток подписан на экране для бариста. Пусто — как в меню.</p>
+            <p className="a-hint">Так напиток подписан на экране для бариста. Пусто: как в меню.</p>
             {err('ticket')}
           </div>
+          {raw && <button type="button" className="a-btn a-btn-ghost a-btn-danger a-p-archive" disabled={busy} onClick={() => void archive(raw)}>Убрать напиток в архив</button>}
         </div>
         <div className="a-p-foot">
           <p className="a-err a-p-err" role="alert">{errs.form ?? ''}</p>
           <span className="a-grow" />
-          <button type="button" className="a-btn a-btn-ghost" disabled={busy} onClick={close}>Отмена</button>
-          <button type="button" className="a-btn a-btn-primary" disabled={busy || reading || saved} onClick={save}>
+          <button type="button" className="a-btn a-btn-ghost a-cancel" disabled={busy} onClick={() => void close()}>Отмена</button>
+          <button type="button" className="a-btn a-btn-primary" disabled={busy || step !== null || saved} onClick={save}>
             {saved ? 'Сохранено ✓' : busy ? 'Сохраняем…' : raw ? 'Сохранить' : 'Добавить'}
           </button>
         </div>

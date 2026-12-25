@@ -5,6 +5,7 @@ import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseT
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
+import { splashOf, type Splash } from './splash'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -44,10 +45,10 @@ export function modInput(r: MenuRows['modifiers'][number]) {
 
 /** One form row: times as the time inputs hold them («08:00»; a closing at midnight is «00:00»). */
 export type HoursDraft = { mode: DayMode; from: string; to: string }[]
-const DEFAULT_DAY = { from: 480, to: 1440 }   // what «С–до» starts from on a day that has no usable times yet
+const DEFAULT_DAY = { from: 480, to: 1440 }   // what «По часам» starts from on a day that has no usable times yet
 const openPair = (from: number, to: number) => validateHours({ days: Array.from({ length: 7 }, () => ({ mode: 'open', from, to })) }).ok
 
-/** The schedule → the form. A day off or 24h keeps its times (set_hours stores them), so «С–до» brings them back. */
+/** The schedule → the form. A day off or 24h keeps its times (set_hours stores them), so «По часам» brings them back. */
 export function hoursDraft(h: Hours | null): HoursDraft {
   return Array.from({ length: 7 }, (_, i) => {
     const d: Day = h?.days[i] ?? { mode: '24h', ...DEFAULT_DAY }
@@ -120,17 +121,18 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
 export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
-/** A kiosk_events row of kind 'not_accepted'. */
-export type NotAccepted = { order_id: string | null }
+/** A kiosk_events row of kind 'not_accepted'. detail.total: what the guest saw on the screen. */
+export type NotAccepted = { order_id: string | null; detail?: unknown }
 /** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
 export type SendFailed = { order_id: string | null }
 
 export type Report = {
-  count: number; sum: number; avg: number | null; top: { title: string; qty: number }[]
+  count: number; sum: number; avg: number | null; top: { id: string; title: string; qty: number }[]
   discount: number      // Σ (base − discounted base)·qty: what the guests saved
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
   notAccepted: number   // Shows that ended without «Бариста: удерживайте», less those accepted later
+  notAcceptedSum: number  // what they were worth; the event comes from a device in a public place, so at most a million each
   notSaved: number      // orders the server refused (send_failed), less those it stored since
   cancelled: number     // orders cancelled since (cancel_order, staff_cancel_order): in none of the numbers above
 }
@@ -146,12 +148,12 @@ export type Report = {
 export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
   const rows = all.filter((r) => r.status !== 'cancelled')
   const sum = rows.reduce((s, r) => s + r.total, 0)
-  const byProduct = new Map<string, { title: string; qty: number }>()
+  const byProduct = new Map<string, Report['top'][number]>()
   let discount = 0, discountCups = 0
   for (const it of rows.flatMap((r) => r.order_items)) {
     const t = byProduct.get(it.product_id)
     if (t) t.qty += it.qty
-    else byProduct.set(it.product_id, { title: it.title, qty: it.qty })
+    else byProduct.set(it.product_id, { id: it.product_id, title: it.title, qty: it.qty })
     const pct = it.discount_pct ?? 0
     if (pct > 0 && typeof it.base_price === 'number') {
       discount += (it.base_price - discounted(it.base_price, pct)) * it.qty
@@ -160,18 +162,18 @@ export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed
   }
   const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')).slice(0, 5)
   const ids = new Set(all.map((r) => r.id))
-  const missed = new Set<string>()
-  let anonymous = 0
+  const missed = new Map<unknown, number>() // by order, an event with none by itself
   for (const e of notAccepted) {
-    if (e.order_id === null) anonymous++
-    else if (!ids.has(e.order_id)) missed.add(e.order_id)
+    if (e.order_id !== null && ids.has(e.order_id)) continue
+    const key = e.order_id ?? e, total = (e.detail as { total?: unknown } | null | undefined)?.total
+    missed.set(key, Math.max(missed.get(key) ?? 0, typeof total === 'number' ? Math.min(Math.max(total, 0), 1_000_000) : 0))
   }
   const saved = new Set([...ids, ...stored])
   const notSaved = new Set(failed.flatMap((e) => (e.order_id !== null && !saved.has(e.order_id) ? [e.order_id] : [])))
   return {
     count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size + anonymous, notSaved: notSaved.size, cancelled: all.length - rows.length,
+    notAccepted: missed.size, notAcceptedSum: [...missed.values()].reduce((a, b) => a + b, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
   }
 }
 
@@ -181,10 +183,10 @@ export function refusedToCheck(rows: ReportRow[], failed: SendFailed[]): string[
   return [...new Set(failed.flatMap((e) => (e.order_id !== null && !ids.has(e.order_id) ? [e.order_id] : [])))]
 }
 
-/** The kiosk_events interval of a business day: [day 00:00Z, day+1 00:00Z) is exactly 05:00–05:00 in Almaty. */
-export function dayRange(day: string): [string, string] {
-  const t = Date.parse(`${day}T00:00:00Z`)
-  return [new Date(t).toISOString(), new Date(t + 86_400_000).toISOString()]
+/** The kiosk_events interval of a business day, or of the days up to LAST: [day 00:00Z, last+1 00:00Z) is exactly 05:00–05:00 in Almaty. */
+export function dayRange(day: string, last = day): [string, string] {
+  const at = (d: string, plus: number) => new Date(Date.parse(`${d}T00:00:00Z`) + plus).toISOString()
+  return [at(day, 0), at(last, 86_400_000)]
 }
 
 // ---- journal (admin_events) ----
@@ -192,12 +194,12 @@ export function dayRange(day: string): [string, string] {
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
 export type Call = {
   fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
-    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
+    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_splash' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
   args: Record<string, unknown>
 }
 /**
  * What the journal entry's thing is now: a price, a boolean (available / paused), a discount rule (null = none), a
- * drink or an add-on as productJson / modJson, a group's limit, the hours or the override setting. undefined: gone.
+ * drink or an add-on as productJson / modJson, a group's limit, the hours, the override or the splash setting. undefined: gone.
  */
 export type Current = unknown
 
@@ -294,7 +296,26 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
     const s = rows?.settings.find((x) => x.key === (e.ref === 'override' ? 'hours_override' : 'hours'))
     return s && (s.value ?? null)
   }
+  if (e.kind === 'splash') {
+    const s = rows?.settings.find((x) => x.key === 'splash')
+    return s && splashOf(s.value)
+  }
   return undefined
+}
+
+const sameSplash = (a: unknown, b: unknown) => JSON.stringify(splashOf(a)) === JSON.stringify(splashOf(b))
+/** What changed on the splash between two settings: «изменили напитки и порядок роликов». */
+function splashText(b: Splash | null, a: Splash | null): string {
+  if (!a) return 'вернули обычный показ'
+  if (!b) return 'настроили напитки и ролики'
+  const change = (was: string[], is: string[], word: string) =>
+    [...was].sort().join() !== [...is].sort().join() ? [word] : was.join() !== is.join() ? [`порядок ${word === 'напитки' ? 'напитков' : 'роликов'}`] : []
+  const shown = (s: Splash) => s.films.filter((f) => !s.off.includes(f))
+  const what = [...change(b.drinks, a.drinks, 'напитки'), ...change(shown(b), shown(a), 'ролики')]
+  return [
+    ...(what.length ? [`изменили ${what.join(' и ')}`] : []),
+    ...(a.every !== b.every ? [`напитков между роликами ${b.every} → ${a.every}`] : []),
+  ].join(', ') || 'сохранили без изменений'
 }
 
 /**
@@ -303,7 +324,7 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
  *   discount → before, or none;
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
- * - hours → before; an override → the one before if it is still in force, else none;
+ * - hours → before; an override → the one before if it is still in force, else none; the splash → before;
  * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again); order:
  *   none, «Отчёт» puts a cancelled order back.
  * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
@@ -371,6 +392,10 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     call = { fn: 'set_override', args: { p_override: target } }
     isTarget = (v) => sameOverride(liveOverride(v, now), target)
     isAfter = (v) => sameOverride(liveOverride(v, now), liveOverride(e.after, now))
+  } else if (e.kind === 'splash') {
+    call = { fn: 'set_splash', args: { p_splash: splashOf(e.before) } }
+    isTarget = (v) => sameSplash(v, e.before)
+    isAfter = (v) => sameSplash(v, e.after)
   } else return null
   if (isTarget(current)) return null
   return { ...call, needsConfirm: !isAfter(current) }
@@ -461,6 +486,7 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
         : days.map((i) => `${DAYS[i]} ${dayText(b[i])} → ${dayText(a[i])}`).join('; ')
       return `Режим работы: ${text}${closed ? `; ${closed}` : ''}`
     }
+    case 'splash': return `Заставка: ${splashText(splashOf(e.before), splashOf(e.after))}`
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
     case 'order': {
