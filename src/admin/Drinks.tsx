@@ -3,8 +3,8 @@
 // «Выбрать» marks several drinks for one action, «Порядок» puts them in order by hand.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Call } from '../adminMath'
-import { tenge, type CatId, type Product } from '../data'
-import { describeRule, discounted, isActive, type Rule } from '../discount'
+import { pctAt, tenge, type CatId, type Product } from '../data'
+import { describeRule, discounted, pctOf, type Rule } from '../discount'
 import type { MenuRows, rowsToMenu } from '../menuRows'
 import { Thumb } from '../next/OrderRow'
 import { moved } from '../splash'
@@ -13,12 +13,13 @@ import { StatusChip } from './DiscountPanel'
 import type { RawProduct } from './DrinkPanel'
 import Mods from './Mods'
 import { PriceField } from './PriceField'
+import { ShopDiscount } from './ShopDiscount'
 import { Sortable } from './Sortable'
 import { Icon, Switch, nDrinks, type AskFn, type RunFn } from './ui'
 
 // rows: the editor needs what the menu leaves out (archived drinks, empty kk/en, the barista's name as stored)
 export type Data = ReturnType<typeof rowsToMenu> & { rows: MenuRows }
-export type Panel = { ids: string[]; kicker?: string }
+export type Panel = { ids: string[]; kicker?: string } | 'shop'   // shop: «Скидка на все напитки»
 export type Edit = { raw?: RawProduct; cat: CatId }   // raw undefined: a new drink in cat
 type Filter = 'all' | 'now' | 'disc' | 'off'
 
@@ -37,7 +38,7 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
   const [more, setMore] = useState(false) // a phone keeps the rare actions behind «⋯»
   const [order, setOrder] = useState<Partial<Record<CatId, string[]>>>({}) // the drinks just put in their new places, till the server has them
   const moves = useRef({ left: 0, last: Promise.resolve(true) })
-  const live = (p: Product) => !p.off && isActive(p.disc, now)   // a stop-listed drink shows the guest no discount
+  const live = (p: Product) => pctAt(p, now) > 0   // its own or the shop's; a stop-listed drink shows the guest none
 
   const test: Record<Filter, (p: Product) => boolean> = { all: () => true, now: live, disc: (p) => !!p.disc, off: (p) => !!p.off }
   const f = can ? filter : filter === 'off' ? 'off' : 'all', needle = q.trim().toLowerCase(), narrowed = f !== 'all' || !!needle
@@ -90,6 +91,7 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
       <p className="cr-hint">{mode === 'order' ? 'Потяните за ≡: в таком порядке напитки стоят в меню киоска. Каждая перестановка сохраняется сразу.'
         : mode === 'pick' ? 'Отметьте напитки, внизу появится, что с ними сделать: скидка, «Сегодня нет» или снова в наличии.'
           : 'Нажмите на напиток, чтобы изменить название, цену или фото. Если что-то закончилось, выключите: гости не смогут это заказать.'}</p>
+      {can && mode === 'view' && <ShopDiscount rule={data.shop} can={data.canShop} now={now} busy={busy} run={run} onOpen={() => onPanel('shop')} />}
       <div className="a-find" role="search">
         <label className="a-search">
           <span className="sr-only">Найти напиток или добавку</span><Icon name="search" />
@@ -202,7 +204,7 @@ function DrinkCard({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDi
   selected?: boolean   // undefined: nothing is being picked
   onSel: (on: boolean) => void; onAvail: () => void; onDisc: () => void; onDiscToggle: () => void; onEdit: () => void
 }) {
-  const r = can ? p.disc : undefined, on = !!r?.on, liveNow = !!r && isActive(r, now), picking = selected !== undefined
+  const r = can ? p.disc : undefined, on = !!r?.on, nowPct = pctAt(p, now), picking = selected !== undefined
   const prices = p.sizes.map((s) => tenge(s.price)).join(' · ')
   const what: ReactNode = (
     <>
@@ -224,7 +226,7 @@ function DrinkCard({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDi
           <div className="a-row-prices a-wide-only">
             {p.sizes.map((s, i) => (
               <PriceField key={i} label={s.ml ? `${s.ml} мл` : ''} owner={sizeName(p, i)} value={s.price} ask={ask}
-                after={on ? { price: discounted(s.price, r!.pct), live: liveNow } : undefined}
+                after={nowPct ? { price: discounted(s.price, nowPct), live: true } : on ? { price: discounted(s.price, r!.pct), live: false } : undefined}
                 onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: n } }], `${sizeName(p, i)}: ${tenge(s.price)} → ${tenge(n)}`,
                   [{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: s.price } }])} />
             ))}
@@ -233,7 +235,7 @@ function DrinkCard({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDi
             <div className="a-row-disc">
               <Switch small on={on} disabled={busy} onToggle={onDiscToggle} label={`Скидка на ${p.name.ru} ${on ? 'включена' : 'выключена'}`} />
               <button type="button" className="a-disc-btn" onClick={onDisc} aria-label={`Изменить скидку: ${p.name.ru}, ${ruleText(r)}`}>
-                <StatusChip rule={r} now={now} /><span className="a-disc-desc">{ruleText(r)}</span>
+                <StatusChip rule={r} now={now} /><span className="a-disc-desc">{ruleText(r)}{nowPct > pctOf(r, now) && `. Сейчас общая −${nowPct}%`}</span>
               </button>
             </div>
           ) : can && <button type="button" className="a-btn a-btn-ghost a-btn-sm a-quiet" onClick={onDisc} aria-label={`Добавить скидку: ${p.name.ru}`}>+ Скидка</button>}

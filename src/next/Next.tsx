@@ -6,7 +6,7 @@ import './podium.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
-  PRODUCTS, UI, modById, productById, addLine, cartSums, editLine, fill, pctSignature, pruneCart, room, serverNow, stepLine, tenge, unitPrice,
+  PRODUCTS, UI, modById, productById, addLine, cartSums, cheapen, editLine, endVisit, fill, listPrice, pctSignature, pruneCart, room, serverNow, startVisit, stepLine, tenge, unitPrice,
   type CartLine, type CatId, type Lang, type Product,
 } from '../data'
 import { bizDay } from '../discount'
@@ -105,12 +105,13 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const closed = isShut(status)
   // a menu re-read may take the drink off the menu while the guest looks at it: it stays, with «Сегодня нет», and no other takes its place
   const p = productById[pid] ?? PRODUCTS[0]
-  const lines = pruneCart(cart)
+  // a discount that has just begun is theirs too; the ticket's sum stands as the guest has read it
+  const lines = phase === 'show' || phase === 'done' ? pruneCart(cart) : cheapen(pruneCart(cart))
   if (lines !== cart) setCart(lines)
   const sums = cartSums(lines)
   const at = Math.min(size, p.sizes.length - 1)
   const picked = mods.filter((m) => modById[m] && !modById[m].off && p.mods?.includes(modById[m].group))
-  const price = unitPrice({ pid: p.id, size: at, mods: picked })
+  const one = { pid: p.id, size: at, mods: picked }, price = unitPrice(one), full = listPrice(one)
   const left = p.off ? 0 : editing ? 1 : room(lines, p.id, at, picked)
   const counts = useMemo(() => cart.reduce<Record<string, number>>((s, l) => ({ ...s, [l.pid]: (s[l.pid] ?? 0) + l.qty }), {}), [cart])
 
@@ -215,6 +216,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }
   function reset(why: ExitWhy = 'timeout') {
     leaveTicket(why)
+    endVisit()
+    setPriceSig(pctSignature())
     // drinks chosen and nobody at the kiosk any more: the owner's report counts such guests
     if (why === 'timeout' && sums.count && !shown) logEvent('left', null, { cups: sums.count, total: sums.total })
     go('splash')
@@ -265,6 +268,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // ---- the menu and a drink ----
   function enter(l: Lang) {
     if (isShut(getStatus())) return sync()
+    startVisit()
+    setPriceSig(pctSignature())
     setFilm(false)
     setLang(l)
     setCat(PRODUCTS[0].cat)
@@ -445,7 +450,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
-          <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
+          <Options p={p} lang={lang} size={at} mods={picked} price={price} full={full} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
         <header className="nx-head" style={tint}>
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <Logo onHold={() => { lay(null); pull.current = null; setCrew(true) }} onTap={phase === 'splash' ? () => enter(lang) : undefined} />}

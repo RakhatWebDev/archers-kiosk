@@ -14,6 +14,7 @@ import Journal from './admin/Journal'
 import Orders from './admin/Orders'
 import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
+import { setShop } from './admin/ShopDiscount'
 import Splash, { type SplashDraft } from './admin/Splash'
 import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
 import './admin/admin.css'
@@ -179,7 +180,11 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {(tab === 'menu' || tab === 'splash' || tab === 'settings') && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
       </div>
 
-      {panel && m && (
+      {panel === 'shop' && m && (
+        <DiscountPanel products={m.products} shop={{ rule: data!.shop, hours: data!.hours }} now={now} ask={ask} onClose={() => setPanel(null)}
+          onSave={(_, rule, text) => run([setShop(rule)], text, [setShop(data!.shop)])} />
+      )}
+      {panel && panel !== 'shop' && m && (
         <DiscountPanel key={panel.ids.join()} products={panel.ids.map((id) => m.products.find((p) => p.id === id)!).filter(Boolean)}
           kicker={panel.kicker} now={now} ask={ask} onClose={() => setPanel(null)}
           onSave={(ids, rule, text) => {

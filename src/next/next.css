@@ -18,6 +18,8 @@
 .nx button:not(:disabled):active { filter: brightness(.94); }
 .nx button:disabled { opacity: 1; }
 .nx small { font-weight: 400; }
+.nx-sale { margin: 4px 0 16px; padding: 13px 20px; border-radius: 18px; background: var(--go); color: #fff; font-weight: 600; font-size: 20px; text-align: center; text-wrap: balance; }
+.nx :is(.nx-add, .nx-pay) b s { margin: 0 .5em 0 0; }
 .nx s { opacity: .6; margin-left: .45em; font-weight: 400; font-size: .78em; }
 .nx-motifs { position: absolute; width: 0; height: 0; }
 :is(.nq0, .nq1, .nq2, .nq3) { stroke-width: .02; } /* no hairline between two patches of one cloth */
@@ -267,12 +269,12 @@
 .nx-thead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 20px; color: var(--soft); }
 .nx-no { font: var(--fw) 44px/1.1 var(--face); letter-spacing: var(--track); color: var(--ink); }
 .nx-ticket ul { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; list-style: none; margin: 0; padding: 16px 0; display: grid; gap: 8px; font-size: 20px; }
-.nx-ticket li b { font-weight: 600; } .nx-ticket li small { display: block; padding-left: 1.7em; font-size: 17px; color: var(--soft); }
+.nx-ticket li b { font-weight: 600; } .nx-ticket li small { display: block; padding-left: 1.7em; font-size: 17px; color: var(--soft); } .nx-ticket li .nx-cut-price { font-weight: 600; color: #A3161D; }
 .nx-note { margin: 0 0 14px; padding: 10px 14px; background: #F3ECE2; font-size: 17px; }
 .nx-pay { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 18px; font-size: 18px; color: var(--soft); } .nx-pay b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
 .nx-hold { position: relative; overflow: hidden; touch-action: none; }
 .nx-hold i { position: absolute; inset: 0; background: linear-gradient(90deg, #2F7F4F, #3C9A62); box-shadow: 0 0 30px 4px rgb(214 255 226 / .7); transform: translateX(-100%); will-change: transform; }
-.nx-hold :is(span, b) { position: relative; } .nx-hold b { font-variant-numeric: tabular-nums; } .nx-hold.is { transform: none; }
+.nx-hold > span { position: relative; text-align: center; } .nx-hold.is { transform: none; }
 .nx-show h1.told { animation: nx-told .55s var(--out); } @keyframes nx-told { 0% { transform: scale(.94); opacity: .4; } 35% { transform: scale(1.07); opacity: 1; } }
 /* the mark the rider shoots at, beside the number: rings, and on the hit a green disc with a tick */
 .nx-day .nx-thead { align-items: center; justify-content: flex-start; } .nx-day .nx-thead span { margin-left: auto; text-align: right; }

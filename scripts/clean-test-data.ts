@@ -24,13 +24,14 @@ export async function cleanTestData(since?: string): Promise<string> {
     .eq('product_id', 'latte').eq('ml', 350).single()
   if (sizeError) throw new Error(`latte 350: ${sizeError.message}`)
 
-  // The same rows db-check.ts writes: price/pause/oat round-trip, red-arrow stop-list, latte discount.
+  // The same rows db-check.ts writes: price/pause/oat round-trip, red-arrow stop-list, latte discount, the shop's.
   const journal: [string, string, string | null][] = [
     [admin, 'price', `size:${size.id}`],
     [barista, 'available', 'modifier:m-oat'],
     [barista, 'pause', null],
     [admin, 'available', 'product:red-arrow'],
     [admin, 'discount', 'product:latte'],
+    ...(since ? [[admin, 'discount', 'shop'] as [string, string, string]] : []),   // the whole history of it is the owner's
   ]
   const out: string[] = []
   const del = async (label: string, q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
