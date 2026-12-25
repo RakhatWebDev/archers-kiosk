@@ -9,7 +9,8 @@ import { UI, tenge, type Product } from '../data'
 import { discounted } from '../discount'
 import { Cut } from './Cut'
 import { dye } from './palette'
-import { file, hasSet } from './sets'
+import { set } from './pics'
+import { hasSet } from './sets'
 import { poseOf, standing } from './stand'
 import { Studio } from './Studio'
 
@@ -17,8 +18,8 @@ export function Podium({ p, className = '' }: { p: Product; className?: string }
   const cup = useRef<HTMLDivElement>(null)
   return (
     <div className={`nx look-steklo nx-podium ${className}`} style={dye('steklo', p)} aria-hidden="true">
-      <Studio on shelf={[{ p, at: 0, kind: 'now' }]} cupRef={cup}>
-        <div className="nx-cup now" data-pose={hasSet(p) ? 'own' : poseOf(p)} style={{ '--dir': 1, '--at': 0, ...standing(p), ...(hasSet(p) && { '--shade': `url(${file(`${p.id}-cast`)})` }) } as CSSProperties}>
+      <Studio on shelf={[{ p, at: 0, kind: 'now' }]} cupRef={cup} onCamera={() => {}}>
+        <div className="nx-cup now" data-pose={hasSet(p) ? 'own' : poseOf(p)} style={{ '--dir': 1, '--at': 0, ...standing(p), ...(hasSet(p) && { '--shade': `url(${set(`${p.id}-cast`)})` }) } as CSSProperties}>
           <div className="nx-shadow" />
           <div className="nx-size"><Cut p={p} /></div>
         </div>

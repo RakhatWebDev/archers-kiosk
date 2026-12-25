@@ -1,14 +1,15 @@
 // The end of an order, all on one screen: the guest's drinks, the ticket for the barista, and after the barista's hold
 // «Заказ принят», where the rider of the rock drawings hits the mark. The order goes to the outbox on that hold only; a
-// guest's tap on the button does nothing.
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as PE } from 'react'
+// guest who taps the button reads whose it is. What was ordered stays on the screen after the hold too: the barista may
+// not have read it yet.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { UI, fill, tenge, type Lang, type Product } from '../data'
 import type { Entry } from '../orders'
-import { HOLD_ACCEPT_MS } from '../orderFlow'
 import { reduced } from '../fx/loop'
 import { Sparks } from './Behind'
 import { useLook } from './looks'
 import { Cut } from './Cut'
+import { Hold } from './Hold'
 import { Back } from './Page'
 import { Rider } from './Rider'
 import { standOf } from './stand'
@@ -16,6 +17,7 @@ import { TX } from './texts'
 
 const AIM_MS = 1350 // the rider comes in and draws
 const FLIGHT_MS = 240
+const TOLD_MS = 4000 // «Эту кнопку нажимает бариста» stands in the heading this long
 const MOST = 4 // drinks in the picture; the ticket names them all
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
@@ -30,6 +32,29 @@ function Served({ drinks }: { drinks: readonly Product[] }) {
       {all.map(({ p, tall, wide, sink, foot, tilt, x }, i) => (
         <span key={p.id} style={{ '--tall': tall, '--w': wide.toFixed(3), '--sink': sink.toFixed(3), '--foot': foot.toFixed(3), '--tilt': tilt.toFixed(3), '--x': x.toFixed(3), '--i': i } as CSSProperties}><Cut p={p} /></span>
       ))}
+    </div>
+  )
+}
+
+/** What was ordered. A list longer than its place says how much of it is below: the barista must not take what they see for the whole order. */
+function Lines({ lines }: { lines: Entry['lines'] }) {
+  const box = useRef<HTMLUListElement>(null)
+  const [below, setBelow] = useState(0)
+  const look = () => {
+    const el = box.current!, end = el.getBoundingClientRect().bottom - 2
+    setBelow([...el.children].filter((li) => li.getBoundingClientRect().bottom > end).length)
+  }
+  useLayoutEffect(() => {
+    const ro = new ResizeObserver(look)
+    ro.observe(box.current!)
+    return () => ro.disconnect()
+  }, [])
+  return (
+    <div className="nx-list">
+      <ul ref={box} onScroll={look}>
+        {lines.map((l, i) => <li key={i}><b>{l.qty} ×</b> {l.name}{l.ml ? ` ${l.ml} мл` : ''}{l.mods.length > 0 && <small>{l.mods.join(', ')}</small>}</li>)}
+      </ul>
+      {below > 0 && <button type="button" onClick={() => box.current!.scrollBy({ top: box.current!.clientHeight * 0.8, behavior: 'smooth' })}>Ещё {below} ↓</button>}
     </div>
   )
 }
@@ -60,22 +85,17 @@ export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, 
     return () => { off = true; clearTimeout(tm) }
   }, [accepted])
 
-  // the barista's hold
-  const [holding, setHolding] = useState(false)
-  const tm = useRef(0)
-  const end = () => { clearTimeout(tm.current); setHolding(false) }
-  useEffect(() => () => clearTimeout(tm.current), [])
-  const press = (e: PE) => {
-    if (e.button > 0) return
-    if (!e.isPrimary) return end() // a second finger is a guest's hand, not the barista's hold
-    setHolding(true)
-    clearTimeout(tm.current)
-    tm.current = window.setTimeout(() => { setHolding(false); onAccept() }, HOLD_ACCEPT_MS)
-  }
+  // a guest's tap on the barista's button
+  const [told, setTold] = useState(0)
+  useEffect(() => {
+    if (!told) return
+    const tm = setTimeout(() => setTold(0), TOLD_MS)
+    return () => clearTimeout(tm)
+  }, [told])
 
   const rows = entry.lines.reduce((n, l) => n + (l.mods.length ? 2 : 1), entry.note ? 1 : 0)
   return (
-    <section ref={root} className={`nx-show at-${act} ${accepted ? 'ok' : ''}`} style={{ '--many': Math.min(4, Math.max(0, rows - 2)) } as CSSProperties}>
+    <section ref={root} className={`nx-show at-${act} ${accepted ? 'ok' : ''}`} style={{ '--many': Math.min(6, Math.max(0, rows - 2)) } as CSSProperties}>
       <header>
         {accepted
           ? <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />
@@ -83,28 +103,21 @@ export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, 
       </header>
       <Served drinks={served} />
       <div className="nx-main-side">
-        <h1 key={String(accepted)} role="status">{accepted ? (entry.name ? fill(UI.orderInName[lang], { n: entry.name }) : UI.orderIn[lang]) : UI.showBarista[lang]}</h1>
-        {accepted ? (
-          <div className="nx-ticket nx-day">
-            {look === 'stakan' && <><Sparks /><b className="nx-label" aria-hidden="true">{TX.thanks[lang]}</b></>}
-            <svg ref={mark} className="nx-mark" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" /><circle r="29" /><circle r="11" /><g><circle r="50" /><path d="M-19 1L-6 14L20 -13" /></g></svg>
-            <b className="nx-no">№ {entry.no}</b>
-            <p>{UI.payAtBar[lang]}: <b>{tenge(entry.total)}</b></p>
-            <button type="button" className="nx-btn" onClick={onClose}>{TX.gotIt[lang]}</button>
+        <h1 key={accepted ? 'in' : told} className={told && !accepted ? 'told' : ''} role="status">
+          {accepted ? (entry.name ? fill(UI.orderInName[lang], { n: entry.name }) : UI.orderIn[lang]) : (told ? UI.baristaOnly : UI.showBarista)[lang]}
+        </h1>
+        <div className={`nx-ticket ${accepted ? 'nx-day' : ''}`} lang="ru">
+          {accepted && look === 'stakan' && <><Sparks /><b className="nx-label" lang={lang} aria-hidden="true">{TX.thanks[lang]}</b></>}
+          <div className="nx-thead">
+            {accepted && <svg ref={mark} className="nx-mark" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46" /><circle r="29" /><circle r="11" /><g><circle r="50" /><path d="M-19 1L-6 14L20 -13" /></g></svg>}
+            <b className="nx-no">№ {entry.no}</b><span>{[entry.name, entry.here ? UI.here.ru : UI.togo.ru].filter(Boolean).join(', ')}</span>
           </div>
-        ) : (
-          <div className="nx-ticket" lang="ru">
-            <div className="nx-thead"><b className="nx-no">№ {entry.no}</b><span>{[entry.name, entry.here ? UI.here.ru : UI.togo.ru].filter(Boolean).join(', ')}</span></div>
-            <ul>{entry.lines.map((l, i) => <li key={i}><b>{l.qty} ×</b> {l.name}{l.ml ? ` ${l.ml} мл` : ''}{l.mods.length > 0 && <small>{l.mods.join(', ')}</small>}</li>)}</ul>
-            {entry.note && <p className="nx-note">{entry.note}</p>}
-            <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{tenge(entry.total)}</b></p>
-            <button type="button" className={`nx-btn nx-main nx-hold ${holding ? 'is' : ''}`} style={{ '--hold': `${HOLD_ACCEPT_MS}ms` } as CSSProperties}
-              onPointerDown={press} onPointerUp={end} onPointerCancel={end} onPointerLeave={end} onClick={(e) => e.detail === 0 && onAccept()}>
-              <span>Бариста: удерживайте</span>
-            </button>
-            {failed && <p role="alert" lang={lang} className="nx-fail">{UI.saveFailed[lang]}</p>}
-          </div>
-        )}
+          <Lines lines={entry.lines} />
+          {entry.note && <p className="nx-note">{entry.note}</p>}
+          <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{tenge(entry.total)}</b></p>
+          {accepted ? <button type="button" className="nx-btn" lang={lang} onClick={onClose}>{TX.gotIt[lang]}</button> : <Hold onDone={onAccept} onTap={() => setTold((n) => n + 1)} />}
+          {failed && !accepted && <p role="alert" lang={lang} className="nx-fail">{UI.saveFailed[lang]}</p>}
+        </div>
       </div>
       {accepted && <><Rider /><i ref={arrow} className="nx-arrow" aria-hidden="true" /></>}
     </section>

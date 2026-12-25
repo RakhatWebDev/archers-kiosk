@@ -54,9 +54,10 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   await page.getByRole('button', { name: 'Чаще', exact: true }).click()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Заставка сохранена')).toBeVisible()
+  const film = page.waitForRequest(/\/rolik\/[^/]+\.mp4/)   // the kiosk loads one film ahead: the first of the queue
   await toKiosk(page)
   await expect(page.locator('.nx.is-splash img[src*="cappuccino"]').first()).toBeVisible()
-  await expect(page.locator('.nx.is-splash video')).toHaveAttribute('src', /pervyy-sneg/, { timeout: 12_000 })
+  expect((await film).url()).toContain('pervyy-sneg')
 })
 
 test('the report: a day, a week, and the drinks in the order the owner put them', async ({ page }) => {

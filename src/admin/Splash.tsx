@@ -6,6 +6,7 @@ import type { Menu, Product } from '../data'
 import { FILMS, inSeason, type FilmInfo } from '../next/films'
 import { parade } from '../next/palette'
 import { Face, Podium } from '../next/Podium'
+import { reel, tidy } from '../next/reel'
 import { stars } from '../next/sets'
 import { DRINK_MS, EVERY, EVERY_MAX, drinksOf, filmList, filmsOf, moved, showing, type Splash as Setting, type Turn } from '../splash'
 import { Sortable } from './Sortable'
@@ -212,7 +213,7 @@ function Player({ turns, at: from, onClose }: { turns: Turn<FilmInfo>[]; at: num
       </div>
       <div className="a-player-screen">
         {film
-          ? <video key={at} src={film.src} poster={film.pic} autoPlay muted playsInline loop={n === 1} disablePictureInPicture onEnded={() => setAt((i) => (i + 1) % n)} />
+          ? <Reel key={at} film={film} loop={n === 1} onEnd={() => setAt((i) => (i + 1) % n)} />
           : 'drink' in turn && <Podium key={at} p={turn.drink} />}
       </div>
       {n > 1 && (
@@ -222,5 +223,22 @@ function Player({ turns, at: from, onClose }: { turns: Turn<FilmInfo>[]; at: num
         </div>
       )}
     </div>
+  )
+}
+
+/** A film comes whole, as on the kiosk (next/reel.ts): Safari does not play it from the live site's address. */
+function Reel({ film, loop, onEnd }: { film: FilmInfo; loop: boolean; onEnd: () => void }) {
+  const [src, setSrc] = useState<string | null>() // null: it did not come
+  useEffect(() => {
+    let off = false, url = ''
+    void tidy(FILMS.map((f) => f.src))
+    void reel(film.src).then((data) => { if (!off) setSrc(data && (url = URL.createObjectURL(data))) })
+    return () => { off = true; URL.revokeObjectURL(url) }
+  }, [film])
+  return (
+    <>
+      <video src={src ?? undefined} poster={film.pic} autoPlay muted playsInline loop={loop} disablePictureInPicture onEnded={onEnd} />
+      {!src && <p role="status">{src === null ? 'Ролик не загрузился. Проверьте интернет' : 'Загружаем ролик…'}</p>}
+    </>
   )
 }

@@ -1,34 +1,55 @@
 // The films about the coffee shop (films.ts), in turn with the drinks on the splash of «Стекло»: one after every few drinks,
-// each time the next. They start out of black and end on a still picture, so they come and go by dissolving. When one
-// cannot play (no codec, no network, the iPad saving its battery) it says so at once and the drinks go on without it.
+// each time the next. They start out of black and end on a still picture, so they come and go by dissolving. When one is
+// not on the iPad yet (reel.ts) or cannot play (no codec, the iPad saving its battery), the drinks go on without it at once.
 import { useEffect, useRef, useState } from 'react'
-import type { FilmInfo } from './films'
+import { FILMS, type FilmInfo } from './films'
+import { reel, tidy } from './reel'
 
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long, unless something moves in it to the very end: it would look frozen
 const LATEST_MS = 30_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
 const START_MS = 6000
 const STALL_MS = 3000
-const LOAD_MS = 3500 // the first film waits with its 5 MB until the first drink is on the screen
+const AGAIN_MS = 5000 // a film that did not come: the next one is asked for after this long
 
-/** films: the queue. first: the one it starts with, by a part of its id. */
-export function Film({ on, films, first, onEnd }: { on: boolean; films: readonly FilmInfo[]; first?: string | null; onEnd: () => void }) {
+/** films: the queue. ready: the queue is known, and the page has its own pictures, so a film's 5 MB no longer keep them waiting. first: a
+ *  showing of the films, which waits for each; the queue starts with the one that has this in its id. */
+export function Film({ on, films, ready, first, onEnd }: { on: boolean; films: readonly FilmInfo[]; ready: boolean; first?: string | null; onEnd: () => void }) {
   const el = useRef<HTMLVideoElement>(null)
   const end = useRef(onEnd)
   const [seen, setSeen] = useState(false)
-  const [last, setLast] = useState<string | null>(null) // the film shown last
+  const [src, setSrc] = useState<string>()
+  const [last, setLast] = useState<string | null>(null) // the film shown last, or the one that did not come
+  const [tries, setTries] = useState(0) // the owner may leave one film only: it is asked for again too
   const next = last === null ? films.find((f) => first && f.id.includes(first)) ?? films[0] : films[(films.findIndex((f) => f.id === last) + 1) % films.length]
   const [film, setFilm] = useState(next)
   if (!on && film !== next) setFilm(next) // the owner may change the queue at any time: the film on the screen plays to its end
-  const [load, setLoad] = useState(false)
+  const showing = first != null
   useEffect(() => { end.current = onEnd })
+  useEffect(() => { if (ready) void tidy(FILMS.map((f) => f.src)) }, [ready])
+  // one film ahead: a page that is only looked at for a minute does not take all of them
   useEffect(() => {
-    const t = setTimeout(() => setLoad(true), LOAD_MS)
-    return () => clearTimeout(t)
-  }, [])
+    if (!ready || !film) return
+    let off = false, t = 0, url = ''
+    void reel(film.src).then((data) => {
+      if (off) return
+      if (data) setSrc(url = URL.createObjectURL(data))
+      else t = window.setTimeout(() => { setLast(film.id); setTries((n) => n + 1) }, AGAIN_MS)
+    })
+    return () => {
+      off = true
+      clearTimeout(t)
+      setSrc(undefined)
+      URL.revokeObjectURL(url)
+    }
+  }, [ready, film, tries])
   useEffect(() => {
     const v = el.current
     if (!on || !v || !film) return
+    if (!src) {
+      const t = setTimeout(() => end.current(), showing ? LATEST_MS : 0)
+      return () => clearTimeout(t)
+    }
     let t = window.setTimeout(() => end.current(), START_MS), off = false, shown = false
     const over = (ms: number) => { if (off) return; clearTimeout(t); t = window.setTimeout(() => end.current(), ms) }
     const last = () => over(film.moving ? 0 : STILL_MS), bad = () => over(0)
@@ -53,10 +74,11 @@ export function Film({ on, films, first, onEnd }: { on: boolean; films: readonly
       setSeen(false)
       setTimeout(() => setLast(film.id), GONE_MS)
     }
-  }, [on, film])
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- src is this film's own, it changes with it
+  }, [on, src])
   return (
     <div className={`nx-film ${on && seen ? 'on' : ''}`} aria-hidden="true">
-      <video ref={el} src={load ? film?.src : undefined} muted playsInline preload="auto" disablePictureInPicture tabIndex={-1} />
+      <video ref={el} src={src} muted playsInline preload="auto" disablePictureInPicture tabIndex={-1} />
     </div>
   )
 }

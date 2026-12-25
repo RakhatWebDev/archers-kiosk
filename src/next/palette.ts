@@ -75,7 +75,10 @@ const BY_LOOK = { kurak: KURAK, vitrina: VITRINA, tamgaly: TAMGALY, svet: SVET, 
 
 type Dyed = Pick<Product, 'id' | 'cat'>
 export const fourOf = (look: LookId, p: Dyed): Four => (look === 'sloi' ? SLOI[p.id] ?? SLOI[SLOI_CAT[p.cat]] ?? SLOI.latte : BY_LOOK[look][OF[p.id] ?? BY_CAT[p.cat] ?? 'terra'])
-export const vars = (four: Four) => ({ '--c': four[0], '--c1': four[1], '--c2': four[2], '--c3': four[3], '--on': inkOn(four[0]), '--on3': inkOn(four[3]) }) as CSSProperties
+export const vars = (four: Four) => ({
+  '--c': four[0], '--c1': four[1], '--c2': four[2], '--c3': four[3], '--on': inkOn(four[0]), '--on3': inkOn(four[3]),
+  '--lit': `color-mix(in oklab, ${four[0]}, ${four[1]} 72%)`, '--glass': `color-mix(in srgb, ${four[3]} 60%, transparent)`, // «Стекло»: the wall of a drink with no set of its own, a pane over it
+}) as CSSProperties
 /** A drink's colours as CSS variables: --c is its ground, --on the text on it, --c1..3 the partners, --on3 the text on --c3. */
 export const dye = (look: LookId, p: Dyed) => vars(fourOf(look, p))
 /** The same where there is no drink: the colours take turns. */

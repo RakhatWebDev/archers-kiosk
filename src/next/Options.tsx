@@ -2,6 +2,8 @@
 import { GROUPS, MODS, UI, fill, modById, tenge, toggleMod, type Lang, type Product } from '../data'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { reduced } from '../fx/loop'
+import { useLook } from './looks'
+import { makeRoom } from './makeRoom'
 import { modColor } from './palette'
 import { TX } from './texts'
 
@@ -17,21 +19,29 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
   const swatch = (e: HTMLElement) => e.querySelector<HTMLElement>('i') ?? e
   // The pane is dark glass: empty even for a moment, it is a shadow over the screen. So with another drink the options change
   // at once and never fade in. A pane that needs more room grows and uncovers them, one that needs less is short at once.
+  // The glass has its new height at once too and rises behind the edge of its box: nothing is laid out or painted on the way.
+  const glass = useLook().id === 'steklo'
   const pane = useRef<HTMLDivElement>(null), was = useRef(0), grow = useRef<Animation | null>(null)
   useLayoutEffect(() => {
-    const el = pane.current!, moving = grow.current?.playState === 'running', old = moving ? el.offsetHeight : was.current
+    const el = pane.current!, moving = grow.current?.playState === 'running'
+    const old = !moving ? was.current : glass ? was.current - new DOMMatrixReadOnly(getComputedStyle(el).transform).m42 : el.offsetHeight
     grow.current?.cancel()
     const now = was.current = el.offsetHeight
     el.scrollTop = 0
     el.querySelectorAll('.nx-mods').forEach((e) => (e.scrollLeft = 0))
-    el.closest<HTMLElement>('.nx')!.style.setProperty('--opt', `${el.parentElement!.offsetHeight}px`) // the stage starts for its new place at once (Next.tsx)
+    makeRoom(el) // the stage starts for its new place at once (Next.tsx)
     if (!old || now - old < 2 || reduced()) return
-    grow.current = el.animate([{ height: `${old}px` }, { height: `${now}px` }], { duration: 420, easing: 'cubic-bezier(.22, .8, .24, 1)' })
+    grow.current = el.animate(glass ? { transform: [`translateY(${now - old}px)`, 'none'] } : { height: [`${old}px`, `${now}px`] }, { duration: 420, easing: 'cubic-bezier(.22, .8, .24, 1)' })
+    if (!glass) return
+    const box = el.parentElement!
+    box.classList.add('grows')
+    grow.current.finished.then(() => box.classList.remove('grows'), () => {}) // cut short by the next drink: its own growth takes over
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- a drink's own pane, not a look's
   }, [p.id])
   useLayoutEffect(() => { if (grow.current?.playState !== 'running') was.current = pane.current!.offsetHeight })
   return (
     <>
-      <div ref={pane} className="nx-optbody">
+      <div className="nx-optbox"><div ref={pane} className="nx-optbody">
         <p className="nx-desc" role="status"><span className="sr-only">{p.name[lang]}. </span>{p.desc[lang]}</p>
         {p.sizes.length > 1 ? (
           <div className="nx-sizes" style={{ '--n': p.sizes.length, '--at': size } as CSSProperties}>
@@ -58,7 +68,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
             </div>
           </div>
         ))}
-      </div>
+      </div></div>
       <button type="button" className="nx-btn nx-add" disabled={left <= 0} onClick={onAdd}>
         {left <= 0 ? UI[p.off ? 'soldOut' : 'noMore'][lang] : <><span>{(edit ? UI.save : TX.add)[lang]}</span><b key={price}>{tenge(price)}</b></>}
       </button>

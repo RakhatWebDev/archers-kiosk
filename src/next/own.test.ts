@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { draft, own, ownName, smallOf, srcOf, type Own } from './own'
+import { cut, pictureOf } from './pics'
 import { cutOf, poseOf, standOf } from './stand'
 import { SEED } from '../data'
 
@@ -34,6 +35,12 @@ describe('a cut-out photo of the owner', () => {
     expect(standOf(p).tall).toBe(0.92)
     expect(standOf(p).wide).toBeCloseTo(0.92 * 812 / 1100)
     expect(standOf(latte)).not.toEqual(standOf(p))
+  })
+  it('the picture to load before a swipe is the one the drink will show', () => {
+    expect(pictureOf(latte)).toBe(cut('latte'))
+    expect(pictureOf({ ...latte, photo: url })).toBe(url)
+    expect(pictureOf({ ...latte, photo: draft('blob:http://x/1', it1) })).toBe('blob:http://x/1')
+    expect(pictureOf({ ...latte, id: 'new-drink' })).toBeUndefined()
   })
   it('a photo that kept its background is a card on the podium', () => {
     const p = { ...latte, photo: `${AT}latte-1798160000000.webp` }
