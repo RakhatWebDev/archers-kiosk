@@ -27,6 +27,9 @@ export function Podium({ p, className = '' }: { p: Product; className?: string }
   )
 }
 
+/** Its small picture, as on its tile. */
+export const Face = ({ p }: { p: Product }) => <span className="look-steklo nx-face" style={dye('steklo', p)} aria-hidden="true"><Cut p={p} small /></span>
+
 /** pct: the discount now. */
 export function Tile({ p, pct = 0 }: { p: Product; pct?: number }) {
   const price = p.sizes[0]?.price ?? 0, sign = p.off ? null : pct > 0 ? `−${pct}%` : p.badge ? UI[p.badge].ru : null

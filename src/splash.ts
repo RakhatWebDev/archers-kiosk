@@ -5,6 +5,8 @@ import type { Product } from './data.ts'
 
 /** films: every film the owner has seen, in his order. off: those of them switched off. every: a film after this many drinks. */
 export type Splash = { drinks: string[]; films: string[]; off: string[]; every: number }
+/** A drink's turn on the splash. */
+export const DRINK_MS = 4600
 export const EVERY = 3
 export const EVERY_MAX = 10
 

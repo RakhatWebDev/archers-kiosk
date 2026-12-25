@@ -121,17 +121,18 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
 export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
-/** A kiosk_events row of kind 'not_accepted'. */
-export type NotAccepted = { order_id: string | null }
+/** A kiosk_events row of kind 'not_accepted'. detail.total: what the guest saw on the screen. */
+export type NotAccepted = { order_id: string | null; detail?: unknown }
 /** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
 export type SendFailed = { order_id: string | null }
 
 export type Report = {
-  count: number; sum: number; avg: number | null; top: { title: string; qty: number }[]
+  count: number; sum: number; avg: number | null; top: { id: string; title: string; qty: number }[]
   discount: number      // Σ (base − discounted base)·qty: what the guests saved
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
   notAccepted: number   // Shows that ended without «Бариста: удерживайте», less those accepted later
+  notAcceptedSum: number  // what they were worth; the event comes from a device in a public place, so at most a million each
   notSaved: number      // orders the server refused (send_failed), less those it stored since
   cancelled: number     // orders cancelled since (cancel_order, staff_cancel_order): in none of the numbers above
 }
@@ -147,12 +148,12 @@ export type Report = {
 export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
   const rows = all.filter((r) => r.status !== 'cancelled')
   const sum = rows.reduce((s, r) => s + r.total, 0)
-  const byProduct = new Map<string, { title: string; qty: number }>()
+  const byProduct = new Map<string, Report['top'][number]>()
   let discount = 0, discountCups = 0
   for (const it of rows.flatMap((r) => r.order_items)) {
     const t = byProduct.get(it.product_id)
     if (t) t.qty += it.qty
-    else byProduct.set(it.product_id, { title: it.title, qty: it.qty })
+    else byProduct.set(it.product_id, { id: it.product_id, title: it.title, qty: it.qty })
     const pct = it.discount_pct ?? 0
     if (pct > 0 && typeof it.base_price === 'number') {
       discount += (it.base_price - discounted(it.base_price, pct)) * it.qty
@@ -161,18 +162,18 @@ export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed
   }
   const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')).slice(0, 5)
   const ids = new Set(all.map((r) => r.id))
-  const missed = new Set<string>()
-  let anonymous = 0
+  const missed = new Map<unknown, number>() // by order, an event with none by itself
   for (const e of notAccepted) {
-    if (e.order_id === null) anonymous++
-    else if (!ids.has(e.order_id)) missed.add(e.order_id)
+    if (e.order_id !== null && ids.has(e.order_id)) continue
+    const key = e.order_id ?? e, total = (e.detail as { total?: unknown } | null | undefined)?.total
+    missed.set(key, Math.max(missed.get(key) ?? 0, typeof total === 'number' ? Math.min(Math.max(total, 0), 1_000_000) : 0))
   }
   const saved = new Set([...ids, ...stored])
   const notSaved = new Set(failed.flatMap((e) => (e.order_id !== null && !saved.has(e.order_id) ? [e.order_id] : [])))
   return {
     count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size + anonymous, notSaved: notSaved.size, cancelled: all.length - rows.length,
+    notAccepted: missed.size, notAcceptedSum: [...missed.values()].reduce((a, b) => a + b, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
   }
 }
 
@@ -182,10 +183,10 @@ export function refusedToCheck(rows: ReportRow[], failed: SendFailed[]): string[
   return [...new Set(failed.flatMap((e) => (e.order_id !== null && !ids.has(e.order_id) ? [e.order_id] : [])))]
 }
 
-/** The kiosk_events interval of a business day: [day 00:00Z, day+1 00:00Z) is exactly 05:00–05:00 in Almaty. */
-export function dayRange(day: string): [string, string] {
-  const t = Date.parse(`${day}T00:00:00Z`)
-  return [new Date(t).toISOString(), new Date(t + 86_400_000).toISOString()]
+/** The kiosk_events interval of a business day, or of the days up to LAST: [day 00:00Z, last+1 00:00Z) is exactly 05:00–05:00 in Almaty. */
+export function dayRange(day: string, last = day): [string, string] {
+  const at = (d: string, plus: number) => new Date(Date.parse(`${d}T00:00:00Z`) + plus).toISOString()
+  return [at(day, 0), at(last, 86_400_000)]
 }
 
 // ---- journal (admin_events) ----

@@ -23,7 +23,7 @@ import { list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '.
 import { uuid } from '../outbox'
 import { accept, getStatus, logEvent, reportError, start, subscribe, sync } from '../sync'
 import { reduced } from '../fx/loop'
-import { drinksOf, filmsOf } from '../splash'
+import { DRINK_MS, drinksOf, filmsOf } from '../splash'
 import { Cta } from './Cta'
 import { Cut } from './Cut'
 import { drip, toss } from './flights'
@@ -45,7 +45,6 @@ import { Stage } from './Stage'
 import { stars } from './sets'
 import { TX } from './texts'
 
-const PARADE_MS = 4600 // a drink's turn on the splash
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
@@ -185,7 +184,7 @@ export default function Next({ demo = false }: { demo?: boolean }) {
       if (look.id !== 'steklo' || !any || (showing === null && (reduced() || !due))) return next()
       since.current = 0
       setFilm(true)
-    }, showing !== null ? FILMS_ONLY_MS : PARADE_MS)
+    }, showing !== null ? FILMS_ONLY_MS : DRINK_MS)
     return () => clearTimeout(t)
   }, [showing, resting, film, look, turn, next, any])
   useFreshBuild(!resting)

@@ -55,8 +55,8 @@ it('report counts, sums, averages and ranks the top five', () => {
     o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
     o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
   ])).toEqual({
-    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0,
-    top: [{ title: 'Латте', qty: 3 }, { title: 'Эспрессо', qty: 3 }, { title: 'Бамбл кофе', qty: 1 }, { title: 'Какао', qty: 1 }, { title: 'Мокко', qty: 1 }],
+    count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0,
+    top: [['latte', 'Латте', 3], ['espresso', 'Эспрессо', 3], ['bumble', 'Бамбл кофе', 1], ['cocoa', 'Какао', 1], ['mocha', 'Мокко', 1]].map(([id, title, qty]) => ({ id, title, qty })),
   })
 })
 
@@ -67,7 +67,7 @@ it('report groups by product, keeps the first title and rounds the average', () 
 })
 
 it('an empty day reports zeros', () => {
-  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notSaved: 0, cancelled: 0 })
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0 })
 })
 
 it('report adds the discounts, the price mismatches and the unaccepted Shows', () => {
@@ -81,12 +81,12 @@ it('report adds the discounts, the price mismatches and the unaccepted Shows', (
     { id: 'c', total: 990, order_items: [{ product_id: 'espresso', title: 'Эспрессо', qty: 1 }] },
   ]
   const r = report(rows, [
-    { order_id: 'x' }, { order_id: 'x' },   // one Show, logged twice: one
-    { order_id: 'b' },                      // accepted later from «Последние заказы»: not counted
-    { order_id: 'y' }, { order_id: null },
+    { order_id: 'x', detail: { total: 1290 } }, { order_id: 'x', detail: { total: 1290 } },   // one Show, logged twice: one
+    { order_id: 'b', detail: { total: 1290 } },   // accepted later from «Последние заказы»: not counted
+    { order_id: 'y', detail: { total: 9e9 } }, { order_id: null, detail: { total: 500 } },   // no order is worth more than a million
   ])
   // 1290 −15% = 1096.5 → 1090: 200 off
-  expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3 })
+  expect(r).toMatchObject({ count: 3, sum: 5780, discount: 2 * 280 + 200, discountCups: 3, mismatch: 1, notAccepted: 3, notAcceptedSum: 1290 + 1_000_000 + 500 })
 })
 
 it('report leaves a cancelled order out of every sum; it still was accepted and stored', () => {
@@ -95,8 +95,8 @@ it('report leaves a cancelled order out of every sum; it still was accepted and 
     { id: 'b', total: 2580, status: 'cancelled', price_mismatch: true, order_items: [{ product_id: 'raf', title: 'Раф', qty: 2, base_price: 1590, discount_pct: 20 }] },
   ]
   expect(report(rows, [{ order_id: 'b' }], [{ order_id: 'b' }])).toEqual({
-    count: 1, sum: 1110, avg: 1110, top: [{ title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
-    notAccepted: 0, notSaved: 0, cancelled: 1,
+    count: 1, sum: 1110, avg: 1110, top: [{ id: 'latte', title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
+    notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 1,
   })
 })
 

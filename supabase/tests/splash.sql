@@ -1,4 +1,4 @@
--- «Заставка» (20261225000000_splash.sql) on a throwaway database, one transaction rolled back: set_splash validates, saves
+-- «Заставка» (20261225130000_splash.sql) on a throwaway database, one transaction rolled back: set_splash validates, saves
 -- and journals; null goes back to the build's own order; the admin only; the kiosk reads it.
 
 begin;

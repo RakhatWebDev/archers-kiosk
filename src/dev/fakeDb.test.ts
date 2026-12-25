@@ -1,6 +1,7 @@
 // The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql,
-// 20261209000300_quality.sql, 20261209000400_pilot.sql and 20261225000000_splash.sql: the dev routes and later tests trust it, so its answers are pinned here.
+// 20261209000300_quality.sql, 20261209000400_pilot.sql and 20261225130000_splash.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
+import { addDays } from '../admin/period'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
 import { rowsToMenu, type MenuRows } from '../menuRows'
 import { fetchMenuRows } from '../sync'
@@ -492,4 +493,15 @@ it('storage: an uploaded photo gets a public URL that save_product takes', async
 it('rows() is what fetchMenuRows returns', async () => {
   const rows: MenuRows = db.rows()
   expect(rows).toEqual({ ...(await fetchMenuRows(db)) })
+})
+
+it('past fills the days before today, the same at every start, and leaves today as it was', async () => {
+  const d = createFakeDb({ delay: 0, now: T0, past: 40 }), again = createFakeDb({ delay: 0, now: T0, past: 40 }), day = bizDay(T0)
+  const all = (await d.from('orders').select('*').order('id').range(0, 999)).data as { id: string; biz_day: string }[]
+  expect(all.filter((o) => o.biz_day === day)).toHaveLength(3)
+  expect(new Set(all.map((o) => o.biz_day)).size).toBe(41)
+  expect(new Set(all.map((o) => o.id)).size).toBe(all.length)
+  expect((await again.from('orders').select('*').order('id').range(0, 999)).data).toEqual(all)
+  expect((await d.from('orders').select('*').order('id').range(10, 19)).data).toEqual(all.slice(10, 20))
+  expect((await d.from('orders').select('*').gte('biz_day', addDays(day, -1)).lte('biz_day', addDays(day, -1))).data).toEqual(expect.arrayContaining(all.filter((o) => o.biz_day === addDays(day, -1))))
 })
