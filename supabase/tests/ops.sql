@@ -126,12 +126,12 @@ begin
   perform pg_temp.eq(v_noon -> 0 ->> 'text', '⚠️ Киоск не на связи с 11:40', 'offline text');
   perform pg_temp.eq(v_noon -> 1 ->> 'text', '⚠️ Неотправленные заказы: 2', 'pending text');
   perform pg_temp.eq(v_noon -> 2 ->> 'text', '☕ Открылись. Сегодня нет: Красная стрела', 'opening text');
-  perform pg_temp.eq(split_part(v_noon -> 3 ->> 'text', E'\n', 1), '📊 Итоги дня 06.01', 'summary title');
+  perform pg_temp.eq(split_part(v_noon -> 3 ->> 'text', E'\n', 1), '📊 Итоги дня 06.01, воскресенье', 'summary title');
 
   -- closed after 22:00: no offline alert, Monday's summary; a dry run recorded nothing, so Sunday's comes again
   v_night := pg_temp.tick('2030-01-07T23:00:00+05:00');
   perform pg_temp.eq(pg_temp.keys(v_night), array['pending', 'summary', 'summary'], 'keys at 23:00');
-  perform pg_temp.eq((string_to_array(v_night -> 2 ->> 'text', E'\n'))[1:2], array['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text');
+  perform pg_temp.eq((string_to_array(v_night -> 2 ->> 'text', E'\n'))[1:2], array['📊 Итоги дня 07.01, понедельник', 'Заказов не было'], 'summary text');
 
   -- silence while closed does not count: unseen since Monday's closing, no alert at Tuesday's opening, one 15 open
   -- minutes later
