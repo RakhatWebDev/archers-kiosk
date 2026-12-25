@@ -1,14 +1,7 @@
-// «Чашка дня»: the new kiosk concept, previewed at #/dev-kiosk of a demo build (src/dev/DevKiosk.tsx). The working
-// kiosk is Kiosk.tsx; App.tsx never mounts this one. Prices, the cart, the stop-list, the hours and the outbox are the
-// working kiosk's own modules: only the guest's way through them is new.
+// The kiosk in the shop (App.tsx), and in the preview on made-up data (src/dev/DevKiosk.tsx). Prices, the cart, the
+// stop-list, the hours and the outbox are modules of their own beside it: here is the guest's way through them.
 import './next.css'
-import './sloi.css'
-import './vitrina.css'
-import './tamgaly.css'
 import './steklo.css'
-import './svet.css'
-import './stakan.css'
-import './vecher.css'
 import './podium.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
@@ -25,6 +18,9 @@ import { accept, getStatus, logEvent, reportError, start, subscribe, sync, type 
 import { reduced } from '../fx/loop'
 import { DRINK_MS, drinksOf, filmsOf } from '../splash'
 import { overrideActive } from '../hours'
+import { signedBackIn } from '../gate'
+import { SignedOutNotice } from '../Staff'
+import { warm } from '../warm'
 import { Crew } from './Crew'
 import { Cta } from './Cta'
 import { Cut } from './Cut'
@@ -44,6 +40,7 @@ import { dye, fourOf, modColor, parade, stir, vars } from './palette'
 import { Logo } from './Logo'
 import { Motifs } from './Quilt'
 import { loadAll, pictureOf } from './pics'
+import { useRest } from './rest'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
@@ -68,14 +65,14 @@ const DEPTH: Record<Phase, number> = { splash: 0, menu: 1, drink: 2, order: 3, s
 const turns = (look: Look) => (look.id === 'steklo' ? drinksOf(PRODUCTS, getStatus().splash, (on) => stars(parade(on))) : parade(PRODUCTS))
 const NOBODY: Who = { here: null, name: '', note: '' }
 
-/** demo: the preview, on made-up data. It has no opening hours, and may show the strip of looks. signedOut: App.tsx's gate,
- *  for the barista's screen. */
+/** demo: the preview, on made-up data. It has no opening hours, and its address may choose another look or show the films in
+ *  a row. signedOut: the kiosk's sign-in has ended (App.tsx's gate); guests order on, and the orders wait on the iPad. */
 export default function Next({ demo = false, signedOut = false }: { demo?: boolean; signedOut?: boolean }) {
   const status = useSyncExternalStore(subscribe, getStatus)
   const [[phase, was], setNav] = useState<[Phase, Phase]>(['splash', 'splash'])
   const go = useCallback((to: Phase) => setNav(([at, before]) => (at === to ? [at, before] : [to, at])), [])
   const [lang, setLang] = useState<Lang>('ru')
-  const [pid, setPid] = useState(() => turns(lookNow())[0]?.id ?? PRODUCTS[0].id)
+  const [pid, setPid] = useState(() => turns(lookNow(demo))[0]?.id ?? PRODUCTS[0].id)
   const [dir, setDir] = useState(1)
   const [cat, setCat] = useState<CatId>('coffee')
   const [size, setSize] = useState(0)
@@ -86,7 +83,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const [ask, setAsk] = useState(false) // «Начать заново?»
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
-  const [look, setLook] = useState<Look>(lookNow)
+  const [look, setLook] = useState<Look>(() => lookNow(demo))
   const [crew, setCrew] = useState(false) // the barista's screen, or its PIN, is open
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
@@ -118,6 +115,11 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const counts = useMemo(() => cart.reduce<Record<string, number>>((s, l) => ({ ...s, [l.pid]: (s[l.pid] ?? 0) + l.qty }), {}), [cart])
 
   useEffect(() => start(), [])
+  const wasOut = useRef(signedOut)
+  useEffect(() => {
+    if (signedBackIn(wasOut.current, signedOut)) sync() // in another tab: what has queued meanwhile goes out at once
+    wasOut.current = signedOut
+  }, [signedOut])
   useEffect(() => { keepOrders(DAY_ORDERS); for (const e of settle()) logEvent('not_accepted', e.id, notAccepted(e, 'reload')) }, [])
   useEffect(() => {
     document.documentElement.lang = lang
@@ -172,7 +174,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }, [phase, shown, covered, look])
 
   // ---- the splash: the drinks take turns ----
-  const resting = phase !== 'splash' || crew
+  const resting = phase !== 'splash' || crew, still = useRest(!resting && closed)
   // in «Стекло» a film about the coffee shop comes after a round of them, or after as many as the owner said
   const [film, setFilm] = useState(false)
   const rolls = film && !resting && !closed // by night, over «Мы закрыты», the drinks alone
@@ -190,7 +192,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }, [look, pid])
   useEffect(() => {
     if (resting) since.current = 0
-    if (resting || rolls) return
+    if (resting || rolls || still) return
     const t = setTimeout(() => {
       const due = ++since.current >= (getStatus().splash?.every ?? turns(look).length)
       if (look.id !== 'steklo' || closed || !any || (showing === null && (reduced() || !due))) return next()
@@ -198,12 +200,12 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       setFilm(true)
     }, showing !== null ? FILMS_ONLY_MS : DRINK_MS)
     return () => clearTimeout(t)
-  }, [showing, resting, rolls, closed, look, turn, next, any])
+  }, [showing, resting, rolls, still, closed, look, turn, next, any])
   useFreshBuild(!resting)
   // the pictures of all drinks are here before anybody asks for them; only then do the films take the network
   const [pictures, setPictures] = useState(false)
   const theirs = PRODUCTS.flatMap((q) => pictureOf(q) ?? []).join(' ') // the owner may change a photo while the kiosk is on
-  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' ')).then(() => setPictures(true)) }, [look, theirs])
+  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' ')).then(() => { setPictures(true); warm() }) }, [look, theirs])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -456,6 +458,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
             ) : (
               <Cta onClick={() => enter('ru')} />
             )}
+            {signedOut && <SignedOutNotice className="nx-out" />}
           </div>
         )}
 
@@ -481,7 +484,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
             onStep={(k, d) => setCart(stepLine(lines, k, d))} onEdit={edit} onAdd={(q) => setCart((c) => addLine(c, q.id, 0, []))} />
         )}
         {(phase === 'show' || phase === 'done') && entry && (
-          <Shot key={entry.id} lang={lang} entry={entry} drinks={lines.map((l) => productById[l.pid])} accepted={phase === 'done'} failed={failed}
+          <Shot key={entry.id} lang={lang} entry={entry} drinks={lines.map((l) => productById[l.pid])} accepted={phase === 'done'} failed={failed} unsent={status.pending}
             onAccept={baristaAccepts} onEdit={() => { leaveTicket('changed'); go('order') }} onNew={() => setAsk(true)} onClose={() => reset('new_order')} />
         )}
       </div>

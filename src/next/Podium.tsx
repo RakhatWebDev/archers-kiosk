@@ -1,7 +1,6 @@
 // A drink as the guest sees it, inside another page: on its podium, and on its tile of the menu. The kiosk's own parts, so
 // what the admin shows before saving is what the iPad will show.
 import './next.css'
-import './sloi.css' // its letters
 import './steklo.css'
 import './podium.css'
 import { useRef, type CSSProperties } from 'react'

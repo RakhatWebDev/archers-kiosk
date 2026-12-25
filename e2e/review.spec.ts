@@ -1,4 +1,4 @@
-// The whole-branch review's fixes, in the browser (#/dev-kiosk and #/dev-admin on the in-memory fake DB):
+// The whole-branch review's fixes, in the browser (/?old#/dev-kiosk, the kiosk before «Стекло», and #/dev-admin on the in-memory fake DB):
 // - «Закрыть сейчас» on the staff screen: a double tap is not the confirmation (the second tap lands on the same
 //   button); a deliberate one closes and the focus stays on the screen
 // - editing a cart line of several cups says how many the price is for
@@ -19,7 +19,7 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 
 async function kiosk(page: Page) {
   await page.clock.install({ time: NOON })
-  await page.goto('/#/dev-kiosk')
+  await page.goto('/?old#/dev-kiosk')
   await tap(button(page, 'Русский'))
 }
 
@@ -34,7 +34,7 @@ async function twoLattes(page: Page) {
 
 test('«Закрыть сейчас»: a double tap does not confirm; a deliberate second tap closes', async ({ page }) => {
   await page.clock.install({ time: NOON })
-  await page.goto('/#/dev-kiosk')
+  await page.goto('/?old#/dev-kiosk')
   const logo = page.locator('.hold-target').first()
   await logo.waitFor()
   const box = (await logo.boundingBox())!

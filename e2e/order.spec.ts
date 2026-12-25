@@ -1,4 +1,4 @@
-// One guest order through the kiosk, end to end, on the dev server's #/dev-kiosk (the in-memory fake DB): splash →
+// One guest order through the kiosk before «Стекло» (src/Kiosk.tsx), end to end, on the dev server's /?old#/dev-kiosk (the in-memory fake DB): splash →
 // size chip → cart → «Оформить» → details → «Удерживайте, чтобы заказать» (held) → «Бариста: удерживайте» → thank-you → splash, then the
 // fake holds the order once. The offline variant keeps it in the outbox until the browser is back online. Staff cancel
 // an accepted order on the kiosk (PIN) and the owner in #/dev-admin's «Отчёт», and put it back.
@@ -57,7 +57,7 @@ async function tap(target: Locator) {
 /** From a fresh page to the details, filled in: Russian, one Американо 350 мл, «Здесь», the name typed on the kiosk keyboard. */
 async function orderUpToDetails(page: Page, clock = true) {
   if (clock) await page.clock.install({ time: NOON })   // time flows from NOON; the tests jump it past a sync tick
-  await page.goto('/#/dev-kiosk')
+  await page.goto('/?old#/dev-kiosk')
   const button = (name: string | RegExp) => page.getByRole('button', { name, exact: true })
   await tap(button('Русский'))
   await tap(button('Добавить Американо 350 мл, 1 190 ₸'))

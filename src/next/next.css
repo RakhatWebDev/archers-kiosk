@@ -281,6 +281,7 @@
 .at-hit .nx-mark { animation: nx-knock .5s var(--out); } .at-hit .nx-mark g { opacity: 1; animation: nx-pop .3s var(--out); } .at-hit .nx-mark path { animation: nx-tick .35s .2s ease-out backwards; } @keyframes nx-tick { from { stroke-dashoffset: 60; } } @keyframes nx-knock { 25% { transform: translate(5px, -7px) scale(1.12); } }
 .nx-day .nx-btn { width: 100%; }
 .nx-fail { margin: 10px 0 0; color: #A3161D; font-weight: 600; text-align: center; }
+.nx-unsent { margin: 12px 0 -8px; color: var(--soft); font-size: 17px; text-align: center; }
 .nx-rider { position: absolute; z-index: 2; --w: min(78vw, 34dvh); left: 6%; bottom: 18px; width: var(--w); color: var(--on); animation: nx-gallop 1.15s cubic-bezier(.2, .6, .3, 1) backwards; pointer-events: none; }
 @keyframes nx-gallop { from { transform: translateX(-105vw); } 30% { transform: translate(-60vw, -10px) rotate(-1.5deg); } 60% { transform: translate(-22vw, 0) rotate(1deg); } 80% { transform: translate(-7vw, -5px) rotate(-.5deg); } }
 .nx-legs { transform-origin: 340px 238px; animation: nx-legs .28s ease-in-out 4 alternate; } .nx-legs.back { transform-origin: 120px 244px; animation-direction: alternate-reverse; }

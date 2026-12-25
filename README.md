@@ -12,7 +12,7 @@ hours from the admin; failures reach a Telegram group.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Dev server. `#/dev-kiosk` and `#/dev-admin` run on an in-memory fake DB, no Supabase needed. |
+| `npm run dev` | Dev server. `#/dev-kiosk` and `#/dev-admin` run on an in-memory fake DB, no Supabase needed; `/?old#/dev-kiosk` is the kiosk before «Стекло» (`src/Kiosk.tsx`). |
 | `npm test` | Vitest. |
 | `npm run lint` | oxlint. |
 | `npm run build` | `tsc -b` + `vite build` (needs `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`). |
@@ -22,7 +22,7 @@ hours from the admin; failures reach a Telegram group.
 | `npm run db:check -- --write` | The full live check: signs in as every role, places test orders, round-trips prices, stop-list, hours, PIN, and cleans up after itself. |
 | `npm run db:clean` | Removes what `db:check -- --write` leaves in the database (test-kiosk orders and events, test journal rows). |
 | `npm run db:users` | Creates or updates the kiosk / barista / admin users; `-- --sync` pushes edited passwords. |
-| `npm run deploy` | Builds and deploys to Cloudflare Workers. |
+| `npm run deploy` | Builds and deploys to Cloudflare Workers. Refuses without the two `VITE_` values in `.env.local`: the build would pass and the kiosk would not start. |
 | `npm run rollback` | Puts the previous client version back, only while the kiosk is online with no unsent orders (see Rollback). |
 
 Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github/workflows/ci.yml`) runs
@@ -31,6 +31,8 @@ Secrets live in `.env.local` (see `.env.example`); never commit it. CI (`.github
 ## Tests
 
 - `npm test`: Vitest, no database.
+- `npm run test:e2e`: Playwright on the dev server, no database. `e2e/live.spec.ts` takes the guests' route (`/`) against a
+  stand-in for Supabase (`e2e/backend.ts`); the other specs run on `#/dev-kiosk` and `#/dev-admin`.
 - `npm run test:sql`: the SQL suite on a **throwaway** PostgreSQL 16 (CI runs it against a `postgres:16` service).
   `DATABASE_URL` names the server, e.g. `DATABASE_URL=postgres://postgres@127.0.0.1:5432/postgres npm run test:sql`;
   it creates a fresh database there, applies `supabase/tests/stubs.sql` (what Supabase provides: Auth's `auth.jwt()`,

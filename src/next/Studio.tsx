@@ -13,6 +13,7 @@ import { poseOf, standOf, standing } from './stand'
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
 const UNDER = 0.25 // what is kept free under a drink on its own screen, in cups: the podium is seen there
+const REACH = 0.58 // how far to the side a drink reaches from the middle of its podium, in cups: the widest teapot and a little air
 
 /** onCamera: the room changed and the camera went to another place, so a screen's width is another length in the world. */
 export function Studio({ on, shelf, cupRef, onCamera, children }: {
@@ -31,8 +32,8 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
       // screen that a cup may take) it depends on the screen alone: all the drinks stand on one line in one scale, and a swipe moves
       // the shelf, not the camera. On the splash the line is where it leaves the middle of the foot at the foot of the spot.
       const css = getComputedStyle(el), most = parseFloat(css.getPropertyValue('--most')), h = el.offsetHeight, W = all.offsetWidth, H = all.offsetHeight
-      const whole = most ? 1 + UNDER : 1, u = Math.min(h / whole, (most || 1) * H)
-      const x = el.offsetLeft + el.offsetWidth / 2, y = el.offsetTop + (h - u * whole) / 2 + u * (most ? 1 : 1 + sink)
+      const x = el.offsetLeft + el.offsetWidth / 2, whole = most ? 1 + UNDER : 1, u = Math.min(h / whole, (most || 1) * H, most ? x / REACH : Infinity)
+      const y = el.offsetTop + (h - u * whole) / 2 + u * (most ? 1 : 1 + sink)
       if (!u) return
       w.style.transform = `translate(${x}px,${y}px) scale(${u / UNIT})`
       w.style.setProperty('--beside', `${(W / u) * UNIT}px`) // the drinks beside this one stand a screen away (Stage.tsx)

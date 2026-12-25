@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
 import { reportError } from './sync'
+import { warm } from './warm'
 import { startDemo } from './dev/demo'
 
 if (__DEMO__) startDemo()
@@ -15,9 +16,7 @@ addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'))
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
-      .then(() => navigator.serviceWorker.ready)
-      // What this load fetched before the worker took over (photos, fonts): the worker saves what it would have.
-      .then((reg) => reg.active?.postMessage({ warm: performance.getEntriesByType('resource').map((r) => r.name) }))
+      .then(warm)
       .catch(() => {}) // no worker (private mode, blocked storage): the kiosk still runs, only not offline
   })
 }

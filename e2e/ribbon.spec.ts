@@ -1,4 +1,4 @@
-// «Хиты и сезонное» on the menu (#/dev-kiosk, the in-memory fake DB, touch as on the iPad): the ribbon shows the seed's
+// «Хиты и сезонное» on the menu of the kiosk before «Стекло» (/?old#/dev-kiosk, the in-memory fake DB, touch as on the iPad): the ribbon shows the seed's
 // hits then its seasonal drink on the first category only, a tap opens the drink like its grid card, a sideways swipe
 // only scrolls the ribbon, and at 820×1180 the tabs and the first grid row stay on screen under it.
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -16,7 +16,7 @@ async function tap(target: Locator) {
 
 async function menu(page: Page) {
   await page.clock.install({ time: NOON })
-  await page.goto('/#/dev-kiosk')
+  await page.goto('/?old#/dev-kiosk')
   await tap(page.getByRole('button', { name: 'Русский', exact: true }))
 }
 

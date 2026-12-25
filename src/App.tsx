@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState, type ReactElement } from 'react'
-import Kiosk from './Kiosk'
 import Login from './Login'
+import Kiosk from './next/Next'
 import { useSession, type SessionState } from './session'
 import { gate, type Gate } from './gate'
 import { Mark } from './Drink'
