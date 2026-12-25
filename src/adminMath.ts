@@ -1,7 +1,7 @@
 // Admin decisions, pure: price input checks, the business-day report, the journal's words and its «Вернуть», plain
 // error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
 import { serverNow, tenge, type L, type Menu } from './data'
-import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
+import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, isActive, parseTime, type Rule } from './discount'
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, nextOpening, overrideActive, reopensAt, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
@@ -224,9 +224,16 @@ export function dayRange(day: string, last = day): [string, string] {
 
 // ---- journal (admin_events) ----
 
+/** The discount's window and the opening hours never meet in the week ahead: no guest will see it. A rule switched off is asked as if on. */
+export function neverOpenIn(rule: Rule, hours: Hours | null, now: number): boolean {
+  const on = { ...rule, on: true }
+  for (let t = now; t < now + 7 * 864e5; t += 15 * 60_000) if (isActive(on, t) && isOpen(hours, null, t)) return false
+  return true
+}
+
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
 export type Call = {
-  fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
+  fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'set_shop_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
     | 'set_group_max' | 'set_hours' | 'set_override' | 'set_splash' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
   args: Record<string, unknown>
 }
@@ -243,6 +250,7 @@ const ref = (e: AdminEvent) => {
   return i < 0 ? { kind: '', id: '' } : { kind: (e.ref ?? '').slice(0, i), id: (e.ref ?? '').slice(i + 1) }
 }
 
+const SHOP = 'shop' // the ref of «Скидка на все напитки» among the discounts, the rest are product:<id>
 const isRule = (v: unknown): v is Rule => !!v && typeof v === 'object' && typeof (v as Rule).pct === 'number'
 const sameRule = (a: unknown, b: unknown) => {
   const k = (r: unknown) => (isRule(r) ? JSON.stringify([!!r.on, r.pct, r.mode, [...r.days].sort(), r.from, r.to]) : 'null')
@@ -313,6 +321,10 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
     return x ? !x.off : undefined
   }
   if (e.kind === 'discount') {
+    if (e.ref === SHOP) {
+      const s = rows?.settings.find((x) => x.key === 'shop_discount')
+      return s && (s.value ?? null)
+    }
     const p = menu.products.find((x) => x.id === r.id)
     return p ? (p.disc ?? null) : undefined
   }
@@ -393,9 +405,9 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     isTarget = (v) => v === !e.after
     isAfter = (v) => v === e.after
   } else if (e.kind === 'discount') {
-    if (r.kind !== 'product' || (e.before != null && !isRule(e.before))) return null
+    if ((e.ref !== SHOP && r.kind !== 'product') || (e.before != null && !isRule(e.before))) return null
     const before = isRule(e.before) ? e.before : null
-    call = { fn: 'set_discount', args: { p_product_ids: [r.id], p_rule: before } }
+    call = e.ref === SHOP ? { fn: 'set_shop_discount', args: { p_rule: before } } : { fn: 'set_discount', args: { p_product_ids: [r.id], p_rule: before } }
     isTarget = (v) => same(v, before)
     isAfter = (v) => same(v, e.after)
   } else if (e.kind === 'product' || e.kind === 'modifier') {
@@ -504,7 +516,7 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
     case 'price': return `${what()}: ${typeof e.before === 'number' ? tenge(e.before) : '—'} → ${typeof e.after === 'number' ? tenge(e.after) : '—'}`
     case 'available': return `${what()}: ${availOf(e.after) ? 'в наличии' : 'сегодня нет'}${via}`
     case 'pause': return `Пауза: ${e.after ? 'вкл' : 'выкл'}`
-    case 'discount': return `${what()}: ${ruleText(e.before)} → ${ruleText(e.after)}`
+    case 'discount': return `${e.ref === SHOP ? 'Скидка на все напитки' : what()}: ${ruleText(e.before)} → ${ruleText(e.after)}`
     case 'product': return `Напиток «${product(r.id) ?? named(after) ?? named(before) ?? r.id}»: ${editText(PRODUCT_INPUT)}`
     case 'modifier': return `Добавка «${mod(r.id) ?? named(after) ?? named(before) ?? r.id}»: ${editText(MOD_INPUT)}`
     case 'group': return `Группа «${menu.groups[r.id as keyof Menu['groups']]?.name.ru ?? r.id}»: можно выбрать ${String(e.before ?? '—')} → ${String(e.after ?? '—')}`

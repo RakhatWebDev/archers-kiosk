@@ -66,6 +66,8 @@ it('round-trips the prototype menu', () => {
     canDiscount: true,
     hours: sampleHours(),
     override: null,
+    shop: null,
+    canShop: false,
     splash: null,
     canSplash: false,
     ownMax: 0,
@@ -80,6 +82,22 @@ it('the splash setting: absent on an old DB, null until the owner sets it, then 
   expect(as(set)).toMatchObject({ splash: { ...set, own: [] }, canSplash: true, ownMax: 0 })
   expect(rowsToMenu({ ...rows, settings: [...rows.settings, { key: 'splash_own', value: 20 }] }).ownMax).toBe(20)   // a DB that takes his own films
   expect(as({ ...set, every: 0 }).splash).toBeNull()   // not one this build can read: its own order
+})
+
+it('the shop\'s discount: absent on an old DB, null until the owner sets it, then on every drink; a broken one is none', () => {
+  const rule = { on: true, pct: 20, mode: 'schedule', days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 300 }
+  const read = (...value: unknown[]) => {
+    const r = seedRows()
+    return rowsToMenu({ ...r, settings: [...r.settings, ...value.map((v) => ({ key: 'shop_discount', value: v }))] })
+  }
+  expect(read()).toMatchObject({ shop: null, canShop: false })
+  expect(read(null)).toMatchObject({ shop: null, canShop: true })
+  expect(read(rule).shop).toEqual(rule)
+  expect(read(rule).menu.products.every((p) => p.shop?.pct === 20)).toBe(true)
+  for (const bad of [{ ...rule, pct: 0 }, { ...rule, on: 'yes' }, { ...rule, days: [] }, 20, []]) {
+    expect(read(bad).shop).toBeNull()
+    expect(read(bad).menu.products.some((p) => 'shop' in p)).toBe(false)
+  }
 })
 
 it('round-trips the sample discounts', () => {

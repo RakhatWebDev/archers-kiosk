@@ -1,6 +1,6 @@
 // Menu, modifiers, UI texts and pure pricing. Prices are from the paper menu (2026-11-30).
 // Kazakh texts and drink descriptions are drafts: a native speaker and the owner must proofread them.
-import { discounted, isActive, type Rule } from './discount.ts'
+import { discounted, pctOf, type Rule } from './discount.ts'
 
 export type Lang = 'kk' | 'ru' | 'en'
 export type L = Record<Lang, string>
@@ -28,6 +28,7 @@ export type Product = {
   art: Art
   off?: boolean // stop-list
   disc?: Rule // its discount (product_discounts), for all sizes; absent = none
+  shop?: Rule // «Скидка на все напитки» (settings.shop_discount), the same on every drink; the larger of the two holds
   photo?: string // products.photo: a menu-photos Storage URL or a bundled photo's name; absent = photos/<id>.webp
   ticket?: string // products.ticket_name: the barista's name for it; absent = ticketName's default
 }
@@ -160,7 +161,7 @@ export function setClockOffset(ms: number) {
 // at: server ms when the line was added. A line keeps that moment's price (the grace rule): a discount in the cart
 // stays after its window ends, and place_order prices the line at the same moment (p_lines[].priced_at).
 // pct, base: the size's discount % and list price at `at`, so an admin edit (a rule switched off, a new price) never
-// changes an open cart. sid: the size's product_sizes.id (server menu only); the editor may move a size's index.
+// raises an open cart. sid: the size's product_sizes.id (server menu only); the editor may move a size's index.
 // Lines saved before the snapshot have none of the three and are priced from the menu as before.
 export type CartLine = { key: string; pid: string; size: number; mods: string[]; qty: number; at: number; pct?: number; base?: number; sid?: number }
 // The same limits as place_order: past them the server refuses the whole order.
@@ -171,15 +172,32 @@ export const NOTE_MAX = 80
 
 export const lineKey = (pid: string, size: number, mods: string[]) => [pid, size, ...[...mods].sort()].join('|')
 
-/** The drink's discount % at a moment; a stop-listed drink never shows one. */
-export const pctAt = (p: Product, at: number) => (p.off || !p.disc ? 0 : isActive(p.disc, at) ? p.disc.pct : 0)
+/** The drink's discount % at a moment, its own or the shop's; a stop-listed drink never shows one. */
+export const pctAt = (p: Product, at: number) => (p.off ? 0 : Math.max(pctOf(p.disc, at), pctOf(p.shop, at)))
+
+// A guest who opened the menu at 21:58 and taps «В заказ» at 22:01 gets the price they came to: their visit began while the
+// discount was on. So a drink is priced at the beginning of the visit when its discount was larger then, and else at this
+// moment. The line keeps that moment (`at`), and place_order prices it by the same one.
+let visit: number | null = null
+export const startVisit = (at = serverNow()) => { visit = at }
+export const endVisit = () => { visit = null }
+/** The moment this drink is priced at for the guest at the kiosk now. */
+export function priceMoment(p: Product | undefined): number {
+  const now = serverNow()
+  return visit !== null && p && pctAt(p, visit) > pctAt(p, now) ? visit : now
+}
+/** The drink's discount % for that guest. */
+export const pctNow = (p: Product) => pctAt(p, priceMoment(p))
+/** «Скидка на все напитки» for that guest, in %; 0 = none now. */
+export const shopPct = () => { const r = PRODUCTS[0]?.shop; return Math.max(pctOf(r, serverNow()), visit === null ? 0 : pctOf(r, visit)) }
+
 /** One cup of a size at a moment, without modifiers: only the size price is discounted. */
-export const sizePrice = (p: Product, i: number, at = serverNow()) => discounted(p.sizes[i].price, pctAt(p, at))
+export const sizePrice = (p: Product, i: number, at = priceMoment(p)) => discounted(p.sizes[i].price, pctAt(p, at))
 
 type Priced = Pick<CartLine, 'pid' | 'size' | 'mods'> & Partial<Pick<CartLine, 'at' | 'pct' | 'base'>>
 const modsPrice = (mods: string[]) => mods.reduce((s, id) => s + modById[id].price, 0)
 /** The line's discount % and list price: its snapshot, or the menu's at its moment (now when it has none). */
-export const linePct = (l: Priced) => l.pct ?? pctAt(productById[l.pid], l.at ?? serverNow())
+export const linePct = (l: Priced) => l.pct ?? pctAt(productById[l.pid], l.at ?? priceMoment(productById[l.pid]))
 export const lineBase = (l: Priced) => l.base ?? productById[l.pid].sizes[l.size].price
 /** One cup: the size price discounted, the modifiers at today's full price. */
 export const unitPrice = (l: Priced) => discounted(lineBase(l), linePct(l)) + modsPrice(l.mods)
@@ -200,7 +218,7 @@ export function cartSums(lines: CartLine[]) {
 }
 
 /** Which drinks are discounted at this moment: a changed signature means a window opened or closed (one re-render). */
-export const pctSignature = (at = serverNow()) => PRODUCTS.map((p) => pctAt(p, at)).join()
+export const pctSignature = (at?: number) => PRODUCTS.map((p) => pctAt(p, at ?? priceMoment(p))).join()
 
 /** What addLine stamps on a new line of this drink at `at`. */
 function snap(pid: string, size: number, at: number): Pick<CartLine, 'pct' | 'base' | 'sid'> {
@@ -217,7 +235,7 @@ const samePrice = (l: CartLine, at: number) => {
  * list price now as that line's own snapshot. A drink added after its window ended (or before it opened), or after
  * the admin changed its price, gets a line of its own.
  */
-export function mergeTarget(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()): CartLine | undefined {
+export function mergeTarget(lines: CartLine[], pid: string, size: number, mods: string[], at = priceMoment(productById[pid])): CartLine | undefined {
   const key = lineKey(pid, size, mods)
   return lines.find((x) => x.key.split('@')[0] === key && samePrice(x, at))
 }
@@ -232,7 +250,7 @@ const freeKey = (lines: CartLine[], base: string, at: number) => {
  * Merge into the matching line (it keeps its own `at`) or append; a line stops at MAX_QTY, the cart at MAX_LINES lines.
  * A second line of the same drink at another price gets the key `<lineKey>@<at>`, so keys stay unique.
  */
-export function addLine(lines: CartLine[], pid: string, size: number, mods: string[], qty = 1, at = serverNow()): CartLine[] {
+export function addLine(lines: CartLine[], pid: string, size: number, mods: string[], qty = 1, at = priceMoment(productById[pid])): CartLine[] {
   const hit = mergeTarget(lines, pid, size, mods, at)
   if (hit) return lines.map((x) => (x === hit ? { ...x, qty: Math.min(MAX_QTY, x.qty + qty) } : x))
   if (lines.length >= MAX_LINES) return lines
@@ -244,9 +262,10 @@ export function addLine(lines: CartLine[], pid: string, size: number, mods: stri
  * «+» / «−» on a cart line. «−» takes a cup off (the line goes at 0). «+» adds a cup at the line's own price only
  * while that price still holds; otherwise the cup goes to a separate line at today's price (via addLine).
  */
-export function stepLine(lines: CartLine[], key: string, d: number, at = serverNow()): CartLine[] {
+export function stepLine(lines: CartLine[], key: string, d: number, when?: number): CartLine[] {
   const l = lines.find((x) => x.key === key)
   if (!l) return lines
+  const at = when ?? priceMoment(productById[l.pid])
   if (d > 0 && !samePrice(l, at)) return addLine(lines, l.pid, l.size, l.mods, d, at)
   return lines.flatMap((x) => (x !== l ? [x] : x.qty + d > 0 ? [{ ...x, qty: Math.min(MAX_QTY, x.qty + d) }] : []))
 }
@@ -265,9 +284,10 @@ function orderable(pid: string, size: number, mods: string[]) {
  * line keeps its own price. null: it cannot be saved (no such line; the drink, size or an option cannot be ordered now;
  * the joined line would pass MAX_QTY). The cart never gains a line.
  */
-export function editLine(lines: CartLine[], key: string, size: number, mods: string[], at = serverNow()): CartLine[] | null {
+export function editLine(lines: CartLine[], key: string, size: number, mods: string[], when?: number): CartLine[] | null {
   const l = lines.find((x) => x.key === key)
   if (!l || !orderable(l.pid, size, mods)) return null
+  const at = when ?? priceMoment(productById[l.pid])
   if (lineKey(l.pid, l.size, l.mods) === lineKey(l.pid, size, mods)) return lines
   const rest = lines.filter((x) => x !== l)
   const hit = mergeTarget(rest, l.pid, size, mods, at)
@@ -277,7 +297,7 @@ export function editLine(lines: CartLine[], key: string, size: number, mods: str
 }
 
 /** How many more cups addLine takes for this drink: 0 means nothing would be added. */
-export function room(lines: CartLine[], pid: string, size: number, mods: string[], at = serverNow()) {
+export function room(lines: CartLine[], pid: string, size: number, mods: string[], at = priceMoment(productById[pid])) {
   const hit = mergeTarget(lines, pid, size, mods, at)
   return hit ? MAX_QTY - hit.qty : lines.length >= MAX_LINES ? 0 : MAX_QTY
 }
@@ -299,6 +319,19 @@ export const lineOff = (l: CartLine) => {
   const p = productById[l.pid]
   // !p, !m: a line from storage («Последние заказы») may name what this page load never saw
   return !p || !!p.off || !liveSize(l) || l.mods.some((id) => { const m = modById[id]; return !m || m.off || !p.mods?.includes(m.group) })
+}
+
+/**
+ * A discount that began while the guest was choosing (19:58, and it is 20:01 now) is theirs too: a line without it, or with
+ * a smaller one, is priced anew. A line only ever gets cheaper here. The same array when nothing changes.
+ */
+export function cheapen(lines: CartLine[]): CartLine[] {
+  const out = lines.map((l) => {
+    if (lineOff(l)) return l
+    const at = priceMoment(productById[l.pid]), next = { ...l, at, ...snap(l.pid, l.size, at) }
+    return next.pct! > linePct(l) && unitPrice(next) < unitPrice(l) ? next : l
+  })
+  return out.every((l, i) => l === lines[i]) ? lines : out
 }
 
 const fits = (l: CartLine) => !!productById[l.pid]?.sizes && !!lineSize(l) && l.mods.every((id) => modById[id])

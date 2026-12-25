@@ -2,7 +2,7 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lte / lt / order / range / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql; 20261209000300_quality.sql drops only
+// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql, 20261226000200_shop_discount.sql; 20261209000300_quality.sql drops only
 // RPCs the fake never had); and storage.from('menu-photos' or 'splash') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
@@ -13,7 +13,7 @@ import type { Db } from '../admin/ui'
 import { healthcheckUrlOk } from '../adminMath'
 import { build } from '../build'
 import { serverNow, type L } from '../data'
-import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
+import { acceptanceTime, bizDay, discounted, pctOf, ruleFromRow, ruleToRow, type DiscountRow, type Rule } from '../discount'
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
 import { EVERY_MAX, type OwnFilm, type Splash } from '../splash'
@@ -142,7 +142,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const clock = o.clock ?? serverNow
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
-  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }]))
+  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }, { key: 'shop_discount', value: null }]))
   const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
@@ -249,6 +249,20 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     devices: () => (o.live ? st.devices.map((d) => (d.app_version === PREVIEW ? { ...d, last_seen: new Date(clock() - 90_000).toISOString(), app_version: build() } : d)) : st.devices),
   }
 
+  // public.discount_rule: the clean rule, or invalid_input
+  const cleanRuleOf = (v: unknown): Rule => {
+    if (!isObj(v)) return bad('rule')
+    const r = v as Row, days = r.days
+    if (typeof r.on !== 'boolean') return bad('on')
+    if (!int(r.pct, 1, 90)) return bad('pct')
+    if (r.mode !== 'always' && r.mode !== 'schedule') return bad('mode')
+    if (!Array.isArray(days) || !days.every((d) => int(d, 0, 6)) || new Set(days).size !== days.length) return bad('days')
+    if (r.mode === 'schedule' && !days.length) return bad('days')
+    if (!int(r.from, 0, 1439) || !int(r.to, 0, 1439)) return bad('time')
+    const from = r.from as number, to = r.to as number
+    if (r.mode === 'schedule' && (from === to || (from > to && to > 300))) return bad('time')
+    return { on: r.on, pct: r.pct as number, mode: r.mode, days: [...days].sort((x, y) => x - y), from, to }
+  }
   const ruleOf = (d: DiscountRow | undefined) => (d ? { on: d.enabled, pct: d.pct, mode: d.mode, days: d.days, from: d.from_min, to: d.to_min } : null)
   const bad = (what: string): never => { throw new Refused(err('22023', `invalid_input: ${what}`)) }
   const setting = (key: string) => st.menu.settings.find((s) => s.key === key)!
@@ -359,27 +373,21 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       const ids = a.p_product_ids
       if (!Array.isArray(ids) || ids.length < 1 || ids.length > 100 || new Set(ids).size !== ids.length
           || !ids.every((id) => productOf(id))) bad('product_ids')
-      const r = a.p_rule as Row | null | undefined
-      let next: Omit<DiscountRow, 'product_id'> | null = null
-      if (r != null) {
-        if (typeof r !== 'object' || Array.isArray(r)) bad('rule')
-        if (typeof r.on !== 'boolean') bad('on')
-        if (!int(r.pct, 1, 90)) bad('pct')
-        if (r.mode !== 'always' && r.mode !== 'schedule') bad('mode')
-        const days = r.days
-        if (!Array.isArray(days) || !days.every((d) => int(d, 0, 6)) || new Set(days).size !== days.length) bad('days')
-        if (r.mode === 'schedule' && !(days as number[]).length) bad('days')
-        if (!int(r.from, 0, 1439) || !int(r.to, 0, 1439)) bad('time')
-        const f = r.from as number, t = r.to as number
-        if (r.mode === 'schedule' && (f === t || (f > t && t > 300))) bad('time')
-        next = { enabled: r.on as boolean, pct: r.pct as number, mode: r.mode as string, days: [...(days as number[])].sort((x, y) => x - y), from_min: f, to_min: t }
-      }
+      const next = a.p_rule == null ? null : cleanRuleOf(a.p_rule)
       for (const id of ids as string[]) {
         const before = ruleOf(st.discounts.find((d) => d.product_id === id))
         st.discounts = st.discounts.filter((d) => d.product_id !== id)
-        if (next) st.discounts.push({ product_id: id, ...next })
-        log('discount', `product:${id}`, before, next && ruleOf({ product_id: id, ...next }))
+        if (next) st.discounts.push({ product_id: id, ...ruleToRow(next) })
+        log('discount', `product:${id}`, before, next)
       }
+    },
+    // ---- 20261226000200_shop_discount.sql ----
+    set_shop_discount({ p_rule }) {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_shop_discount'))
+      const next = p_rule == null ? null : cleanRuleOf(p_rule), row = setting('shop_discount'), before = row.value
+      if (JSON.stringify(before) === JSON.stringify(next)) return
+      row.value = next
+      log('discount', 'shop', before, next)
     },
 
     // ---- 20261209000000_menu_editor.sql ----
@@ -581,8 +589,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
           const t = Date.parse(String(l.priced_at))
           const when = Math.min(Math.max(Number.isFinite(t) ? t : now, now - 86_400_000), now + 300_000)
           const d = st.discounts.find((y) => y.product_id === p.id)
-          const rule = d && ruleFromRow(d)
-          pct = rule && isActive(rule, when) ? rule.pct : 0
+          pct = Math.max(pctOf(d && ruleFromRow(d), when), pctOf(setting('shop_discount')?.value as Rule | null, when))
         }
         const modsPrice = mods.reduce((sum, m) => sum + m.price, 0)
         const unit = discounted(s.price, pct) + modsPrice
@@ -778,7 +785,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     storage: { from: storage },
     rows: (): MenuRows => clone({
       ...st.menu,
-      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own'].includes(s.key)),
+      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount'].includes(s.key)),
       discounts: o.oldDb ? null : st.discounts,
     }),
   }

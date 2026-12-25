@@ -1,5 +1,5 @@
 // A drink's own screen, under its stage: size, milk, syrup and extras, all open at once. Nothing hides behind a button.
-import { GROUPS, MODS, UI, fill, modById, sizePrice, tenge, toggleMod, type Lang, type Product } from '../data'
+import { GROUPS, MODS, UI, fill, modById, pctNow, sizePrice, tenge, toggleMod, type Lang, type Product } from '../data'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { reduced } from '../fx/loop'
 import { useLook } from './looks'
@@ -7,8 +7,9 @@ import { groupsOf, makeRoom, rowsOf } from './makeRoom'
 import { modColor } from './palette'
 import { TX } from './texts'
 
-export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods, onAdd }: {
+export function Options({ p, lang, size, mods, price, full, left, edit, onSize, onMods, onAdd }: {
   p: Product; lang: Lang; size: number; mods: string[]; price: number
+  full: number // the price without the discount
   left: number // how many more of these the order takes
   edit: boolean // changing a drink that is already in the order
   onSize: (i: number) => void
@@ -47,7 +48,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
         {p.sizes.length > 1 ? (
           <div className="nx-sizes" style={{ '--n': p.sizes.length, '--at': size } as CSSProperties}>
             <i />
-            {p.sizes.map((s, i) => <button key={i} type="button" aria-pressed={i === size} onClick={() => onSize(i)}>{s.ml ? `${s.ml} ${UI.ml[lang]}` : i + 1}{glass && <small>{tenge(sizePrice(p, i))}</small>}</button>)}
+            {p.sizes.map((s, i) => <button key={i} type="button" aria-pressed={i === size} onClick={() => onSize(i)}>{s.ml ? `${s.ml} ${UI.ml[lang]}` : i + 1}{glass && <small>{tenge(sizePrice(p, i))}{pctNow(p) > 0 && <s>{tenge(s.price)}</s>}</small>}</button>)}
           </div>
         ) : p.sizes[0].ml ? <p className="nx-one">{p.sizes[0].ml} {UI.ml[lang]}</p> : null}
         {groups.map((g) => (
@@ -71,7 +72,7 @@ export function Options({ p, lang, size, mods, price, left, edit, onSize, onMods
         ))}
       </div></div>
       <button type="button" className="nx-btn nx-add" disabled={left <= 0} onClick={onAdd}>
-        {left <= 0 ? UI[p.off ? 'soldOut' : 'noMore'][lang] : <><span>{(edit ? UI.save : TX.add)[lang]}</span><b key={price}>{tenge(price)}</b></>}
+        {left <= 0 ? UI[p.off ? 'soldOut' : 'noMore'][lang] : <><span>{(edit ? UI.save : TX.add)[lang]}</span><b key={price}>{full > price && <s>{tenge(full)}</s>}{tenge(price)}</b></>}
       </button>
     </>
   )

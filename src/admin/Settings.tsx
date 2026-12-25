@@ -1,9 +1,9 @@
 // «Настройки»: the day (the barista's own cards: close now, close later, open again), the weekly opening hours, closed dates, the shop's iPad, the
 // barista's PIN, the way out of the admin; behind a fold what is set up once: the Telegram group and the outside watchdog (healthchecks.io).
 // Every change goes through the admin's run(), so it re-reads, logs and offers «Отменить» like the rest.
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
-import { DAYS, almaty, bizDay, fmtEnd, fmtTime, parseTime } from '../discount'
+import { DAYS, almaty, bizDay } from '../discount'
 import { ALWAYS_OPEN, keptClosed, validateHours, type DayMode, type Hours, type Override } from '../hours'
 import { addClosed, closedDateText, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
 import { build, published } from '../build'
@@ -12,6 +12,7 @@ import { DayCards } from '../next/DayCards'
 import { hashPin } from '../pin'
 import { deviceNow } from './device'
 import { readDevice, useReading } from './sales'
+import { OpenFrom, OpenTill } from './Times'
 import type { AskFn, Db, RunFn } from './ui'
 
 /** What the header's strip and this page do to the day, one implementation in Admin.tsx. set: an override, with «Отменить» for the one in force before. */
@@ -76,33 +77,6 @@ function Today({ hours, override, oldPause, busy, actions }: { hours: Hours | nu
     return ok
   }} />
 }
-
-const STEP = 15   // a day opens and closes on a quarter of an hour
-const MIDNIGHT = 1440, DAWN = 300   // the day turns at 05:00: a closing up to then is counted on, past midnight
-/** The times to choose from, in minutes, and the saved one when it lies between them. */
-const times = (first: number, last: number, saved: number) => {
-  const all = Array.from({ length: Math.floor((last - first) / STEP) + 1 }, (_, i) => first + i * STEP)
-  return all.includes(saved) ? all : [...all, saved].sort((a, b) => a - b)
-}
-const Time = ({ min }: { min: number }) => <option value={fmtTime(min % MIDNIGHT)}>{min < MIDNIGHT ? fmtTime(min) : fmtEnd(min)}</option>
-
-/** A day's opening and closing as lists: a time field says midnight as «00:00» or, on an iPad in English, «12:00 AM». */
-function OpenFrom({ value, ...o }: { value: string } & TimeProps) {
-  return <TimeList value={value} {...o}>{times(DAWN, MIDNIGHT - STEP, parseTime(value) ?? DAWN).map((m) => <Time key={m} min={m} />)}</TimeList>
-}
-function OpenTill({ value, from, ...o }: { value: string; from: string } & TimeProps) {
-  const at = parseTime(value) ?? 0, all = times((parseTime(from) ?? DAWN) + STEP, MIDNIGHT + DAWN, at <= DAWN ? at + MIDNIGHT : at)
-  return (
-    <TimeList value={value} {...o}>
-      {all.filter((m) => m <= MIDNIGHT).map((m) => <Time key={m} min={m} />)}
-      <optgroup label="После полуночи">{all.filter((m) => m > MIDNIGHT).map((m) => <Time key={m} min={m} />)}</optgroup>
-    </TimeList>
-  )
-}
-type TimeProps = { label: string; bad: boolean; says: string; onPick: (hm: string) => void }
-const TimeList = ({ value, label, bad, says, onPick, children }: TimeProps & { value: string; children: ReactNode }) => (
-  <select value={value} aria-label={label} aria-invalid={bad || undefined} aria-describedby={says} onChange={(e) => onPick(e.target.value)}>{children}</select>
-)
 
 function HoursForm({ hours, broken, busy, run }: { hours: Hours | null; broken: boolean; busy: boolean; run: RunFn }) {
   const [start] = useState(() => hoursDraft(hours))

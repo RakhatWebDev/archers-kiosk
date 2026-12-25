@@ -34,7 +34,7 @@ const noted = (page: Page, kind: string) => page.evaluate(async (kind) => {
 /** Only the barista's hold accepts the order, a second and a half of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
-  await expect(hold.locator('b')).toHaveText('1,5 с')
+  await expect(hold).toHaveText('Бариста: удерживайте')     // no seconds: the green shows how long
   await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
   await expect(page.getByText('Эту кнопку нажимает бариста')).toBeVisible()
   await hold.hover()
@@ -60,11 +60,11 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   const said = await btn(page, 'Бариста: удерживайте').evaluate(async (e) => {                   // let go too early
     const key = (type: string) => e.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true })), seen = new Set<string>()
     key('keydown')
-    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.querySelector('b')!.textContent!) }
+    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.textContent!) }
     key('keyup')
     return [...seen]
   })
-  expect(said).toEqual(['1,5 с', '1,0 с'])                                                      // it counts down, by halves
+  expect(said).toEqual(['Бариста: держите ещё'])
   await page.waitForTimeout(800)
   await expect(page.locator('.nx-show.ok')).toHaveCount(0)
   await accepted(page)
@@ -647,4 +647,61 @@ test('the barista walked away: their screen closes by itself', async ({ page }) 
   await page.clock.runFor(17_000)
   await expect(page.locator('.nx-crew')).toHaveCount(0)
   await expect(btn(page, 'Заказать')).toBeVisible()
+})
+
+/** The shop's clock goes on to this moment in Almaty, and the kiosk looks at it. */
+const clock = (page: Page, hm: string) => page.evaluate((hm) => {
+  localStorage.setItem('ak.dev.v1', JSON.stringify({ off: [], now: new Date(`2026-12-22T${hm}:00+05:00`).toISOString() }))
+  dispatchEvent(new Event('online'))
+}, hm)
+const EVENING = { on: true, pct: 20, mode: 'schedule', days: [0, 1, 2, 3, 4, 5, 6], from: 1200, to: 1320 }
+const cappuccino = (page: Page) => page.locator('.nx-tile[data-id=cappuccino]')
+
+test('the evening discount begins while the guest is choosing: their cups get cheaper, and the barista reads both prices', async ({ page }) => {
+  test.slow()
+  await clock(page, '19:58')
+  await page.reload()
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await change(page, 'set_shop_discount', { p_rule: EVENING })
+  await btn(page, 'Заказать').click()
+  await expect(cappuccino(page).locator('.nx-tprice')).toHaveText('1 290 ₸')
+  await expect(page.locator('.nx-sale')).toHaveCount(0)
+  await cappuccino(page).locator('.nx-plus').click()
+  await expect(page.locator('.nx-tray')).toContainText('1 290 ₸')
+  await clock(page, '20:01')
+  await expect(page.locator('.nx-tray')).toContainText('1 030 ₸')
+  await page.locator('.nx-tray').click()
+  await expect(page.locator('.nx-sum')).toHaveText('1 030 ₸1 290 ₸')
+  await expect(btn(page, /^Заказать/)).toContainText('Вы экономите 260 ₸')
+  await page.getByRole('button', { name: 'С собой', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-list')).toContainText('1 290 → 1 030 ₸ · скидка 20%')   // what the barista types into the till
+  await expect(page.locator('.nx-pay b')).toHaveText('1 290 ₸1 030 ₸')
+  await accepted(page)
+  await expect.poll(async () => (await orders(page)).map((o) => o.total)).toContain(1030)
+  expect(await noted(page, 'price_changed')).toEqual([])                                 // the database counts the same
+})
+
+test('the discount ends while the guest is choosing: the prices they came to hold for them, not for the next guest', async ({ page }) => {
+  test.slow()
+  await clock(page, '21:58')
+  await page.reload()
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await change(page, 'set_shop_discount', { p_rule: EVENING })
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nx-sale')).toHaveText('Сейчас на все напитки −20%')
+  await clock(page, '22:03')
+  await cappuccino(page).locator('.nx-pick').click()
+  await expect(page.locator('.nx-add')).toHaveText('В заказ1 290 ₸1 030 ₸')
+  await page.locator('.nx-add').click()
+  await page.locator('.nx-tray').click()
+  await page.getByRole('button', { name: 'Здесь', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await accepted(page)
+  await expect.poll(async () => (await orders(page)).map((o) => o.total)).toContain(1030)
+  expect(await noted(page, 'price_changed')).toEqual([])
+  await btn(page, 'Понятно').click()
+  await btn(page, 'Заказать').click()
+  await expect(cappuccino(page).locator('.nx-tprice')).toHaveText('1 290 ₸')
+  await expect(page.locator('.nx-sale')).toHaveCount(0)
 })

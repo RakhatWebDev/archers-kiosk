@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, everyDrink, everyMod, eventText, healthcheckUrlOk, hoursDraft, lostOrders, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
+import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, everyDrink, everyMod, eventText, healthcheckUrlOk, hoursDraft, lostOrders, modChecks, modInput, neverOpenIn, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -198,6 +198,15 @@ it('revertPlan: a discount goes back to its rule before, or to none', () => {
   expect(revertPlan(ev('discount', 'product:raf', raf, evening), { ...evening, days: [6, 5, 4, 3, 2, 1, 0] })).toMatchObject({ needsConfirm: false })
   expect(revertPlan(ev('discount', 'product:raf', raf, null), raf)).toBeNull()
   expect(revertPlan(ev('weird', null, 1, 2), 2)).toBeNull()
+})
+
+it('journal: the discount on all drinks is read, said and put back', () => {
+  const till = { ...evening, to: 300 }, e = ev('discount', 'shop', null, till), r = seedRows()
+  const rows = { ...r, settings: [...r.settings, { key: 'shop_discount', value: till }] }
+  expect(eventText(e, menu)).toBe('Скидка на все напитки: без скидки → −20% · каждый день с 20:00 до закрытия')
+  expect(currentOf(e, menu, false, rows)).toEqual(till)
+  expect(revertPlan(e, till)).toEqual({ fn: 'set_shop_discount', args: { p_rule: null }, needsConfirm: false })
+  expect(revertPlan(ev('discount', 'shop', evening, till), till)).toMatchObject({ args: { p_rule: evening } })
 })
 
 it('currentOf reads the value now from the admin menu', () => {
@@ -500,4 +509,13 @@ it('healthcheckUrlOk: a healthchecks.io ping URL only (set_healthcheck_url in 20
   for (const bad of ['', 'http://hc-ping.com/abc', 'https://hc-ping.com/', 'https://hc-ping.com.evil.io/abc', 'https://evil.io/hc-ping.com/abc',
     'https://hc-ping.com/abc?x=1', 'https://hc-ping.com/a/b/c', 'https://hc-ping.com/a b', 'https://healthchecks.io/abc',
     ' https://hc-ping.com/abc', `https://hc-ping.com/${'a'.repeat(181)}`]) expect(healthcheckUrlOk(bad), bad).toBe(false)
+})
+
+it('neverOpenIn: a discount no guest will see, its window and the opening hours never meet', () => {
+  const now = Date.parse('2026-12-07T12:00:00+05:00'), from = (from: number, to: number): Rule => ({ ...evening, on: false, from, to })
+  const day = (mode: 'open' | 'closed') => ({ mode, from: 540, to: 1200 }), till20: Hours = { days: Array.from({ length: 7 }, () => day('open')) }
+  expect(neverOpenIn(from(1200, 300), till20, now)).toBe(true)
+  expect(neverOpenIn(from(1140, 300), till20, now)).toBe(false)
+  expect(neverOpenIn({ ...evening, from: 600, days: [6] }, { days: till20.days.map((d, i) => (i === 6 ? day('closed') : d)) }, now)).toBe(true)
+  expect(neverOpenIn(evening, null, now)).toBe(false)   // no hours set: always open
 })

@@ -132,6 +132,10 @@ describe('Окно через полночь 22:00–02:00', () => {
   check('22:00–05:00 — можно (до начала рабочего дня)', () => D.validateRule(rule({ from: 1320, to: 300 })).ok, true)
   check('22:00–05:01 — ошибка (позже 05:00)', () => D.validateRule(rule({ from: 1320, to: 301 })).ok, false)
   check('10:00–06:00 — ошибка (опечатка вместо 16:00)', () => D.validateRule(rule({ from: 600, to: 360 })).ok, false)
+  check('20:00 «до закрытия»: слова, статус, без «через полночь»', () => {
+    const till = rule({ to: D.TILL_CLOSING })
+    return [D.describeWhen(till), D.ruleStatus(till, MON(21, 0)).sub, D.runsPastMidnight(till), D.isActive(till, SAT(4, 59)), D.isActive(till, SAT(5, 0))]
+  }, ['каждый день с 20:00 до закрытия', 'до закрытия', false, true, false])
   check('статус сб 00:30', () => D.ruleStatus(fri, SAT(0, 30)).sub, 'до 02:00')
   check('статус пн 12:00 → «Пт с 22:00»', () => D.ruleStatus(fri, MON(12, 0)).text, 'Пт с 22:00')
   const sun = rule({ days: [6], from: 1320, to: 120 })

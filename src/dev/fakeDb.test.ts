@@ -6,6 +6,7 @@ import { addDays } from '../admin/period'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
 import { rowsToMenu, type MenuRows } from '../menuRows'
 import { fetchMenuRows } from '../sync'
+import { discounted } from '../discount'
 import { createFakeDb, DEV_PIN, type FakeDb } from './fakeDb'
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
@@ -38,7 +39,7 @@ const product = (id: string) => db.rows().products.find((p) => p.id === id)!
 
 it('fetchMenuRows reads the fake: new columns, the kiosk\'s settings, the hours', async () => {
   const rows = await fetchMenuRows(db)
-  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'splash', 'splash_own'])
+  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'shop_discount', 'splash', 'splash_own'])
   expect(rows.products[0]).toMatchObject({ archived: false, photo: null, ticket_name: 'Эспрессо' })
   expect(rowsToMenu(rows, T0).hours?.days[6].mode).toBe('closed')
 })
@@ -560,4 +561,20 @@ it('past fills the days before today, the same at every start, and leaves today 
   expect((await again.from('orders').select('*').order('id').range(0, 999)).data).toEqual(all)
   expect((await d.from('orders').select('*').order('id').range(10, 19)).data).toEqual(all.slice(10, 20))
   expect((await d.from('orders').select('*').gte('biz_day', addDays(day, -1)).lte('biz_day', addDays(day, -1))).data).toEqual(expect.arrayContaining(all.filter((o) => o.biz_day === addDays(day, -1))))
+})
+
+it('set_shop_discount: checked as a drink\'s own, journaled, on every drink of the menu; place_order prices by it', async () => {
+  const rule = { on: true, pct: 20, mode: 'always', days: [], from: 1200, to: 300 }
+  await ok('set_shop_discount', { p_rule: rule })
+  expect(rowsToMenu(db.rows(), T0).menu.products.every((p) => p.shop?.pct === 20)).toBe(true)
+  const americano = product('americano'), s = americano.product_sizes[0]
+  const order = await ok('place_order', {
+    p_id: crypto.randomUUID(), p_name: '', p_here: true, p_comment: '', p_expected_total: discounted(s.price, 20),
+    p_lines: [{ product_id: 'americano', size_id: s.id, modifier_ids: [], qty: 1, priced_at: new Date(T0).toISOString() }],
+  })
+  expect(order).toMatchObject({ status: 'ok', total: discounted(s.price, 20) })
+  expect(order).not.toHaveProperty('mismatch')
+  expect((await db.rpc('set_shop_discount', { p_rule: { ...rule, pct: 91 } })).error?.message).toBe('invalid_input: pct')
+  await ok('set_shop_discount', { p_rule: null })
+  expect(rowsToMenu(db.rows(), T0).shop).toBeNull()
 })

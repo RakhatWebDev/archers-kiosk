@@ -135,10 +135,10 @@ declare
                      where p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute'));
 begin
   perform pg_temp.eq(v_anon, '{}'::text[], 'anon executes');
-  -- hours_valid, hours_span, hours_day_span, iso_time, override_kind: pure helpers of hours_open / next_opening, which run as the caller
+  -- hours_valid, hours_span, hours_day_span, iso_time, override_kind: pure helpers of hours_open / next_opening, which run as the caller; rule_pct of discount_pct
   perform pg_temp.eq(v_auth, array['app_role', 'biz_day', 'cancel_order', 'cancelled_orders', 'discount_pct', 'discounted', 'healthcheck_url', 'heartbeat', 'hours_day_span', 'hours_open', 'hours_span',
-    'hours_valid', 'iso_time', 'log_kiosk_event', 'move_product', 'next_opening', 'override_kind', 'place_order', 'save_modifier', 'save_product', 'server_now', 'set_archived', 'set_available',
-    'set_discount', 'set_group_max', 'set_healthcheck_url', 'set_hours', 'set_override', 'set_paused', 'set_price', 'set_splash', 'set_staff_pin',
+    'hours_valid', 'iso_time', 'log_kiosk_event', 'move_product', 'next_opening', 'override_kind', 'place_order', 'rule_pct', 'save_modifier', 'save_product', 'server_now', 'set_archived', 'set_available',
+    'set_discount', 'set_group_max', 'set_healthcheck_url', 'set_hours', 'set_override', 'set_paused', 'set_price', 'set_shop_discount', 'set_splash', 'set_staff_pin',
     'set_telegram_chat', 'staff_cancel_order', 'staff_pin_local', 'staff_set_available', 'staff_set_override', 'tg_test'], 'authenticated executes');
 end;
 $$;
