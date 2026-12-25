@@ -278,80 +278,103 @@ test('a card or an add-on closed from the keyboard gives the focus back to what 
 })
 
 const saveHours = (page: Page) => page.locator('form', { has: page.locator('.a-hours') }).getByRole('button', { name: 'Сохранить' }).click()
-const yes = async (page: Page, name: RegExp) => {
+const closeNow = async (page: Page) => {
+  await page.getByRole('button', { name: 'Закрыть сейчас', exact: true }).click()
   await page.waitForTimeout(400)                           // the question takes no double tap for a yes
-  await page.getByRole('dialog').getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Да, закрыть', exact: true }).click()
 }
 
 test('open round the clock, the kiosk is not said to close by itself; closed by hand, it waits for the owner', async ({ page }) => {
-  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
-  const monday = page.getByRole('group', { name: 'Понедельник' })
+  const status = page.locator('.a-pill-wide'), day = page.getByRole('region', { name: 'Часы работы' }), button = (name: string) => page.getByRole('button', { name, exact: true })
+  const monday = page.getByRole('group', { name: 'Понедельник' }), later = page.getByRole('heading', { name: 'Закрыть позже' })
   await section(page, 'Настройки')
-  await expect(page.getByText('киоск закроется сам')).toBeVisible()
-  await monday.getByRole('button', { name: 'Круглые сутки' }).click()
+  await expect(day).toContainText('закроется сам')
+  await expect(later).toBeVisible()
+  await monday.getByRole('button', { name: '24 часа' }).click()
   await button('Все дни как понедельник').click()
   await saveHours(page)
   await expect(status).toHaveText('Открыто круглосуточно')
-  await expect(page.getByText('киоск закроется сам')).toHaveCount(0)
-  await expect(button('Работать дольше')).toHaveCount(0)   // there is nothing longer
-  await button('Закрыть сейчас').click()
-  await yes(page, /Закрыть/)
-  await expect(button('Открыть киоск')).toBeVisible()
-  await expect(button('Работать дольше')).toHaveCount(0)
-  // the hours are set only now, and by them it is closed at noon: nothing here opens it, so nothing is called so
+  await expect(day).toContainText('Сам он не закрывается')
+  await expect(later).toHaveCount(0)                       // there is nothing later
+  await closeNow(page)
+  await expect(button('Открыть снова')).toBeVisible()
+  // the hours are set only now, and by them it is closed at noon: the hand still holds it, so the way back to them is offered
   await monday.getByRole('button', { name: 'По часам' }).click()
-  await page.getByLabel('Понедельник: с').fill('13:00')
+  await expect(page.getByLabel('Понедельник: до').locator('option:checked')).toHaveText('24:00')   // not a field's «00:00», nor its «12:00 AM»
+  await page.getByLabel('Понедельник: с').selectOption('13:00')
   await button('Все дни как понедельник').click()
   await saveHours(page)
   await expect(status).toHaveText('Закрыто до отмены')
-  await expect(button('Открыть киоск')).toHaveCount(0)
+  await expect(button('Открыть снова')).toHaveCount(0)
   await button('Вернуться к графику').click()
   await expect(status).toHaveText('Закрыто. Откроемся сегодня в 13:00')
+  await expect(button('Вернуться к графику')).toHaveCount(0)
 })
 
-test('«Работать дольше» takes only a time past the closing by the schedule, and the card says how long it really is', async ({ page }) => {
-  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
-  const until = page.getByLabel('Сегодня работаем до'), save = page.locator('.a-time-row').getByRole('button', { name: 'Сохранить' })
+test('the closing is moved by half hours past the usual one, taken back at one press, and that is undone too', async ({ page }) => {
+  const status = page.locator('.a-pill-wide'), button = (name: string) => page.getByRole('button', { name, exact: true })
+  const at = page.getByRole('group', { name: 'Во сколько закрыть' }), hour = at.locator('output'), toast = page.locator('.a-toast')
   await section(page, 'Настройки')
-  await button('Работать дольше').click()
-  await expect(until).toHaveValue('01:00')                 // an hour past the closing
-  await until.fill('23:00')
-  await save.click()
-  await expect(page.getByText('По графику работаем до 24:00, укажите время позже')).toBeVisible()
+  await expect(hour).toHaveText('01:00')                   // an hour past the closing
+  await at.getByRole('button', { name: 'На полчаса раньше' }).click()
+  await expect(at.getByRole('button', { name: 'На полчаса раньше' })).toBeDisabled()
+  await button('Закрыть в 00:30').click()
+  await expect(status).toHaveText('Работаем дольше: до 00:30')
+  await expect(toast).toContainText('Киоск закроется в 00:30')
+  await button('Как обычно, в 24:00').click()
   await expect(status).toHaveText('Открыто до 24:00')
-  await until.fill('01:00')
-  await save.click()
-  await expect(status).toHaveText('Работаем дольше: до 01:00')
-  await expect(page.locator('.a-toast')).toContainText('Работаем дольше: до 01:00')
-  // nine in the morning for nine in the evening, and yes to the question: at nine the schedule keeps it open till midnight
-  await button('Работать дольше').click()
-  await until.fill('09:00')
-  await save.click()
-  await yes(page, /^Работать до/)
-  await expect(status).toHaveText('Работаем дольше: до ср 24:00')
-  await button('Закрыться по графику').click()
-  await expect(status).toHaveText('Открыто до 24:00')
+  await toast.getByRole('button', { name: 'Отменить' }).click()
+  await expect(status).toHaveText('Работаем дольше: до 00:30')
+  await button('Как обычно, в 24:00').click()
   // all day today, a day off tomorrow: what it offers is past the closing too
-  await page.getByRole('group', { name: 'Вторник' }).getByRole('button', { name: 'Круглые сутки' }).click()
+  await page.getByRole('group', { name: 'Вторник' }).getByRole('button', { name: '24 часа' }).click()
   await page.getByRole('group', { name: 'Среда' }).getByRole('button', { name: 'Выходной' }).click()
   await saveHours(page)
   await expect(status).toHaveText('Открыто до 05:00')
-  await button('Работать дольше').click()
-  await expect(until).toHaveValue('05:30')
+  await expect(hour).toHaveText('05:30')
 })
 
 test('before its hours the kiosk opens at one press and then goes by the schedule', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('ak.dev.v1', JSON.stringify({ off: [], now: '2026-12-22T02:10:00.000Z' }))) // 07:10
   await page.reload()
-  const status = page.locator('.a-set-status'), button = (name: string) => page.getByRole('button', { name, exact: true })
+  const status = page.locator('.a-pill-wide'), button = (name: string) => page.getByRole('button', { name, exact: true })
   await section(page, 'Настройки')
   await expect(status).toHaveText('Закрыто. Откроемся сегодня в 08:00')
-  await expect(button('Работать дольше')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Во сколько закрыть' })).toHaveCount(0)
   await button('Открыть сейчас').click()
   await expect(status).toHaveText('Открыто до 24:00')
-  await expect(page.locator('.a-toast')).toContainText('Открыто до 24:00')
-  await button('Закрыться по графику').click()
+  await closeNow(page)
   await expect(status).toHaveText('Закрыто. Откроемся сегодня в 08:00')
+})
+
+test('the old «Пауза» is lifted where the day stands', async ({ page }) => {
+  await page.evaluate(async (fakeDb) => { await (await import(fakeDb)).devDb().rpc('set_paused', { p_paused: true }) }, '/src/dev/fakeDb.ts')
+  await page.getByRole('button', { name: 'Меню', exact: true }).click()
+  await page.getByRole('switch', { name: 'Капучино: в наличии' }).click()   // any change reads everything again
+  await section(page, 'Настройки')
+  const day = page.getByRole('region', { name: 'Часы работы' })
+  await expect(day).toContainText('Киоск на паузе')
+  await expect(page.getByRole('button', { name: 'Закрыть сейчас', exact: true })).toHaveCount(0)
+  await day.getByRole('button', { name: 'Снять паузу' }).click()
+  await expect(day).toContainText('Сейчас открыто')
+})
+
+test('«Настройки» say how the shop\'s iPad does: heard of, its build, the orders it still keeps', async ({ page }) => {
+  await section(page, 'Настройки')
+  const ipad = page.getByRole('region', { name: 'iPad в кофейне' })
+  await expect(ipad).toContainText('На связи')
+  await expect(ipad).toContainText('Все заказы отправлены')
+  await expect(ipad).toContainText('Стоит последняя версия')
+  await page.evaluate(async (fakeDb) => {
+    const db = (await import(fakeDb)).devDb(), from = db.from
+    const row = { id: 'kiosk-1', last_seen: '2026-12-22T05:20:00.000Z', pending: 2, app_version: 'index-old.js' }   // 10:20
+    db.from = (t: string) => (t === 'devices' ? { select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [row], error: null }) }) }) } : from.call(db, t))
+  }, '/src/dev/fakeDb.ts')
+  await section(page, 'Меню')
+  await section(page, 'Настройки')
+  await expect(ipad).toContainText('Не на связи с 10:20')
+  await expect(ipad).toContainText('Не отправлено заказов: 2')
+  await expect(ipad).toContainText('Версия старая')
 })
 
 test.describe('a small phone', () => {

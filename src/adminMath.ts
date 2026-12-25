@@ -43,7 +43,7 @@ export function modInput(r: MenuRows['modifiers'][number]) {
 
 // ---- «Настройки»: opening hours ----
 
-/** One form row: times as the time inputs hold them («08:00»; a closing at midnight is «00:00»). */
+/** One form row: times as the lists of the form hold them («08:00»; a closing at midnight is «00:00»). */
 export type HoursDraft = { mode: DayMode; from: string; to: string }[]
 const DEFAULT_DAY = { from: 480, to: 1440 }   // what «По часам» starts from on a day that has no usable times yet
 const openPair = (from: number, to: number) => validateHours({ days: Array.from({ length: 7 }, () => ({ mode: 'open', from, to })) }).ok
@@ -53,7 +53,7 @@ export function hoursDraft(h: Hours | null): HoursDraft {
   return Array.from({ length: 7 }, (_, i) => {
     const d: Day = h?.days[i] ?? { mode: '24h', ...DEFAULT_DAY }
     const t = d.mode === 'open' || openPair(d.from, d.to) ? d : { ...d, ...DEFAULT_DAY }
-    // a time input has no 24:00; «00:00» as a closing time reads back as midnight
+    // «00:00» as a closing time reads back as midnight, «24:00»
     return { mode: d.mode, from: fmtTime(t.from % 1440), to: fmtTime(t.to % 1440) }
   })
 }
@@ -90,7 +90,7 @@ export function closedDateText(ymd: string): string {
 
 /** «24:00» for midnight, as the owner writes a closing time; with the weekday when it is not today's (the day that ends
  *  then: a closing at Monday 00:00 is «вс 24:00»). */
-export function closeTime(end: number, now: number) {
+function closeTime(end: number, now: number) {
   const hm = endHm(end)
   return bizDay(end - 1) === bizDay(now) ? hm : `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}`
 }
@@ -117,10 +117,6 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
   if (t === 'Мы закрыты') return { open: false, text: 'Закрыто: по графику все дни выходные', manual: held }
   return { open: false, text: `Закрыто${held ? ' вручную' : ''}. ${t.slice('Мы закрыты. '.length)}`, manual: held }
 }
-
-/** The button that takes the hand back (openStatus's manual), by what the kiosk does then. */
-export const backLabel = (h: Hours | null, manual: 'closed' | 'open_until', now: number): string =>
-  manual === 'open_until' ? 'Закрыться по графику' : isOpen(h, null, now) ? 'Открыть киоск' : 'Вернуться к графику'
 
 // ---- report ----
 

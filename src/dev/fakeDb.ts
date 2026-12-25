@@ -11,6 +11,7 @@
 import { addDays } from '../admin/period'
 import type { Db } from '../admin/ui'
 import { healthcheckUrlOk } from '../adminMath'
+import { build } from '../build'
 import { serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { keptClosed, validateHours } from '../hours'
@@ -68,7 +69,7 @@ class Query implements PromiseLike<Result> {
 export const DEV_PIN = '4321'
 const DEV_PIN_LOCAL = { salt: 'LxVsw6aJzZx9/c141wajgQ==', iterations: 210000, hash: 'fbL+Do9oMf/AJmr6w9fEgFc0uohj5UwhPUcZfI4HP9U=' }
 
-const PREVIEW = 'index-preview.js' // the build of an iPad there is not: nobody speaks for it, so it is always just heard of
+const PREVIEW = 'preview' // an iPad there is not: nobody speaks for it, so it was always heard of just now, with the build of this very page
 
 export type FakeOptions = {
   /** An old database: no product_discounts table, no set_discount (the client must hide discounts), no place_order
@@ -238,7 +239,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     orders: () => st.orders,
     kiosk_events: () => st.kioskEvents,
     admin_events: () => st.adminEvents,
-    devices: () => (o.live ? st.devices.map((d) => (d.app_version === PREVIEW ? { ...d, last_seen: new Date(clock() - 90_000).toISOString() } : d)) : st.devices),
+    devices: () => (o.live ? st.devices.map((d) => (d.app_version === PREVIEW ? { ...d, last_seen: new Date(clock() - 90_000).toISOString(), app_version: build() } : d)) : st.devices),
   }
 
   const ruleOf = (d: DiscountRow | undefined) => (d ? { on: d.enabled, pct: d.pct, mode: d.mode, days: d.days, from: d.from_min, to: d.to_min } : null)

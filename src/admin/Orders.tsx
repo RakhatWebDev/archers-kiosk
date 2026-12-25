@@ -74,11 +74,11 @@ function Ipad({ d, at }: { d: ReturnType<typeof deviceNow>; at: number }) {
   if (d?.state === 'lost') {
     return (
       <div className="a-shut" role="note">
-        <p><b>{d.text}.</b> Новые заказы сюда не приходят. Проверьте, включён ли iPad и есть ли на нём интернет. {unsent}</p>
+        <p><b>iPad {d.text}.</b> Новые заказы сюда не приходят. Проверьте, включён ли iPad и есть ли на нём интернет. {unsent}</p>
       </div>
     )
   }
-  return <p className="cr-hint">{d && `${d.text}. `}Обновлено в {hm(at)}. {unsent}</p>
+  return <p className="cr-hint">{d && `iPad ${d.text}. `}Обновлено в {hm(at)}. {unsent}</p>
 }
 
 function LostRow({ o, menu }: { o: Lost; menu: Names }) {

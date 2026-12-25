@@ -4,8 +4,8 @@ import { serverNow } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu } from './menuRows'
 import type { Rule } from './discount'
-import { backLabel, errText, openStatus, type Call } from './adminMath'
-import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
+import { errText, openStatus, type Call } from './adminMath'
+import { isOpen, overrideActive } from './hours'
 import type { Splash as SplashSetting } from './splash'
 import DiscountPanel from './admin/DiscountPanel'
 import DrinkPanel from './admin/DrinkPanel'
@@ -112,25 +112,9 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const status = data && openStatus(data.hours, data.override, data.oldPause, now)
   const inForce = () => (data?.override && overrideActive(data.override, serverNow()) ? data.override : null)   // what «Отменить» puts back
   const actions: HoursActions = {
-    async closeNow() {
-      if (!data) return
-      const t = serverNow()
-      const o = closeNowOverride(data.hours, t)
-      const until = closeNowUntil(data.hours, t)
-      if (!(await ask({
-        title: 'Закрыть киоск сейчас?',
-        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${until
-          ? `Новые заказы не принимаются до ${until}, потом киоск откроется сам по графику.`
-          : `${closeNowForeverWhy(data.hours, t)}, поэтому он откроется, только когда вы нажмёте «Открыть киоск».`}`,
-        yes: 'Закрыть',
-      }))) return
+    set(o, done) {
       const was = inForce()
-      await run([{ fn: 'set_override', args: { p_override: o } }], 'Киоск закрыт', [{ fn: 'set_override', args: { p_override: was } }])
-    },
-    async cancel() {
-      const was = inForce()
-      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Киоск снова работает по графику',
-        [{ fn: 'set_override', args: { p_override: was } }])
+      return run([{ fn: 'set_override', args: { p_override: o } }], done, [{ fn: 'set_override', args: { p_override: was } }])
     },
     async liftPause() {
       await run([{ fn: 'set_paused', args: { p_paused: false } }], 'Пауза снята', [{ fn: 'set_paused', args: { p_paused: true } }])
@@ -138,6 +122,9 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   }
 
   const m = data?.menu
+  const back = status?.manual === 'pause' ? { text: 'Снять паузу', go: actions.liftPause }   // what lifts the closing, by what the kiosk does then
+    : isOpen(data?.hours ?? null, null, now) ? { text: 'Открыть снова', go: () => actions.set(null, 'Киоск открыт') }
+      : { text: 'Вернуться к графику', go: () => actions.set(null, 'Киоск снова работает по графику') }
   return (
     <div className="adm crew look-steklo">
       <header className="ord-head a-top">
@@ -159,9 +146,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {(status?.manual === 'pause' || status?.manual === 'closed') && tab !== 'settings' && (
           <div className="a-shut" role="note">
             <p>{status.text}</p>
-            <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void (status.manual === 'pause' ? actions.liftPause() : actions.cancel())}>
-              {status.manual === 'pause' ? 'Снять паузу' : backLabel(data!.hours, status.manual, now)}
-            </button>
+            <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void back.go()}>{back.text}</button>
           </div>
         )}
         {loadError && (

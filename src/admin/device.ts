@@ -12,10 +12,11 @@ function since(t: number, now: number) {
   return day === bizDay(now) ? `с ${a.hm}` : day === bizDay(now - 86_400_000) ? `со вчера, ${a.hm}` : `с ${dayMonth(a.day, a.m)}`
 }
 
-/** open: the kiosk takes orders now, so it has to be there. unsent: orders the iPad still keeps to itself. Null: no iPad ever spoke. */
+/** text goes on after «iPad»: «на связи». open: the kiosk takes orders now, so it has to be there. unsent: orders the iPad still keeps to itself.
+ *  Null: no iPad ever spoke. */
 export function deviceNow(d: DeviceRow | undefined, open: boolean, now: number): { state: 'on' | 'lost' | 'asleep'; text: string; unsent: number } | null {
   if (!d) return null
   const seen = Date.parse(d.last_seen), unsent = d.pending ?? 0
-  if (now - seen <= SILENT_MS) return { state: 'on', text: 'iPad на связи', unsent }
-  return open ? { state: 'lost', text: `iPad не на связи ${since(seen, now)}`, unsent } : { state: 'asleep', text: `iPad выключен или не в сети ${since(seen, now)}`, unsent }
+  if (now - seen <= SILENT_MS) return { state: 'on', text: 'на связи', unsent }
+  return open ? { state: 'lost', text: `не на связи ${since(seen, now)}`, unsent } : { state: 'asleep', text: `выключен или не в сети ${since(seen, now)}`, unsent }
 }

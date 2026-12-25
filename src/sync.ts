@@ -1,5 +1,6 @@
 // The kiosk's only Supabase glue: re-reads the menu into a localStorage cache and flushes the outbox one job at a time.
 // Every decision lives in the tested pure modules (menuRows.ts, outbox.ts).
+import { build } from './build'
 import { supabase } from './lib/supabase'
 import { serverNow, setClockOffset, setMenu, type CartLine } from './data'
 import type { Hours, Override } from './hours'
@@ -175,10 +176,6 @@ const refresh = singleFlight(async () => {
   // a new object re-renders the kiosk with the new menu
   setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash })
 })
-
-// The bundle's file name (index-<hash>.js): which build the kiosk runs, for the devices row. 'dev' on the dev server.
-const build = () =>
-  (document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? '').split('/').pop()?.slice(0, 40) || 'dev'
 
 // The last reportError() of this page load (ISO, server clock), for the devices row.
 let lastError: string | null = null
