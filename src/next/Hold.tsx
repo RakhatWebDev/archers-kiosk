@@ -1,10 +1,10 @@
-// The barista takes the order by keeping a finger on this button for ten seconds: no guest does that by chance, and an order
+// The barista takes the order by keeping a finger on this button for three seconds: no guest does that by chance, and an order
 // taken by chance is one the barista has not seen. The green runs across the button and the seconds count down, so the
 // barista sees that the kiosk is with them. A finger lifted too early runs it back; put down again, it goes on from there.
 import { useEffect, useRef, useState, type KeyboardEvent as KE, type PointerEvent as PE } from 'react'
 
-export const HOLD_MS = 10_000
-const BACK = 12 // it runs back this many times faster than it came
+export const HOLD_MS = 3_000
+const BACK = 5 // it runs back this many times faster than it came
 const TAP_MS = 700 // a touch this short is a guest's tap
 
 export function Hold({ onDone, onTap }: { onDone: () => void; onTap: () => void }) {
@@ -56,7 +56,7 @@ export function Hold({ onDone, onTap }: { onDone: () => void; onTap: () => void 
     <button type="button" className={`nx-btn nx-main nx-hold ${holding ? 'is' : ''}`}
       onPointerDown={(e: PE<HTMLElement>) => {
         if (e.button > 0) return
-        e.currentTarget.setPointerCapture(e.pointerId) // ten seconds are long: a finger that slides a little still holds
+        e.currentTarget.setPointerCapture(e.pointerId) // a finger that slides a little still holds
         press(e.pointerId)
       }}
       onPointerUp={(e) => lift(e.pointerId)} onPointerCancel={(e) => lift(e.pointerId)}
