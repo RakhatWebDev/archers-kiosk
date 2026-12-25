@@ -25,6 +25,11 @@ export function dayOf(all: readonly Entry[]): Day {
   return d
 }
 
+/** What to make, in one line: «2 × Латте 300 мл + Карамель, Эспрессо 30 мл · «без сахара»». */
+export const contents = ({ lines, note }: Pick<Entry, 'lines' | 'note'>) => lines.map((l) =>
+  `${l.qty > 1 ? `${l.qty}\u00a0×\u00a0` : ''}${l.name}${l.ml ? ` ${l.ml}\u00a0мл` : ''}${l.mods.map((m) => ` + ${m}`).join('')}`).join(', ')
+  + (note ? ` · «${note}»` : '')
+
 const WAIT_MS = 30 * 60_000
 
 /** Orders nobody accepted whose guest may still be standing there; an older one is only a line of the day. One the guest

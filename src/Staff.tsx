@@ -25,6 +25,8 @@ const TABS: [Tab, string][] = [['orders', 'Последние заказы'], ['
 /** What the new kiosk (src/next/Crew.tsx) puts in its own way; the logic of the screen stays here. */
 export type StaffSkin = {
   title: string; tabs: [Tab, string][]; hint: string
+  /** Said while a write is on its way: with no network its answer takes ten seconds. */
+  saving?: string
   Orders: (p: OrdersProps) => ReactNode; Stop: (p: StopProps) => ReactNode; Hours: (p: HoursProps) => ReactNode
 }
 const PLAIN: StaffSkin = { title: '', tabs: TABS, hint: 'Для бариста и старшего смены', Orders, Stop: StopList, Hours: HoursTab }
@@ -166,11 +168,18 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected, skin
   const [tab, setTab] = useState<Tab>('orders')
   const [msg, setMsg] = useState<{ text: string; ok: boolean; n: number } | null>(null)
   const [busy, setBusy] = useState<string | null>(null) // what is being saved: one write at a time
+  const [sending, setSending] = useState(false)         // any write on its way, a cancelled order too
+  async function send(...write: Parameters<typeof staffCall>) {
+    setSending(true)
+    const r = await staffCall(...write)
+    setSending(false)
+    return r
+  }
   /** One staff write: busy while it runs, then its outcome on the message line. True when it was saved. */
   async function save(what: string, fn: 'staff_set_available' | 'staff_set_override', args: Record<string, unknown>, done: string) {
     if (busy) return false
     setBusy(what)
-    const r = await staffCall(fn, { p_pin: pin, ...args })
+    const r = await send(fn, { p_pin: pin, ...args })
     setBusy(null)
     if (r === 'pin') {
       onRejected()
@@ -184,7 +193,7 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected, skin
   async function cancel(o: Entry, yes: boolean, reason?: CancelReason): Promise<string | null> {
     // place_order has not answered yet: the server has nothing to cancel, and the outbox would still send it
     if (yes && queued(o.id)) return 'Заказ ещё не ушёл на сервер — отменить можно, когда у киоска будет сеть'
-    const r = await staffCall('staff_cancel_order', { p_pin: pin, p_id: o.id, p_cancel: yes, p_reason: reason ?? null })
+    const r = await send('staff_cancel_order', { p_pin: pin, p_id: o.id, p_cancel: yes, p_reason: reason ?? null })
     if (r === 'pin') {
       onRejected()
       return null
@@ -206,7 +215,8 @@ function StaffTabs({ pin, status, signedOut, onClose, onAccept, onRejected, skin
         <button className="btn-outline" onClick={onClose}>Выйти</button>
       </header>
       {signedOut && <SignedOutNotice className="stf-msg is-alert" />}
-      {msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
+      {sending && skin.saving ? <p role="status" className="stf-msg fade-in is-saving">{skin.saving}</p>
+        : msg && <p key={msg.n} role={msg.ok ? 'status' : 'alert'} className={`stf-msg fade-in${msg.ok ? '' : ' is-alert'}`}>{msg.text}</p>}
       {tab === 'orders' && <skin.Orders onClose={onClose} onAccept={onAccept} onCancel={cancel} />}
       {tab === 'stop' && <skin.Stop busy={busy} save={save} />}
       {tab === 'hours' && <skin.Hours status={status} busy={busy} save={save} />}

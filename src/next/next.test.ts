@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
 import type { Status } from '../orders'
-import { dayOf, waiting } from './day'
+import { contents, dayOf, waiting } from './day'
 import { fit } from './fit'
 import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
@@ -69,4 +69,11 @@ test('the day of the barista: accepted orders are counted, and the ones nobody t
   expect(d.mods.get('m-oat')).toBe(3)
   expect(waiting(all, 6).map((o) => o.id)).toEqual(['f', 'e'])
   expect(waiting(all, 40 * 60_000)).toEqual([]) // nobody waits that long
+})
+
+test('a line of the barista’s list says all there is to make: the add-ons and the guest’s wish too', () => {
+  const line = (qty: number, name: string, ml: number | null, mods: string[]) => ({ qty, name, ml, mods, disc: null })
+  const say = (note: string, ...lines: ReturnType<typeof line>[]) => contents({ lines, note }).replace(/\u00a0/g, ' ')
+  expect(say('', line(1, 'Капучино', 350, ['Овсяное молоко', 'Ваниль']), line(2, 'Эспрессо', 30, []))).toBe('Капучино 350 мл + Овсяное молоко + Ваниль, 2 × Эспрессо 30 мл')
+  expect(say('без сахара', line(1, 'Чай', null, []))).toBe('Чай · «без сахара»')
 })

@@ -13,7 +13,7 @@ import { Chip, OrderDetail, type OrdersProps } from '../StaffOrders'
 import type { KioskStatus } from '../sync'
 import { useStop } from '../useStop'
 import { Cut } from './Cut'
-import { dayOf, waiting } from './day'
+import { contents, dayOf, waiting } from './day'
 import { useLook } from './looks'
 import { dye } from './palette'
 import { ShiftTab } from './Shift'
@@ -49,7 +49,7 @@ const Row = ({ o, onOpen }: { o: Entry; onOpen: () => void }) => {
         <span className="cr-thumbs">{drinks.slice(0, THUMBS).map((p) => <Thumb key={p.id} p={p} />)}</span>
         <span className="cr-who">
           <b>{[w.no, w.name].filter(Boolean).join(' · ')}</b>
-          <span>{o.lines.map((l) => `${l.qty > 1 ? `${l.qty}\u00a0×\u00a0` : ''}${l.name}${l.ml ? ` ${l.ml}\u00a0мл` : ''}`).join(', ')}</span>
+          <span>{contents(o)}</span>
         </span>
         <span className="cr-end"><b>{tenge(o.total)}</b><span>{almaty(o.at).hm} · {o.here ? 'здесь' : 'с собой'}</span></span>
         <Chip s={o.status} />
@@ -70,6 +70,8 @@ function DayOrders(on: OrdersProps) {
           <div><dt>Напитки</dt><dd>{day.cups}</dd></div>
           <div><dt>Сумма</dt><dd>{tenge(day.total)}</dd></div>
         </dl>
+        {/* the kiosk may not read orders back, so it never hears of a cancellation made in the admin */}
+        {day.orders > 0 && <p className="cr-hint">Принято на этом iPad. Если заказ отменил владелец, здесь он ещё считается.</p>}
         {wait.length > 0 && (
           <section className="cr-wait" aria-label="Не приняты">
             <h2>Не приняты: {wait.length}</h2>
@@ -134,7 +136,8 @@ const Goods: StaffSkin['Stop'] = ({ busy, save }) => {
 }
 
 const SKIN: StaffSkin = {
-  title: 'Бариста', tabs: [['orders', 'Заказы'], ['stop', 'Позиции'], ['hours', 'Режим работы']], hint: 'Экран бариста', Orders: DayOrders, Stop: Goods, Hours: ShiftTab,
+  title: 'Бариста', tabs: [['orders', 'Заказы'], ['stop', 'Позиции'], ['hours', 'Режим работы']], hint: 'Экран бариста',
+  saving: 'Сохраняю…', Orders: DayOrders, Stop: Goods, Hours: ShiftTab,
 }
 const DEMO: StaffSkin = __FAKE__ ? { ...SKIN, hint: 'Это превью, PIN 4321' } : SKIN // DEV_PIN of src/dev/fakeDb.ts
 

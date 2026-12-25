@@ -5,12 +5,15 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { serverNow } from '../data'
 import { DAYS, almaty } from '../discount'
 import { tooFresh } from '../gesture'
-import { closeNow, closeNowWarn, closedText, dayWord, endHm, longerOvernight, type Override } from '../hours'
+import { closeNow, closeNowUntil, closeNowWarn, closedText, dayWord, endHm, longerOvernight, type Override } from '../hours'
 import type { HoursProps } from '../Staff'
 import { shiftOf, weekOf, type Later, type Shift, type WeekDay } from './shift'
 
 const TICK_MS = 15_000 // the line of the day moves, and a closing that has come shows, without a touch
 const HALF = 30 * 60_000
+const RISE = 'M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M9.500 6.500L12 4l2.500 2.500M4.500 11l1.500 1M19.500 11l-1.500 1'
+const CUP = 'M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.500h1.500a2.700 2.700 0 0 1 0 5.500H16M8 3v3M12 3v3'
+const MOON = 'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z'
 const DOW = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье']
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -53,6 +56,7 @@ export function ShiftTab({ status, busy, save }: HoursProps) {
   }
 
   const usual = s.usual === null ? '' : endHm(s.usual)
+  const always = s.next === null && s.end === null && (s.open || s.back) // round the clock: what a kiosk has until its hours are set
   return (
     <div className="ord-list cr-list">
       <section className={`sh-card sh-day ${s.open ? 'is-open' : ''}`} aria-label="Часы работы">
@@ -63,12 +67,14 @@ export function ShiftTab({ status, busy, save }: HoursProps) {
         {s.day && s.end !== null ? <Line day={s.day} end={s.end} now={now} longer={s.longer} /> : <p className="sh-big">{headline(s, now)}</p>}
         <p>{note(s, now, closedText(hours, now, 'ru', override))}</p>
         <ul className="sh-week" aria-label="Часы на неделю">{week.map((d) => <Tile key={d.dow} d={d} />)}</ul>
-        <p className="sh-small">Часы на неделю меняет владелец в админке.</p>
+        <p className="sh-small">{always ? 'Если часы другие, их ставит владелец в админке.' : 'Часы на неделю меняет владелец в админке.'}</p>
       </section>
 
       {s.open ? (
         <div className="sh-two">
-          <CloseNow warn={closeNowWarn(hours, now)} busy={busy} onClose={() => set('close', closeNow(hours, serverNow()), 'Киоск закрыт')} />
+          <CloseNow title={s.end === null ? 'Закрыть киоск' : 'Закрыть раньше'} busy={busy}
+            warn={closeNowUntil(hours, now) === null ? 'Киоск будет закрыт, пока вы сами его не откроете. Закрыть?' : closeNowWarn(hours, now)}
+            onClose={() => set('close', closeNow(hours, serverNow()), 'Киоск закрыт')} />
           {s.later && s.end !== null && (
             <section className="sh-card">
               <h2>Закрыть позже</h2>
@@ -82,20 +88,21 @@ export function ShiftTab({ status, busy, save }: HoursProps) {
       ) : (
         <section className="sh-card">
           <h2>{s.back ? 'Открыть снова' : s.early !== null ? 'Открыть раньше' : 'Открыть сейчас'}</h2>
-          {!s.later && <p>Гости сразу смогут заказывать. Закроется киоск сам, по графику.</p>}
+          {!s.later && <p>Гости сразу смогут заказывать.{s.back && s.usual === null ? '' : ' Закроется киоск сам, по графику.'}</p>}
           {s.back && <Act id="open" look="is-green" busy={busy} onClick={() => void set('open', null, 'Киоск открыт')}>Открыть снова</Act>}
           {s.early !== null && <Act id="open" look="is-green" busy={busy} onClick={() => void set('open', until(s.early!), 'Киоск открыт')}>Открыть сейчас</Act>}
           {s.later && <Until label="Открыть до" look="is-green" later={s.later} now={now} busy={busy} set={set}>Если вы ещё работаете. Выберите, до какого времени принимать заказы.</Until>}
         </section>
       )}
 
-      {(s.next !== null || s.end !== null) && (
+      {(always || s.next !== null || s.end !== null) && (
         <section className="sh-card">
           <h2>Как работает киоск</h2>
           <ol className="sh-how">
-            <Part name="Утром" icon="M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M9.500 6.500L12 4l2.500 2.500M4.500 11l1.500 1M19.500 11l-1.500 1">Открывается сам, по графику. Включать его не нужно.</Part>
-            <Part name="Днём" icon="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.500h1.500a2.700 2.700 0 0 1 0 5.500H16M8 3v3M12 3v3">Гость покажет заказ. Удерживайте кнопку до слов «Заказ принят».</Part>
-            <Part name="Вечером" icon="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z">Закрывается сам. Гость видит «Мы закрыты» и не может заказать.</Part>
+            {!always && <Part name="Утром" icon={RISE}>Открывается сам, по графику. Включать его не нужно.</Part>}
+            <Part name={always ? 'Гость заказал' : 'Днём'} icon={CUP}>Гость покажет заказ. Удерживайте кнопку до слов «Заказ принят».</Part>
+            <Part name={always ? 'Вы уходите' : 'Вечером'} icon={MOON}>{always ? 'Сам киоск не закрывается. Нажмите «Закрыть сейчас».' : 'Закрывается сам. Гость видит «Мы закрыты» и не может заказать.'}</Part>
+            {always && <Part name="Вы вернулись" icon={RISE}>Сам киоск не откроется. Нажмите «Открыть снова».</Part>}
           </ol>
         </section>
       )}
@@ -107,7 +114,7 @@ export function ShiftTab({ status, busy, save }: HoursProps) {
 function headline(s: Shift, now: number) {
   if (s.open) return s.end === null ? 'Открыт круглосуточно' : `Открыт до ${endHm(s.end)}${s.end - now > 48 * HALF ? ` ${dayWord(now, s.end - 1, 'ru')}` : ''}`
   if (s.next !== null) return `Откроется сам ${when(now, s.next)}`
-  return s.byHand ? 'Сам он не откроется' : 'По графику все дни выходные'
+  return s.byHand ? 'Закрыт, пока вы не откроете' : 'По графику все дни выходные'
 }
 
 /** One or two sentences under it: what happens next by itself, or what the guest sees meanwhile. */
@@ -160,11 +167,11 @@ function useSure() {
 }
 
 /** The question takes the place of the text, and «Не закрывать» the room above the button: nothing moves. */
-function CloseNow({ warn, busy, onClose }: { warn: string; busy: string | null; onClose: () => void }) {
+function CloseNow({ title, warn, busy, onClose }: { title: string; warn: string; busy: string | null; onClose: () => void }) {
   const { sure, tap, drop } = useSure()
   return (
     <section className="sh-card">
-      <h2>Закрыть раньше</h2>
+      <h2>{title}</h2>
       {sure ? <p className="sh-ask" role="alert">{warn}</p> : <p>Если уходите или не можете готовить. На экране будет «Мы закрыты». Начатый заказ гость закончит.</p>}
       {sure && <Act id="" busy={busy} onClick={drop}>Не закрывать</Act>}
       <Act id="close" look="is-red" busy={busy} onClick={() => { if (tap()) onClose() }}>{sure ? 'Да, закрыть' : 'Закрыть сейчас'}</Act>

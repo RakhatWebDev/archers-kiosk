@@ -330,6 +330,28 @@ test('the barista sees today’s hours, closes later, and puts the usual closing
   await expect(day).toContainText(/08:00.*24:00/)
 })
 
+test('a kiosk with no hours set yet: the barista closes it, and it waits for them; a slow save says so', async ({ page }) => {
+  await expect(btn(page, 'Заказать')).toBeVisible()        // the kiosk is up, and its database with it
+  await page.evaluate(async () => {
+    const db = (window as unknown as { akDevDb: () => { rpc: (...a: unknown[]) => PromiseLike<unknown> } }).akDevDb(), rpc = db.rpc
+    await rpc.call(db, 'set_hours', { p_hours: { days: Array(7).fill({ mode: '24h', from: 0, to: 0 }) } })
+    db.rpc = (...a) => new Promise((ok) => setTimeout(ok, 1500)).then(() => rpc.apply(db, a))
+    dispatchEvent(new Event('online'))                     // read the menu again
+  })
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Режим работы', exact: true }).click()
+  await expect(page.getByText('Открыт круглосуточно')).toBeVisible()
+  await page.getByRole('button', { name: 'Закрыть сейчас', exact: true }).click()
+  await expect(page.getByRole('alert')).toHaveText('Киоск будет закрыт, пока вы сами его не откроете. Закрыть?')
+  await page.waitForTimeout(400)
+  await page.getByRole('button', { name: 'Да, закрыть', exact: true }).click()
+  await expect(page.locator('.stf-msg')).toHaveText('Сохраняю…')
+  await expect(page.locator('.stf-msg')).toHaveText('Киоск закрыт')
+  await expect(page.getByText('Закрыт, пока вы не откроете')).toBeVisible()
+  await page.getByRole('button', { name: 'Открыть снова', exact: true }).click()
+  await expect(page.locator('.sh-now')).toHaveText('Сейчас открыто')
+})
+
 test('the barista walked away: their screen closes by itself', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })     // no drawing loop: the fake clock would run its every frame
   await page.clock.install()
