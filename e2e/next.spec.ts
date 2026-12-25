@@ -25,6 +25,12 @@ const change = (page: Page, fn: string, args: Record<string, unknown>) => page.e
   dispatchEvent(new Event('online'))
 }, [fn, args] as const)
 
+/** What the owner's report has of this kind, the newest last. */
+const noted = (page: Page, kind: string) => page.evaluate(async (kind) => {
+  const db = (window as unknown as { akDevDb: () => { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => PromiseLike<{ data: { detail: Record<string, unknown> }[] }> } } } }).akDevDb()
+  return (await db.from('kiosk_events').select('detail').eq('kind', kind)).data.map((e) => e.detail)
+}, kind)
+
 /** Only the barista's hold accepts the order, a second and a half of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
@@ -65,6 +71,7 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
+  await expect.poll(async () => (await noted(page, 'accepted')).at(-1)?.shown_s).toBeGreaterThanOrEqual(3)   // how long the barista was waited for
   await btn(page, 'Понятно').click()
   await expect(page.locator('.nx.is-splash')).toBeVisible()
   await btn(page, 'Заказать').click()
@@ -328,10 +335,21 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await page.clock.install()
   await page.reload()
   await btn(page, 'Заказать').click()
+  const before = await noted(page, 'left')
   await page.clock.fastForward(63_000)
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.clock.runFor(17_000)
   await expect(btn(page, 'Заказать')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(await noted(page, 'left')).toEqual(before)        // nothing was chosen
+  await btn(page, 'Заказать').click()
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'В заказ: Капучино', exact: true }).click()
+  await expect(page.locator('.nx-tray')).toContainText(/2.580/)
+  await page.clock.fastForward(63_000)
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.clock.runFor(17_000)
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+  await expect.poll(() => noted(page, 'left')).toEqual([...before, { cups: 2, total: 2580 }])   // the owner's report has them
 })
 
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {

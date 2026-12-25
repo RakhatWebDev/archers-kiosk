@@ -205,6 +205,13 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     // its fifth refusal, then stored after all: not counted
     { id: 4, at: iso(35), kiosk_user: null, kind: 'send_failed', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: '42501 forbidden' } },
   ]
+  if (o.live && !o.oldDb) {
+    // how long each ticket waited for the barista, and every other day a guest who chose two cups and walked away
+    const took = [14, 32, 21, 45, 18, 27, 24, 36, 12, 52, 30, 78, 23, 19, 110]
+    const note = (at: unknown, kind: string, order_id: unknown, detail: Row) => kioskEvents.push({ id: kioskEvents.length + 1, at, kiosk_user: null, kind, order_id, detail })
+    orders.forEach((r, i) => note(r.accepted_at, 'accepted', r.id, { shown_s: took[i % took.length] }))
+    for (let ago = 0; ago <= (o.past ?? 0); ago += 2) note(iso(ago * 1440 + 35), 'left', null, { cups: 2, total: 2580 })
+  }
 
   // Everything a call may change: copied before each call and put back when it is refused.
   let st = {

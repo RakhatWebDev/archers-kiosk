@@ -215,6 +215,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }
   function reset(why: ExitWhy = 'timeout') {
     leaveTicket(why)
+    // drinks chosen and nobody at the kiosk any more: the owner's report counts such guests
+    if (why === 'timeout' && sums.count && !shown) logEvent('left', null, { cups: sums.count, total: sums.total })
     go('splash')
     if (look.id === 'steklo') setPid((cur) => (turns(look).some((q) => q.id === cur) ? cur : turns(look)[0]?.id ?? cur))
     setLang('ru')
@@ -227,6 +229,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     setEntry(null)
     setFailed(false)
     setIdle(null)
+    touched.current = Date.now() // the clock below may tick once more before it stops: it does not ask again, over the splash
     setCrew(false)
     orderNo.current = null
     chosen.current = {}
@@ -403,7 +406,9 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     // the sum the guest has read on the ticket, whatever the menu's prices are by now
     const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no, total: entry.total }, deps)
     setFailed(!r.ok)
-    if (r.ok) go('done')
+    if (!r.ok) return
+    logEvent('accepted', entry.id, { shown_s: Math.max(0, Math.round((serverNow() - entry.at) / 1000)) }) // how long the guest waited, for the owner's report
+    go('done')
   }
 
   // The second tap of a double tap lands on the next screen, on whatever lies under the finger there: it is not meant.

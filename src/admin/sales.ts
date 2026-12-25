@@ -6,6 +6,7 @@ import type { DeviceRow } from './device'
 import { allRows, earlier, soldAt, type Period, type Sold } from './period'
 import type { DbOrder } from './ticket'
 import type { Db } from './ui'
+import { leftOf, waits, type Noted } from './wait'
 
 /** unsaved: whether the server refused an order could be read at all. at: when all this was read. */
 export type Sales = { p: Period; rows: DbOrder[]; lost: Lost[]; r: Report; unsaved: boolean; at: number }
@@ -38,6 +39,12 @@ export async function readEarlier(db: Db, p: Period, canDiscount?: boolean): Pro
   return await quiet(allRows<Sold>((a, b) => db.from('orders').select(canDiscount ? 'total, status, created_at, accepted_at' : '*').gte('biz_day', was.from).lte('biz_day', was.to).order('id').range(a, b))) ?? []
 }
 export const readErrors = async (db: Db, p: Period) => (await events(db, p, 'client_error', 'id'))?.length ?? 0
+/** How long the guests waited for the barista, and those who chose drinks and walked away. */
+export async function readGuests(db: Db, p: Period) {
+  const [accepted, left] = await Promise.all([events<Noted>(db, p, 'accepted', 'detail'), events<Noted>(db, p, 'left', 'detail')])
+  return { wait: waits(accepted ?? []), left: leftOf(left ?? []) }
+}
+export type Guests = Awaited<ReturnType<typeof readGuests>>
 /** The shop's iPad, or undefined: an old database, or none has spoken yet. */
 export const readDevice = async (db: Db): Promise<DeviceRow | undefined> =>
   (await quiet(db.from('devices').select('*').order('last_seen', { ascending: false }).limit(1)))?.data?.[0] as DeviceRow | undefined

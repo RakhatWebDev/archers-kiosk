@@ -249,6 +249,8 @@ test('the report: a day, a week, and every drink of the menu by what was sold', 
   await expect(orders).toHaveText('6')
   await expect(page.locator('.a-tiles .a-tile').first()).toContainText('14 напитковс собой: 3')
   await expect(page.getByText('Не приняты на экране: 1 на 1 390 ₸')).toBeVisible()
+  await expect(page.locator('.a-tiles .a-tile').filter({ hasText: 'Ждут бариста' })).toContainText('24 сдольше всего 45 с')
+  await expect(page.getByText('Собрали заказ и ушли: 1 на 2 580 ₸')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Добавки' }).getByRole('listitem').first()).toContainText('Кокосовое2 чашки1 380 ₸')
   await page.getByRole('button', { name: '7 дней' }).click()
   await expect(page.getByText('По дням')).toBeVisible()
