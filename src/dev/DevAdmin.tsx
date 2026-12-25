@@ -15,7 +15,7 @@ export default function DevAdmin() {
     <>
       {__DEMO__ && (
         <p style={{ padding: '9px 16px', background: '#1F1514', color: '#fff', textAlign: 'center', font: '500 14px/1.35 var(--font-ui)' }}>
-          Превью, данные вымышленные. <a href="#/dev-kiosk" style={{ fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>Открыть киоск с этими изменениями</a>
+          Превью, данные вымышленные. <a href="#/dev-kiosk" style={{ fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>Открыть киоск</a>
         </p>
       )}
       <Admin key={`${old}-${n}`} db={db} />

@@ -185,7 +185,7 @@ export default function PhotoField({ p, stored, photo, onPhoto, step, onStep, bu
                 <button key={v} type="button" aria-pressed={stand[0] === v} disabled={reading || busy} onClick={() => setStand([v, stand[1], stand[2], stand[3]])}>{t}</button>
               ))}
             </div>
-            <small> Подставка повернётся под снимок</small>
+            <small>Подставка повернётся под снимок</small>
           </div>
         </div>
       )}
