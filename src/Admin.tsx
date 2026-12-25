@@ -13,22 +13,26 @@ import Drinks, { type Data, type Edit, type Panel } from './admin/Drinks'
 import GuestView from './admin/GuestView'
 import Journal from './admin/Journal'
 import Mods from './admin/Mods'
+import Orders from './admin/Orders'
 import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
 import Splash from './admin/Splash'
 import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
 import './admin/admin.css'
 
-const TABS = [['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки'], ['splash', 'Заставка'], ['settings', 'Настройки']] as const
+const TABS = [['orders', 'Заказы'], ['report', 'Отчёт'], ['menu', 'Меню'], ['splash', 'Заставка'], ['settings', 'Настройки']] as const
 type Tab = (typeof TABS)[number][0]
+const NO_MENU = { products: [], mods: [] }
 
-// Report, menu, stop-list, prices, discounts, the splash, opening hours and settings on the server. Its own copy of the menu: the admin never touches the
-// kiosk's live menu. db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
+// The owner's admin, in the look of the barista's window (next/Crew.tsx, crew.css): the day's orders, the report, the menu with its prices, discounts and
+// stop-list, the splash, the opening hours and settings on the server. Its own copy of the menu: the admin never touches the kiosk's live menu.
+// db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
 export default function Admin({ db = supabase }: { db?: Db }) {
   const [data, setData] = useState<Data>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('report')
+  const [tab, setTab] = useState<Tab>('orders')
+  const [part, setPart] = useState<'drinks' | 'mods'>('drinks')   // of «Меню»
   const [now, setNow] = useState(serverNow)
   const [rev, setRev] = useState(0)
   const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
@@ -52,7 +56,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   // the phone's browser bar in the admin's colour, not in the kiosk's wine
   useEffect(() => {
     const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'), was = bar?.content
-    if (bar) bar.content = '#F6F0EA'
+    if (bar) bar.content = '#8A5434'
     return () => { if (bar) bar.content = was! }
   }, [])
 
@@ -135,26 +139,22 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     },
   }
 
-  const m = data?.menu, title = TABS.find(([k]) => k === tab)![1]
+  const m = data?.menu
   return (
-    <div className="adm">
-      <header className="a-top">
-        <div className="a-top-in">
-          <img className="a-logo" src="/brand/logo-round.svg" alt="Archer's Coffee" />
-          <h1 className="a-title">{title}</h1>
-          {/* a phone has it at the bottom, under the thumb */}
-          <nav className="a-tabs" aria-label="Разделы">
-            {TABS.map(([k, t]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}><Icon name={k} />{t}</button>)}
-          </nav>
-          <div className="a-top-tools">
-            {status && (
-              <button type="button" className={`a-pill${status.open ? ' is-open' : ''}`} onClick={() => show('settings')} aria-label={`${status.text}. Режим работы`}>
-                <i aria-hidden="true" /><span className="a-slim-only">{status.open ? 'Открыто' : 'Закрыто'}</span><span className="a-wide-only">{status.text}</span>
-              </button>
-            )}
-            {data && <button type="button" className="a-round" title="Журнал изменений" aria-label="Журнал" onClick={() => setJournal(true)}><Icon name="journal" /></button>}
-          </div>
+    <div className="adm crew look-steklo">
+      <header className="ord-head a-top">
+        <h1>Админка</h1>
+        <div className="a-top-tools">
+          {status && (
+            <button type="button" className={`btn-outline a-pill${status.open ? ' is-open' : ''}`} onClick={() => show('settings')} aria-label={`${status.text}. Режим работы`}>
+              <i aria-hidden="true" /><span className="a-pill-slim">{status.open ? 'Открыто' : 'Закрыто'}</span><span className="a-pill-wide">{status.text}</span>
+            </button>
+          )}
+          {data && <button type="button" className="btn-outline a-round" title="Журнал изменений" aria-label="Журнал" onClick={() => setJournal(true)}><Icon name="journal" /></button>}
         </div>
+        <nav className="stf-tabs" aria-label="Разделы">
+          {TABS.map(([k, t]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}>{t}</button>)}
+        </nav>
       </header>
       <div className="a-page">
         {/* closed by hand: said on every tab, or the owner forgets it; «Настройки» begins with it anyway */}
@@ -176,19 +176,24 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {msg && <p role="alert" className="a-msg">{msg}</p>}
 
         {!data && !loadError && <p className="a-empty a-loading">Загружаем…</p>}
-        {/* after the menu: what the report may ask about discounts depends on the database; a menu that failed does not hide it */}
-        {tab === 'report' ? (data || loadError) && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} /> : m && data && (
-          tab === 'drinks'
-            ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
-                onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
-            : tab === 'mods'
-              ? <Mods data={data} busy={saving > 0} ask={ask} run={run} />
-              : tab === 'splash'
-                ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
-                : <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
-                    busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
+        {/* after the menu: what may be asked about discounts depends on the database; a menu that failed hides neither */}
+        {(data || loadError) && (tab === 'orders' ? <Orders db={db} menu={m ?? NO_MENU} open={status?.open ?? false} canDiscount={data?.canDiscount} />
+          : tab === 'report' && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} />)}
+        {tab === 'menu' && data && (
+          <div className="a-parts" role="group" aria-label="Что в меню">
+            {([['drinks', 'Напитки'], ['mods', 'Добавки']] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={part === k} onClick={() => setPart(k)}>{t}</button>)}
+          </div>
         )}
-        {tab !== 'report' && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
+        {m && data && (tab === 'menu'
+          ? part === 'drinks'
+            ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
+            : <Mods data={data} busy={saving > 0} ask={ask} run={run} />
+          : tab === 'splash'
+            ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
+            : tab === 'settings' && <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
+                busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
+        )}
+        {(tab === 'menu' || tab === 'splash' || tab === 'settings') && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
       </div>
 
       {panel && m && (

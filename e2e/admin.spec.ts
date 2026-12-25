@@ -7,11 +7,84 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/#/dev-admin')
 })
 const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name, exact: true }).click()
+const addons = async (page: Page) => { await section(page, 'Меню'); await page.getByRole('button', { name: 'Добавки', exact: true }).click() }
 const toKiosk = (page: Page) => page.evaluate(() => { history.replaceState(null, '', '/#/dev-kiosk'); dispatchEvent(new HashChangeEvent('hashchange')) })
+
+test('the admin opens on the orders of the day, as the barista sees them, with those nobody took', async ({ page }) => {
+  const sections = page.getByRole('navigation', { name: 'Разделы' }).getByRole('button')
+  await expect(sections).toHaveText(['Заказы', 'Отчёт', 'Меню', 'Заставка', 'Настройки'])
+  await expect(sections.first()).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.cr-sums dd')).toHaveText(['6', '14', '19 590 ₸'])
+  await expect(page.getByText('iPad на связи')).toBeVisible()
+  const lost = page.getByRole('region', { name: 'Не приняты' })
+  await expect(lost.getByRole('heading')).toHaveText('Не приняты: 1 на 1 390 ₸')
+  await expect(lost.locator('.cr-row')).toContainText('№ 8')
+  await expect(lost.locator('.cr-row')).toContainText('Айс латте')
+  const rows = page.getByRole('region', { name: 'Принятые заказы' }).locator('.cr-row')
+  await expect(rows).toHaveCount(7)                        // the cancelled one too, though no number above counts it
+  await expect(rows.first()).toContainText('№ 7 · Ерлан')
+  await expect(rows.first()).toContainText('Американо 350 мл, Латте 350 мл + Карамель, Лимонад Малиновый 450 мл')
+  await expect(rows.first()).toContainText('11:39 · с собой')
+  await page.getByRole('button', { name: 'Вчера', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Вчера' })).toBeVisible()
+  await expect(lost).toHaveCount(0)
+  await expect(rows.first()).toBeVisible()
+})
+
+test('an order opens as the barista\'s ticket; cancelled with a reason it leaves the numbers, put back it counts again', async ({ page }) => {
+  const count = page.locator('.cr-sums dd').first(), row = page.locator('.cr-row', { hasText: '№ 5 · Тимур' }), ticket = page.getByRole('dialog')
+  const button = (name: string) => ticket.getByRole('button', { name, exact: true })
+  await row.click()
+  await expect(ticket.locator('.receipt')).toContainText('2× Капучино 450 мл')
+  await expect(ticket.locator('.receipt')).toContainText('+ Кокосовое молоко')
+  await expect(ticket.locator('.receipt')).toContainText('без сахара')
+  await button('Отменить заказ').click()
+  await button('Не отменять').click()
+  await button('Отменить заказ').click()
+  await button('Закончился напиток').click()
+  await expect(button('Вернуть заказ')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(ticket).toHaveCount(0)
+  await expect(row).toBeFocused()
+  await expect(count).toHaveText('5')
+  await expect(row).toContainText('отменён')
+  await expect(row).toContainText('закончился напиток')
+  await row.click()
+  await button('Вернуть заказ').click()
+  await expect(button('Отменить заказ')).toBeVisible()
+  await button('Закрыть').click()
+  await expect(count).toHaveText('6')
+})
+
+test('an iPad not heard of while the shop is open is said first of all', async ({ page }) => {
+  await page.evaluate(async (fakeDb) => {
+    const db = (await import(fakeDb)).devDb(), from = db.from
+    const row = { id: 'kiosk-1', last_seen: '2026-12-22T05:20:00.000Z', pending: 2 }   // 10:20
+    db.from = (t: string) => (t === 'devices' ? { select: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [row], error: null }) }) }) } : from.call(db, t))
+  }, '/src/dev/fakeDb.ts')
+  await section(page, 'Меню')
+  await section(page, 'Заказы')
+  const note = page.getByRole('note').filter({ hasText: 'iPad не на связи с 10:20' })
+  await expect(note).toContainText('Не отправлено с iPad: 2')
+})
+
+test('the sections stand in the head at every size, whole, and stay in reach down the page', async ({ page }) => {
+  for (const [width, height] of [[320, 640], [390, 664], [820, 1180], [1440, 900]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(() => scrollTo(0, 0))
+    const nav = page.getByRole('navigation', { name: 'Разделы' }), size = `${width} px`
+    await expect(page.locator('.cr-row').first()).toBeVisible()
+    expect((await nav.boundingBox())!.y, size).toBeLessThan(140)
+    expect(await nav.getByRole('button').evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent)), size).toEqual([])
+    await page.evaluate(() => scrollTo(0, 500))
+    await expect.poll(async () => (await nav.boundingBox())!.y, size).toBeLessThan(20)
+    expect((await nav.boundingBox())!.y, size).toBeGreaterThanOrEqual(0)
+  }
+})
 
 test('a photo of a drink loses its background, and the drink stands in the new kiosk', async ({ page }) => {
   test.slow()   // the network that cuts it out takes seconds, more on a slow machine
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   await page.getByRole('button', { name: 'Изменить: Айс латте', exact: true }).click()
   const picture = page.locator('.a-photo-big .nx-cut')
   // a shot like the owner's: the glass in front of a plain wall
@@ -70,7 +143,7 @@ test('the widest cup is whole in every small picture of it', async ({ page }) =>
       return Math.min(b.left - a.left, a.right - b.right) / a.width
     })))
   }
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   expect(await room('.a-row .nx-face')).toBeGreaterThan(0.05)
   await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
   expect(await room('.a-photo-tile .nx-pic')).toBeGreaterThan(0.05)
@@ -84,7 +157,7 @@ test('the widest cup is whole in every small picture of it', async ({ page }) =>
 })
 
 test('a description longer than the kiosk shows says so', async ({ page }) => {
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
   const text = page.getByLabel('Описание'), warned = page.getByText('Гость увидит только начало')
   await text.fill('а'.repeat(140))
@@ -95,15 +168,23 @@ test('a description longer than the kiosk shows says so', async ({ page }) => {
   await expect(warned).toHaveCount(0)
 })
 
-test('the report: a day, a week, and the drinks in the order the owner put them', async ({ page }) => {
+test('the report: a day, a week, and every drink of the menu by what was sold', async ({ page }) => {
+  await section(page, 'Отчёт')
   const orders = page.locator('.a-tiles .a-tile').filter({ hasText: 'Заказов' }).locator('.a-tile-val')
-  await expect(orders).toHaveText('3')
-  await expect(page.locator('.a-orders li')).toHaveCount(3)
+  await expect(orders).toHaveText('6')
+  await expect(page.getByText('Не приняты на экране: 1 на 1 390 ₸')).toBeVisible()
   await page.getByRole('button', { name: '7 дней' }).click()
   await expect(page.getByText('По дням')).toBeVisible()
   await expect.poll(async () => +(await orders.innerText())).toBeGreaterThan(30)
+  const drinks = page.getByRole('region', { name: 'Что берут' }).getByRole('listitem')
+  await expect(drinks).toHaveCount(5)
+  await page.getByRole('button', { name: 'Все напитки' }).click()
+  expect(await drinks.count()).toBeGreaterThan(30)
+  await expect(drinks.last()).toContainText('ни разу')
+})
 
-  await section(page, 'Напитки')
+test('the drinks stand on the kiosk in the order the owner put them', async ({ page }) => {
+  await section(page, 'Меню')
   await page.getByRole('searchbox', { name: 'Найти напиток' }).fill('матча')
   await expect(page.locator('.a-row')).toHaveCount(2)
   await page.getByRole('button', { name: 'Порядок', exact: true }).click()
@@ -115,7 +196,7 @@ test('the report: a day, a week, and the drinks in the order the owner put them'
 })
 
 test('an arrow pressed three times in a row moves a drink three places, though each is saved in its turn', async ({ page }) => {
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   await page.getByRole('button', { name: 'Порядок', exact: true }).click()
   await page.getByRole('button', { name: /^Переставить: Эспрессо/ }).first().focus()
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown')
@@ -127,7 +208,7 @@ test('an arrow pressed three times in a row moves a drink three places, though e
 })
 
 test('a move the server refused takes back those made on top of it, and the next one goes from there', async ({ page }) => {
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   await page.getByRole('button', { name: 'Порядок', exact: true }).click()
   await page.evaluate(async (fakeDb) => {
     const db = (await import(fakeDb)).devDb(), rpc = db.rpc
@@ -146,14 +227,14 @@ test('a move the server refused takes back those made on top of it, and the next
 })
 
 test('a card or an add-on closed from the keyboard gives the focus back to what opened it', async ({ page }) => {
-  await section(page, 'Напитки')
+  await section(page, 'Меню')
   const drink = page.getByRole('button', { name: 'Изменить: Капучино', exact: true })
   await drink.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(drink).toBeFocused()
-  await section(page, 'Добавки')
+  await addons(page)
   const milk = page.getByRole('button', { name: 'Изменить: Овсяное', exact: true })
   await milk.press('Enter')
   await page.getByRole('button', { name: 'Отмена', exact: true }).press('Enter')
@@ -240,9 +321,12 @@ test('before its hours the kiosk opens at one press and then goes by the schedul
 test.describe('a small phone', () => {
   test.use({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true })
   test('no page of the admin runs off its side', async ({ page }) => {
-    for (const s of ['Отчёт', 'Напитки', 'Добавки', 'Заставка', 'Настройки']) {
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth)
+    for (const s of ['Отчёт', 'Меню', 'Заставка', 'Настройки', 'Заказы']) {
       await section(page, s)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth), s).toBe(360)
+      expect(await wide(), s).toBe(360)
     }
+    await addons(page)
+    expect(await wide(), 'Добавки').toBe(360)
   })
 })

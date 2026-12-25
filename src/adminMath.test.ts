@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, eventText, healthcheckUrlOk, hoursDraft, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
+import { addClosed, bigChange, bizDay, closedDateText, currentOf, dayRange, draftHours, errText, everyDrink, eventText, healthcheckUrlOk, hoursDraft, lostOrders, modChecks, modInput, num, openStatus, parsePrice, productJson, refusedToCheck, report, revertPlan, type AdminEvent } from './adminMath'
 import { SEED, tenge } from './data'
 import type { Rule } from './discount'
 import { validateHours, type Day, type Hours } from './hours'
@@ -49,25 +49,23 @@ it('num prints a price field with spaces', () => {
 const o = (total: number, ...items: [string, string, number][]) =>
   ({ total, order_items: items.map(([product_id, title, qty]) => ({ product_id, title, qty })) })
 
-it('report counts, sums, averages and ranks the top five', () => {
+it('report counts, sums and averages', () => {
   expect(report([
     o(2230, ['latte', 'Латте', 1]),
     o(5450, ['latte', 'Латте', 2], ['tea-kazakh', 'Чай Казахский', 1]),
     o(7000, ['raf', 'Раф', 1], ['mocha', 'Мокко', 1], ['cocoa', 'Какао', 1], ['bumble', 'Бамбл кофе', 1], ['espresso', 'Эспрессо', 3]),
   ])).toEqual({
     count: 3, sum: 14680, avg: 4893, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0,
-    top: [['latte', 'Латте', 3], ['espresso', 'Эспрессо', 3], ['bumble', 'Бамбл кофе', 1], ['cocoa', 'Какао', 1], ['mocha', 'Мокко', 1]].map(([id, title, qty]) => ({ id, title, qty })),
   })
 })
 
-it('report groups by product, keeps the first title and rounds the average', () => {
-  // 1001 / 2 = 500.5: Math.round gives 501, Math.floor 500; a renamed drink must not split into two top-5 entries
-  expect(report([o(1001, ['latte', 'Латте', 1]), o(0, ['latte', 'Латте старый', 1])]))
-    .toMatchObject({ count: 2, sum: 1001, avg: 501, top: [{ title: 'Латте', qty: 2 }] })
+it('report rounds the average', () => {
+  // 1001 / 2 = 500.5: Math.round gives 501, Math.floor 500
+  expect(report([o(1001, ['latte', 'Латте', 1]), o(0, ['latte', 'Латте', 1])])).toMatchObject({ count: 2, sum: 1001, avg: 501 })
 })
 
 it('an empty day reports zeros', () => {
-  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, top: [], discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0 })
+  expect(report([])).toEqual({ count: 0, sum: 0, avg: null, discount: 0, discountCups: 0, mismatch: 0, notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 0 })
 })
 
 it('report adds the discounts, the price mismatches and the unaccepted Shows', () => {
@@ -95,9 +93,37 @@ it('report leaves a cancelled order out of every sum; it still was accepted and 
     { id: 'b', total: 2580, status: 'cancelled', price_mismatch: true, order_items: [{ product_id: 'raf', title: 'Раф', qty: 2, base_price: 1590, discount_pct: 20 }] },
   ]
   expect(report(rows, [{ order_id: 'b' }], [{ order_id: 'b' }])).toEqual({
-    count: 1, sum: 1110, avg: 1110, top: [{ id: 'latte', title: 'Латте', qty: 1 }], discount: 280, discountCups: 1, mismatch: 0,
+    count: 1, sum: 1110, avg: 1110, discount: 280, discountCups: 1, mismatch: 0,
     notAccepted: 0, notAcceptedSum: 0, notSaved: 0, cancelled: 1,
   })
+})
+
+it('lostOrders: each order nobody took once, the newest first, less those taken after all', () => {
+  const at = (min: number) => `2026-12-22T07:${String(min).padStart(2, '0')}:00Z`
+  const got = lostOrders([{ id: 'b' }], [
+    { order_id: 'x', at: at(1), detail: { total: 1290, cups: 1 } }, { order_id: 'b', at: at(2), detail: { total: 990 } },
+    { order_id: 'y', at: at(9), detail: { total: 9e9, no: 12, items: [{ id: 'latte', ml: 350, qty: 1 }] } },
+    { order_id: 'x', at: at(4), detail: { total: 1290, cups: 1 } },   // the page was loaded again on the same Show
+    { order_id: null, at: at(3), detail: null },
+  ])
+  expect(got).toEqual([
+    { key: 'y', at: Date.parse(at(9)), no: 12, total: 1_000_000, cups: 0, items: [{ id: 'latte', ml: 350, qty: 1 }] },
+    { key: 'x', at: Date.parse(at(4)), no: null, total: 1290, cups: 1, items: undefined },
+    { key: 'event 4', at: Date.parse(at(3)), no: null, total: 0, cups: 0, items: undefined },
+  ])
+})
+
+it('everyDrink: the whole menu by what was sold, and a drink since gone from it; a cancelled order counts for nothing', () => {
+  const cups = (product_id: string, title: string, qty: number, unit_price: number) => ({ product_id, title, qty, unit_price })
+  const got = everyDrink([
+    { order_items: [cups('latte', 'Латте старый', 2, 1290), cups('gone', 'Старый', 1, 700)] },   // renamed since: one drink, by its name of today
+    { order_items: [cups('latte', 'Латте', 1, 1980), cups('espresso', 'Эспрессо', 3, 650)] },
+    { status: 'cancelled', order_items: [cups('raf', 'Раф', 5, 1390)] },
+  ], [{ id: 'raf', name: { ru: 'Раф' } }, { id: 'espresso', name: { ru: 'Эспрессо' } }, { id: 'latte', name: { ru: 'Латте' } }, { id: 'cocoa', name: { ru: 'Какао' } }])
+  expect(got).toEqual([
+    { id: 'latte', title: 'Латте', qty: 3, sum: 4560 }, { id: 'espresso', title: 'Эспрессо', qty: 3, sum: 1950 }, { id: 'gone', title: 'Старый', qty: 1, sum: 700 },
+    { id: 'raf', title: 'Раф', qty: 0, sum: 0 }, { id: 'cocoa', title: 'Какао', qty: 0, sum: 0 },
+  ])
 })
 
 it('report counts the refused orders once per id, less the ones stored that day or since', () => {

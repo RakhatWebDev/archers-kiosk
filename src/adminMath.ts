@@ -127,13 +127,15 @@ export const backLabel = (h: Hours | null, manual: 'closed' | 'open_until', now:
 export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
-/** A kiosk_events row of kind 'not_accepted'. detail.total: what the guest saw on the screen. */
-export type NotAccepted = { order_id: string | null; detail?: unknown }
+/** A kiosk_events row of kind 'not_accepted'. detail: orderFlow.ts notAccepted(); total is what the guest saw on the screen. */
+export type NotAccepted = { order_id: string | null; at?: string; detail?: unknown }
+/** An order nobody took. no, items: null and undefined from a kiosk whose build did not say. */
+export type Lost = { key: string; at: number; no: number | null; total: number; cups: number; items?: unknown }
 /** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
 export type SendFailed = { order_id: string | null }
 
 export type Report = {
-  count: number; sum: number; avg: number | null; top: { id: string; title: string; qty: number }[]
+  count: number; sum: number; avg: number | null
   discount: number      // Σ (base − discounted base)·qty: what the guests saved
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
@@ -144,42 +146,57 @@ export type Report = {
 }
 
 /**
- * Accepted orders that were not cancelled, their sum, the average check (null with no orders), the five drinks with
- * the most cups, the discounts given, the price mismatches, the Shows nobody accepted and the orders the server did not store. An
- * unaccepted Show whose order is among the day's orders was accepted later («Последние заказы»), so it does not count;
- * one Show is one order id. A refused order counts once per id, unless it is among the day's orders or `stored` (the
- * ids of those refused that day which the server has stored since, on any day): public.day_summary counts the same.
- * A cancelled order was still accepted and stored: it counts for those two, in no sum.
+ * The orders nobody took, the newest first. One whose order is among the day's orders was taken later, from the barista's window. A Show
+ * logged twice (the page was loaded again under it) is one order. The event comes from a device in a public place: at most a million each.
+ */
+export function lostOrders(all: { id?: string }[], notAccepted: NotAccepted[]): Lost[] {
+  const ids = new Set(all.map((r) => r.id)), by = new Map<string, Lost>()
+  notAccepted.forEach((e, i) => {
+    if (e.order_id !== null && ids.has(e.order_id)) return
+    const key = e.order_id ?? `event ${i}`, d = isObj(e.detail) ? e.detail : {}, n = (v: unknown, max: number) => (typeof v === 'number' ? Math.min(Math.max(v, 0), max) : 0)
+    const o: Lost = { key, at: e.at ? Date.parse(e.at) : 0, no: typeof d.no === 'number' ? d.no : null, total: n(d.total, 1_000_000), cups: n(d.cups, 1000), items: d.items }
+    const had = by.get(key)
+    if (!had || o.at > had.at || (o.at === had.at && o.total > had.total)) by.set(key, o)
+  })
+  return [...by.values()].sort((a, b) => b.at - a.at)
+}
+
+/** What was sold of every drink, the most cups first; then those of the menu nobody bought, in its own order. sum: with the add-ons, discount in. */
+export function everyDrink(all: { status?: string; order_items: (ReportItem & { unit_price?: number })[] }[], menu: { id: string; name: { ru: string } }[]) {
+  const by = new Map<string, { id: string; title: string; qty: number; sum: number }>()
+  for (const it of all.flatMap((r) => (r.status === 'cancelled' ? [] : r.order_items))) {
+    const d = by.get(it.product_id) ?? { id: it.product_id, title: menu.find((p) => p.id === it.product_id)?.name.ru ?? it.title, qty: 0, sum: 0 }
+    d.qty += it.qty
+    d.sum += it.qty * (it.unit_price ?? 0)
+    by.set(it.product_id, d)
+  }
+  return [...[...by.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')),
+    ...menu.filter((p) => !by.has(p.id)).map((p) => ({ id: p.id, title: p.name.ru, qty: 0, sum: 0 }))]
+}
+
+/**
+ * Accepted orders that were not cancelled, their sum, the average check (null with no orders), the discounts given, the price
+ * mismatches, the Shows nobody accepted (lostOrders) and the orders the server did not store. A refused order counts once per id,
+ * unless it is among the day's orders or `stored` (the ids of those refused that day which the server has stored since, on any day):
+ * public.day_summary counts the same. A cancelled order was still accepted and stored: it counts for those two, in no sum.
  */
 export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
   const rows = all.filter((r) => r.status !== 'cancelled')
   const sum = rows.reduce((s, r) => s + r.total, 0)
-  const byProduct = new Map<string, Report['top'][number]>()
   let discount = 0, discountCups = 0
   for (const it of rows.flatMap((r) => r.order_items)) {
-    const t = byProduct.get(it.product_id)
-    if (t) t.qty += it.qty
-    else byProduct.set(it.product_id, { id: it.product_id, title: it.title, qty: it.qty })
     const pct = it.discount_pct ?? 0
     if (pct > 0 && typeof it.base_price === 'number') {
       discount += (it.base_price - discounted(it.base_price, pct)) * it.qty
       discountCups += it.qty
     }
   }
-  const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')).slice(0, 5)
-  const ids = new Set(all.map((r) => r.id))
-  const missed = new Map<unknown, number>() // by order, an event with none by itself
-  for (const e of notAccepted) {
-    if (e.order_id !== null && ids.has(e.order_id)) continue
-    const key = e.order_id ?? e, total = (e.detail as { total?: unknown } | null | undefined)?.total
-    missed.set(key, Math.max(missed.get(key) ?? 0, typeof total === 'number' ? Math.min(Math.max(total, 0), 1_000_000) : 0))
-  }
-  const saved = new Set([...ids, ...stored])
+  const missed = lostOrders(all, notAccepted), saved = new Set<string | undefined>([...all.map((r) => r.id), ...stored])
   const notSaved = new Set(failed.flatMap((e) => (e.order_id !== null && !saved.has(e.order_id) ? [e.order_id] : [])))
   return {
-    count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
+    count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size, notAcceptedSum: [...missed.values()].reduce((a, b) => a + b, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
+    notAccepted: missed.length, notAcceptedSum: missed.reduce((n, o) => n + o.total, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
   }
 }
 

@@ -26,11 +26,6 @@ export const photoUrl = (p: { id: string; photo?: string | null }) => photoFiles
 export const nPrices = (n: number) => `${n} ${plural(n, 'цена', 'цены', 'цен')}`
 
 const ICONS = {
-  report: 'M5 20v-8M12 20V4M19 20v-5',
-  drinks: 'M6 8h12l-1.3 11a2 2 0 0 1-2 1.8H9.3a2 2 0 0 1-2-1.8zM5 8h14M12 8l1.4-5H16',
-  mods: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
-  splash: 'M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 9l5 3-5 3z',
-  settings: 'M4 7.5h8M17 7.5h3M12 7.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M4 16.5h3M12 16.5h8M7 16.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
   journal: 'M12 7.5V12l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
   edit: 'M5 19l1-4L15.6 5.4a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20 20',

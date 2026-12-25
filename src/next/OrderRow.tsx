@@ -25,16 +25,18 @@ export const Sums = ({ orders, cups, total }: { orders: number; cups: number; to
   </dl>
 )
 
-/** WHO: its number and the name given. WHAT: what to make. WHEN: the time, and whether it is drunk here. */
-export const OrderRow = ({ drinks, who, what, sum, when, status, onOpen }: {
-  drinks: Product[]; who: string; what: string; sum: number; when: string; status: Status; onOpen: () => void
-}) => (
-  <li>
-    <button type="button" className={`cr-row is-${status}`} onClick={onOpen}>
+/** WHO: its number and the name given. WHAT: what to make. WHEN: the time, and whether it is drunk here. WHY: it was cancelled. No onOpen: there is no more to see. */
+export const OrderRow = ({ drinks, who, what, sum, when, status, why, onOpen }: {
+  drinks: Product[]; who: string; what: string; sum: number; when: string; status: Status; why?: string; onOpen?: () => void
+}) => {
+  const row = (
+    <>
       <span className="cr-thumbs">{drinks.slice(0, THUMBS).map((p) => <Thumb key={p.id} p={p} />)}</span>
       <span className="cr-who"><b>{who}</b><span>{what}</span></span>
       <span className="cr-end"><b>{tenge(sum)}</b><span>{when}</span></span>
       <Chip s={status} />
-    </button>
-  </li>
-)
+      {why && <span className="cr-why">{why}</span>}
+    </>
+  )
+  return <li>{onOpen ? <button type="button" className={`cr-row is-${status}`} onClick={onOpen}>{row}</button> : <div className={`cr-row is-${status}`}>{row}</div>}</li>
+}

@@ -11,11 +11,12 @@
 import { addDays } from '../admin/period'
 import type { Db } from '../admin/ui'
 import { healthcheckUrlOk } from '../adminMath'
-import { SEED, serverNow, type L } from '../data'
+import { serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
 import { EVERY_MAX, type Splash } from '../splash'
+import { DAY, dayId } from './day'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
 type Row = Record<string, unknown>
@@ -67,6 +68,8 @@ class Query implements PromiseLike<Result> {
 export const DEV_PIN = '4321'
 const DEV_PIN_LOCAL = { salt: 'LxVsw6aJzZx9/c141wajgQ==', iterations: 210000, hash: 'fbL+Do9oMf/AJmr6w9fEgFc0uohj5UwhPUcZfI4HP9U=' }
 
+const PREVIEW = 'index-preview.js' // the build of an iPad there is not: nobody speaks for it, so it is always just heard of
+
 export type FakeOptions = {
   /** An old database: no product_discounts table, no set_discount (the client must hide discounts), no place_order
    *  p_accepted_at (PGRST202, as PostgREST answers an unknown argument). */
@@ -81,6 +84,8 @@ export type FakeOptions = {
   now?: number
   /** How many days before today have orders too (the report's 7 and 30 days, and what they are compared with). */
   past?: number
+  /** Today is the made-up day of the previews (day.ts), and the iPad is online; else three plain orders. */
+  live?: boolean
   /** The server's now() for the RPCs; default serverNow(), so the dev clock moves the fake too. */
   clock?: () => number
   /** tg_test finds a bot token in Vault. */
@@ -141,10 +146,10 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
   const size = (pid: string, i = 0) => menu.products.find((p) => p.id === pid)!.product_sizes[i]
-  const title = (pid: string) => SEED.products.find((p) => p.id === pid)!.name.ru
-  const item = (pid: string, i: number, qty: number, pct = 0) => {
-    const s = size(pid, i)
-    return { product_id: pid, size_id: s.id, qty, unit_price: discounted(s.price, pct), title: title(pid), size_ml: s.ml, mods: [],
+  const item = (pid: string, i: number, qty: number, pct = 0, with_: string[] = []) => {
+    const s = size(pid, i), mods = menu.modifiers.filter((m) => with_.includes(m.id))
+    return { product_id: pid, size_id: s.id, qty, unit_price: discounted(s.price, pct) + mods.reduce((n, m) => n + m.price, 0),
+      title: menu.products.find((p) => p.id === pid)!.ticket_name, size_ml: s.ml, mods: mods.map((m) => ({ id: m.id, name_ru: m.name.ru, price: m.price })),
       ...(o.oldDb ? {} : { base_price: s.price, discount_pct: pct }) }
   }
   const order = (id: string, minAgo: number, items: ReturnType<typeof item>[], mismatch = false) => ({
@@ -152,7 +157,12 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     total: items.reduce((s, x) => s + x.unit_price * x.qty, 0), ...(o.oldDb ? {} : { price_mismatch: mismatch, accepted_at: iso(minAgo) }),
     order_items: items,
   })
-  const orders: Row[] = [
+  const made = DAY.map((d, i) => ({ ...d, id: dayId(i), no: i + 1, items: d.cups.map(([pid, at, mods, qty]) => item(pid, at, qty, pid === 'raf' ? 15 : 0, mods)) }))
+  const lost = made.find((d) => d.status === 'missed')!
+  const orders: Row[] = o.live ? made.filter((d) => d !== lost).map((d) => ({
+    ...order(d.id, d.ago, d.items), number: d.no, kiosk_no: d.no, name: d.name || null, here: d.here, comment: d.note ?? null,
+    ...(d.status === 'cancelled' ? { status: 'cancelled', cancel_reason: 'no_show' } : {}),
+  })) : [
     order('00000000-0000-4000-8000-000000000001', 90, [item('latte', 0, 2), item('espresso', 0, 1)]),
     order('00000000-0000-4000-8000-000000000002', 60, [item('raf', 1, 1, 15), item('iced-latte', 0, 2, 20)]),
     order('00000000-0000-4000-8000-000000000003', 30, [item('americano', 0, 1)], true),
@@ -166,13 +176,23 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     orders.push(...times.sort((a, b) => a - b).map((min, i) => {
       const items = Array.from({ length: any([1, 1, 1, 2, 2, 3]) }, () => any(['cappuccino', 'cappuccino', 'latte', 'latte', 'americano', 'raf', 'flatwhite', 'iced-latte', 'tea-tashkent', 'berry-target', 'shake-choc']))
         .filter((pid, k, all) => all.indexOf(pid) === k)
-        .map((pid) => item(pid, any([0, 0, 1]) % menu.products.find((p) => p.id === pid)!.product_sizes.length, any([1, 1, 1, 2]), pid === 'raf' ? 15 : pid === 'iced-latte' && min >= 1200 ? 20 : 0))
+        .map((pid) => item(pid, any([0, 0, 1]) % menu.products.find((p) => p.id === pid)!.product_sizes.length, any([1, 1, 1, 2]), pid === 'raf' ? 15 : pid === 'iced-latte' && min >= 1200 ? 20 : 0,
+          ['cappuccino', 'latte', 'flatwhite'].includes(pid) ? any([[], [], [], ['m-oat'], ['m-coco'], ['s-vanilla'], ['s-caramel']]) : []))
       const sold = new Date(Date.parse(`${biz_day}T00:00:00+05:00`) + min * 60_000).toISOString(), no = i + 1, cancelled = any([...Array(39).fill(false), true])
       return { ...order(`00000000-0000-4000-9000-${String(ago * 100 + no).padStart(12, '0')}`, 0, items), biz_day, number: no, created_at: sold,
+        name: any(['Айгерим', 'Данияр', 'Сауле', 'Тимур', 'Оля', 'Ерлан', 'Мадина', 'Арман', 'Жанар', 'Нурлан', 'Катя', null, null]), here: any([true, true, false]),
         ...(cancelled ? { status: 'cancelled', cancel_reason: 'no_show' } : {}), ...(o.oldDb ? {} : { kiosk_no: no, accepted_at: sold }) }
     }))
   }
-  const kioskEvents: Row[] = o.oldDb ? [] : [
+  const kioskEvents: Row[] = o.oldDb ? [] : o.live ? [
+    // as orderFlow.ts notAccepted() words it
+    { id: 1, at: iso(lost.ago - 1), kiosk_user: null, kind: 'not_accepted', order_id: lost.id, detail: { reason: 'timeout', shown_s: 60, no: lost.no,
+      total: lost.items.reduce((n, x) => n + x.unit_price * x.qty, 0), cups: lost.items.reduce((n, x) => n + x.qty, 0),
+      items: lost.items.map((x) => ({ id: x.product_id, ml: x.size_ml, qty: x.qty })) } },
+    // accepted later from the barista's window: in neither number of those lost
+    { id: 2, at: iso(20), kiosk_user: null, kind: 'not_accepted', order_id: dayId(6), detail: { reason: 'timeout', total: 4330, cups: 3 } },
+    { id: 3, at: iso(3 * 1440), kiosk_user: null, kind: 'client_error', order_id: null, detail: { message: 'Load failed' } },
+  ] : [
     { id: 1, at: iso(45), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-0000000000aa', detail: { reason: 'timeout', total: 2780 } },
     // accepted later from «Последние заказы»: the report leaves it out
     { id: 2, at: iso(31), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: 'idle' } },
@@ -183,7 +203,6 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         p_expected_total: size('latte').price, p_kiosk_no: 4 } } },
     // its fifth refusal, then stored after all: not counted
     { id: 4, at: iso(35), kiosk_user: null, kind: 'send_failed', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: '42501 forbidden' } },
-    ...(o.past ? [{ id: 5, at: iso(3 * 1440), kiosk_user: null, kind: 'client_error', order_id: null, detail: { message: 'Load failed' } }] : []),
   ]
 
   // Everything a call may change: copied before each call and put back when it is refused.
@@ -191,7 +210,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     menu, orders, kioskEvents,
     discounts: menu.discounts ?? [] as DiscountRow[],
     adminEvents: [] as Row[],
-    devices: [] as Row[],
+    devices: (o.live ? [{ id: 'kiosk-1', kind: 'kiosk', last_seen: iso(2), app_version: PREVIEW, pending: 0, pending_since: null, last_error: null }] : []) as Row[],
     pin: { pin: DEV_PIN, local: DEV_PIN_LOCAL } as { pin: string; local: typeof DEV_PIN_LOCAL } | null,
     attempts: null as { fails: number; last: number } | null,   // the one kiosk user's wrong PINs
     healthcheck: null as string | null,   // public.healthcheck: the watchdog's ping URL
@@ -219,7 +238,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     orders: () => st.orders,
     kiosk_events: () => st.kioskEvents,
     admin_events: () => st.adminEvents,
-    devices: () => st.devices,
+    devices: () => (o.live ? st.devices.map((d) => (d.app_version === PREVIEW ? { ...d, last_seen: new Date(clock() - 90_000).toISOString() } : d)) : st.devices),
   }
 
   const ruleOf = (d: DiscountRow | undefined) => (d ? { on: d.enabled, pct: d.pct, mode: d.mode, days: d.days, from: d.from_min, to: d.to_min } : null)
@@ -726,7 +745,7 @@ let shared: FakeDb | undefined
 /** The dev routes' fake. Its stop-list is mirrored into ak.dev.v1, so a reload of #/dev-kiosk keeps it. */
 export function devDb(): FakeDb {
   shared ??= createFakeDb({
-    off: readDev().off, past: 60,
+    off: readDev().off, past: 60, live: true,
     onChange: () => {
       const r = shared!.rows()
       writeDev({ ...readDev(), off: [...r.products.filter((p) => !p.available).map((p) => p.id), ...r.modifiers.filter((m) => !m.available).map((m) => m.id)] })

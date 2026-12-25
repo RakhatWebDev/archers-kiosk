@@ -35,7 +35,7 @@
 .crew.crew .ord-head .btn-outline { background: rgb(255 255 255 / .18); color: #fff; box-shadow: var(--rim); }
 .crew .stf-tabs { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 5px; border-radius: 99px; background: rgb(255 255 255 / .16); box-shadow: var(--rim); }
 .crew.crew .stf-tabs button { min-height: 60px; padding: 0 8px; border-radius: 99px; background: none; color: #fff; font: 600 20px var(--font-ui); transition: background-color .25s, color .25s; }
-.crew.crew .stf-tabs [aria-pressed="true"] { background: #fff; color: var(--w-ink); }
+.crew.crew .stf-tabs :is([aria-pressed="true"], [aria-current="page"]) { background: #fff; color: var(--w-ink); }
 .crew .stf-msg { flex: none; margin: 16px 24px 0; padding: 16px 22px; border-radius: 18px; font-size: 19px; background: #E3EFE6; color: #1E5A34; }
 .crew .stf-msg.is-alert { background: var(--w-go); color: #fff; }
 /* what came of a tap floats over the list, so the rows stay where the next tap is aimed */
@@ -61,6 +61,7 @@
 .crew .ord-chip.is-accepted { background: #E3EFE6; color: #1E5A34; } .crew .ord-chip.is-missed { background: var(--w-go); color: #fff; } .crew .ord-chip.is-changed { color: var(--w-soft); }
 .cr-row:is(.is-cancelled, .is-changed) :is(.cr-thumbs, .cr-who, .cr-end) { opacity: .62; } .cr-row.is-cancelled .cr-end b { text-decoration: line-through; }
 .cr-wait .cr-row :is(.cr-thumbs, .cr-who, .cr-end) { opacity: 1; }
+.cr-row .cr-why { grid-column: 2 / -1; justify-self: end; font-size: 16px; font-weight: 600; color: #8E1C0C; } /* why it was cancelled */
 .cr-none { padding: 90px 0; text-align: center; font-size: 22px; color: var(--w-soft); }
 
 /* ---- one order ---- */
