@@ -332,6 +332,14 @@ describe('Когда закроемся (строка «Открыто до …�
     expect(H.closesAt(H.ALWAYS_OPEN, null, MON(10))).toBeNull()
     expect(H.closesAt(null, null, MON(10))).toBeNull()
   })
+  it('сам не закроется никогда: круглые сутки на все дни и нет выходных впереди', () => {
+    expect(H.neverCloses(H.ALWAYS_OPEN, MON(10))).toBe(true)
+    expect(H.neverCloses(null, MON(10))).toBe(true)
+    for (const t of [MON(10), MON(7), SUN(12)]) expect(H.neverCloses(week, t), String(t)).toBe(false)   // открыто, ещё закрыто, выходной
+    const off = { ...H.ALWAYS_OPEN, closed: ['2026-12-08'] }
+    expect(H.neverCloses(off, MON(10))).toBe(false)
+    expect(H.neverCloses(off, TUE(10))).toBe(false)
+  })
   it('день, переходящий в следующий без перерыва, закрывается в конце следующего', () => {
     const h = { days: [{ mode: '24h', from: 0, to: 0 } as H.Day, open(300, 600), closed, closed, closed, closed, closed] }
     expect(H.closesAt(h, null, MON(12))).toBe(TUE(10))

@@ -169,6 +169,9 @@ export function closesAt(h: Hours | null, o: Override, t: number | Date): number
   return null
 }
 
+/** Left to its schedule the kiosk never closes: round the clock on every day, as a new database has it, and no day off ahead. */
+export const neverCloses = (h: Hours | null, t: number | Date): boolean => isOpen(h, null, t) && closesAt(h, null, t) === null
+
 const CLOSED: Record<Lang, string> ={ ru: 'Мы закрыты', kk: 'Біз жабықпыз', en: 'We are closed' }
 const WEEKDAY: Record<Lang, string[]> = {
   ru: ['в понедельник', 'во вторник', 'в среду', 'в четверг', 'в пятницу', 'в субботу', 'в воскресенье'],

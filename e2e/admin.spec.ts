@@ -91,6 +91,25 @@ test('an arrow pressed three times in a row moves a drink three places, though e
   await expect(page.locator('.nx-pick').nth(3)).toContainText('Эспрессо')
 })
 
+test('a move the server refused takes back those made on top of it, and the next one goes from there', async ({ page }) => {
+  await section(page, 'Напитки')
+  await page.getByRole('button', { name: 'Порядок', exact: true }).click()
+  await page.evaluate(async (fakeDb) => {
+    const db = (await import(fakeDb)).devDb(), rpc = db.rpc
+    let n = 0
+    db.rpc = (fn: string, args: unknown) => (fn === 'move_product' && ++n === 2 ? Promise.resolve({ data: null, error: { code: 'P0001', message: 'boom' } }) : rpc.call(db, fn, args))
+  }, '/src/dev/fakeDb.ts')
+  const names = page.locator('.a-sort').first().locator('.a-name'), grip = page.getByRole('button', { name: /^Переставить: Эспрессо/ }).first()
+  await grip.focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown')
+  await expect(names.nth(4)).toHaveText('Эспрессо')
+  await expect(page.getByText('Не сохранилось: Ошибка на сервере. Попробуйте ещё раз')).toBeVisible()
+  await expect(names.nth(1)).toHaveText('Эспрессо')        // the one place that was saved
+  await grip.press('ArrowDown')
+  await expect(page.getByText('Эспрессо: 3-е место')).toBeVisible()
+  await expect(names.nth(2)).toHaveText('Эспрессо')
+})
+
 test('a card or an add-on closed from the keyboard gives the focus back to what opened it', async ({ page }) => {
   await section(page, 'Напитки')
   const drink = page.getByRole('button', { name: 'Изменить: Капучино', exact: true })
@@ -114,7 +133,34 @@ test('open round the clock, the kiosk is not said to close by itself', async ({ 
   await page.locator('form', { has: page.locator('.a-hours') }).getByRole('button', { name: 'Сохранить' }).click()
   await expect(page.locator('.a-set-status')).toHaveText('Открыто круглосуточно')
   await expect(page.getByText('киоск закроется сам')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Работать дольше' })).toHaveCount(0)   // there is nothing longer
+  const longer = page.getByRole('button', { name: 'Работать дольше' })
+  await expect(longer).toHaveCount(0)                      // there is nothing longer
+  await page.getByRole('button', { name: 'Закрыть сейчас' }).click()
+  await page.waitForTimeout(400)                           // the question takes no double tap for a yes
+  await page.getByRole('dialog').getByRole('button', { name: /Закрыть/ }).click()
+  await expect(page.getByRole('button', { name: 'Открыть киоск' })).toBeVisible()
+  await expect(longer).toHaveCount(0)                      // closed by hand too: «до 23:00» would not close it at 23:00
+})
+
+test('«Работать дольше» takes only a time past the closing by the schedule, and offers one', async ({ page }) => {
+  const status = page.locator('.a-set-status'), until = page.getByLabel('Сегодня работаем до'), save = page.locator('.a-time-row').getByRole('button', { name: 'Сохранить' })
+  await section(page, 'Настройки')
+  await page.getByRole('button', { name: 'Работать дольше' }).click()
+  await until.fill('23:00')
+  await save.click()
+  await expect(page.getByText('По графику работаем до 24:00, укажите время позже')).toBeVisible()
+  await expect(status).toHaveText('Открыто до 24:00')
+  await until.fill('01:00')
+  await save.click()
+  await expect(status).toHaveText('Работаем дольше: до 01:00')
+  await page.getByRole('button', { name: 'Закрыть сейчас' }).click()
+  await page.waitForTimeout(400)                           // the question takes no double tap for a yes
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть', exact: true }).click()
+  await expect(status).toHaveText(/^Закрыто вручную/)
+  await section(page, 'Отчёт')
+  await section(page, 'Настройки')
+  await page.getByRole('button', { name: 'Работать дольше' }).click()
+  await expect(until).toHaveValue('01:00')                 // not an hour from now: closed by hand at noon, its day is not over
 })
 
 test.describe('a small phone', () => {
