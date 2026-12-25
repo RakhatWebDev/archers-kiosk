@@ -15,6 +15,8 @@ export type Backend = {
   calls: Call[]
   /** The internet is gone: no request gets an answer. */
   down: boolean
+  /** How many requests got none. */
+  lost: number
   /** The server does not renew the kiosk's sign-in any more. */
   refuse: boolean
   /** The orders the database has got from this kiosk. */
@@ -29,10 +31,13 @@ const session = (now: number) => ({
 /** The server for all pages of the context, and the kiosk signed in on them. Both clocks go on from NOON. */
 export async function backend(context: BrowserContext): Promise<Backend> {
   const from = Date.now(), clock = () => NOON + Date.now() - from
-  const b: Backend = { db: createFakeDb({ clock, now: NOON, delay: 0 }), calls: [], down: false, refuse: false, orders: () => b.calls.filter((c) => c.fn === 'place_order').map((c) => c.args) }
+  const b: Backend = { db: createFakeDb({ clock, now: NOON, delay: 0 }), calls: [], down: false, lost: 0, refuse: false, orders: () => b.calls.filter((c) => c.fn === 'place_order').map((c) => c.args) }
   const answer = (route: Route, status: number, json: unknown) => route.fulfill({ status, json, headers: { 'access-control-allow-origin': '*' } })
   await context.route(`${API}/**`, async (route) => {
-    if (b.down) return route.abort('internetdisconnected')
+    if (b.down) {
+      b.lost++
+      return route.abort('internetdisconnected')
+    }
     const url = new URL(route.request().url()), name = url.pathname.split('/').pop()!
     if (url.pathname === '/auth/v1/token') {
       return b.refuse && url.searchParams.get('grant_type') === 'refresh_token'

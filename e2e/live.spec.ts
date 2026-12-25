@@ -65,15 +65,22 @@ test('what the preview shows by its address, a guest’s kiosk does not', async 
 })
 
 test('a kiosk that has never read the menu takes no order, and says where to', async ({ page, context }) => {
-  const api = await backend(context)
+  const api = await backend(context), shut = btn(page, /Сейчас заказ только на кассе/)
   api.down = true
   await page.goto('/')
-  await expect(btn(page, /Сейчас заказ только на кассе/)).toBeVisible()
+  await expect(shut).toBeVisible()
   await expect(btn(page, 'Заказать')).toHaveCount(0)
   await page.mouse.click(410, 300) // the drink on the stage opens the menu on any other day
   await expect(page.locator('.nx.is-splash')).toBeVisible()
+  // supabase-js asks thrice more by itself, the last time after four seconds: let it give up, or the menu comes without a tap
+  await expect.poll(async () => {
+    const before = api.lost
+    await page.clock.fastForward('00:05')
+    await page.waitForTimeout(400)
+    return api.lost - before
+  }, { timeout: 20_000, intervals: [0] }).toBe(0)
+  await shut.click() // a tap asks the server again
   api.down = false
-  await btn(page, /Сейчас заказ только на кассе/).click() // a tap asks the server again
   await expect(btn(page, 'Заказать')).toBeVisible()
 })
 
