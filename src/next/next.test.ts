@@ -46,7 +46,8 @@ test('a long name takes two lines when that makes it larger', () => {
 test('the splash of «Стекло» shows only drinks with a set of their own, or every drink when none of those is on sale', () => {
   expect(stars(PRODUCTS).map((p) => p.id).sort()).toEqual([...OWN].sort())
   const files = Object.keys(import.meta.glob('./photos/set/*.webp'))
-  for (const id of OWN) for (const k of ['', '-near']) expect(files).toContain(`./photos/set/${id}${k}.webp`)
+  for (const id of OWN) for (const k of ['', '-near', '-cast', '-s']) expect(files).toContain(`./photos/set/${id}${k}.webp`)
+  for (const id of ['plain', 'plain-mid', 'plain-high']) for (const k of ['', '-cast', '-s']) expect(files).toContain(`./photos/set/${id}${k}.webp`)
   const rest = PRODUCTS.filter((p) => !OWN.includes(p.id))
   expect(stars(rest)).toEqual(rest)
 })

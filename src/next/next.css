@@ -27,7 +27,7 @@
 .nx-scene { position: absolute; inset: 0; overflow: clip; }
 .nx:is(.is-show, .is-done) .nx-scene { visibility: hidden; } /* the ticket stands on the bare quilt */
 .nx-cut { display: block; width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; }
-.nx-round { object-fit: cover; border-radius: 50%; aspect-ratio: 1; height: auto; max-height: 100%; }
+.nx-round { object-fit: cover; border-radius: 50%; aspect-ratio: 1; height: auto; max-height: 100%; } .nx-drawn > ellipse:first-child, .nx-drawn .steam { display: none; }
 
 /* the preview's own strip: which look is on */
 .nx-looks { overflow: auto hidden; scrollbar-width: none; position: fixed; z-index: 1; inset: 0 0 auto; height: calc(50px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0; display: flex; align-items: center; justify-content: safe center; gap: 4px; background: #111; color: #fff; font: 600 16px var(--font-ui); }
@@ -245,20 +245,20 @@
 .nx-still h2 { font-size: 32px; margin: 0; } .nx-still p { margin: 0 0 10px; }
 
 /* ---- the ticket and «Заказ принят»: the guest's drinks, and what is written about them ---- */
-.nx-show { --d: calc(33dvh - var(--many, 0) * 3.3dvh); --room: calc(100vw - 2 * var(--pad)); /* a longer ticket leaves the drinks less room */
+.nx-show { --d: 33dvh; --room: calc(100vw - 2 * var(--pad)); transition: padding-bottom .7s var(--out);
   position: absolute; inset: 0; z-index: 25; overflow: hidden auto; color: var(--on); padding: 0 var(--pad) max(24px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; animation: nx-fade .5s;
 }
 .nx-show > * { flex: none; }
-/* however long the order, the barista's button stays on the screen: only the list of drinks is scrolled */
-.nx-show > .nx-main-side { flex: 0 1 auto; min-height: 340px; display: flex; flex-direction: column; align-items: center; } .nx-ticket { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .nx-ticket > * { flex: none; }
+/* however long the order, the barista's button stays on the screen: the drinks above the ticket get smaller first, then the list in it is scrolled */
+.nx-show > .nx-main-side { flex: 0 1 auto; min-height: 440px; display: flex; flex-direction: column; align-items: center; } .nx-ticket { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } .nx-ticket > * { flex: none; }
 .nx-ticket > .nx-list { position: relative; flex: 0 1 auto; min-height: 84px; margin: 16px 0; border-block: 1.5px solid var(--line); display: flex; flex-direction: column; }
 .nx-list button { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; padding: 34px 0 8px; background: linear-gradient(transparent, #FFFDF9 58%); color: #A3161D; font-weight: 600; font-size: 17px; }
-@media (orientation: portrait) { .nx .nx-show.ok { --d: calc(25dvh - var(--many, 0) * 2.5dvh); padding-bottom: calc(min(78vw, 34dvh) * .64 + 26px); } } /* the drinks step back: the rider needs room under the ticket */
+@media (orientation: portrait) { .nx .nx-show.ok { --d: 25dvh; padding-bottom: calc(min(78vw, 34dvh) * .64 + 26px); } } /* the drinks step back: the rider needs room under the ticket */
 .nx-show > header { position: relative; z-index: 3; width: 100%; min-height: 84px; display: flex; gap: 10px; padding: max(20px, env(safe-area-inset-top)) 0 0; } .nx-show > header img { display: block; width: 64px; height: 64px; margin: 0 auto; animation: nx-fade .5s; }
 .nx-main-side { position: relative; width: 100%; }
-/* --u: one cup (stand.ts); an order wider than the screen is drawn smaller as a whole. --low: how far a saucer or a tray hangs under the line */
-.nx-served { --u: min(var(--d), calc((var(--room) - 60px) / var(--sum))); position: relative; height: calc(var(--d) * 1.04 + var(--low) * var(--u)); padding-bottom: calc(var(--low) * var(--u)); display: flex; justify-content: center; align-items: flex-end; gap: 20px; transition: transform .8s var(--out), height .7s var(--out); }
-.nx-served span { position: relative; flex: none; width: calc(var(--w) * var(--u)); height: calc(var(--tall) * var(--u)); translate: 0 calc(var(--sink) * var(--u)); transition: width .7s var(--out), height .7s var(--out); animation: nx-serve .6s calc(80ms + var(--i) * 90ms) var(--out) backwards; } @keyframes nx-serve { from { transform: translateY(-46px); opacity: 0; } }
+/* --d: the most a cup may have. --u: one cup (stand.ts), as high as the box is left; an order wider than the screen is drawn smaller as a whole */
+.nx-served { container-type: size; position: relative; flex: 0 99 auto; width: 100%; height: var(--d); min-height: calc(var(--d) * .45); display: flex; justify-content: center; align-items: flex-end; gap: 20px; transition: transform .8s var(--out), height .7s var(--out); }
+.nx-served span { --u: min(100cqh, calc((var(--room) - 60px) / var(--sum))); position: relative; flex: none; width: calc(var(--w) * var(--u)); height: calc(var(--tall) * var(--u)); animation: nx-serve .6s calc(80ms + var(--i) * 90ms) var(--out) backwards; } @keyframes nx-serve { from { transform: translateY(-46px); opacity: 0; } }
 .nx-served span::before { content: ""; position: absolute; left: calc(50% - var(--x) * var(--u)); bottom: calc(var(--sink) * var(--u)); width: calc(var(--foot) * var(--u) * 1.5); height: calc(var(--foot) * var(--u) * 1.5 * max(.2, var(--tilt))); transform: translate(-50%, 50%); background: radial-gradient(closest-side, rgb(20 6 4 / .62), rgb(20 6 4 / .3) 58%, transparent); }
 .nx-served .nx-cut { position: relative; }
 .nx-show h1 { margin: 22px 0 20px; font-size: 34px; line-height: 1.15; text-align: center; text-wrap: balance; animation: nx-fade .5s; } .look-kurak .nx-show h1 { padding: .15em .6em .2em; background: var(--cream); color: var(--ink); }
@@ -317,7 +317,7 @@
   .nx-more .nx-pic { height: 84px; margin-bottom: 8px; } .nx .nx-more button { padding-bottom: 10px; } .nx-more .nx-tname { font-size: 14px; padding-right: 6px; } .nx-more small { font-size: 14px; padding: 3px 11px 0; }
   .nx-way { min-height: 60px; font-size: 17px; gap: 10px; } .nx .nk-field { font-size: 22px; min-height: 58px; } .nx .nk-field.nk-note { font-size: 16px; min-height: 52px; }
   .nx-namerow .nx-chip { white-space: normal; line-height: 1.1; max-width: 104px; }
-  .nx-show > header { min-height: 60px; padding-top: 12px; gap: 6px; } .nx-show > header .nx-chip { padding: 0 13px; font-size: 14.5px; gap: 6px; } .nx-show h1 { font-size: 25px; margin: 14px 0; } .nx-ticket { padding: 0 18px 18px; } .nx-ticket::before { height: 14px; margin: 0 -18px 16px; } .nx-no { font-size: 34px; } .nx-thead { font-size: 17px; } .nx-ticket > .nx-list { margin: 12px 0; } .nx-ticket ul { font-size: 17px; padding: 12px 0; } .nx-pay { margin-bottom: 12px; font-size: 16px; } .nx-pay b { font-size: 23px; } .nx-show > header img { width: 48px; height: 48px; } .nx-served { gap: 12px; }
+  .nx-show > .nx-main-side { min-height: 340px; } .nx-show > header { min-height: 60px; padding-top: 12px; gap: 6px; } .nx-show > header .nx-chip { padding: 0 13px; font-size: 14.5px; gap: 6px; } .nx-show h1 { font-size: 25px; margin: 14px 0; } .nx-ticket { padding: 0 18px 18px; } .nx-ticket::before { height: 14px; margin: 0 -18px 16px; } .nx-no { font-size: 34px; } .nx-thead { font-size: 17px; } .nx-ticket > .nx-list { margin: 12px 0; } .nx-ticket ul { font-size: 17px; padding: 12px 0; } .nx-pay { margin-bottom: 12px; font-size: 16px; } .nx-pay b { font-size: 23px; } .nx-show > header img { width: 48px; height: 48px; } .nx-served { gap: 12px; }
   .nx-mark { width: 54px; }
   .nx-namebtn { min-height: 58px; padding: 6px 16px; } .nx-namebtn b { font-size: 17px; } .nx-namebtn small { font-size: 14px; } .nx-type { padding-top: 16px; gap: 10px; }
 }
@@ -354,10 +354,10 @@
 @keyframes nx-slap { from { transform: scale(1.8) rotate(-16deg); opacity: 0; } }
 
 /* ---- short screens: a phone's browser with its bars, and the preview's strip ---- */
-.nx.demo .nx-show { --d: calc(27dvh - var(--many, 0) * 3.3dvh); } .nx.demo .nx-show h1 { margin: 14px 0 16px; }
+.nx.demo .nx-show { --d: 27dvh; } .nx.demo .nx-show h1 { margin: 14px 0 16px; }
 @media (max-width: 639.98px) and (max-height: 840px) {
   .is-splash .nx-cupbox { top: 30%; bottom: 236px; } .nx-cta { min-height: 62px; }
   .nx-opts { max-height: 56dvh; } .nx-desc { display: none; } .nx:not(.is-splash) .nx-namebox { top: 64px; height: 22%; } .nx:not(.is-splash) .nx-cupbox { top: 47%; bottom: 10px; }
-  .nx .nx-show { --d: calc(26dvh - var(--many, 0) * 3dvh); } .nx .nx-show.ok { --d: calc(20dvh - var(--many, 0) * 2dvh); } .nx-rider { --w: 31dvh; bottom: 12px; } .nx .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
+  .nx .nx-show { --d: 26dvh; } .nx .nx-show.ok { --d: 20dvh; } .nx-rider { --w: 31dvh; bottom: 12px; } .nx .nx-show h1 { font-size: 21px; margin: 6px 0 10px; }
   .nx-ticket > .nx-list { margin: 8px 0; } .nx-ticket ul { padding: 8px 0; } .nx-hold { min-height: 58px; }
 }

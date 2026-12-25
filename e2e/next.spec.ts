@@ -62,7 +62,7 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
   test.slow()
   await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
-  await page.getByRole('button', { name: '60 мл', exact: true }).click()
+  await btn(page, /^60 мл/).click()
   await page.getByRole('button', { name: 'Меню', exact: true }).click()                          // left without adding: the order is still empty
   await expect(page.locator('.nx-tray')).toBeDisabled()
 
@@ -76,7 +76,7 @@ test('every step has a way back, and nothing is lost on it', async ({ page }) =>
 
   await btn(page, /^Изменить Капучино/).click()            // a line opens its drink as it was ordered
   await expect(btn(page, /^Овсяное/)).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('button', { name: '450 мл', exact: true }).click()
+  await btn(page, /^450 мл/).click()
   await btn(page, /^Сохранить/).click()
   await expect(page.locator('.nx-lines')).toContainText('450 мл · Овсяное · Карамель')
 
@@ -137,11 +137,94 @@ test('the cup never covers the name, in any size', async ({ page }) => {
   await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
   for (const size of ['30 мл', '60 мл']) {
-    await page.getByRole('button', { name: size, exact: true }).click()
+    await btn(page, new RegExp(`^${size}`)).click()
     await page.waitForTimeout(900)
-    const [name, cup] = await page.evaluate(() => ['.nx-namebox', '.nx-cup.now .nx-cut'].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((b) => [b.top, b.bottom]))
+    const [name, cup] = await page.evaluate(() => ['.nx-name.now .nx-sub', '.nx-cup.now .nx-cut'].map((q) => document.querySelector(q)!.getBoundingClientRect()).map((b) => [b.top, b.bottom]))
     expect(cup[0], size).toBeGreaterThanOrEqual(name[1])
   }
+})
+
+/** The drink on the screen: its picture's lower edge, how large the studio is, and where what lies under the drink begins. */
+const stood = (page: Page) => page.evaluate(() => {
+  const box = (q: string) => document.querySelector(q)!.getBoundingClientRect(), pane = document.querySelector<HTMLElement>('.nx-optbox:not(.none)')
+  return { low: Math.round(box('.nx-cup.now .nx-cut').bottom), scale: +(box('.nx-cup.now').width).toFixed(1), under: Math.round((pane ?? document.querySelector<HTMLElement>('.nx-add')!).getBoundingClientRect().top) }
+})
+async function openDrink(page: Page, id: string) {
+  await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
+  await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
+  await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))).then(() => null))
+}
+const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
+
+test('all the drinks stand on one line and in one size, in the menu and on their own screens', async ({ page }) => {
+  test.slow()
+  await btn(page, 'Заказать').click()
+  await page.waitForTimeout(900)
+  const lines = await page.locator('.nx-pic').evaluateAll((all) => all.map((e) => { const p = e.getBoundingClientRect(); return (p.bottom - e.querySelector('.nx-cut')!.getBoundingClientRect().bottom) / p.height }))
+  expect(lines.length).toBeGreaterThan(30)
+  expect(Math.max(...lines) - Math.min(...lines)).toBeLessThan(0.005)
+  // with add-ons and without: photos taken from three heights, cups on a saucer and on a leg, sets of their own
+  for (const like of [['espresso', 'cappuccino', 'mocha', 'iced-latte', 'glace'], ['tea-tashkent', 'tea-orange', 'lem-cherry', 'lem-raspberry', 'shake-choc']]) {
+    const seen: Awaited<ReturnType<typeof stood>>[] = []
+    for (const id of like) {
+      await openDrink(page, id)
+      seen.push(await stood(page))
+      expect(seen.at(-1)!.under - seen.at(-1)!.low, id).toBeGreaterThan(60) // the podium is seen under it
+      await back(page)
+    }
+    expect(new Set(seen.map((s) => `${s.low} ${s.scale}`)).size, JSON.stringify(seen)).toBe(1)
+  }
+  await openDrink(page, 'shake-choc')                       // nothing to choose: no empty pane
+  expect((await page.locator('.nx-optbox').boundingBox())!.height).toBe(0)
+})
+
+test('the owner adds syrups and a drink with no photo: rows of add-ons, a drawn cup on the same line', async ({ page }) => {
+  const name = (v: string) => ({ ru: v, kk: v, en: v })
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  for (const n of ['Ирландский крем', 'Фундук', 'Малина', 'Мята']) await change(page, 'save_modifier', { m: { group_id: 'syrup', name: name(n), price: 150, color: '#C88', available: true } })
+  await change(page, 'save_product', { p: { id: null, category_id: 'shake', name: name('Новинка'), description: name('Очень длинный рассказ о напитке. '.repeat(6).trim()), badge: null, photo: null, sizes: [{ id: null, ml: 350, price: 900 }], groups: ['milk', 'syrup'] } })
+  await btn(page, 'Заказать').click()
+  const tile = page.locator('.nx-tile', { hasText: 'Новинка' })
+  await expect(tile.locator('.nx-drawn')).toBeVisible()
+  await openDrink(page, 'cappuccino')
+  const syrups = page.getByRole('group', { name: 'Сироп' }).getByRole('button')
+  await expect(syrups).toHaveCount(9)
+  const [pane, tops] = [(await page.locator('.nx-optbody').boundingBox())!, await syrups.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top)))]
+  expect(new Set(tops).size).toBe(2)
+  for (const s of await syrups.all()) { const b = (await s.boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(pane.x + pane.width) }
+  const cup = await stood(page)
+  expect(cup.under).toBeGreaterThan(cup.low)
+  await back(page)
+  await tile.locator('.nx-pick').click()
+  await expect(page.locator('.nx-cup.now .nx-drawn')).toBeVisible()
+  await expect(page.locator('.nx-cup.now .steam')).toBeHidden()
+  await expect.poll(async () => (await stood(page)).low).toBe(cup.low)
+  const said = page.locator('.nx-name.now .nx-sub')          // however much is written about it, the tall cup does not cover it
+  await expect(said).toContainText('350 мл · Очень длинный')
+  const [text, tall] = [(await said.boundingBox())!, (await page.locator('.nx-cup.now .nx-cut').boundingBox())!]
+  expect(text.y + text.height).toBeLessThanOrEqual(tall.y + 2)
+})
+
+test('an order of six drinks is read whole on the ticket, before the barista takes it and after', async ({ page }) => {
+  test.slow()
+  await btn(page, 'Заказать').click()
+  for (const d of ['Эспрессо', 'Мокко', 'Раф', 'Американо', 'Капучино', 'Латте']) await page.getByRole('button', { name: `В заказ: ${d}`, exact: true }).click()
+  await page.locator('.nx-tray').click()
+  await page.getByRole('button', { name: 'С собой', exact: true }).click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-served img')).toHaveCount(4) // no more of them in the picture
+  const places = () => page.evaluate(() => {
+    const b = (e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)] }, list = b(document.querySelector('.nx-ticket .nx-list')!)
+    return {
+      seen: [...document.querySelectorAll('.nx-ticket li')].filter((e) => { const [t, l] = b(e); return t >= list[0] && l <= list[1] }).length,
+      lines: new Set([...document.querySelectorAll('.nx-served img')].map((e) => b(e)[1])).size, // the drinks above it stand on one
+    }
+  })
+  await expect.poll(places).toEqual({ seen: 6, lines: 1 })
+  await accepted(page)
+  await expect.poll(places).toEqual({ seen: 6, lines: 1 })
+  await page.waitForTimeout(1000)                          // and it stays so
+  expect(await places()).toEqual({ seen: 6, lines: 1 })
 })
 
 test('«Ваш заказ» shows what to touch next: where, the name, «Заказать»', async ({ page }) => {
@@ -175,7 +258,7 @@ test('the menu changes under the guest: no drink, add-on or sum turns into anoth
   await page.locator('.nx-pick', { hasText: 'Гляссе' }).click()
   await change(page, 'set_archived', { p_kind: 'product', p_id: 'glace', p_archived: true })
   await expect(page.locator('.nx-add')).toHaveText('Сегодня нет')
-  await expect(page.locator('.nx-name.now')).toHaveText('Гляссе')
+  await expect(page.locator('.nx-name.now .nx-line')).toHaveText('Гляссе')
   await btn(page, 'Меню').click()
 
   await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
@@ -265,7 +348,7 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
 test('a drink swiped away and back keeps the size and the add-ons chosen for it', async ({ page }) => {
   await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
-  await page.getByRole('button', { name: '450 мл', exact: true }).click()
+  await btn(page, /^450 мл/).click()
   await btn(page, /^Ваниль/).click()
   const box = (await page.locator('.nx-stage').boundingBox())!, y = box.y + box.height * 0.35, by = box.width * 0.4
   const swipe = async (to: -1 | 1, name: string) => {
@@ -279,7 +362,7 @@ test('a drink swiped away and back keeps the size and the add-ons chosen for it'
   await expect(btn(page, /^Ваниль/)).toHaveAttribute('aria-pressed', 'false')
   await swipe(1, 'Капучино. ')
   await expect(btn(page, /^Ваниль/)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: '450 мл', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(btn(page, /^450 мл/)).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {

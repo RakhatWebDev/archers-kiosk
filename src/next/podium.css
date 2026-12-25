@@ -1,11 +1,10 @@
 /* The owner's own photos (own.ts), «Стекло». One that kept its background is a card on the podium, and fills a tile of the menu. */
 .look-steklo .nx-size .nx-round { position: absolute; left: 50%; bottom: 0; width: auto; height: 100%; max-height: none; aspect-ratio: 4 / 5; translate: -50% 0; border-radius: 36px; box-shadow: 0 0 0 8px #fff; }
-.look-steklo :is(.nx-pic, .nx-dot) .nx-round { inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-position: 50% 50%; }
-.look-steklo .nx-served .nx-round { height: 100%; aspect-ratio: auto; border-radius: 14px; box-shadow: 0 0 0 4px #fff; }
+:is(.look-steklo .nx-pic, .look-steklo .nx-dot, .look-steklo.nx-face) .nx-round { z-index: 1; inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-position: 50% 50%; }
+.look-steklo .nx-served .nx-round { height: 100%; aspect-ratio: auto; border-radius: 14px; box-shadow: 0 0 0 4px #fff; } .look-steklo .nx-band .nx-round { width: auto; height: 100%; margin: 0 auto; aspect-ratio: 4 / 5; border-radius: 12px; box-shadow: 0 0 0 3px #fff; }
 
 /* A drink as the guest sees it, inside another page: the admin shows a new photo before it is saved (Podium.tsx). */
 .nx.nx-podium { position: relative; inset: auto; isolation: isolate; font-size: inherit; background: none; }
 .nx-podium .nx-spot { top: 14% !important; bottom: 30% !important; } .nx-podium .nx-world { transition: none; }
-/* its small picture, on the wall of its tile */
-.nx-face { position: relative; display: block; flex: none; overflow: hidden; background: var(--set) 50% / cover, var(--lit); background-blend-mode: multiply; }
-.nx-face .nx-cut { position: absolute; left: 12%; bottom: 11%; width: 76%; height: 78%; } .nx-face .nx-round { inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-position: 50% 50%; }
+/* its small picture, standing as on its tile (.nx-pic in steklo.css) */
+.nx-face { position: relative; display: block; flex: none; overflow: hidden; } .nx-face .nx-cut { position: absolute; }

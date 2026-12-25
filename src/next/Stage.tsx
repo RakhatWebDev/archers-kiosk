@@ -1,16 +1,15 @@
 // The stage: one drink at a time in front of its giant name. The same scene is the splash and the drink's own screen.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as PE, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import type { Lang, Product } from '../data'
+import { UI, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
 import { reduced } from '../fx/loop'
 import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
+import { roomOf } from './makeRoom'
 import { dye, fourOf, inkOn } from './palette'
-import { set } from './pics'
-import { hasSet } from './sets'
-import { poseOf, standing } from './stand'
+import { standing } from './stand'
 import { Studio } from './Studio'
 import { SLOGAN, TX } from './texts'
 
@@ -26,6 +25,13 @@ const SETTLE = 'cubic-bezier(.22, .8, .24, 1)'
 const CAST = 9
 const WAY = [0, 0.5, 0.7, 0.8, 0.9, 1] // how much of the way back is done, frame by frame
 const START = 8 // px a finger may tremble before the cup follows it
+
+/** What the drink is, under its name, and how much of it there is when that is not chosen. The owner may write a long story: two
+ *  lines of it are shown, smaller, and then the volume comes first. */
+function About({ p, lang }: { p: Product; lang: Lang }) {
+  const said = p.desc[lang], ml = p.sizes.length === 1 && p.sizes[0].ml ? `${p.sizes[0].ml} ${UI.ml[lang]}` : '', long = said.length + ml.length > 62
+  return <p className={`nx-sub ${long ? 'long' : ''}`}>{(long ? [ml, said] : [said, ml]).filter(Boolean).join(' · ')}</p>
+}
 
 /** near: the drink before (-1) and after (1) this one. With it the stage is a shelf that goes with the finger: both
  *  neighbours already stand beside the drink, one screen away. Without it (the splash, an edited line) the cup stays. */
@@ -170,10 +176,10 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     requestAnimationFrame(() => setTimeout(() => turn.current?.()))
   }
 
-  const least = look.id === 'steklo' ? 0.92 : 0.86
+  const glass = look.id === 'steklo', least = glass ? 0.92 : 0.86, under = glass ? roomOf(p) : null
   const grow = (s: Shown) => (s.p.sizes.length > 1 ? least + ((1 - least) * Math.min(s.size, s.p.sizes.length - 1)) / (s.p.sizes.length - 1) : 1) // never past its box: the name above stays whole
   return (
-    <div ref={stage} className="nx-stage" style={dye(look.id, p)} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
+    <div ref={stage} className={`nx-stage ${under?.['--groups'] ? 'with-mods' : ''}`} style={{ ...dye(look.id, p), ...under } as CSSProperties} onPointerDown={down} onPointerMove={drift} onPointerUp={up} onPointerCancel={up}>
       <div ref={box} className="nx-namebox" aria-hidden="true">
         {shelf.map((s) => {
           const f = fit(s.p.name[lang], room.w, room.h, look)
@@ -185,6 +191,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
                   {[...line].map((ch, k) => <span key={k} style={{ '--i': i++ } as CSSProperties}>{ch === ' ' ? '\u00a0' : ch}</span>)}
                 </div>
               ))}
+              {glass && <About p={s.p} lang={lang} />}
             </div>
           )
         })}
@@ -192,9 +199,9 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       {look.id === 'tamgaly' && <><Herd gait={p.id} /><div className="nx-cupbox nx-sunbox"><Sun key={p.id} /></div></>}
       {look.id === 'vecher' && splash && <p className="nx-slogan" lang="kk" aria-hidden="true">{SLOGAN}</p>}
       {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
-      <Studio on={look.id === 'steklo'} shelf={shelf.map((s) => ({ p: s.p, at: s.at, kind: kind(s) }))} cupRef={cupRef} onCamera={() => { goes.current = null; if (!drag.current && !riding()) lay(0) }}>
+      <Studio on={glass} shelf={shelf.map((s) => ({ p: s.p, at: s.at, kind: kind(s) }))} cupRef={cupRef} onCamera={() => { goes.current = null; if (!drag.current && !riding()) lay(0) }}>
         {shelf.map((s) => (
-          <div key={s.p.id} data-at={s.at} className={`nx-cup ${kind(s)}`} data-pose={hasSet(s.p) ? 'own' : poseOf(s.p)} style={{ '--dir': s.dir, '--at': s.at, ...standing(s.p), ...(hasSet(s.p) && { '--shade': `url(${set(`${s.p.id}-cast`)})` }) } as CSSProperties}
+          <div key={s.p.id} data-at={s.at} className={`nx-cup ${kind(s)}`} style={{ '--dir': s.dir, '--at': s.at, ...standing(s.p) } as CSSProperties}
             onAnimationEnd={(e) => { if (s.out && e.target === e.currentTarget) setStack((a) => a.filter((x) => !x.out || x.p.id !== s.p.id)) }}>
             {look.id === 'stakan' && <Ring sticker />}
             <div data-at={s.at} className="nx-shadow" />

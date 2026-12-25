@@ -13,6 +13,7 @@ import { Page } from './Page'
 import { Behind } from './Behind'
 import { useLook } from './looks'
 import { dye } from './palette'
+import { standing } from './stand'
 import { KIND, TX } from './texts'
 
 type Step = 'where' | 'name' | 'order'
@@ -103,7 +104,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           return (
             <li key={l.key} className={less ? 'part' : off ? 'off' : ''}>
               <button type="button" className="nx-line-open" disabled={p.off} aria-label={fill(UI.editChip[lang], { d: `${p.name[lang]}, ${lineText(l, lang)}` })} onClick={() => onEdit(l)}>
-                <span className="nx-dot" style={dye(look, p)}><Behind cat={p.cat} /><Cut p={p} small /></span>
+                <span className="nx-dot" style={{ ...dye(look, p), ...standing(p) }}><Behind cat={p.cat} /><Cut p={p} small /></span>
                 <span className="nx-what">
                   <b>{p.name[lang]}</b>
                   <small>{less ? `${UI.soldOut[lang]}: ${less}` : off ? UI.soldOut[lang] : [kind(p), lineText(l, lang)].filter(Boolean).join(' · ')}</small>
@@ -125,7 +126,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
           <h2 className="nx-low">{UI.moreAsk[lang]}</h2>
           <div className="nx-more">
             {more.map((p, i) => (
-              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(look, p), '--i': i } as CSSProperties}>
+              <button key={p.id} type="button" onClick={() => onAdd(p)} style={{ ...dye(look, p), ...standing(p), '--i': i } as CSSProperties}>
                 <span className="nx-pic"><Behind cat={p.cat} /><Cut p={p} small /></span>
                 <span className="nx-tname">{p.name[lang]}</span><small>{kind(p) && `${kind(p)} · `}+{tenge(unitPrice({ pid: p.id, size: 0, mods: [] }))}</small>
               </button>
