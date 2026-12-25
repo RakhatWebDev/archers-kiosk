@@ -4,7 +4,7 @@ import { serverNow } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu } from './menuRows'
 import type { Rule } from './discount'
-import { errText, openStatus, type Call } from './adminMath'
+import { backLabel, errText, openStatus, type Call } from './adminMath'
 import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
 import type { Splash as SplashSetting } from './splash'
 import DiscountPanel from './admin/DiscountPanel'
@@ -127,7 +127,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     },
     async cancel() {
       const was = inForce()
-      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Продление отменено',
+      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Киоск снова работает по графику',
         [{ fn: 'set_override', args: { p_override: was } }])
     },
     async liftPause() {
@@ -162,7 +162,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
           <div className="a-shut" role="note">
             <p>{status.text}</p>
             <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void (status.manual === 'pause' ? actions.liftPause() : actions.cancel())}>
-              {status.manual === 'pause' ? 'Снять паузу' : 'Открыть киоск'}
+              {status.manual === 'pause' ? 'Снять паузу' : backLabel(data!.hours, status.manual, now)}
             </button>
           </div>
         )}

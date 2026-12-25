@@ -2,7 +2,7 @@
 // error texts, the «Настройки» form's hours rows and status line. Admin.tsx and src/admin/* are the glue.
 import { serverNow, tenge, type L, type Menu } from './data'
 import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseTime, type Rule } from './discount'
-import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, overrideActive, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
+import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, nextOpening, overrideActive, reopensAt, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
 import { splashOf, type Splash } from './splash'
@@ -88,17 +88,18 @@ export function closedDateText(ymd: string): string {
   return `${ymd.split('-').reverse().join('.')}, ${DAYS[(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7].toLowerCase()}`
 }
 
-/** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away (the day
- *  that ends then: a closing at Monday 00:00 is «вс 24:00»). */
+/** «24:00» for midnight, as the owner writes a closing time; with the weekday when it is not today's (the day that ends
+ *  then: a closing at Monday 00:00 is «вс 24:00»). */
 export function closeTime(end: number, now: number) {
   const hm = endHm(end)
-  return end - now > 86_400_000 ? `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}` : hm
+  return bizDay(end - 1) === bizDay(now) ? hm : `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}`
 }
 
 /**
  * The admin's status line, as the kiosk decides at `now`. manual: what holds it there besides the schedule — a
  * «Закрыть сейчас», a «Работать дольше» or the old «Пауза» (kiosk_paused, stronger than anything; only the admin
- * lifts it); null also where a «Работать дольше» changes nothing.
+ * lifts it); null also where the hand changes nothing: open till a time when the schedule is open, closed for the night
+ * that the schedule closes too.
  */
 export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now: number): {
   open: boolean; text: string; manual: 'closed' | 'open_until' | 'pause' | null
@@ -106,16 +107,20 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
   if (oldPause) return { open: false, text: 'Закрыто: пауза из старой админки', manual: 'pause' }
   const manual = o && overrideActive(o, now) ? o.kind : null
   if (isOpen(h, o, now)) {
-    const end = closesAt(h, o, now)
+    const end = closesAt(h, o, now), usual = closesAt(h, null, now)   // usual: null while the schedule keeps it closed
     if (end === null) return { open: true, text: 'Открыто круглосуточно', manual: null }
-    const longer = manual === 'open_until' && end === Date.parse(o!.until!)   // else the schedule is open then, and it closes the kiosk
-    return { open: true, text: `${longer ? 'Работаем дольше: до' : 'Открыто до'} ${closeTime(end, now)}`, manual: longer || !isOpen(h, null, now) ? manual : null }
+    const longer = end !== usual && (usual !== null || end === Date.parse(o!.until!))   // else opened by hand, and it closes as on any day
+    return { open: true, text: `${longer ? 'Работаем дольше: до' : 'Открыто до'} ${closeTime(end, now)}`, manual: end === usual ? null : manual }
   }
   if (manual === 'closed' && o!.until === null) return { open: false, text: 'Закрыто до отмены', manual }
-  const t = closedText(h, now, 'ru', o)
-  if (t === 'Мы закрыты') return { open: false, text: 'Закрыто: по графику все дни выходные', manual }
-  return { open: false, text: `Закрыто${manual ? ' вручную' : ''}. ${t.slice('Мы закрыты. '.length)}`, manual }
+  const t = closedText(h, now, 'ru', o), held = isOpen(h, null, now) || reopensAt(h, o, now) !== nextOpening(h, now) ? manual : null
+  if (t === 'Мы закрыты') return { open: false, text: 'Закрыто: по графику все дни выходные', manual: held }
+  return { open: false, text: `Закрыто${held ? ' вручную' : ''}. ${t.slice('Мы закрыты. '.length)}`, manual: held }
 }
+
+/** The button that takes the hand back (openStatus's manual), by what the kiosk does then. */
+export const backLabel = (h: Hours | null, manual: 'closed' | 'open_until', now: number): string =>
+  manual === 'open_until' ? 'Закрыться по графику' : isOpen(h, null, now) ? 'Открыть киоск' : 'Вернуться к графику'
 
 // ---- report ----
 

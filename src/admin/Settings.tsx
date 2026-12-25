@@ -3,9 +3,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { serverNow } from '../data'
 import { almaty, bizDay, DAYS, fmtEnd, fmtTime, parseTime } from '../discount'
-import { ALWAYS_OPEN, closesAt, keptClosed, longerEnd, longerGuess, longerOvernight, neverCloses, nextTime, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
-import { addClosed, closedDateText, closeTime, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
+import { ALWAYS_OPEN, closesAt, keptClosed, longerEnd, longerOvernight, neverCloses, nextTime, validateHours, workLonger, type DayMode, type Hours, type Override } from '../hours'
+import { addClosed, backLabel, closedDateText, closeTime, draftHours, errText, healthcheckUrlOk, hoursDraft, openStatus, type HoursDraft } from '../adminMath'
 import type { MenuRows } from '../menuRows'
+import { shiftOf } from '../next/shift'
 import { hashPin } from '../pin'
 import type { AskFn, Db, RunFn } from './ui'
 
@@ -57,22 +58,25 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
   hours: Hours | null; override: Override; oldPause: boolean; now: number; busy: boolean; ask: AskFn; run: RunFn; actions: HoursActions
 }) {
   const s = openStatus(hours, override, oldPause, now)
-  const always = neverCloses(hours, now) // then there is nothing to prolong, also while it is closed by hand: at the time set the schedule would keep it open
-  // «до» starts an hour past today's closing, on the half hour: the usual «ещё немного поработаем»
-  const [until, setUntil] = useState(() => fmtTime(longerGuess(hours, s.manual === 'closed' ? null : override, serverNow())))
+  const { early, later } = shiftOf(hours, override, now) // what makes sense at this moment, as on the barista's screen
+  const [until, setUntil] = useState<string | null>(null) // «до» in the open form
   const [bad, setBad] = useState('')
-  const [later, setLater] = useState(false)
   const id = useId()
   const prev = s.manual === 'closed' || s.manual === 'open_until' ? override : null
-  const typed = parseTime(until)
+  const typed = until === null ? null : parseTime(until)
   // the kiosk would stay open overnight: it asks first, and the field says «завтра» when the end is a later
   // calendar day (set after midnight, 00:00 is tonight's 24:00: hours.ts longerEnd)
   const end = typed === null ? null : longerEnd(now, typed)
   const note = end?.tomorrow ? 'завтра' : typed === 0 ? 'это 24:00' : ''
 
+  /** The toast says what the card will: a time set may not be when it closes. */
+  const openTill = (min: number) => {
+    const t = serverNow(), o = workLonger(t, min)
+    return run([{ fn: 'set_override', args: { p_override: o } }], openStatus(hours, o, false, t).text, [{ fn: 'set_override', args: { p_override: prev } }])
+  }
   async function longer(e: FormEvent) {
     e.preventDefault()
-    const min = parseTime(until), usual = closesAt(hours, null, serverNow())
+    const min = parseTime(until ?? ''), usual = closesAt(hours, null, serverNow())
     setBad('')
     if (min === null) return setBad('Время в формате ЧЧ:ММ, например 23:00')
     if (usual !== null && nextTime(serverNow(), min) <= usual) return setBad(`По графику работаем до ${closeTime(usual, serverNow())}, укажите время позже`)
@@ -83,9 +87,7 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
       text: `Киоск будет принимать заказы всю ночь, до ${when}.${end.tomorrow ? ' Если имели в виду сегодня, исправьте время.' : ''}`,
       yes: `Работать до ${when}`,
     }))) return
-    const o = workLonger(serverNow(), min)
-    if (await run([{ fn: 'set_override', args: { p_override: o } }], `Сегодня работаем до ${when}`,
-      [{ fn: 'set_override', args: { p_override: prev } }])) setLater(false)
+    if (await openTill(min)) setUntil(null)
   }
   return (
     <section className="a-card a-set" aria-labelledby={`${id}-h`}>
@@ -100,19 +102,19 @@ function Today({ hours, override, oldPause, now, busy, ask, run, actions }: {
         </>
       ) : (
         <>
-          <p className="a-hint">По графику сегодня: {byPlan(hours, now)}.{s.manual === null && s.open && (always
+          <p className="a-hint">По графику сегодня: {byPlan(hours, now)}.{s.manual === null && s.open && (neverCloses(hours, now)
             ? ' Так на все дни, поэтому сам киоск не закрывается. Часы работы можно задать в «Графике».'
             : ' Потом киоск закроется сам и снова откроется по графику.')}</p>
           <div className="a-set-acts">
             {s.open && <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.closeNow()}>Закрыть сейчас</button>}
-            {s.manual && (
-              <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.cancel()}>
-                {s.manual === 'closed' ? 'Открыть киоск' : 'Закрыться по графику'}
-              </button>
+            {s.manual && <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void actions.cancel()}>{backLabel(hours, s.manual, now)}</button>}
+            {early !== null && <button type="button" className="a-btn a-btn-outline" disabled={busy} onClick={() => void openTill(almaty(early).min)}>Открыть сейчас</button>}
+            {later && (
+              <button type="button" className="a-btn a-btn-outline" aria-expanded={until !== null}
+                onClick={() => { setUntil(until === null ? fmtTime(almaty(later.guess).min) : null); setBad('') }}>{s.open ? 'Работать дольше' : 'Открыть сейчас'}</button>
             )}
-            {!always && <button type="button" className="a-btn a-btn-outline" aria-expanded={later} onClick={() => setLater(!later)}>Работать дольше</button>}
           </div>
-          {later && !always && <>
+          {later && until !== null && <>
             <form className="a-time-row" onSubmit={(e) => void longer(e)} noValidate>
               <label>Сегодня работаем до
                 <input type="time" step={300} value={until} aria-invalid={!!bad || undefined} autoFocus
