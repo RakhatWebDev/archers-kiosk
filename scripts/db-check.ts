@@ -105,7 +105,7 @@ check('env has project url and anon key', async () => {
 
 // Settings at launch. A run killed mid-check skips its finally blocks, so the first and the last check
 // fail on any leftover value instead of letting it reach the pilot. Keys in sorted order.
-const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, unpaid_expire_min: 15 }
+const LAUNCH: Record<string, unknown> = { day_cutoff_hour: 5, kiosk_paused: false, max_orders_per_min: 6, splash_own: 20, unpaid_expire_min: 15 }
 // The owner's own settings have no launch value: the first check notes them, the checks that touch them put back
 // what they found, and the last check compares with the first.
 const OWNER_KEYS = ['hours', 'hours_override', 'splash', 'telegram_chat_id']
@@ -173,6 +173,7 @@ check('anon cannot call RPCs', async () => {
   const calls: [string, object][] = [
     ['server_now', {}],
     ['staff_pin_local', {}],
+    ['cancelled_orders', {}],
     ['biz_day', { ts: '2026-12-01T05:00:00+05:00', cutoff_hour: 5 }],
     ['discounted', { p_price: 1290, p_pct: 20 }],
     ['hours_open', { p_hours: null, p_override: null, p_at: '2026-12-01T12:00:00+05:00' }],
@@ -197,12 +198,17 @@ check('owner settings sane', async () => {
   if (!(chat === null || (typeof chat === 'string' && /^-?\d{5,20}$/.test(chat)))) throw new Error(`telegram_chat_id: ${JSON.stringify(chat)}`)
 })
 
-// Storage: a public bucket with the size and type limits (only the admin uploads: the SQL suite and --write).
-check('menu-photos bucket', async () => {
-  const { data: bucket, error } = await service().storage.getBucket('menu-photos')
-  if (error) throw new Error(`menu-photos bucket: ${error.message}`)
-  expectEq([bucket.public, bucket.file_size_limit, bucket.allowed_mime_types], [true, 2097152, ['image/webp', 'image/jpeg']], 'bucket')
-})
+// Storage: public buckets with the size and type limits (only the admin uploads: the SQL suite and --write).
+for (const [name, bytes, types] of [
+  ['menu-photos', 2097152, ['image/webp', 'image/jpeg']],
+  ['splash', 52428800, ['video/mp4', 'video/quicktime', 'image/webp', 'image/jpeg']],
+] as const) {
+  check(`${name} bucket`, async () => {
+    const { data: bucket, error } = await service().storage.getBucket(name)
+    if (error) throw new Error(`${name} bucket: ${error.message}`)
+    expectEq([bucket.public, bucket.file_size_limit, bucket.allowed_mime_types], [true, bytes, types], 'bucket')
+  })
+}
 
 check('migration D: Telegram messages closed to anon', async () => {
   const { error } = await service().from('tg_messages').select('id').limit(1)
@@ -783,10 +789,12 @@ writeCheck('menu editor: non-admin refused', async () => {
     const { error } = await anon.rpc(fn, args)
     expectEq([error?.code, error?.message], ['42501', `permission denied for function ${fn}`], `anon ${fn}`)
   }
-  // Storage: only the admin uploads menu photos (the bucket's limits: 'menu-photos bucket')
+  // Storage: only the admin uploads (the buckets' limits: 'menu-photos bucket', 'splash bucket')
   const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff])], { type: 'image/jpeg' })
-  const { error } = await (await as('barista')).storage.from('menu-photos').upload(`db-check-${randomUUID()}.jpg`, jpeg)
-  if (!error) throw new Error('barista uploaded a menu photo')
+  for (const bucket of ['menu-photos', 'splash']) {
+    const { error } = await (await as('barista')).storage.from(bucket).upload(`db-check-${randomUUID()}.jpg`, jpeg)
+    if (!error) throw new Error(`barista uploaded to ${bucket}`)
+  }
 })
 
 // After «Бариста: принято» the order is stored whatever the menu says now; a stop-listed or archived drink is

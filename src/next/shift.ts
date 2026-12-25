@@ -1,5 +1,5 @@
-// The moment behind the barista's «Режим работы» (ShiftTab.tsx): is the kiosk open, until when, what comes next by itself, and
-// which buttons make sense now. The rules are ../hours.ts's; here they become what a person at the counter asks for: close
+// The moment behind the cards of the day (DayCards.tsx): is the kiosk open, until when, what comes next by itself, and
+// which buttons make sense now. The rules are ../hours.ts's; here they become what a person in the shop asks for: close
 // earlier, close later, open again.
 import { almaty, bizDay } from '../discount'
 import { closesAt, dayOpen, isOpen, longerGuess, nextOpening, nextTime, overrideActive, reopensAt, type Hours, type Override } from '../hours'
@@ -25,6 +25,8 @@ export type Shift = {
   next: number | null
   /** Closed with the button in the open hours: taking it back opens the kiosk. */
   back: boolean
+  /** Closed with the button past the schedule's own opening, as when the hours were changed since: taking it back opens nothing now, but on time. */
+  held: boolean
   /** Closed, and the schedule opens soon: until then it can be opened by hand. */
   early: number | null
   later: Later | null
@@ -40,11 +42,14 @@ export function shiftOf(h: Hours | null, o: Override, now: number): Shift {
   const soon = nextOpening(h, now)
   const early = !open && !back && soon !== null && (bizDay(soon) === bizDay(now) || soon - now <= SOON) ? soon : null
   return {
-    open, end, usual, longer, day, back, early, byHand: !open && manual,
+    open, end, usual, longer, day, back, early, byHand: !open && manual, held: !open && manual && !back && reopensAt(h, o, now) !== soon,
     next: !open ? reopensAt(h, o, now) : end === null ? null : nextOpening(h, end),
     later: back || early !== null ? null : laterOf(h, o, now, usual ?? (open && !longer ? end : now)),
   }
 }
+
+/** Round the clock, as a kiosk has it until its hours are set: it neither closes by itself nor, closed with the button, opens. */
+export const roundClock = (s: Shift) => s.next === null && s.end === null && (s.open || s.back)
 
 /** from: the closing being moved, or now. The last time to offer is before the schedule opens again, or the kiosk would not
  *  close at all; and within a day, as the server asks. */

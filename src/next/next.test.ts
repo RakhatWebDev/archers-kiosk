@@ -1,7 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import { PRODUCTS, SEED } from '../data'
 import type { Status } from '../orders'
+import type { OwnFilm } from '../splash'
 import { contents, dayOf, waiting } from './day'
+import { FILMS, filmsWith } from './films'
 import { fit } from './fit'
 import { LOOKS } from './looks'
 import { fourOf, inkOn, luminance, parade } from './palette'
@@ -71,6 +73,33 @@ test('a film of the splash is downloaded once, only as a film, and an old versio
   expect(await reel('/rolik/a-2.mp4')).not.toBeNull()
   load.mockRejectedValueOnce(new TypeError('no network'))
   expect(await reel('/rolik/a-3.mp4')).toBeNull()
+  vi.unstubAllGlobals()
+})
+
+test('the owner\'s own films and photos stand among the build\'s, and stay on the iPad while he has them', async () => {
+  const src = 'https://ab.supabase.co/storage/v1/object/public/splash/own-a1.mp4'
+  const film: OwnFilm = { id: 'own-a1', kind: 'video', name: 'Новый год', src, pic: 'p', secs: 14, at: [50, 20] }
+  const mine = filmsWith({ drinks: [], films: ['own-b2', 's-lukom', 'own-a1'], off: [], every: 3, own: [film, { ...film, id: 'own-b2', kind: 'photo', secs: 6, at: null }] })
+  expect(filmsWith(null)).toEqual(FILMS)
+  expect(mine.slice(0, FILMS.length)).toEqual(FILMS)
+  expect(mine.slice(FILMS.length)).toEqual([
+    { id: 'own-a1', name: 'Новый год', about: 'Ваше видео', src, pic: 'p', secs: 14, at: '50% 20%', own: true, moving: true },
+    { id: 'own-b2', name: 'Новый год', about: 'Ваше фото', src, pic: 'p', secs: 6, own: true, photo: true },
+  ])
+
+  const kept = new Map<string, Response>()
+  vi.stubGlobal('caches', { open: async () => ({
+    match: async (u: string) => kept.get(u)?.clone(), put: async (u: string, r: Response) => void kept.set(u, r),
+    keys: async () => [...kept.keys()].map((u) => ({ url: u })), delete: async (r: { url: string }) => kept.delete(r.url),
+  }) })
+  vi.stubGlobal('fetch', async (u: string) => new Response(u, { headers: { 'content-type': u.endsWith('.mp4') ? 'video/mp4' : u.endsWith('.webp') ? 'image/webp' : 'application/json' } }))
+  const photo = src.replace('a1.mp4', 'b2.webp')
+  expect(await reel(photo)).toBeNull() // a film is asked for, and this is a picture
+  expect(await (await reel(photo, 'image'))?.text()).toBe(photo)
+  await reel(src)
+  expect(await reel(src.replace('a1.mp4', 'gone'), 'image')).toBeNull() // the answer of Storage about a file that is not there
+  await tidy([src])
+  expect([...kept.keys()]).toEqual([src])
   vi.unstubAllGlobals()
 })
 

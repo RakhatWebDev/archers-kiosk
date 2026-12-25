@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { SEED, type Product } from './data'
-import { drinksOf, filmList, filmsOf, moved, showing, splashOf, type Splash } from './splash'
+import { drinksOf, filmList, filmsOf, moved, showing, splashOf, type OwnFilm, type Splash } from './splash'
 
-const S: Splash = { drinks: ['raf', 'latte', 'mocha'], films: ['b', 'a', 'gone'], off: ['a'], every: 2 }
+const S: Splash = { drinks: ['raf', 'latte', 'mocha'], films: ['b', 'a', 'gone'], off: ['a'], every: 2, own: [] }
+const MINE: OwnFilm = { id: 'own-a1', kind: 'video', name: 'Новый год', src: 'https://x/own-a1.mp4', pic: 'https://x/own-a1-s.webp', secs: 14, at: [50, 0] }
 const F = ['a', 'b', 'c'].map((id) => ({ id })), named = (ps: Product[]) => ps.map((p) => p.id)
 
 describe('the setting', () => {
   it('is read as set_splash writes it', () => expect(splashOf(JSON.parse(JSON.stringify(S)))).toEqual(S))
   it('anything else means the build\'s own order', () => {
     for (const v of [undefined, null, 'x', [], {}, { ...S, drinks: 'raf' }, { ...S, films: [1] }, { ...S, off: null }, { ...S, every: 0 }, { ...S, every: 2.5 }, { ...S, every: '2' }]) expect(splashOf(v)).toBeNull()
+  })
+  it('the owner\'s own films come with it: none in a row from before them, and one that cannot be read is left out', () => {
+    const whole = { ...MINE, id: 'own-b2', at: null }
+    expect(splashOf({ ...S, own: [MINE, whole] })?.own).toEqual([MINE, whole])
+    expect(splashOf({ drinks: S.drinks, films: S.films, off: S.off, every: S.every })).toEqual(S)
+    const bad = [null, 1, { ...MINE, src: undefined }, { ...MINE, pic: 1 }, { ...MINE, kind: 'gif' }, { ...MINE, name: null }, { ...MINE, secs: '14' }, { ...MINE, secs: 0 }, { ...MINE, at: [50] }, { ...MINE, at: ['1', 2] }, { ...MINE, at: undefined }]
+    for (const x of bad) expect(splashOf({ ...S, own: [x, MINE] })?.own, JSON.stringify(x)).toEqual([MINE])
+    expect(splashOf({ ...S, own: 'x' })?.own).toEqual([])
   })
 })
 

@@ -70,6 +70,14 @@ describe('closed', () => {
     // closed again after an early opening: the schedule is not open yet, so there is nothing to take back
     const early = look(at(TH, 7, 30), shut(at(TH, 8)))
     expect([early.byHand, early.back, say(early.early)]).toEqual([true, false, 'чт 08:00'])
+    expect([s, round, early].map((x) => x.held)).toEqual([false, false, false])
+  })
+  it('held past an opening by the schedule: only the button keeps it closed then, so the schedule can be given back', () => {
+    // closed round the clock, and only then the hours were set; or the week was moved to an earlier opening
+    const before = look(at(WE, 1), shut(null)), moved = look(at(WE, 1), shut(at(WE, 9)))
+    expect([before.held, before.back, before.next, say(before.later!.guess)]).toEqual([true, false, null, 'ср 02:00'])
+    expect([moved.held, say(moved.next)]).toEqual([true, 'ср 09:00'])
+    expect(look(at(WE, 1)).held).toBe(false)
   })
 })
 

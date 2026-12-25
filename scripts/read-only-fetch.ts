@@ -3,7 +3,7 @@
 // only calls of the functions below, which read and write nothing (PostgREST calls a function with POST). Anything
 // else (an insert, an RPC that writes, a sign-in, which creates an Auth session, an upload) is refused before it leaves.
 
-export const READ_RPCS = ['biz_day', 'discounted', 'hours_open', 'hours_valid', 'next_opening', 'server_now', 'staff_pin_local'] as const
+export const READ_RPCS = ['biz_day', 'cancelled_orders', 'discounted', 'hours_open', 'hours_valid', 'next_opening', 'server_now', 'staff_pin_local'] as const
 
 export function readOnlyAllowed(method: string, url: string): boolean {
   const m = method.toUpperCase()

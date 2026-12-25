@@ -1,4 +1,5 @@
-// The films of the splash (Film.tsx plays them; the admin's «Заставка» lists them). Without an order of the owner's they come
+// The films of the splash (Film.tsx plays them; the admin's «Заставка» lists them), and the films and photos the owner brought
+// himself, which stand in the same line. The build's: without an order of the owner's they come
 // in this one: neighbours do not look alike, and the three targets of the steppe come by distance, 30, 50 and 70 m, with
 // another film between them. ID is the file's name; settings.splash keeps it, so it never changes. A film is 3 to 4, without
 // sound, 16 to 20 s, 4 to 8 MB. The build names it by its content (vite.config.ts), so a new version of it is a new address:
@@ -25,10 +26,15 @@ import starsPic from './rolik/kadry/sozvezdie.webp'
 import putaPic from './rolik/kadry/puta.webp'
 import foamPic from './rolik/kadry/risunok-na-penke.webp'
 import aimPic from './rolik/kadry/tochnost.webp'
+import type { OwnFilm, Splash } from '../splash'
 
 /** pic: a picture out of the middle of it, 270 × 360. winter: shown from December to February only. moving: something in it
- *  moves to the very end, so its last picture must not stay (Film.tsx). */
-export type FilmInfo = { id: string; name: string; about: string; src: string; pic: string; secs: number; winter?: true; moving?: true }
+ *  moves to the very end, so its last picture must not stay (Film.tsx). own: the owner's; photo: it stands still for its secs;
+ *  at: it fills the screen with this point in sight, as object-position has it, and without that it stands there whole. */
+export type FilmInfo = {
+  id: string; name: string; about: string; src: string; pic: string; secs: number; winter?: true; moving?: true
+  own?: true; photo?: true; at?: string
+}
 
 export const FILMS: readonly FilmInfo[] = [
   { id: 's-lukom', name: 'С луком', about: 'Лук из логотипа, стрела и кофейные зёрна', src: bow, pic: bowPic, secs: 18 },
@@ -43,6 +49,13 @@ export const FILMS: readonly FilmInfo[] = [
   { id: 'risunok-na-penke', name: 'Рисунок на пенке', about: 'Молоко рисует логотип', src: foam, pic: foamPic, secs: 17 },
   { id: 'tochnost', name: 'Точность', about: 'Стрела в центр мишени и чашка кофе', src: aim, pic: aimPic, secs: 20 },
 ]
+
+/** One of the owner's own among them. How a film of his ends nobody knows, so its last picture does not stay. */
+export const ownFilm = ({ id, kind, name, src, pic, secs, at }: OwnFilm): FilmInfo => ({
+  id, name, src, pic, secs, own: true, ...(at && { at: `${at[0]}% ${at[1]}%` }), ...(kind === 'photo' ? { about: 'Ваше фото', photo: true } : { about: 'Ваше видео', moving: true }),
+})
+/** All there are: the build's, then the owner's own. */
+export const filmsWith = (s: Splash | null): readonly FilmInfo[] => [...FILMS, ...(s?.own ?? []).map(ownFilm)]
 
 const winter = (at: Date) => [11, 0, 1].includes(at.getMonth())
 /** Without the winter film in summer. */

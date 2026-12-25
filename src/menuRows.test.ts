@@ -68,6 +68,7 @@ it('round-trips the prototype menu', () => {
     override: null,
     splash: null,
     canSplash: false,
+    ownMax: 0,
   })
 })
 
@@ -76,7 +77,8 @@ it('the splash setting: absent on an old DB, null until the owner sets it, then 
   const as = (value: unknown) => rowsToMenu({ ...rows, settings: [...rows.settings, { key: 'splash', value }] })
   const set = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta'], off: ['puta'], every: 2 }
   expect(as(null)).toMatchObject({ splash: null, canSplash: true })
-  expect(as(set)).toMatchObject({ splash: set, canSplash: true })
+  expect(as(set)).toMatchObject({ splash: { ...set, own: [] }, canSplash: true, ownMax: 0 })
+  expect(rowsToMenu({ ...rows, settings: [...rows.settings, { key: 'splash_own', value: 20 }] }).ownMax).toBe(20)   // a DB that takes his own films
   expect(as({ ...set, every: 0 }).splash).toBeNull()   // not one this build can read: its own order
 })
 

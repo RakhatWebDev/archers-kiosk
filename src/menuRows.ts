@@ -55,11 +55,12 @@ function overrideOf(v: unknown): Override {
  * «Пауза» (kiosk_paused, still written by a cached old admin) or a «Закрыть сейчас» in force at `at`. That is a
  * snapshot of the read: whatever keeps a copy for later (the kiosk) asks oldPause, which has no end, and asks the
  * override and the schedule themselves (isOpen at that moment), so a «Закрыть сейчас» lifts itself on time offline too.
- * canSplash: the DB has the splash setting, so the admin can save one.
+ * canSplash: the DB has the splash setting, so the admin can save one. ownMax: how many films and photos of his own the
+ * owner may put on it; 0: a DB that does not take them yet.
  */
 export function rowsToMenu(rows: MenuRows, at = serverNow()): {
   menu: Menu; paused: boolean; oldPause: boolean; canDiscount: boolean; hours: Hours | null; override: Override
-  splash: Splash | null; canSplash: boolean
+  splash: Splash | null; canSplash: boolean; ownMax: number
 } {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
@@ -105,5 +106,6 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
     override,
     splash: splashOf(setting('splash')?.value),
     canSplash: !!setting('splash'),
+    ownMax: Number(setting('splash_own')?.value ?? 0),
   }
 }

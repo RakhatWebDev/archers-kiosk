@@ -8,7 +8,7 @@ const NOON = new Date('2026-12-08T12:00:00+05:00')
 async function openDrink(page: Page) {
   await page.clock.install({ time: NOON })
   await page.goto('/#/dev-admin')
-  await page.getByRole('button', { name: 'Напитки', exact: true }).click()
+  await page.getByRole('button', { name: 'Меню', exact: true }).click()
   await page.getByRole('button', { name: /^Изменить: / }).first().click()
   await expect(page.getByRole('dialog')).toBeVisible()
 }

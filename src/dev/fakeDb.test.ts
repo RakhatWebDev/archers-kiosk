@@ -1,5 +1,6 @@
 // The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql,
-// 20261209000300_quality.sql, 20261209000400_pilot.sql and 20261225130000_splash.sql: the dev routes and later tests trust it, so its answers are pinned here.
+// 20261209000300_quality.sql, 20261209000400_pilot.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql and
+// 20261226000100_waiting.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
 import { addDays } from '../admin/period'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
@@ -37,7 +38,7 @@ const product = (id: string) => db.rows().products.find((p) => p.id === id)!
 
 it('fetchMenuRows reads the fake: new columns, the kiosk\'s settings, the hours', async () => {
   const rows = await fetchMenuRows(db)
-  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'splash'])
+  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'splash', 'splash_own'])
   expect(rows.products[0]).toMatchObject({ archived: false, photo: null, ticket_name: 'Эспрессо' })
   expect(rowsToMenu(rows, T0).hours?.days[6].mode).toBe('closed')
 })
@@ -289,7 +290,7 @@ it('the splash: set_splash stores, logs and refuses like the SQL', async () => {
   const set = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta'], off: ['puta'], every: 2 }
   expect(rowsToMenu(db.rows(), T0)).toMatchObject({ splash: null, canSplash: true })
   await ok('set_splash', { p_splash: { ...set, more: 1 } })
-  expect(rowsToMenu(db.rows(), T0).splash).toEqual(set)
+  expect(rowsToMenu(db.rows(), T0).splash).toEqual({ ...set, own: [] })
   expect((await journal())[0]).toMatchObject({ kind: 'splash', ref: 'splash', before: null, after: set })
   const n = (await journal()).length
   await ok('set_splash', { p_splash: set })   // a repeat logs nothing
@@ -302,7 +303,29 @@ it('the splash: set_splash stores, logs and refuses like the SQL', async () => {
   await ok('set_splash', { p_splash: null })
   expect(rowsToMenu(db.rows(), T0).splash).toBeNull()
   const old = createFakeDb({ delay: 0, now: T0, clock: () => now, oldDb: true })
-  expect(rowsToMenu(old.rows(), T0).canSplash).toBe(false)
+  expect(rowsToMenu(old.rows(), T0)).toMatchObject({ canSplash: false, ownMax: 0 })
+})
+
+it('the splash: the owner\'s own films and photos, taken and refused like the SQL', async () => {
+  const url = 'https://ab.supabase.co/storage/v1/object/public/splash/'
+  const film = { id: 'own-a1', kind: 'video', name: 'Новый год', src: `${url}own-a1.mp4`, pic: `${url}own-a1-s.webp`, secs: 14, at: [50, 0] }
+  const shot = { ...film, id: 'own-b2', kind: 'photo', src: `${url}own-b2.webp`, secs: 6, at: null }
+  const base = { drinks: ['raf'], films: ['own-a1', 's-lukom', 'own-b2'], off: ['own-b2'], every: 2 }, set = { ...base, own: [film, shot] }
+  expect(rowsToMenu(db.rows(), T0).ownMax).toBe(20)
+  await ok('set_splash', { p_splash: { ...base, own: [{ ...film, name: ' Новый год ', extra: 1 }, shot] } })
+  expect(rowsToMenu(db.rows(), T0).splash).toEqual(set)
+  await ok('set_splash', { p_splash: { drinks: [], films: [], off: [], every: 1, own: [] } })
+  expect((await journal())[0].after).toEqual({ drinks: [], films: [], off: [], every: 1 })   // none: no such key
+
+  const many = Array.from({ length: 21 }, (_, i) => ({ ...film, id: `own-${i}` })), of = (n: number) => ({ drinks: [], films: many.slice(0, n).map((o) => o.id), off: [], every: 1, own: many.slice(0, n) })
+  await ok('set_splash', { p_splash: of(20) })
+  await refused('set_splash', { p_splash: of(21) }, 'invalid_input: own')
+  for (const bad of [{ id: 's-lukom' }, { id: 'own-A' }, { id: null }, { kind: 'gif' }, { kind: null }, { name: '  ' }, { name: 5 }, { name: 'я'.repeat(41) },
+    { src: 'https://example.com/own-a1.mp4' }, { src: null }, { src: 'https://ab.supabase.co/storage/v1/object/public/menu-photos/a.webp' }, { pic: 'own-a1-s.webp' },
+    { secs: 0 }, { secs: 1000 }, { secs: 2.5 }, { secs: '14' }, { at: [50] }, { at: [50, 101] }, { at: [-1, 50] }, { at: [1.5, 50] }, { at: ['1', 50] }, { at: '50% 50%' }, { at: undefined }])
+    await refused('set_splash', { p_splash: { ...base, own: [{ ...film, ...bad }, shot] } }, 'invalid_input: own')
+  for (const own of [{}, 'own-a1', null, [1, 2], [film], [film, shot, shot], [film, shot, { ...shot, id: 'own-c3' }], undefined])
+    await refused('set_splash', { p_splash: { ...base, own } }, 'invalid_input: own')
 })
 
 it(`staff PIN: the seed is ${DEV_PIN}; wrong answers pin, the 5th pin_locked, a minute later it works`, async () => {
@@ -471,6 +494,25 @@ it('cancel (20261210000100_cancel_order.sql): the admin any day, the kiosk by PI
   ])
 })
 
+it('cancelled_orders (20261226000100_waiting.sql): the orders ever cancelled of today and yesterday, and whether they are now', async () => {
+  const [a, b] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']
+  expect(await ok('cancelled_orders')).toEqual([])
+  for (const p_id of [a, b]) await ok('cancel_order', { p_id, p_cancel: true, p_reason: 'no_show' })
+  await ok('cancel_order', { p_id: b, p_cancel: false })
+  expect(await ok('cancelled_orders')).toEqual([{ id: a, cancelled: true }, { id: b, cancelled: false }])
+  now = T0 + 86_400_000
+  expect(await ok('cancelled_orders')).toHaveLength(2)
+  now = T0 + 2 * 86_400_000
+  expect(await ok('cancelled_orders')).toEqual([])
+})
+
+it('a database before 20261226000100_waiting.sql knows neither the two kinds of events nor cancelled_orders', async () => {
+  for (const p_kind of ['accepted', 'left']) await ok('log_kiosk_event', { p_kind, p_order: null, p_detail: {} })
+  const old = createFakeDb({ delay: 0, oldDb: true })
+  for (const p_kind of ['accepted', 'left']) expect((await old.rpc('log_kiosk_event', { p_kind, p_order: null, p_detail: {} })).error).toMatchObject({ code: '22023' })
+  expect((await old.rpc('cancelled_orders')).error).toMatchObject({ code: 'PGRST202' })
+})
+
 it('the seed lies on the clock\'s business day, so a dev clock set to another day still shows it', async () => {
   const later = T0 + 3 * 86_400_000
   const moved = createFakeDb({ delay: 0, clock: () => later })
@@ -488,6 +530,20 @@ it('storage: an uploaded photo gets a public URL that save_product takes', async
   expect((await bucket.upload('big.webp', new Blob([new Uint8Array(2 * 1024 * 1024 + 1)], { type: 'image/webp' }))).error).not.toBeNull()
   expect((await bucket.upload('a.png', new Blob(['x'], { type: 'image/png' }), { contentType: 'image/png' })).error).not.toBeNull()
   expect((await db.storage.from('other').upload('a.webp', new Blob(['x'], { type: 'image/webp' }))).error).not.toBeNull()
+})
+
+it('storage: the bucket of the splash takes films and pictures under new names, lists them and deletes', async () => {
+  const bucket = db.storage.from('splash'), film = (type = 'video/mp4', size = 1) => new Blob([new Uint8Array(size)], { type })
+  expect((await bucket.upload('own-a1.mp4', film())).error).toBeNull()
+  expect((await bucket.upload('own-a1.mp4', film())).error).not.toBeNull()
+  expect((await bucket.upload('own-a1.webm', film('video/webm'))).error).not.toBeNull()
+  expect((await bucket.upload('own-b2.mp4', film('video/mp4', 50 * 1024 * 1024 + 1))).error).not.toBeNull()
+  expect((await bucket.list()).data).toMatchObject([{ name: 'own-a1.mp4', created_at: new Date(now).toISOString() }])
+  expect((await db.storage.from('menu-photos').list()).data).toEqual([])
+  const src = bucket.getPublicUrl('own-a1.mp4').data.publicUrl
+  await ok('set_splash', { p_splash: { drinks: [], films: ['own-a1'], off: [], every: 1, own: [{ id: 'own-a1', kind: 'video', name: 'А', src, pic: src, secs: 1, at: [50, 50] }] } })
+  expect((await bucket.remove(['own-a1.mp4'])).data).toMatchObject([{ name: 'own-a1.mp4' }])
+  expect((await bucket.list()).data).toEqual([])
 })
 
 it('rows() is what fetchMenuRows returns', async () => {

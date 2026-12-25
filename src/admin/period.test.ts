@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { allRows, byDay, byHour, daysOf, earlier, growth, type Sold } from './period'
+import { allRows, byDay, byHour, dayTitle, daysOf, earlier, growth, periodOf, type Sold } from './period'
 
 const sold = (at: string, total: number, more: Partial<Sold> = {}): Sold => ({ created_at: at, total, biz_day: at.slice(0, 10), ...more })
 const thu = { from: '2026-12-24', to: '2026-12-24' }, week = { from: '2026-12-18', to: '2026-12-24' }
@@ -48,4 +48,15 @@ it('allRows asks page after page, and passes an error on', async () => {
   expect(await allRows<number>(async (a, b) => { asked.push(a); return { data: rows.slice(a, b + 1), error: null } })).toHaveLength(2100)
   expect(asked).toEqual([0, 1000, 2000])
   await expect(allRows(async () => ({ data: null, error: { code: '42501' } }))).rejects.toEqual({ code: '42501' })
+})
+
+it('the days the owner picks: one, or so many up to today', () => {
+  expect(periodOf('today', '2026-12-22')).toEqual({ from: '2026-12-22', to: '2026-12-22' })
+  expect(periodOf('yesterday', '2026-12-01')).toEqual({ from: '2026-11-30', to: '2026-11-30' })
+  expect(periodOf(7, '2026-12-22')).toEqual({ from: '2026-12-16', to: '2026-12-22' })
+  expect(periodOf({ from: '2026-12-05', to: '2026-12-05' }, '2026-12-22')).toEqual({ from: '2026-12-05', to: '2026-12-05' })
+})
+
+it('a day by its name', () => {
+  expect(['2026-12-22', '2026-12-21', '2026-12-20', '2026-01-03'].map((d) => dayTitle(d, '2026-12-22'))).toEqual(['Сегодня', 'Вчера', '20 декабря', '3 января'])
 })

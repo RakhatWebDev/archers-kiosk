@@ -5,7 +5,7 @@ import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseT
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, nextOpening, overrideActive, reopensAt, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
-import { splashOf, type Splash } from './splash'
+import { splashOf, type OwnFilm, type Splash } from './splash'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -43,7 +43,7 @@ export function modInput(r: MenuRows['modifiers'][number]) {
 
 // ---- «Настройки»: opening hours ----
 
-/** One form row: times as the time inputs hold them («08:00»; a closing at midnight is «00:00»). */
+/** One form row: times as the lists of the form hold them («08:00»; a closing at midnight is «00:00»). */
 export type HoursDraft = { mode: DayMode; from: string; to: string }[]
 const DEFAULT_DAY = { from: 480, to: 1440 }   // what «По часам» starts from on a day that has no usable times yet
 const openPair = (from: number, to: number) => validateHours({ days: Array.from({ length: 7 }, () => ({ mode: 'open', from, to })) }).ok
@@ -53,7 +53,7 @@ export function hoursDraft(h: Hours | null): HoursDraft {
   return Array.from({ length: 7 }, (_, i) => {
     const d: Day = h?.days[i] ?? { mode: '24h', ...DEFAULT_DAY }
     const t = d.mode === 'open' || openPair(d.from, d.to) ? d : { ...d, ...DEFAULT_DAY }
-    // a time input has no 24:00; «00:00» as a closing time reads back as midnight
+    // «00:00» as a closing time reads back as midnight, «24:00»
     return { mode: d.mode, from: fmtTime(t.from % 1440), to: fmtTime(t.to % 1440) }
   })
 }
@@ -90,7 +90,7 @@ export function closedDateText(ymd: string): string {
 
 /** «24:00» for midnight, as the owner writes a closing time; with the weekday when it is not today's (the day that ends
  *  then: a closing at Monday 00:00 is «вс 24:00»). */
-export function closeTime(end: number, now: number) {
+function closeTime(end: number, now: number) {
   const hm = endHm(end)
   return bizDay(end - 1) === bizDay(now) ? hm : `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}`
 }
@@ -118,22 +118,22 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
   return { open: false, text: `Закрыто${held ? ' вручную' : ''}. ${t.slice('Мы закрыты. '.length)}`, manual: held }
 }
 
-/** The button that takes the hand back (openStatus's manual), by what the kiosk does then. */
-export const backLabel = (h: Hours | null, manual: 'closed' | 'open_until', now: number): string =>
-  manual === 'open_until' ? 'Закрыться по графику' : isOpen(h, null, now) ? 'Открыть киоск' : 'Вернуться к графику'
-
 // ---- report ----
 
-export type ReportItem = { product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null }
+export type ReportItem = {
+  product_id: string; title: string; qty: number; base_price?: number | null; discount_pct?: number | null; mods?: { id: string; name_ru: string; price: number }[] | null
+}
 /** An orders row with its items (select '*, order_items(*)'); the discount columns are absent on an old DB. */
 export type ReportRow = { id?: string; total: number; price_mismatch?: boolean | null; status?: string; order_items: ReportItem[] }
-/** A kiosk_events row of kind 'not_accepted'. detail.total: what the guest saw on the screen. */
-export type NotAccepted = { order_id: string | null; detail?: unknown }
+/** A kiosk_events row of kind 'not_accepted'. detail: orderFlow.ts notAccepted(); total is what the guest saw on the screen. */
+export type NotAccepted = { order_id: string | null; at?: string; detail?: unknown }
+/** An order nobody took. no, items: null and undefined from a kiosk whose build did not say. */
+export type Lost = { key: string; at: number; no: number | null; total: number; cups: number; items?: unknown }
 /** A kiosk_events row of kind 'send_failed': an order the server did not take (null: an event about no order). */
 export type SendFailed = { order_id: string | null }
 
 export type Report = {
-  count: number; sum: number; avg: number | null; top: { id: string; title: string; qty: number }[]
+  count: number; sum: number; avg: number | null
   discount: number      // Σ (base − discounted base)·qty: what the guests saved
   discountCups: number  // cups sold with a discount
   mismatch: number      // orders whose server sum differed from the kiosk's (kept with the kiosk's total)
@@ -144,42 +144,69 @@ export type Report = {
 }
 
 /**
- * Accepted orders that were not cancelled, their sum, the average check (null with no orders), the five drinks with
- * the most cups, the discounts given, the price mismatches, the Shows nobody accepted and the orders the server did not store. An
- * unaccepted Show whose order is among the day's orders was accepted later («Последние заказы»), so it does not count;
- * one Show is one order id. A refused order counts once per id, unless it is among the day's orders or `stored` (the
- * ids of those refused that day which the server has stored since, on any day): public.day_summary counts the same.
- * A cancelled order was still accepted and stored: it counts for those two, in no sum.
+ * The orders nobody took, the newest first. One whose order is among the day's orders was taken later, from the barista's window. A Show
+ * logged twice (the page was loaded again under it) is one order. The event comes from a device in a public place: at most a million each.
+ */
+export function lostOrders(all: { id?: string }[], notAccepted: NotAccepted[]): Lost[] {
+  const ids = new Set(all.map((r) => r.id)), by = new Map<string, Lost>()
+  notAccepted.forEach((e, i) => {
+    if (e.order_id !== null && ids.has(e.order_id)) return
+    const key = e.order_id ?? `event ${i}`, d = isObj(e.detail) ? e.detail : {}, n = (v: unknown, max: number) => (typeof v === 'number' ? Math.min(Math.max(v, 0), max) : 0)
+    const o: Lost = { key, at: e.at ? Date.parse(e.at) : 0, no: typeof d.no === 'number' ? d.no : null, total: n(d.total, 1_000_000), cups: n(d.cups, 1000), items: d.items }
+    const had = by.get(key)
+    if (!had || o.at > had.at || (o.at === had.at && o.total > had.total)) by.set(key, o)
+  })
+  return [...by.values()].sort((a, b) => b.at - a.at)
+}
+
+/** What was sold of every drink, the most cups first; then those of the menu nobody bought, in its own order. sum: with the add-ons, discount in. */
+export function everyDrink(all: { status?: string; order_items: (ReportItem & { unit_price?: number })[] }[], menu: { id: string; name: { ru: string } }[]) {
+  const by = new Map<string, { id: string; title: string; qty: number; sum: number }>()
+  for (const it of all.flatMap((r) => (r.status === 'cancelled' ? [] : r.order_items))) {
+    const d = by.get(it.product_id) ?? { id: it.product_id, title: menu.find((p) => p.id === it.product_id)?.name.ru ?? it.title, qty: 0, sum: 0 }
+    d.qty += it.qty
+    d.sum += it.qty * (it.unit_price ?? 0)
+    by.set(it.product_id, d)
+  }
+  return [...[...by.values()].sort(most), ...menu.filter((p) => !by.has(p.id)).map((p) => ({ id: p.id, title: p.name.ru, qty: 0, sum: 0 }))]
+}
+const most = (a: { qty: number; title: string }, b: { qty: number; title: string }) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')
+
+/** The add-ons by how many cups they went into. sum: what they brought. */
+export function everyMod(all: { status?: string; order_items: ReportItem[] }[], menu: { id: string; name: { ru: string } }[]) {
+  const by = new Map<string, { id: string; title: string; qty: number; sum: number }>()
+  for (const it of all.flatMap((r) => (r.status === 'cancelled' ? [] : r.order_items))) for (const m of it.mods ?? []) {
+    const d = by.get(m.id) ?? { id: m.id, title: menu.find((x) => x.id === m.id)?.name.ru ?? m.name_ru, qty: 0, sum: 0 }
+    d.qty += it.qty
+    d.sum += it.qty * m.price
+    by.set(m.id, d)
+  }
+  return [...by.values()].sort(most)
+}
+
+/**
+ * Accepted orders that were not cancelled, their sum, the average check (null with no orders), the discounts given, the price
+ * mismatches, the Shows nobody accepted (lostOrders) and the orders the server did not store. A refused order counts once per id,
+ * unless it is among the day's orders or `stored` (the ids of those refused that day which the server has stored since, on any day):
+ * public.day_summary counts the same. A cancelled order was still accepted and stored: it counts for those two, in no sum.
  */
 export function report(all: ReportRow[], notAccepted: NotAccepted[] = [], failed: SendFailed[] = [], stored: string[] = []): Report {
   const rows = all.filter((r) => r.status !== 'cancelled')
   const sum = rows.reduce((s, r) => s + r.total, 0)
-  const byProduct = new Map<string, Report['top'][number]>()
   let discount = 0, discountCups = 0
   for (const it of rows.flatMap((r) => r.order_items)) {
-    const t = byProduct.get(it.product_id)
-    if (t) t.qty += it.qty
-    else byProduct.set(it.product_id, { id: it.product_id, title: it.title, qty: it.qty })
     const pct = it.discount_pct ?? 0
     if (pct > 0 && typeof it.base_price === 'number') {
       discount += (it.base_price - discounted(it.base_price, pct)) * it.qty
       discountCups += it.qty
     }
   }
-  const top = [...byProduct.values()].sort((a, b) => b.qty - a.qty || a.title.localeCompare(b.title, 'ru')).slice(0, 5)
-  const ids = new Set(all.map((r) => r.id))
-  const missed = new Map<unknown, number>() // by order, an event with none by itself
-  for (const e of notAccepted) {
-    if (e.order_id !== null && ids.has(e.order_id)) continue
-    const key = e.order_id ?? e, total = (e.detail as { total?: unknown } | null | undefined)?.total
-    missed.set(key, Math.max(missed.get(key) ?? 0, typeof total === 'number' ? Math.min(Math.max(total, 0), 1_000_000) : 0))
-  }
-  const saved = new Set([...ids, ...stored])
+  const missed = lostOrders(all, notAccepted), saved = new Set<string | undefined>([...all.map((r) => r.id), ...stored])
   const notSaved = new Set(failed.flatMap((e) => (e.order_id !== null && !saved.has(e.order_id) ? [e.order_id] : [])))
   return {
-    count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null, top,
+    count: rows.length, sum, avg: rows.length ? Math.round(sum / rows.length) : null,
     discount, discountCups, mismatch: rows.filter((r) => r.price_mismatch === true).length,
-    notAccepted: missed.size, notAcceptedSum: [...missed.values()].reduce((a, b) => a + b, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
+    notAccepted: missed.length, notAcceptedSum: missed.reduce((n, o) => n + o.total, 0), notSaved: notSaved.size, cancelled: all.length - rows.length,
   }
 }
 
@@ -310,15 +337,20 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
 }
 
 const sameSplash = (a: unknown, b: unknown) => JSON.stringify(splashOf(a)) === JSON.stringify(splashOf(b))
-/** What changed on the splash between two settings: «изменили напитки и порядок роликов». */
+/** What changed on the splash between two settings: «добавили видео «Новый год», изменили напитки и порядок роликов». */
 function splashText(b: Splash | null, a: Splash | null): string {
   if (!a) return 'вернули обычный показ'
-  if (!b) return 'настроили напитки и ролики'
+  const name = (f: OwnFilm) => `${f.kind === 'photo' ? 'фото' : 'видео'} «${f.name}»`
+  const [came, gone] = [[a, b], [b, a]].map(([x, y]) => (x?.own ?? []).filter((f) => !y?.own.some((g) => g.id === f.id)))
+  const other = a.own.filter((f) => b?.own.some((g) => g.id === f.id && JSON.stringify(g) !== JSON.stringify(f)))
+  const own = ([['добавили', came], ['изменили', other], ['убрали', gone]] as const).flatMap(([did, fs]) => (fs.length ? [`${did} ${fs.map(name).join(', ')}`] : []))
+  if (!b) return ['настроили напитки и ролики', ...own].join(', ')
   const change = (was: string[], is: string[], word: string) =>
     [...was].sort().join() !== [...is].sort().join() ? [word] : was.join() !== is.join() ? [`порядок ${word === 'напитки' ? 'напитков' : 'роликов'}`] : []
-  const shown = (s: Splash) => s.films.filter((f) => !s.off.includes(f))
+  const shown = (s: Splash) => s.films.filter((id) => !s.off.includes(id) && ![...came, ...gone].some((f) => f.id === id))
   const what = [...change(b.drinks, a.drinks, 'напитки'), ...change(shown(b), shown(a), 'ролики')]
   return [
+    ...own,
     ...(what.length ? [`изменили ${what.join(' и ')}`] : []),
     ...(a.every !== b.every ? [`напитков между роликами ${b.every} → ${a.every}`] : []),
   ].join(', ') || 'сохранили без изменений'
@@ -521,6 +553,7 @@ export function errText(err: { code?: string; message?: string } | null | undefi
   if (!err) return 'Ошибка на сервере. Попробуйте ещё раз'
   if (err.code === '42501') return 'Нет прав: войдите как администратор'
   if (err.code === '22023') return 'Сервер не принял значение'
+  if (err.code === 'upload') return 'файл не загрузился. Проверьте интернет и попробуйте ещё раз'
   if (!err.code || /fetch|network|timeout|failed to/i.test(err.message ?? '')) return 'Нет связи с сервером'
   return 'Ошибка на сервере. Попробуйте ещё раз'
 }

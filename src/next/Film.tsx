@@ -1,21 +1,27 @@
 // The films about the coffee shop (films.ts), in turn with the drinks on the splash of «Стекло»: one after every few drinks,
 // each time the next. They start out of black and end on a still picture, so they come and go by dissolving. When one is
 // not on the iPad yet (reel.ts) or cannot play (no codec, the iPad saving its battery), the drinks go on without it at once.
-import { useEffect, useRef, useState } from 'react'
-import { FILMS, type FilmInfo } from './films'
+// The owner's own films and photos stand in the same line; a photo stays for as many seconds as he said.
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { FILM_SECS } from '../splash'
+import type { FilmInfo } from './films'
 import { reel, tidy } from './reel'
 
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long, unless something moves in it to the very end: it would look frozen
-const LATEST_MS = 30_000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
+const LATEST_MS = FILM_SECS * 1000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
 const START_MS = 6000
 const STALL_MS = 3000
 const AGAIN_MS = 5000 // a film that did not come: the next one is asked for after this long
 
-/** films: the queue. ready: the queue is known, and the page has its own pictures, so a film's 5 MB no longer keep them waiting. first: a
- *  showing of the films, which waits for each; the queue starts with the one that has this in its id. */
-export function Film({ on, films, ready, first, onEnd }: { on: boolean; films: readonly FilmInfo[]; ready: boolean; first?: string | null; onEnd: () => void }) {
+/** films: the queue. all: every one the iPad keeps, those that are switched off too. ready: the queue is known, and the page has its own
+ *  pictures, so a film's 5 MB no longer keep them waiting. first: a showing of the films, which waits for each; the queue starts with the
+ *  one that has this in its id. */
+export function Film({ on, films, all, ready, first, onEnd }: {
+  on: boolean; films: readonly FilmInfo[]; all: readonly FilmInfo[]; ready: boolean; first?: string | null; onEnd: () => void
+}) {
   const el = useRef<HTMLVideoElement>(null)
+  const photo = useRef<HTMLImageElement>(null)
   const end = useRef(onEnd)
   const [seen, setSeen] = useState(false)
   const [src, setSrc] = useState<string>()
@@ -23,15 +29,15 @@ export function Film({ on, films, ready, first, onEnd }: { on: boolean; films: r
   const [tries, setTries] = useState(0) // the owner may leave one film only: it is asked for again too
   const next = last === null ? films.find((f) => first && f.id.includes(first)) ?? films[0] : films[(films.findIndex((f) => f.id === last) + 1) % films.length]
   const [film, setFilm] = useState(next)
-  if (!on && film !== next) setFilm(next) // the owner may change the queue at any time: the film on the screen plays to its end
-  const showing = first != null
+  if (!on && JSON.stringify(film) !== JSON.stringify(next)) setFilm(next) // the owner may change the queue at any time: the film on the screen plays to its end
+  const showing = first != null, kept = all.map((f) => f.src).join(' ')
   useEffect(() => { end.current = onEnd })
-  useEffect(() => { if (ready) void tidy(FILMS.map((f) => f.src)) }, [ready])
+  useEffect(() => { if (ready) void tidy(kept.split(' ')) }, [ready, kept])
   // one film ahead: a page that is only looked at for a minute does not take all of them
   useEffect(() => {
     if (!ready || !film) return
     let off = false, t = 0, url = ''
-    void reel(film.src).then((data) => {
+    void reel(film.src, film.photo ? 'image' : 'video').then((data) => {
       if (off) return
       if (data) setSrc(url = URL.createObjectURL(data))
       else t = window.setTimeout(() => { setLast(film.id); setTries((n) => n + 1) }, AGAIN_MS)
@@ -52,6 +58,16 @@ export function Film({ on, films, ready, first, onEnd }: { on: boolean; films: r
     }
     let t = window.setTimeout(() => end.current(), START_MS), off = false, shown = false
     const over = (ms: number) => { if (off) return; clearTimeout(t); t = window.setTimeout(() => end.current(), ms) }
+    const gone = () => { // what every one of them leaves with
+      off = true // a play() cut short by pause() also ends in its catch
+      clearTimeout(t)
+      setSeen(false)
+      setTimeout(() => setLast(film.id), GONE_MS)
+    }
+    if (film.photo) {
+      photo.current!.decode().then(() => { if (!off) { setSeen(true); over(Math.min(film.secs * 1000, LATEST_MS)) } }, () => over(0))
+      return gone
+    }
     const last = () => over(film.moving ? 0 : STILL_MS), bad = () => over(0)
     const plays = () => { shown = true; setSeen(true); over(LATEST_MS) }, waits = () => { if (shown && !v.ended) over(STALL_MS) }
     v.addEventListener('ended', last)
@@ -64,21 +80,21 @@ export function Film({ on, films, ready, first, onEnd }: { on: boolean; films: r
       v.play().catch(bad)
     }
     return () => {
-      off = true // a play() cut short by pause() also ends in its catch
-      clearTimeout(t)
+      gone()
       v.removeEventListener('ended', last)
       v.removeEventListener('error', bad)
       v.removeEventListener('playing', plays)
       v.removeEventListener('waiting', waits)
       v.pause()
-      setSeen(false)
-      setTimeout(() => setLast(film.id), GONE_MS)
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- src is this film's own, it changes with it
   }, [on, src])
+  const whole = film?.own && !film.at
   return (
-    <div className={`nx-film ${on && seen ? 'on' : ''}`} aria-hidden="true">
-      <video ref={el} src={src} muted playsInline preload="auto" disablePictureInPicture tabIndex={-1} />
+    <div className={`nx-film ${film?.own ? 'own' : ''} ${whole ? 'whole' : ''} ${on && seen ? 'on' : ''}`} aria-hidden="true"
+      style={{ '--at': film?.at, '--secs': `${film?.secs}s`, '--pic': whole ? `url(${JSON.stringify(film.pic)})` : undefined } as CSSProperties}>
+      <video ref={el} hidden={film?.photo} src={film?.photo ? undefined : src} muted playsInline preload="auto" disablePictureInPicture tabIndex={-1} />
+      {film?.photo && <img ref={photo} src={src} alt="" />}
     </div>
   )
 }

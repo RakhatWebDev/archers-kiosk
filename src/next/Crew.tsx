@@ -3,27 +3,18 @@
 // are the working kiosk's (../Staff.tsx); what the tabs show is laid out anew. Always Russian.
 import './crew.css'
 import { useState, type CSSProperties } from 'react'
-import { CATS, GROUPS, MODS, PRODUCTS, UI, productById, serverNow, tenge, type GroupId, type Product } from '../data'
+import { CATS, GROUPS, MODS, PRODUCTS, UI, productById, serverNow, type GroupId, type Product } from '../data'
 import { almaty } from '../discount'
 import { acceptOrder, type AcceptDeps } from '../orderFlow'
 import { acceptBlock, acceptCart, list, whoOf, type Entry } from '../orders'
 import { rpcArgs } from '../outbox'
 import { Staff, type StaffSkin } from '../Staff'
-import { Chip, OrderDetail, type OrdersProps } from '../StaffOrders'
+import { OrderDetail, type OrdersProps } from '../StaffOrders'
 import { getStatus, type KioskStatus } from '../sync'
 import { useStop } from '../useStop'
-import { Cut } from './Cut'
 import { contents, dayOf, waiting } from './day'
-import { useLook } from './looks'
-import { dye } from './palette'
+import { OrderRow, Sums, Thumb } from './OrderRow'
 import { ShiftTab } from './ShiftTab'
-
-const THUMBS = 3
-
-const Thumb = ({ p }: { p: Product }) => {
-  const look = useLook().id
-  return <span className="nx-dot" style={dye(look, p)} aria-hidden="true"><Cut p={p} small /></span>
-}
 
 /** «Принять» on an order nobody accepted: the same path as the barista's hold, at the total the guest was shown. */
 function acceptLate(e: Entry, deps: AcceptDeps): string | null {
@@ -42,20 +33,9 @@ function acceptLate(e: Entry, deps: AcceptDeps): string | null {
 }
 
 const Row = ({ o, onOpen }: { o: Entry; onOpen: () => void }) => {
-  const w = whoOf(o), drinks = [...new Set(o.cart.map((l) => l.pid))].flatMap((id) => productById[id] ?? [])
-  return (
-    <li>
-      <button type="button" className={`cr-row is-${o.status}`} onClick={onOpen}>
-        <span className="cr-thumbs">{drinks.slice(0, THUMBS).map((p) => <Thumb key={p.id} p={p} />)}</span>
-        <span className="cr-who">
-          <b>{[w.no, w.name].filter(Boolean).join(' · ')}</b>
-          <span>{contents(o)}</span>
-        </span>
-        <span className="cr-end"><b>{tenge(o.total)}</b><span>{almaty(o.at).hm} · {o.here ? 'здесь' : 'с собой'}</span></span>
-        <Chip s={o.status} />
-      </button>
-    </li>
-  )
+  const w = whoOf(o)
+  return <OrderRow drinks={[...new Set(o.cart.map((l) => l.pid))].flatMap((id) => productById[id] ?? [])} who={[w.no, w.name].filter(Boolean).join(' · ')}
+    what={contents(o)} sum={o.total} when={`${almaty(o.at).hm} · ${o.here ? 'здесь' : 'с собой'}`} status={o.status} onOpen={onOpen} />
 }
 
 function DayOrders(on: OrdersProps) {
@@ -66,13 +46,7 @@ function DayOrders(on: OrdersProps) {
   return (
     <>
       <div className="ord-list cr-list">
-        <dl className="cr-sums">
-          <div><dt>Заказы</dt><dd>{day.orders}</dd></div>
-          <div><dt>Напитки</dt><dd>{day.cups}</dd></div>
-          <div><dt>Сумма</dt><dd>{tenge(day.total)}</dd></div>
-        </dl>
-        {/* the kiosk may not read orders back, so it never hears of a cancellation made in the admin */}
-        {day.orders > 0 && <p className="cr-hint">Принято на этом iPad. Если заказ отменил владелец, здесь он ещё считается.</p>}
+        <Sums orders={day.orders} cups={day.cups} total={day.total} />
         {pending > 0 && <p className="cr-hint">Не отправлено в отчёт: {pending}. Киоск отправит сам, когда будет связь.</p>}
         {wait.length > 0 && (
           <section className="cr-wait" aria-label="Не приняты">
@@ -145,7 +119,7 @@ const DEMO: StaffSkin = __FAKE__ ? { ...SKIN, hint: 'Это превью, PIN 43
 
 export function Crew({ tint, status, signedOut, demo, deps, inert, onClose }: { tint: CSSProperties; status: KioskStatus; signedOut: boolean; demo: boolean; deps: AcceptDeps; inert: boolean; onClose: () => void }) {
   return (
-    <div className="nx-crew" style={tint} inert={inert || undefined}>
+    <div className="nx-crew crew" style={tint} inert={inert || undefined}>
       <Staff status={status} signedOut={signedOut} onClose={onClose} onAccept={(e) => acceptLate(e, deps)} skin={demo ? DEMO : SKIN} />
     </div>
   )

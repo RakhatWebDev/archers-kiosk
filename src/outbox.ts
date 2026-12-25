@@ -15,7 +15,9 @@ export const REQUEST_MS = 10_000   // one Supabase call, auth step included (syn
 // (20261209000400_pilot.sql). A job queued by an older build has none; a database without it answers PGRST202 (callJob).
 export type PlaceArgs = { p_id: string; p_lines: { product_id: string; size_id: number; modifier_ids: string[]; qty: number; priced_at?: string }[]
   p_name: string | null; p_here: boolean; p_comment: string | null; p_expected_total: number; p_kiosk_no?: number; p_accepted_at?: string }
-export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable' | 'not_accepted' | 'client_error'; p_order: string | null; p_detail: Record<string, unknown> }
+// accepted {shown_s}: how long the guest waited for the barista; left {cups, total}: a guest chose drinks and walked away
+// before the ticket. A database before 20261226000100_waiting.sql refuses both (22023), and they leave the outbox.
+export type EventArgs = { p_kind: 'send_failed' | 'price_changed' | 'unavailable' | 'not_accepted' | 'client_error' | 'accepted' | 'left'; p_order: string | null; p_detail: Record<string, unknown> }
 // attempts: calls the server answered without taking the job (see settle)
 export type Job = { id: string; fn: 'place_order'; args: PlaceArgs; repriced?: true; attempts?: number }
                 | { id: string; fn: 'log_kiosk_event'; args: EventArgs; attempts?: number }
@@ -61,7 +63,7 @@ export function within<T>(ms: number, p: PromiseLike<T>): Promise<T | 'timeout'>
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const KINDS: unknown[] = ['send_failed', 'price_changed', 'unavailable', 'not_accepted', 'client_error']
+const KINDS: unknown[] = ['send_failed', 'price_changed', 'unavailable', 'not_accepted', 'client_error', 'accepted', 'left']
 const ARG_KEYS = { place_order: ['p_id', 'p_lines', 'p_name', 'p_here', 'p_comment', 'p_expected_total'], log_kiosk_event: ['p_kind', 'p_order', 'p_detail'] }
 const OPTIONAL_KEYS: Record<Job['fn'], string[]> = { place_order: ['p_kiosk_no', 'p_accepted_at'], log_kiosk_event: [] }
 // what Date.toISOString writes: text Postgres reads as a timestamptz (anything else would be 22007 on every flush)

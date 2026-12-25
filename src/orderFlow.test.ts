@@ -145,11 +145,22 @@ it('leaveShow: «Изменить заказ» (the cart) is changed; any other 
   expect(leaveShow('menu', 'new_order')).toEqual({ status: 'missed', why: 'new_order' })
 })
 
-it('notAccepted: the entry\'s total and cups, no name or note; how long it was shown when known', () => {
-  const e = snapshot({ id: 'n', name: 'Аня', here: true, note: 'без сахара', lines: addLine([], 'latte', 0, [], 2, NOW) }, NOW)
-  expect(notAccepted(e, 'reload')).toEqual({ reason: 'reload', total: e.total, cups: 2 })
-  expect(notAccepted(e, 'timeout', 61_400)).toEqual({ reason: 'timeout', total: e.total, cups: 2, shown_s: 61 })
+it('notAccepted: the entry\'s number, total and what was in it, no name or note; how long it was shown when known', () => {
+  const e = snapshot({ id: 'n', name: 'Аня', here: true, note: 'без сахара', no: 4, lines: addLine(addLine([], 'latte', 0, ['m-oat'], 2, NOW), 'espresso', 1, [], 1, NOW) }, NOW)
+  const items = [{ id: 'latte', ml: 350, qty: 2, mods: ['m-oat'] }, { id: 'espresso', ml: 60, qty: 1 }]
+  expect(notAccepted(e, 'reload')).toEqual({ reason: 'reload', total: e.total, cups: 3, no: 4, items })
+  expect(notAccepted(e, 'timeout', 61_400)).toEqual({ reason: 'timeout', total: e.total, cups: 3, no: 4, items, shown_s: 61 })
   expect(notAccepted(undefined, 'new_order', 0)).toEqual({ reason: 'new_order', total: 0, cups: 0, shown_s: 0 })
+})
+
+it('notAccepted: the longest order still fits log_kiosk_event, which refuses a detail over 2000 bytes', () => {
+  const mods = SEED.mods.filter((m) => m.group !== 'extra').map((m) => m.id)
+  const lines = Array.from({ length: 30 }, (_, i) => ({ ...addLine([], 'lem-raspberry', 0, mods.slice(0, 5), 20, NOW)[0], key: String(i) }))
+  const d = notAccepted(snapshot({ id: 'n', name: 'Аня', here: true, note: '', no: 4, lines }, NOW), 'timeout', 61_400)
+  // Postgres prints a jsonb with a space after every colon and comma
+  expect(JSON.stringify(d, null, 1).replace(/\n\s*/g, ' ').length).toBeLessThan(2000)
+  expect((d.items as unknown[]).length).toBeGreaterThan(5)
+  expect(d).toMatchObject({ cups: 600 })
 })
 
 it('the Show end to end: «Изменить заказ» keeps the number, a new entry is accepted under its own id', () => {

@@ -147,6 +147,19 @@ export function mark(id: string | null, status: Status, now = serverNow()): bool
   return true
 }
 
+/** What the owner did in the admin (cancelled_orders): an accepted order they cancelled is cancelled here too, one they put back
+ *  is accepted again. True when something moved. */
+export function follow(said: readonly { id: string; cancelled: boolean }[], now = serverNow()): boolean {
+  const all = list(now), from = (c: boolean): Status => (c ? 'accepted' : 'cancelled')
+  const next = all.map((o) => {
+    const s = said.find((x) => x.id === o.id)
+    return s && o.status === from(s.cancelled) ? { ...o, status: from(!s.cancelled) } : o
+  })
+  if (next.every((o, i) => o === all[i])) return false
+  write(next)
+  return true
+}
+
 /**
  * Page load: no order is on screen, so every 'shown' becomes 'missed', of any day (a Show at 04:58 cut by a reload at
  * 05:01 too). Returns those entries (a reload cut their Show) for the not_accepted note.

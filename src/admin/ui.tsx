@@ -23,16 +23,11 @@ export const nDat = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'н�
 /** A drink's photo, as the kiosk's card shows it: an upload, or the bundled file. */
 export const photoUrl = (p: { id: string; photo?: string | null }) => photoFiles({ id: p.id, photo: p.photo ?? undefined })[0]
 
+export const nSecs = (n: number) => `${n} ${plural(n, 'секунда', 'секунды', 'секунд')}`
 export const nPrices = (n: number) => `${n} ${plural(n, 'цена', 'цены', 'цен')}`
 
 const ICONS = {
-  report: 'M5 20v-8M12 20V4M19 20v-5',
-  drinks: 'M6 8h12l-1.3 11a2 2 0 0 1-2 1.8H9.3a2 2 0 0 1-2-1.8zM5 8h14M12 8l1.4-5H16',
-  mods: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
-  splash: 'M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 9l5 3-5 3z',
-  settings: 'M4 7.5h8M17 7.5h3M12 7.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M4 16.5h3M12 16.5h8M7 16.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
   journal: 'M12 7.5V12l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
-  edit: 'M5 19l1-4L15.6 5.4a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20 20',
   more: 'M4.6 12h.8M11.6 12h.8M18.6 12h.8',
 }
@@ -40,17 +35,15 @@ export type IconName = keyof typeof ICONS
 export const Icon = ({ name }: { name: IconName }) => <svg className="a-ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>
 
 export type Err = { code?: string; message?: string }
-/** The calls one by one, then a re-read. undo: the inverse calls. onError: true when the form shows the error itself. */
-export type RunFn = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
+/** The calls one by one, then a re-read. As a function: what must be done before them, like sending a file, and then they. undo: the
+ *  inverse calls. onError: true when the form shows the error itself. */
+export type RunFn = (calls: Call[] | (() => Promise<Call[]>), text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
 
-export function Switch({ on, onToggle, label, text, disabled, small }: {
-  on: boolean; onToggle: () => void; label: string; text?: ReactNode; disabled?: boolean; small?: boolean
-}) {
+export function Switch({ on, onToggle, label, disabled, small }: { on: boolean; onToggle: () => void; label: string; disabled?: boolean; small?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onToggle} disabled={disabled}
       className={small ? 'a-mini' : 'a-switch'}>
       <span className="a-track"><span className="a-knob" /></span>
-      {text !== undefined && <span className="a-lbl" aria-hidden={small ? true : undefined}>{text}</span>}
     </button>
   )
 }

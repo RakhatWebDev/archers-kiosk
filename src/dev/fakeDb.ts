@@ -2,8 +2,8 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lte / lt / order / range / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql, 20261225130000_splash.sql; 20261209000300_quality.sql drops only RPCs the fake never had); and
-// storage.from('menu-photos') with object URLs. A
+// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql; 20261209000300_quality.sql drops only
+// RPCs the fake never had); and storage.from('menu-photos' or 'splash') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
@@ -11,11 +11,13 @@
 import { addDays } from '../admin/period'
 import type { Db } from '../admin/ui'
 import { healthcheckUrlOk } from '../adminMath'
-import { SEED, serverNow, type L } from '../data'
+import { build } from '../build'
+import { serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
-import { EVERY_MAX, type Splash } from '../splash'
+import { EVERY_MAX, type OwnFilm, type Splash } from '../splash'
+import { DAY, dayId } from './day'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
 type Row = Record<string, unknown>
@@ -67,6 +69,8 @@ class Query implements PromiseLike<Result> {
 export const DEV_PIN = '4321'
 const DEV_PIN_LOCAL = { salt: 'LxVsw6aJzZx9/c141wajgQ==', iterations: 210000, hash: 'fbL+Do9oMf/AJmr6w9fEgFc0uohj5UwhPUcZfI4HP9U=' }
 
+const PREVIEW = 'preview' // an iPad there is not: nobody speaks for it, so it was always heard of just now, with the build of this very page
+
 export type FakeOptions = {
   /** An old database: no product_discounts table, no set_discount (the client must hide discounts), no place_order
    *  p_accepted_at (PGRST202, as PostgREST answers an unknown argument). */
@@ -81,6 +85,8 @@ export type FakeOptions = {
   now?: number
   /** How many days before today have orders too (the report's 7 and 30 days, and what they are compared with). */
   past?: number
+  /** Today is the made-up day of the previews (day.ts), and the iPad is online; else three plain orders. */
+  live?: boolean
   /** The server's now() for the RPCs; default serverNow(), so the dev clock moves the fake too. */
   clock?: () => number
   /** tg_test finds a bot token in Vault. */
@@ -136,15 +142,15 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const clock = o.clock ?? serverNow
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
-  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }]))
+  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }]))
   const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
   const size = (pid: string, i = 0) => menu.products.find((p) => p.id === pid)!.product_sizes[i]
-  const title = (pid: string) => SEED.products.find((p) => p.id === pid)!.name.ru
-  const item = (pid: string, i: number, qty: number, pct = 0) => {
-    const s = size(pid, i)
-    return { product_id: pid, size_id: s.id, qty, unit_price: discounted(s.price, pct), title: title(pid), size_ml: s.ml, mods: [],
+  const item = (pid: string, i: number, qty: number, pct = 0, with_: string[] = []) => {
+    const s = size(pid, i), mods = menu.modifiers.filter((m) => with_.includes(m.id))
+    return { product_id: pid, size_id: s.id, qty, unit_price: discounted(s.price, pct) + mods.reduce((n, m) => n + m.price, 0),
+      title: menu.products.find((p) => p.id === pid)!.ticket_name, size_ml: s.ml, mods: mods.map((m) => ({ id: m.id, name_ru: m.name.ru, price: m.price })),
       ...(o.oldDb ? {} : { base_price: s.price, discount_pct: pct }) }
   }
   const order = (id: string, minAgo: number, items: ReturnType<typeof item>[], mismatch = false) => ({
@@ -152,7 +158,12 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     total: items.reduce((s, x) => s + x.unit_price * x.qty, 0), ...(o.oldDb ? {} : { price_mismatch: mismatch, accepted_at: iso(minAgo) }),
     order_items: items,
   })
-  const orders: Row[] = [
+  const made = DAY.map((d, i) => ({ ...d, id: dayId(i), no: i + 1, items: d.cups.map(([pid, at, mods, qty]) => item(pid, at, qty, pid === 'raf' ? 15 : 0, mods)) }))
+  const lost = made.find((d) => d.status === 'missed')!
+  const orders: Row[] = o.live ? made.filter((d) => d !== lost).map((d) => ({
+    ...order(d.id, d.ago, d.items), number: d.no, kiosk_no: d.no, name: d.name || null, here: d.here, comment: d.note ?? null,
+    ...(d.status === 'cancelled' ? { status: 'cancelled', cancel_reason: 'no_show' } : {}),
+  })) : [
     order('00000000-0000-4000-8000-000000000001', 90, [item('latte', 0, 2), item('espresso', 0, 1)]),
     order('00000000-0000-4000-8000-000000000002', 60, [item('raf', 1, 1, 15), item('iced-latte', 0, 2, 20)]),
     order('00000000-0000-4000-8000-000000000003', 30, [item('americano', 0, 1)], true),
@@ -166,13 +177,23 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     orders.push(...times.sort((a, b) => a - b).map((min, i) => {
       const items = Array.from({ length: any([1, 1, 1, 2, 2, 3]) }, () => any(['cappuccino', 'cappuccino', 'latte', 'latte', 'americano', 'raf', 'flatwhite', 'iced-latte', 'tea-tashkent', 'berry-target', 'shake-choc']))
         .filter((pid, k, all) => all.indexOf(pid) === k)
-        .map((pid) => item(pid, any([0, 0, 1]) % menu.products.find((p) => p.id === pid)!.product_sizes.length, any([1, 1, 1, 2]), pid === 'raf' ? 15 : pid === 'iced-latte' && min >= 1200 ? 20 : 0))
+        .map((pid) => item(pid, any([0, 0, 1]) % menu.products.find((p) => p.id === pid)!.product_sizes.length, any([1, 1, 1, 2]), pid === 'raf' ? 15 : pid === 'iced-latte' && min >= 1200 ? 20 : 0,
+          ['cappuccino', 'latte', 'flatwhite'].includes(pid) ? any([[], [], [], ['m-oat'], ['m-coco'], ['s-vanilla'], ['s-caramel']]) : []))
       const sold = new Date(Date.parse(`${biz_day}T00:00:00+05:00`) + min * 60_000).toISOString(), no = i + 1, cancelled = any([...Array(39).fill(false), true])
       return { ...order(`00000000-0000-4000-9000-${String(ago * 100 + no).padStart(12, '0')}`, 0, items), biz_day, number: no, created_at: sold,
+        name: any(['Айгерим', 'Данияр', 'Сауле', 'Тимур', 'Оля', 'Ерлан', 'Мадина', 'Арман', 'Жанар', 'Нурлан', 'Катя', null, null]), here: any([true, true, false]),
         ...(cancelled ? { status: 'cancelled', cancel_reason: 'no_show' } : {}), ...(o.oldDb ? {} : { kiosk_no: no, accepted_at: sold }) }
     }))
   }
-  const kioskEvents: Row[] = o.oldDb ? [] : [
+  const kioskEvents: Row[] = o.oldDb ? [] : o.live ? [
+    // as orderFlow.ts notAccepted() words it
+    { id: 1, at: iso(lost.ago - 1), kiosk_user: null, kind: 'not_accepted', order_id: lost.id, detail: { reason: 'timeout', shown_s: 60, no: lost.no,
+      total: lost.items.reduce((n, x) => n + x.unit_price * x.qty, 0), cups: lost.items.reduce((n, x) => n + x.qty, 0),
+      items: lost.items.map((x) => ({ id: x.product_id, ml: x.size_ml, qty: x.qty })) } },
+    // accepted later from the barista's window: in neither number of those lost
+    { id: 2, at: iso(20), kiosk_user: null, kind: 'not_accepted', order_id: dayId(6), detail: { reason: 'timeout', total: 4330, cups: 3 } },
+    { id: 3, at: iso(3 * 1440), kiosk_user: null, kind: 'client_error', order_id: null, detail: { message: 'Load failed' } },
+  ] : [
     { id: 1, at: iso(45), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-0000000000aa', detail: { reason: 'timeout', total: 2780 } },
     // accepted later from «Последние заказы»: the report leaves it out
     { id: 2, at: iso(31), kiosk_user: null, kind: 'not_accepted', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: 'idle' } },
@@ -183,21 +204,27 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         p_expected_total: size('latte').price, p_kiosk_no: 4 } } },
     // its fifth refusal, then stored after all: not counted
     { id: 4, at: iso(35), kiosk_user: null, kind: 'send_failed', order_id: '00000000-0000-4000-8000-000000000003', detail: { reason: '42501 forbidden' } },
-    ...(o.past ? [{ id: 5, at: iso(3 * 1440), kiosk_user: null, kind: 'client_error', order_id: null, detail: { message: 'Load failed' } }] : []),
   ]
+  if (o.live && !o.oldDb) {
+    // how long each ticket waited for the barista, and every other day a guest who chose two cups and walked away
+    const took = [14, 32, 21, 45, 18, 27, 24, 36, 12, 52, 30, 78, 23, 19, 110]
+    const note = (at: unknown, kind: string, order_id: unknown, detail: Row) => kioskEvents.push({ id: kioskEvents.length + 1, at, kiosk_user: null, kind, order_id, detail })
+    orders.forEach((r, i) => note(r.accepted_at, 'accepted', r.id, { shown_s: took[i % took.length] }))
+    for (let ago = 0; ago <= (o.past ?? 0); ago += 2) note(iso(ago * 1440 + 35), 'left', null, { cups: 2, total: 2580 })
+  }
 
   // Everything a call may change: copied before each call and put back when it is refused.
   let st = {
     menu, orders, kioskEvents,
     discounts: menu.discounts ?? [] as DiscountRow[],
     adminEvents: [] as Row[],
-    devices: [] as Row[],
+    devices: (o.live ? [{ id: 'kiosk-1', kind: 'kiosk', last_seen: iso(2), app_version: PREVIEW, pending: 0, pending_since: null, last_error: null }] : []) as Row[],
     pin: { pin: DEV_PIN, local: DEV_PIN_LOCAL } as { pin: string; local: typeof DEV_PIN_LOCAL } | null,
     attempts: null as { fails: number; last: number } | null,   // the one kiosk user's wrong PINs
     healthcheck: null as string | null,   // public.healthcheck: the watchdog's ping URL
     orderEvents: [] as Row[],             // public.order_events: what a restore puts back
   }
-  const files: Record<string, string> = {}   // menu-photos path → object URL
+  const files = new Map<string, { url: string; at: string }>()   // Storage: bucket/path → its object URL and when it came
 
   const log = (kind: string, ref: string, before: unknown, after: unknown, when = at()) =>
     st.adminEvents.push({ id: st.adminEvents.length + 1, at: when, actor: null, kind, ref, before: before ?? null, after: after ?? null })
@@ -219,7 +246,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     orders: () => st.orders,
     kiosk_events: () => st.kioskEvents,
     admin_events: () => st.adminEvents,
-    devices: () => st.devices,
+    devices: () => (o.live ? st.devices.map((d) => (d.app_version === PREVIEW ? { ...d, last_seen: new Date(clock() - 90_000).toISOString(), app_version: build() } : d)) : st.devices),
   }
 
   const ruleOf = (d: DiscountRow | undefined) => (d ? { on: d.enabled, pct: d.pct, mode: d.mode, days: d.days, from: d.from_min, to: d.to_min } : null)
@@ -270,6 +297,16 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     }
     st.attempts = { fails: fails + 1, last: now }
     return fails + 1 >= 5 ? 'pin_locked' : 'pin'
+  }
+
+  // public.splash_own: the list as it is kept, null when it is not one. blob: the fake's own Storage
+  function ownFilms(p: unknown, max: number): OwnFilm[] | null {
+    const file = (v: unknown) => typeof v === 'string' && /^(https?:\/\/[^\s/]+\/storage\/v1\/object\/public\/splash\/[^\s/?#]+|blob:\S+#\S+)$/.test(v)
+    if (!Array.isArray(p) || p.length > max || new Set(p.map((f) => f?.id)).size !== p.length) return null
+    const good = p.every((f) => isObj(f) && typeof f.id === 'string' && /^own-[a-z0-9]{1,50}$/.test(f.id) && (f.kind === 'video' || f.kind === 'photo')
+      && typeof f.name === 'string' && int([...btrim(f.name)].length, 1, 40) && file(f.src) && file(f.pic) && int(f.secs, 1, 999)
+      && (f.at === null || Array.isArray(f.at) && f.at.length === 2 && f.at.every((x) => int(x, 0, 100))))
+    return good ? p.map(({ id, kind, name, src, pic, secs, at }: OwnFilm) => ({ id, kind, name: btrim(name), src, pic, secs, at })) : null
   }
 
   function setAvailable(a: Row, via: 'pin' | null) {
@@ -463,10 +500,10 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('modifier', `modifier:${row.id}`, before, shape(row))
       return row.id
     },
-    // ---- 20261225130000_splash.sql ----
+    // ---- 20261225130000_splash.sql, 20261226000000_splash_own.sql ----
     set_splash({ p_splash: p }) {
       if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_splash'))
-      let after: Splash | null = null
+      let after: Omit<Splash, 'own'> & { own?: OwnFilm[] } | null = null
       if (p != null) {
         if (!isObj(p)) bad('splash')
         const x = p as Row
@@ -477,7 +514,9 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         const films = list(x.films, 100, 'films'), off = list(x.off, 100, 'films')
         if (!off.every((id) => films.includes(id))) bad('films')
         if (!int(x.every, 1, EVERY_MAX)) bad('every')
-        after = { drinks, films, off, every: x.every as number }
+        const own = x.own === undefined ? [] : ownFilms(x.own, setting('splash_own').value as number)
+        if (!own || !own.every((f) => films.includes(f.id)) || films.filter((id) => id.startsWith('own-')).length !== own.length) return bad('own')
+        after = { drinks, films, off, every: x.every as number, ...(own.length ? { own } : {}) }
       }
       const row = setting('splash'), before = row.value
       if (JSON.stringify(before) === JSON.stringify(after)) return
@@ -492,7 +531,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('group', `group:${a.p_group}`, before, a.p_max)
     },
     log_kiosk_event(a) {
-      if (!['send_failed', 'offline_screen', 'price_changed', 'unavailable', 'not_accepted', 'client_error'].includes(a.p_kind as string)) bad('kind')
+      if (!['send_failed', 'offline_screen', 'price_changed', 'unavailable', 'not_accepted', 'client_error', ...(o.oldDb ? [] : ['accepted', 'left'])].includes(a.p_kind as string)) bad('kind')
       // shortcut: JSON.stringify has no spaces after ':' and ',' like jsonb's text; a few bytes either way at the limit
       if (new TextEncoder().encode(JSON.stringify(a.p_detail ?? null)).length > 2000) bad('detail')
       event(a.p_kind as string, a.p_order ?? null, a.p_detail ?? null)
@@ -666,33 +705,59 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       if (status === 'ok') writeCancel(a, 'pin')
       return { status }
     },
+    // ---- 20261226000100_waiting.sql ----
+    cancelled_orders() {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.cancelled_orders'))
+      return st.orders.filter((y) => (y.biz_day as string) >= addDays(bizDay(clock()), -1)
+        && (y.status === 'cancelled' || st.orderEvents.some((e) => e.order_id === y.id && e.to_status === 'cancelled')))
+        .map((y) => ({ id: y.id, cancelled: y.status === 'cancelled' }))
+    },
   }
 
-  const photos = (bucket: string) => ({
-    async upload(path: string, body: Blob, opts: { contentType?: string; upsert?: boolean } = {}) {
-      await new Promise((res) => setTimeout(res, delay))
-      const fail = (message: string, statusCode: string) => ({ data: null, error: { name: 'StorageApiError', message, statusCode } })
-      // the bucket's limits (2 MB, WebP or JPEG), as Storage enforces them
-      if (bucket !== 'menu-photos') return fail('Bucket not found', '404')
-      if (body.size > 2 * 1024 * 1024) return fail('The object exceeded the maximum allowed size', '413')
-      if (!['image/webp', 'image/jpeg'].includes(opts.contentType ?? body.type)) return fail(`mime type ${opts.contentType ?? body.type} is not supported`, '415')
-      if (files[path] && !opts.upsert) return fail('The resource already exists', '409')
-      files[path] = URL.createObjectURL(body)
-      return { data: { id: path, path, fullPath: `${bucket}/${path}` }, error: null }
-    },
-    async copy(from: string, to: string) {
-      await new Promise((res) => setTimeout(res, delay))
-      if (!files[from] || files[to]) return { data: null, error: { name: 'StorageApiError', message: files[from] ? 'The resource already exists' : 'Object not found', statusCode: files[from] ? '409' : '404' } }
-      files[to] = files[from]
-      return { data: { path: to }, error: null }
-    },
-    async download(path: string) {
-      if (!files[path]) return { data: null, error: { name: 'StorageApiError', message: 'Object not found', statusCode: '404' } }
-      return { data: await (await fetch(files[path])).blob(), error: null }
-    },
-    // the name goes along after «#», which a blob URL ignores: how a cut-out drink stands is in it (next/own.ts)
-    getPublicUrl: (path: string) => ({ data: { publicUrl: `${files[path] ?? 'blob:menu-photos/'}#${path}` } }),
-  })
+  const MB = 1024 * 1024
+  const BUCKETS: Record<string, { max: number; types: string[] }> = {
+    'menu-photos': { max: 2 * MB, types: ['image/webp', 'image/jpeg'] },
+    ...(o.oldDb ? {} : { splash: { max: 50 * MB, types: ['video/mp4', 'video/quicktime', 'image/webp', 'image/jpeg'] } }),
+  }
+  const storage = (bucket: string) => {
+    const fail = (message: string, statusCode: string) => ({ data: null, error: { name: 'StorageApiError', message, statusCode } })
+    const wait = () => new Promise((res) => setTimeout(res, delay)), key = (path: string) => `${bucket}/${path}`
+    return {
+      // the type of a Blob is its own: the client leaves contentType out then
+      async upload(path: string, body: Blob, opts: { upsert?: boolean } = {}) {
+        await wait()
+        const has = BUCKETS[bucket]
+        if (!has) return fail('Bucket not found', '404')
+        if (body.size > has.max) return fail('The object exceeded the maximum allowed size', '413')
+        if (!has.types.includes(body.type)) return fail(`mime type ${body.type} is not supported`, '415')
+        if (files.has(key(path)) && !opts.upsert) return fail('The resource already exists', '409')
+        files.set(key(path), { url: URL.createObjectURL(body), at: at() })
+        return { data: { id: path, path, fullPath: key(path) }, error: null }
+      },
+      async copy(from: string, to: string) {
+        await wait()
+        const file = files.get(key(from))
+        if (!file) return fail('Object not found', '404')
+        if (files.has(key(to))) return fail('The resource already exists', '409')
+        files.set(key(to), { ...file, at: at() })
+        return { data: { path: to }, error: null }
+      },
+      async download(path: string) {
+        const file = files.get(key(path))
+        return file ? { data: await (await fetch(file.url)).blob(), error: null } : fail('Object not found', '404')
+      },
+      async list() {
+        await wait()
+        return { data: [...files].filter(([k]) => k.startsWith(key(''))).map(([k, f]) => ({ name: k.slice(key('').length), created_at: f.at })), error: null }
+      },
+      async remove(paths: string[]) {
+        await wait()
+        return { data: paths.filter((x) => files.delete(key(x))).map((name) => ({ name })), error: null }
+      },
+      // the name goes along after «#», which a blob URL ignores: how a cut-out drink stands is in it (next/own.ts)
+      getPublicUrl: (path: string) => ({ data: { publicUrl: `${files.get(key(path))?.url ?? `blob:${bucket}/`}#${path}` } }),
+    }
+  }
 
   const fake = {
     from: (t: string) => new Query(tables[t] ?? (() => err('PGRST205', `Could not find the table 'public.${t}'`)), delay),
@@ -710,10 +775,10 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         res({ data: null, error: e.err })
       }
     }, delay)),
-    storage: { from: photos },
+    storage: { from: storage },
     rows: (): MenuRows => clone({
       ...st.menu,
-      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash'].includes(s.key)),
+      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own'].includes(s.key)),
       discounts: o.oldDb ? null : st.discounts,
     }),
   }
@@ -726,7 +791,7 @@ let shared: FakeDb | undefined
 /** The dev routes' fake. Its stop-list is mirrored into ak.dev.v1, so a reload of #/dev-kiosk keeps it. */
 export function devDb(): FakeDb {
   shared ??= createFakeDb({
-    off: readDev().off, past: 60,
+    off: readDev().off, past: 60, live: true,
     onChange: () => {
       const r = shared!.rows()
       writeDev({ ...readDev(), off: [...r.products.filter((p) => !p.available).map((p) => p.id), ...r.modifiers.filter((m) => !m.available).map((m) => m.id)] })

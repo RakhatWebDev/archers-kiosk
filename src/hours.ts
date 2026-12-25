@@ -185,6 +185,7 @@ const MONTH: Record<Lang, string[]> = {
   kk: ['қаңтар', 'ақпан', 'наурыз', 'сәуір', 'мамыр', 'маусым', 'шілде', 'тамыз', 'қыркүйек', 'қазан', 'қараша', 'желтоқсан'],
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
 }
+export const dayMonth = (day: number, m: number, lang: Lang = 'ru') => `${day} ${MONTH[lang][m - 1]}`
 const WHEN: Record<Lang, [string, string, (day: string, time: string) => string]> = {
   ru: ['сегодня', 'завтра', (day, time) => `Откроемся ${day} в ${time}`],
   kk: ['бүгін', 'ертең', (day, time) => `Ашылу уақыты: ${day} ${time}`],
@@ -279,7 +280,7 @@ export function dayWord(t: number | Date, next: number, lang: Lang): string {
   const a = almaty(t), b = almaty(next)
   const days = Math.round((Date.UTC(b.y, b.m - 1, b.day) - Date.UTC(a.y, a.m - 1, a.day)) / 86400000)
   const [today, tomorrow] = WHEN[lang]
-  if (days > 7) return lang === 'en' ? `on ${b.day} ${MONTH.en[b.m - 1]}` : `${b.day} ${MONTH[lang][b.m - 1]}`
+  if (days > 7) return `${lang === 'en' ? 'on ' : ''}${dayMonth(b.day, b.m, lang)}`
   return days === 0 ? today : days === 1 ? tomorrow : WEEKDAY[lang][b.dow]
 }
 
