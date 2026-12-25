@@ -13,7 +13,7 @@ import { poseOf, standOf, standing } from './stand'
 const UP = 1.9, DOWN = 2.8, HALF = 1.75
 const UNIT = 560 // the world's own size: px in one cup
 const UNDER = 0.25 // what is kept free under a drink on its own screen, in cups: the podium is seen there
-const REACH = 0.58 // how far to the side a drink reaches from the middle of its podium, in cups: the widest teapot and a little air
+const REACH = 0.64 // how far to the side a drink reaches from the middle of its podium, in cups: the fruit tea with its spoon, and a little air
 
 /** onCamera: the room changed and the camera went to another place, so a screen's width is another length in the world. */
 export function Studio({ on, shelf, cupRef, onCamera, children }: {

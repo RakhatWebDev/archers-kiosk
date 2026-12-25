@@ -264,3 +264,14 @@ test('the app has not started: the page says where to order instead of staying e
   await expect(late).toBeVisible()
   await expect(page.locator('body')).toContainText('Киоск не загрузился')
 })
+
+test('less motion asked for in the iPad’s settings: a slow start still says nothing for ten seconds', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/src/main.tsx*', (r) => r.abort())
+  await page.goto('/')
+  await page.addStyleTag({ url: '/src/index.css?direct' }) // in a build the styles come with the page, not with the script
+  const late = page.getByText('Сейчас заказ только на кассе')
+  await expect(late).toBeHidden()
+  await page.evaluate(() => document.querySelector('#late')!.getAnimations().forEach((a) => (a.currentTime = 10_100)))
+  await expect(late).toBeVisible()
+})

@@ -179,22 +179,24 @@ test('all the drinks stand on one line and in one size, in the menu and on their
   expect((await page.locator('.nx-optbox').boundingBox())!.height).toBe(0)
 })
 
-test('a tall phone: the widest drinks stay on the screen, on one line and in one size with the others', async ({ page }) => {
+test('a tall phone: the widest drinks stay on the screen, each on one line and in one size with its like', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await btn(page, 'Заказать').click()
-  const seen: Awaited<ReturnType<typeof stood>>[] = []
-  for (const id of ['iced-urbech', 'tea-orange', 'shake-choc']) {
-    await openDrink(page, id)
-    const [left, right] = await page.locator('.nx-cup.now img').evaluate((e: HTMLImageElement) => {
-      const b = e.getBoundingClientRect(), mid = (b.left + b.right) / 2, half = (b.height * e.naturalWidth) / e.naturalHeight / 2 // the picture in its box
-      return [mid - half, innerWidth - mid - half]
-    })
-    expect(left, id).toBeGreaterThan(3)
-    expect(right, id).toBeGreaterThan(3)
-    seen.push(await stood(page))
-    await back(page)
+  for (const like of [['tea-fruit', 'iced-urbech', 'tea-orange', 'shake-choc'], ['cappuccino', 'latte', 'cocoa']]) {
+    const seen: Awaited<ReturnType<typeof stood>>[] = []
+    for (const id of like) {
+      await openDrink(page, id)
+      const [left, right] = await page.locator('.nx-cup.now img').evaluate((e: HTMLImageElement) => {
+        const b = e.getBoundingClientRect(), mid = (b.left + b.right) / 2, half = (b.height * e.naturalWidth) / e.naturalHeight / 2 // the picture in its box
+        return [mid - half, innerWidth - mid - half]
+      })
+      expect(left, id).toBeGreaterThan(3)
+      expect(right, id).toBeGreaterThan(3)
+      seen.push(await stood(page))
+      await back(page)
+    }
+    expect(new Set(seen.map((s) => `${s.low} ${s.scale}`)).size, JSON.stringify(seen)).toBe(1)
   }
-  expect(new Set(seen.map((s) => `${s.low} ${s.scale}`)).size, JSON.stringify(seen)).toBe(1)
 })
 
 test('the owner adds syrups and a drink with no photo: rows of add-ons, a drawn cup on the same line', async ({ page }) => {
