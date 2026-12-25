@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/#/dev-admin')
 })
 const section = (page: Page, name: string) => page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name, exact: true }).click()
-const toKiosk = (page: Page) => page.evaluate(() => { history.replaceState(null, '', '/?next#/dev-kiosk'); dispatchEvent(new HashChangeEvent('hashchange')) })
+const toKiosk = (page: Page) => page.evaluate(() => { history.replaceState(null, '', '/#/dev-kiosk'); dispatchEvent(new HashChangeEvent('hashchange')) })
 
 test('a photo of a drink loses its background, and the drink stands in the new kiosk', async ({ page }) => {
   test.slow()   // the network that cuts it out takes seconds, more on a slow machine

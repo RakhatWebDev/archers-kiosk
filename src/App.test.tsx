@@ -4,13 +4,13 @@ import { expect, it, vi } from 'vitest'
 import type { ReactElement } from 'react'
 
 vi.mock('./lib/supabase', () => ({ supabase: {} }))
-vi.mock('./Kiosk', () => ({ default: function Kiosk() { return null } }))
+vi.mock('./next/Next', () => ({ default: function Kiosk() { return null } }))
 vi.mock('./Login', () => ({ default: function Login() { return null } }))
 
 const { Screen } = await import('./App')
 const screen = (g: Parameters<typeof Screen>[0]['g'], session: Parameters<typeof Screen>[0]['session'], ranAsKiosk: boolean) =>
   Screen({ g, session, ranAsKiosk })
-const Kiosk = (await import('./Kiosk')).default
+const Kiosk = (await import('./next/Next')).default
 const Login = (await import('./Login')).default
 
 type El = ReactElement<Record<string, unknown>>

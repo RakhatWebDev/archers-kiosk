@@ -1,5 +1,5 @@
-// The end-to-end spec (npm run test:e2e): Chromium against the vite dev server's #/dev-kiosk, which runs on the
-// in-memory fake DB (src/dev/fakeDb.ts). The VITE_SUPABASE_* values are placeholders: no request reaches Supabase.
+// The end-to-end specs (npm run test:e2e): Chromium against the vite dev server, on the in-memory fake DB
+// (src/dev/fakeDb.ts). The VITE_SUPABASE_* values are placeholders: no request reaches Supabase.
 import { defineConfig } from '@playwright/test'
 
 const PORT = 5199

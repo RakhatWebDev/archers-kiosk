@@ -56,8 +56,9 @@ function Lines({ lines }: { lines: Entry['lines'] }) {
   )
 }
 
-export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, onNew, onClose }: {
-  lang: Lang; entry: Entry; drinks: readonly Product[]; accepted: boolean; failed: boolean
+/** unsent: orders taken before this one that the server has not got yet. The barista is the one to hear of it. */
+export function Shot({ lang, entry, drinks, accepted, failed, unsent, onAccept, onEdit, onNew, onClose }: {
+  lang: Lang; entry: Entry; drinks: readonly Product[]; accepted: boolean; failed: boolean; unsent: number
   onAccept: () => void; onEdit: () => void; onNew: () => void; onClose: () => void
 }) {
   const look = useLook().id
@@ -113,6 +114,7 @@ export function Shot({ lang, entry, drinks, accepted, failed, onAccept, onEdit, 
           <p className="nx-pay"><span lang={lang}>{UI.payAtBar[lang]}</span><b>{tenge(entry.total)}</b></p>
           {accepted ? <button type="button" className="nx-btn" lang={lang} onClick={onClose}>{TX.gotIt[lang]}</button> : <Hold onDone={onAccept} onTap={() => setTold((n) => n + 1)} />}
           {failed && !accepted && <p role="alert" lang={lang} className="nx-fail">{UI.saveFailed[lang]}</p>}
+          {unsent > 0 && !accepted && <p className="nx-unsent">Не отправлено в отчёт: {unsent}</p>}
         </div>
       </div>
       {accepted && <><Rider /><i ref={arrow} className="nx-arrow" aria-hidden="true" /></>}

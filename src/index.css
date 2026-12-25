@@ -2,7 +2,7 @@
 /* a short phone (390×844): the details screen tightens so the kk keyboard's last row stays above the confirm button */
 @custom-variant short (@media (max-width: 639.98px) and (max-height: 900px));
 
-/* Every face is self-hosted (index.html preloads both): Latin, Cyrillic with every Kazakh letter and ₸.
+/* Every face is self-hosted: Latin, Cyrillic with every Kazakh letter and ₸.
    Golos Text: weights 400–700 in one variable file. Prata: the display face, one weight (400; no … or №, Georgia draws them). */
 @font-face { font-family: "Golos Text"; src: url("/fonts/golos-text.woff2") format("woff2"); font-weight: 400 700; font-style: normal; font-display: swap; }
 @font-face { font-family: "Prata"; src: url("/fonts/prata.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }

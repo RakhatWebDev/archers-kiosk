@@ -15,7 +15,7 @@ export type Shift = {
   end: number | null
   /** The schedule's own closing, while the schedule is open now. */
   usual: number | null
-  /** `end` was chosen here, past the schedule. */
+  /** By hand past the schedule's closing: to the chosen time or, when the schedule has opened again by then, on with it. */
   longer: boolean
   /** Today's hours, to draw the day: open now, and today's opening is behind. */
   day: [number, number] | null
@@ -33,9 +33,9 @@ export type Shift = {
 export function shiftOf(h: Hours | null, o: Override, now: number): Shift {
   const open = isOpen(h, o, now), manual = overrideActive(o, now)
   const end = closesAt(h, o, now), usual = closesAt(h, null, now)
-  const longer = manual && end !== null && end === Date.parse(o?.until ?? '') && (usual === null || end > usual)
+  const longer = manual && end !== null && end !== usual && (usual !== null || end === Date.parse(o?.until ?? '')) // else opened early, and it closes as on any day
   const span = dayOpen(h, now)
-  const day = span && end !== null && span[0] <= now && span[1] - span[0] < DAY && (longer || end === span[1]) ? span : null
+  const day = span && end !== null && span[0] <= now && span[1] - span[0] < DAY && end - now <= DAY && (longer || end === span[1]) ? span : null
   const back = !open && isOpen(h, null, now)
   const soon = nextOpening(h, now)
   const early = !open && !back && soon !== null && (bizDay(soon) === bizDay(now) || soon - now <= SOON) ? soon : null

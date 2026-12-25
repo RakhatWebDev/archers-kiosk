@@ -1,6 +1,6 @@
 // The looks of the preview. «Стекло» (2026-12-24) opens by itself: a photo studio with the shop's own cups and glass over it, after the
 // kiosk Rakhat showed. The others wait behind ?look=, with a strip to switch them behind ?looks. One kiosk, the same screens and taps. A look is a class on the
-// root (next.css is «Құрақ» and the layout; the others have a file each), a face for the big words, colours
+// root (next.css is «Құрақ» and the layout; the others have a file each, and only the preview has all of them: DevKiosk.tsx), a face for the big words, colours
 // (palette.ts), a moving ground (grounds.ts) and what stands behind a drink (Behind.tsx).
 import { createContext, useContext } from 'react'
 
@@ -19,8 +19,8 @@ export type Look = (typeof LOOKS)[number]
 export type LookId = Look['id']
 
 const MAIN = LOOKS.find((l) => l.id === 'steklo')!
-/** The look in the address (?look=sloi), so a link opens the same one. */
-export const lookNow = (): Look => LOOKS.find((l) => l.id === new URLSearchParams(location.search).get('look')) ?? MAIN
+/** The preview's address may name another look (?look=sloi), so a link opens the same one. Guests get «Стекло». */
+export const lookNow = (demo: boolean): Look => (demo && LOOKS.find((l) => l.id === new URLSearchParams(location.search).get('look'))) || MAIN
 export const compare = () => new URLSearchParams(location.search).has('looks')
 export function keepLook(id: LookId) {
   const u = new URL(location.href)

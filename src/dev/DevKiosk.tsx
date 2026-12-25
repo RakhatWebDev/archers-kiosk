@@ -5,6 +5,13 @@
 import { useEffect, useReducer } from 'react'
 import Kiosk from '../Kiosk'
 import Next from '../next/Next'
+// the looks a guest does not get (../next/looks.ts); they need the letters of «Стекло» too
+import '../next/sloi.css'
+import '../next/vitrina.css'
+import '../next/tamgaly.css'
+import '../next/svet.css'
+import '../next/stakan.css'
+import '../next/vecher.css'
 import { PRODUCTS, setClockOffset, setMenu } from '../data'
 import { rowsToMenu } from '../menuRows'
 import { subscribe, sync } from '../sync'
@@ -19,10 +26,10 @@ const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 declare global { interface Window { akDevDb?: typeof devDb } }
 window.akDevDb = devDb
 
-// A demo preview opens the new concept (src/next); ?old shows the working kiosk beside it. On the dev server the working
-// kiosk stays the default (its e2e specs run here) and ?next opens the concept.
+// ?old: the kiosk before «Стекло» (Kiosk.tsx). No guest gets it any more; it stays until the new one has worked on the
+// shop's iPad, and its own specs (order, review, ribbon) with it.
 const query = new URLSearchParams(location.search)
-const NEXT = query.has('next') || (__DEMO__ && !query.has('old'))
+const OLD = query.has('old')
 
 // ?day, on the dev server: the made-up day of the preview (seedDay.ts)
 export default function DevKiosk() {
@@ -30,13 +37,13 @@ export default function DevKiosk() {
   useEffect(() => {
     setClockOffset(devOffset())   // before the shared fake is made: it seeds its orders on the dev clock's day
     apply()
-    if (NEXT) {
+    if (!OLD) {
       if (__DEMO__ || query.has('day')) seedDay()
       void replayDay()
     }
     return subscribe(() => { apply(); redraw() })
   }, [])
-  if (NEXT) return <Next demo />
+  if (!OLD) return <Next demo />
   return (
     <>
       <Kiosk />

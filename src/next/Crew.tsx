@@ -10,7 +10,7 @@ import { acceptBlock, acceptCart, list, whoOf, type Entry } from '../orders'
 import { rpcArgs } from '../outbox'
 import { Staff, type StaffSkin } from '../Staff'
 import { Chip, OrderDetail, type OrdersProps } from '../StaffOrders'
-import type { KioskStatus } from '../sync'
+import { getStatus, type KioskStatus } from '../sync'
 import { useStop } from '../useStop'
 import { Cut } from './Cut'
 import { contents, dayOf, waiting } from './day'
@@ -61,6 +61,7 @@ const Row = ({ o, onOpen }: { o: Entry; onOpen: () => void }) => {
 function DayOrders(on: OrdersProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   const all = list(), day = dayOf(all), wait = waiting(all, serverNow()), rest = all.filter((o) => !wait.includes(o))
+  const { pending } = getStatus() // ../Staff.tsx draws the tab again when it changes
   const open = all.find((x) => x.id === openId)
   return (
     <>
@@ -72,6 +73,7 @@ function DayOrders(on: OrdersProps) {
         </dl>
         {/* the kiosk may not read orders back, so it never hears of a cancellation made in the admin */}
         {day.orders > 0 && <p className="cr-hint">Принято на этом iPad. Если заказ отменил владелец, здесь он ещё считается.</p>}
+        {pending > 0 && <p className="cr-hint">Не отправлено в отчёт: {pending}. Киоск отправит сам, когда будет связь.</p>}
         {wait.length > 0 && (
           <section className="cr-wait" aria-label="Не приняты">
             <h2>Не приняты: {wait.length}</h2>

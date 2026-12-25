@@ -30,6 +30,10 @@ describe('open', () => {
     expect(read(past)).toMatchObject({ open: true, end: 'ср 01:00', day: 'вт 08:00–ср 00:00' })
     expect([past.longer, past.usual, say(past.later!.first)]).toEqual([true, null, 'ср 01:00'])
   })
+  it('longer through the night, past the next opening, as only the owner can say: it can still be taken back', () => {
+    const s = look(at(TU, 21), longer(at(WE, 9)))
+    expect([say(s.end), say(s.usual), s.longer, s.day]).toEqual(['чт 00:00', 'ср 00:00', true, null]) // no line for the day: it would read as this midnight
+  })
   it('a chosen time before the usual closing changes nothing', () => {
     expect(look(at(TU, 12), longer(at(TU, 18)))).toEqual(look(at(TU, 12)))
   })

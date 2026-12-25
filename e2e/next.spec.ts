@@ -1,4 +1,5 @@
-// The «Чашка дня» concept (src/next) on the offline kiosk, ?next: a whole order, from the splash to «Заказ принят».
+// The guest's way through the kiosk (src/next) on #/dev-kiosk (the in-memory fake DB): a whole order, from the splash to
+// «Заказ принят», and the barista's screen. The route guests get, with its session and outbox, is live.spec.ts.
 import { expect, test, type Page } from '@playwright/test'
 
 type Row = { id: string; name: string | null; total: number }
@@ -12,7 +13,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('ak.dev.v1')) localStorage.setItem('ak.dev.v1', JSON.stringify({ off: [], now: '2026-12-22T07:00:00.000Z' }))
   })
-  await page.goto('/?next#/dev-kiosk')
+  await page.goto('/#/dev-kiosk')
 })
 
 /** The owner changes something in the admin, and the kiosk reads the menu again. */
@@ -178,6 +179,24 @@ test('all the drinks stand on one line and in one size, in the menu and on their
   expect((await page.locator('.nx-optbox').boundingBox())!.height).toBe(0)
 })
 
+test('a tall phone: the widest drinks stay on the screen, on one line and in one size with the others', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await btn(page, 'Заказать').click()
+  const seen: Awaited<ReturnType<typeof stood>>[] = []
+  for (const id of ['iced-urbech', 'tea-orange', 'shake-choc']) {
+    await openDrink(page, id)
+    const [left, right] = await page.locator('.nx-cup.now img').evaluate((e: HTMLImageElement) => {
+      const b = e.getBoundingClientRect(), mid = (b.left + b.right) / 2, half = (b.height * e.naturalWidth) / e.naturalHeight / 2 // the picture in its box
+      return [mid - half, innerWidth - mid - half]
+    })
+    expect(left, id).toBeGreaterThan(3)
+    expect(right, id).toBeGreaterThan(3)
+    seen.push(await stood(page))
+    await back(page)
+  }
+  expect(new Set(seen.map((s) => `${s.low} ${s.scale}`)).size, JSON.stringify(seen)).toBe(1)
+})
+
 test('the owner adds syrups and a drink with no photo: rows of add-ons, a drawn cup on the same line', async ({ page }) => {
   const name = (v: string) => ({ ru: v, kk: v, en: v })
   await expect(btn(page, 'Заказать')).toBeVisible()
@@ -302,7 +321,7 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
 
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
   await page.route('**/rolik/*.mp4', (r) => r.abort())
-  await page.goto('/?next#/dev-kiosk')
+  await page.goto('/#/dev-kiosk')
   const cup = () => page.locator('.nx-cup.now .nx-cut').getAttribute('src')
   const seen: (string | null)[] = []
   await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
