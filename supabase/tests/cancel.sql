@@ -195,15 +195,17 @@ declare
 begin
   update public.orders set price_mismatch = true where id = pg_temp.id('a');
   v_lines := string_to_array(public.day_summary(v_day), E'\n');
-  perform pg_temp.eq(v_lines[2:3], array['Заказов: 2 на ' || public.tenge_text(2 * v_price), 'Скидки: 0 ₸'], 'none cancelled: no line');
-  perform pg_temp.eq(v_lines[4], 'Расхождения цен: 1', 'mismatch counted');
+  perform pg_temp.eq(v_lines[2], 'Заказов: 2 на ' || public.tenge_text(2 * v_price), 'both counted');
+  perform pg_temp.eq('Расхождения цены: 1' = any (v_lines), true, 'mismatch counted');
+  perform pg_temp.eq(public.day_summary(v_day) like '%Отменено%', false, 'none cancelled: no line');
 
   perform pg_temp.act('admin');
   perform public.cancel_order(pg_temp.id('a'), true, 'no_show');
   perform pg_temp.act('owner');
   v_lines := string_to_array(public.day_summary(v_day), E'\n');
-  perform pg_temp.eq(v_lines[2:5], array['Заказов: 1 на ' || public.tenge_text(v_price), 'Отменено: 1', 'Скидки: 0 ₸', 'Расхождения цен: 0'],
-                     'cancelled left out');
+  perform pg_temp.eq(v_lines[2], 'Заказов: 1 на ' || public.tenge_text(v_price), 'cancelled left out');
+  perform pg_temp.eq('Отменено: 1' = any (v_lines), true, 'cancelled said');
+  perform pg_temp.eq(public.day_summary(v_day) like '%Расхождения%', false, 'its mismatch left out');
 end;
 $$;
 

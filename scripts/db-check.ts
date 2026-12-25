@@ -1056,12 +1056,12 @@ writeCheck('ops_tick dry run: offline, pending, opening, summary', async () => {
     expectEq(noon[1].text, '⚠️ Неотправленные заказы: 2', 'pending text')
     if (!noon[2].text.startsWith('☕ Открылись. Сегодня нет: ') || !noon[2].text.includes(arrow?.name.ru))
       throw new Error(`opening text: ${noon[2].text}`)
-    expectEq(noon[3].text.split('\n')[0], '📊 Итоги дня 06.01', 'summary title')
+    expectEq(noon[3].text.split('\n')[0], '📊 Итоги дня 06.01, воскресенье', 'summary title')
 
     // closed after 22:00: no offline alert, Monday's summary; a dry run recorded nothing, so Sunday's comes again
     const night = await tick('2030-01-07T23:00:00+05:00')
     expectEq(night.map((m) => m.key), ['pending', 'summary', 'summary'], 'keys at 23:00')
-    expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01', 'Заказов: 0 на 0 ₸'], 'summary text')
+    expectEq(night[2].text.split('\n').slice(0, 2), ['📊 Итоги дня 07.01, понедельник', 'Заказов не было'], 'summary text')
 
     // silence while closed does not count: unseen since Monday's closing, no alert at Tuesday's opening, one 15 open
     // minutes later
