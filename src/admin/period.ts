@@ -1,6 +1,7 @@
 // The report's days, pure: which business days it covers, what they are compared with, and the sum by hours and by days.
 // The words and the counting are those of public.day_summary («Итоги дня» in Telegram), so both say the same.
 import { almaty } from '../discount'
+import { dayMonth } from '../hours'
 
 /** Business days (05:00–05:00 in Almaty), both ends included. */
 export type Period = { from: string; to: string }
@@ -12,6 +13,17 @@ const ms = (day: string) => Date.parse(`${day}T00:00:00Z`)
 export const addDays = (day: string, n: number) => new Date(ms(day) + n * DAY).toISOString().slice(0, 10)
 export const daysOf = (p: Period): string[] => Array.from({ length: Math.round((ms(p.to) - ms(p.from)) / DAY) + 1 }, (_, i) => addDays(p.from, i))
 export const soldAt = (o: Sold) => Date.parse(o.accepted_at ?? o.created_at)
+
+/** What the owner picks: a day, so many days up to today, or a date. */
+export type Choice = 'today' | 'yesterday' | 7 | 30 | Period
+export function periodOf(c: Choice, today: string): Period {
+  if (typeof c === 'object') return c
+  if (typeof c === 'number') return { from: addDays(today, 1 - c), to: today }
+  const day = c === 'today' ? today : addDays(today, -1)
+  return { from: day, to: day }
+}
+/** «Сегодня», «Вчера», «20 декабря». */
+export const dayTitle = (day: string, today: string) => (day === today ? 'Сегодня' : day === addDays(today, -1) ? 'Вчера' : dayMonth(+day.slice(8), +day.slice(5, 7)))
 
 /** A day is compared with the same weekday a week before (a Friday against a Thursday says little about a coffee shop), several days with as many before them. */
 export function earlier(p: Period): Period & { ago: number } {

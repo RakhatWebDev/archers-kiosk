@@ -28,7 +28,7 @@ import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Film } from './Film'
-import { FILMS, inSeason } from './films'
+import { FILMS, filmsWith, inSeason } from './films'
 import { useFreshBuild } from './fresh'
 import { Options } from './Options'
 import { makeRoom } from './makeRoom'
@@ -182,7 +182,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const [turn, setTurn] = useState(0) // also when the owner left one drink only, and nothing else changes from turn to turn
   // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
   const [showing] = useState(() => (demo ? new URLSearchParams(location.search).get('roliki') : null))
-  const films = showing === null ? inSeason(filmsOf(FILMS, status.splash)) : FILMS, any = films.length > 0
+  const every = filmsWith(status.splash), films = showing === null ? inSeason(filmsOf(every, status.splash)) : FILMS, any = films.length > 0
   const next = useCallback(() => {
     const all = turns(look), i = all.findIndex((q) => q.id === pid) + 1
     setFilm(false)
@@ -215,6 +215,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   }
   function reset(why: ExitWhy = 'timeout') {
     leaveTicket(why)
+    // drinks chosen and nobody at the kiosk any more: the owner's report counts such guests
+    if (why === 'timeout' && sums.count && !shown) logEvent('left', null, { cups: sums.count, total: sums.total })
     go('splash')
     if (look.id === 'steklo') setPid((cur) => (turns(look).some((q) => q.id === cur) ? cur : turns(look)[0]?.id ?? cur))
     setLang('ru')
@@ -227,6 +229,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     setEntry(null)
     setFailed(false)
     setIdle(null)
+    touched.current = Date.now() // the clock below may tick once more before it stops: it does not ask again, over the splash
     setCrew(false)
     orderNo.current = null
     chosen.current = {}
@@ -403,7 +406,9 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     // the sum the guest has read on the ticket, whatever the menu's prices are by now
     const r = acceptOrder({ id: entry.id, lines, name: who.name, here: entry.here, note: who.note, no: entry.no, total: entry.total }, deps)
     setFailed(!r.ok)
-    if (r.ok) go('done')
+    if (!r.ok) return
+    logEvent('accepted', entry.id, { shown_s: Math.max(0, Math.round((serverNow() - entry.at) / 1000)) }) // how long the guest waited, for the owner's report
+    go('done')
   }
 
   // The second tap of a double tap lands on the next screen, on whatever lies under the finger there: it is not meant.
@@ -438,7 +443,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {look.id === 'steklo' && <Film on={rolls} films={films} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
+        {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>

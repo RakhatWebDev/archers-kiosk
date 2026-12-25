@@ -71,8 +71,8 @@ it('carries priced_at per line; a job queued by an older build (no priced_at) st
   expect(parseOutbox(JSON.stringify([old, job]))).toEqual([old, job])
 })
 
-it('a not_accepted event is well-formed and settles like any event', () => {
-  const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind: 'not_accepted', p_order: A, p_detail: { reason: 'show_timeout' } } }
+it.each(['not_accepted', 'accepted', 'left'] as const)('an event of the kind %s is well-formed and settles like any event', (p_kind) => {
+  const ev: Job = { id: uuid(), fn: 'log_kiosk_event', args: { p_kind, p_order: A, p_detail: { reason: 'show_timeout' } } }
   expect(parseOutbox(JSON.stringify([ev]))).toEqual([ev])
   // an old DB refuses the unknown kind with 22023: the event is dropped, not retried forever
   expect(settle(ev, answer(null, { code: '22023', message: 'invalid_input: kind' }))).toEqual({ keep: null, log: [], stop: false })

@@ -4,31 +4,32 @@ import { serverNow } from './data'
 import { fetchMenuRows } from './sync'
 import { rowsToMenu } from './menuRows'
 import type { Rule } from './discount'
-import { backLabel, errText, openStatus, type Call } from './adminMath'
-import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
-import type { Splash as SplashSetting } from './splash'
+import { errText, openStatus, type Call } from './adminMath'
+import { isOpen, overrideActive } from './hours'
 import DiscountPanel from './admin/DiscountPanel'
 import DrinkPanel from './admin/DrinkPanel'
 import Drinks, { type Data, type Edit, type Panel } from './admin/Drinks'
 import GuestView from './admin/GuestView'
 import Journal from './admin/Journal'
-import Mods from './admin/Mods'
+import Orders from './admin/Orders'
 import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
-import Splash from './admin/Splash'
+import Splash, { type SplashDraft } from './admin/Splash'
 import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
 import './admin/admin.css'
 
-const TABS = [['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки'], ['splash', 'Заставка'], ['settings', 'Настройки']] as const
+const TABS = [['orders', 'Заказы'], ['report', 'Отчёт'], ['menu', 'Меню'], ['splash', 'Заставка'], ['settings', 'Настройки']] as const
 type Tab = (typeof TABS)[number][0]
+const NO_MENU = { products: [], mods: [] }
 
-// Report, menu, stop-list, prices, discounts, the splash, opening hours and settings on the server. Its own copy of the menu: the admin never touches the
-// kiosk's live menu. db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
+// The owner's admin, in the look of the barista's window (next/Crew.tsx, crew.css): the day's orders, the report, the menu with its prices, discounts and
+// stop-list, the splash, the opening hours and settings on the server. Its own copy of the menu: the admin never touches the kiosk's live menu.
+// db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
 export default function Admin({ db = supabase }: { db?: Db }) {
   const [data, setData] = useState<Data>()
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('report')
+  const [tab, setTab] = useState<Tab>('orders')
   const [now, setNow] = useState(serverNow)
   const [rev, setRev] = useState(0)
   const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
@@ -36,7 +37,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const [edit, setEdit] = useState<Edit | null>(null)
   const [journal, setJournal] = useState(false)
   const [guest, setGuest] = useState(false)
-  const [splash, setSplash] = useState<SplashSetting | null>(null)   // «Заставка» before «Сохранить»: a look at another tab keeps it
+  const [splash, setSplash] = useState<SplashDraft | null>(null)   // «Заставка» before «Сохранить»: a look at another tab keeps it
   const [toast, toastEl] = useToast()
   const [ask, askEl] = useConfirm()
 
@@ -52,7 +53,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   // the phone's browser bar in the admin's colour, not in the kiosk's wine
   useEffect(() => {
     const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'), was = bar?.content
-    if (bar) bar.content = '#F6F0EA'
+    if (bar) bar.content = '#774C2C' // what the head has at its upper edge
     return () => { if (bar) bar.content = was! }
   }, [])
 
@@ -73,15 +74,22 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   useEffect(() => void load(), [load])
 
   /**
-   * The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls.
+   * The calls one by one; then a re-read either way, so the screen shows what the server has. A function sends its files first and
+   * says the calls then. undo: the inverse calls.
    * onError: a form that shows the error itself returns true, and the page's error line stays empty.
    */
-  async function run(calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
+  async function run(calls: Call[] | (() => Promise<Call[]>), text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
     setMsg(null)
     setSaving((n) => n + 1)
     let error: Err | null = null
     let done = 0   // calls the server took before an error (they stay applied)
-    for (const c of calls) {
+    let todo: Call[] = []
+    try {
+      todo = typeof calls === 'function' ? await calls() : calls
+    } catch {
+      error = { code: 'upload' }
+    }
+    for (const c of todo) {
       try {
         error = (await db.rpc(c.fn, c.args)).error
       } catch (e) {
@@ -96,7 +104,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     setRev((r) => r + 1)
     if (error) {
       if (onError?.(error)) return false
-      setMsg(done ? `Сохранено ${done} из ${calls.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
+      setMsg(done ? `Сохранено ${done} из ${todo.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
       return false
     }
     toast(text, undo && (() => void run(undo, `Отменено: ${text}`)))
@@ -110,60 +118,41 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const status = data && openStatus(data.hours, data.override, data.oldPause, now)
   const inForce = () => (data?.override && overrideActive(data.override, serverNow()) ? data.override : null)   // what «Отменить» puts back
   const actions: HoursActions = {
-    async closeNow() {
-      if (!data) return
-      const t = serverNow()
-      const o = closeNowOverride(data.hours, t)
-      const until = closeNowUntil(data.hours, t)
-      if (!(await ask({
-        title: 'Закрыть киоск сейчас?',
-        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${until
-          ? `Новые заказы не принимаются до ${until}, потом киоск откроется сам по графику.`
-          : `${closeNowForeverWhy(data.hours, t)}, поэтому он откроется, только когда вы нажмёте «Открыть киоск».`}`,
-        yes: 'Закрыть',
-      }))) return
+    set(o, done) {
       const was = inForce()
-      await run([{ fn: 'set_override', args: { p_override: o } }], 'Киоск закрыт', [{ fn: 'set_override', args: { p_override: was } }])
-    },
-    async cancel() {
-      const was = inForce()
-      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Киоск снова работает по графику',
-        [{ fn: 'set_override', args: { p_override: was } }])
+      return run([{ fn: 'set_override', args: { p_override: o } }], done, [{ fn: 'set_override', args: { p_override: was } }])
     },
     async liftPause() {
       await run([{ fn: 'set_paused', args: { p_paused: false } }], 'Пауза снята', [{ fn: 'set_paused', args: { p_paused: true } }])
     },
   }
 
-  const m = data?.menu, title = TABS.find(([k]) => k === tab)![1]
+  const m = data?.menu
+  const back = status?.manual === 'pause' ? { text: 'Снять паузу', go: actions.liftPause }   // what lifts the closing, by what the kiosk does then
+    : isOpen(data?.hours ?? null, null, now) ? { text: 'Открыть снова', go: () => actions.set(null, 'Киоск открыт') }
+      : { text: 'Вернуться к графику', go: () => actions.set(null, 'Киоск снова работает по графику') }
   return (
-    <div className="adm">
-      <header className="a-top">
-        <div className="a-top-in">
-          <img className="a-logo" src="/brand/logo-round.svg" alt="Archer's Coffee" />
-          <h1 className="a-title">{title}</h1>
-          {/* a phone has it at the bottom, under the thumb */}
-          <nav className="a-tabs" aria-label="Разделы">
-            {TABS.map(([k, t]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}><Icon name={k} />{t}</button>)}
-          </nav>
-          <div className="a-top-tools">
-            {status && (
-              <button type="button" className={`a-pill${status.open ? ' is-open' : ''}`} onClick={() => show('settings')} aria-label={`${status.text}. Режим работы`}>
-                <i aria-hidden="true" /><span className="a-slim-only">{status.open ? 'Открыто' : 'Закрыто'}</span><span className="a-wide-only">{status.text}</span>
-              </button>
-            )}
-            {data && <button type="button" className="a-round" title="Журнал изменений" aria-label="Журнал" onClick={() => setJournal(true)}><Icon name="journal" /></button>}
-          </div>
+    <div className="adm crew look-steklo">
+      <header className="ord-head a-top">
+        <h1>Админка</h1>
+        <div className="a-top-tools">
+          {status && (
+            <button type="button" className={`btn-outline a-pill${status.open ? ' is-open' : ''}`} onClick={() => show('settings')} aria-label={`${status.text}. Режим работы`}>
+              <i aria-hidden="true" /><span className="a-pill-slim">{status.open ? 'Открыто' : 'Закрыто'}</span><span className="a-pill-wide">{status.text}</span>
+            </button>
+          )}
+          {data && <button type="button" className="btn-outline a-round" title="Журнал изменений" aria-label="Журнал" onClick={() => setJournal(true)}><Icon name="journal" /></button>}
         </div>
+        <nav className="stf-tabs" aria-label="Разделы">
+          {TABS.map(([k, t]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}>{t}</button>)}
+        </nav>
       </header>
       <div className="a-page">
         {/* closed by hand: said on every tab, or the owner forgets it; «Настройки» begins with it anyway */}
         {(status?.manual === 'pause' || status?.manual === 'closed') && tab !== 'settings' && (
           <div className="a-shut" role="note">
             <p>{status.text}</p>
-            <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void (status.manual === 'pause' ? actions.liftPause() : actions.cancel())}>
-              {status.manual === 'pause' ? 'Снять паузу' : backLabel(data!.hours, status.manual, now)}
-            </button>
+            <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void back.go()}>{back.text}</button>
           </div>
         )}
         {loadError && (
@@ -176,19 +165,18 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {msg && <p role="alert" className="a-msg">{msg}</p>}
 
         {!data && !loadError && <p className="a-empty a-loading">Загружаем…</p>}
-        {/* after the menu: what the report may ask about discounts depends on the database; a menu that failed does not hide it */}
-        {tab === 'report' ? (data || loadError) && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} /> : m && data && (
-          tab === 'drinks'
-            ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
-                onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
-            : tab === 'mods'
-              ? <Mods data={data} busy={saving > 0} ask={ask} run={run} />
-              : tab === 'splash'
-                ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
-                : <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
-                    busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
+        {/* after the menu: what may be asked about discounts depends on the database; a menu that failed hides neither */}
+        {(data || loadError) && (tab === 'orders' ? <Orders db={db} menu={m ?? NO_MENU} open={status?.open ?? false} canDiscount={data?.canDiscount} />
+          : tab === 'report' && <Report db={db} products={m?.products ?? []} mods={m?.mods ?? []} canDiscount={data?.canDiscount} />)}
+        {m && data && (tab === 'menu'
+          ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
+          : tab === 'splash'
+            ? <Splash db={db} menu={m} saved={data.splash} can={data.canSplash} ownMax={data.ownMax} draft={splash} onDraft={setSplash} busy={saving > 0} run={run}
+                onEdit={(p) => setEdit({ raw: data.rows.products.find((r) => r.id === p.id), cat: p.cat })} />
+            : tab === 'settings' && <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
+                busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
         )}
-        {tab !== 'report' && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
+        {(tab === 'menu' || tab === 'splash' || tab === 'settings') && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
       </div>
 
       {panel && m && (

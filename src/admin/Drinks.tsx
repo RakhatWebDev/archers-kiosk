@@ -1,14 +1,17 @@
-// «Напитки»: the menu in short rows. A tap on a drink opens it, the switch takes it off the kiosk for today, and where there is room
-// the prices and the discount stand in the row. «Выбрать» marks several for one action, «Порядок» puts them in order by hand.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { num, type Call } from '../adminMath'
+// «Меню»: the barista's «Позиции» (next/Crew.tsx) with what only the owner may do. A tap on a drink opens it, the switch says that it has
+// run out, and where there is room the prices and the discount stand on the card. After the drinks come the add-ons (Mods.tsx).
+// «Выбрать» marks several drinks for one action, «Порядок» puts them in order by hand.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Call } from '../adminMath'
 import { tenge, type CatId, type Product } from '../data'
 import { describeRule, discounted, isActive, type Rule } from '../discount'
 import type { MenuRows, rowsToMenu } from '../menuRows'
-import { Face } from '../next/Podium'
+import { Thumb } from '../next/OrderRow'
 import { moved } from '../splash'
+import { Archive } from './Archive'
 import { StatusChip } from './DiscountPanel'
 import type { RawProduct } from './DrinkPanel'
+import Mods from './Mods'
 import { PriceField } from './PriceField'
 import { Sortable } from './Sortable'
 import { Icon, Switch, nDrinks, type AskFn, type RunFn } from './ui'
@@ -21,6 +24,7 @@ type Filter = 'all' | 'now' | 'disc' | 'off'
 
 const ruleText = (r: Rule) => `${describeRule(r)}${r.on ? '' : ' (выключена)'}`
 const sizeName = (p: Product, i: number) => (p.sizes[i].ml ? `${p.name.ru} ${p.sizes[i].ml} мл` : p.name.ru)
+const ADDONS = 'addons' // their place in the page, beside those of the categories
 
 export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onGuest }: {
   data: Data; now: number; busy: boolean; ask: AskFn; run: RunFn; onPanel: (p: Panel) => void; onEdit: (e: Edit) => void; onGuest: () => void
@@ -37,9 +41,14 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
 
   const test: Record<Filter, (p: Product) => boolean> = { all: () => true, now: live, disc: (p) => !!p.disc, off: (p) => !!p.off }
   const f = can ? filter : filter === 'off' ? 'off' : 'all', needle = q.trim().toLowerCase(), narrowed = f !== 'all' || !!needle
-  const shown = m.products.filter((p) => test[f](p) && (!needle || p.name.ru.toLowerCase().includes(needle) || p.desc.ru.toLowerCase().includes(needle)))
-  const cats = m.cats.filter((c) => !narrowed || shown.some((p) => p.cat === c.id)), [at, jump] = useWhere(cats.map((c) => c.id))
+  const has = (...texts: string[]) => !needle || texts.some((t) => t.toLowerCase().includes(needle))
+  const shown = m.products.filter((p) => test[f](p) && has(p.name.ru, p.desc.ru))
+  const mods = mode !== 'view' || f === 'disc' || f === 'now' ? [] : m.mods.filter((x) => (f === 'all' || x.off) && has(x.name.ru))   // an add-on has no discounts
+  const cats = m.cats.filter((c) => !narrowed || shown.some((p) => p.cat === c.id)), addons = mods.length > 0 || (mode === 'view' && !narrowed)
+  const [at, jump] = useWhere([...cats.map((c) => c.id), ...(addons ? [ADDONS] : [])])
+  const places = [...cats.map((c) => ({ id: c.id as string, name: c.name.ru })), ...(addons ? [{ id: ADDONS, name: 'Добавки' }] : [])]
   const picked = m.products.filter((p) => sel.has(p.id))
+  const count = (k: Filter) => m.products.filter(test[k]).length + (k === 'off' ? m.mods.filter((x) => x.off).length : 0)
   const filters: [Filter, string][] = [['all', 'Все'], ['off', 'Сегодня нет'], ...(can ? [['disc', 'Со скидкой'], ['now', 'Скидка идёт сейчас']] as [Filter, string][] : [])]
 
   const pick = (ids: string[], on: boolean) => setSel((s) => {
@@ -76,35 +85,38 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
   const archived = data.rows.products.filter((r) => r.archived)
 
   return (
-    <main className={`a-drinks is-${mode}`}>
+    <main className={`a-menu cr-list is-${mode}`}>
       {!can && <p className="a-old-db" role="note">Скидки появятся после обновления базы.</p>}
+      <p className="cr-hint">{mode === 'order' ? 'Потяните за ≡: в таком порядке напитки стоят в меню киоска. Каждая перестановка сохраняется сразу.'
+        : mode === 'pick' ? 'Отметьте напитки, внизу появится, что с ними сделать: скидка, «Сегодня нет» или снова в наличии.'
+          : 'Нажмите на напиток, чтобы изменить название, цену или фото. Если что-то закончилось, выключите: гости не смогут это заказать.'}</p>
       <div className="a-find" role="search">
         <label className="a-search">
-          <span className="sr-only">Найти напиток</span><Icon name="search" />
-          <input type="search" placeholder="Найти напиток" autoComplete="off" enterKeyHint="search" value={q} disabled={mode === 'order'} onChange={(e) => setQ(e.target.value)} />
+          <span className="sr-only">Найти напиток или добавку</span><Icon name="search" />
+          <input type="search" placeholder="Найти" autoComplete="off" enterKeyHint="search" value={q} disabled={mode === 'order'} onChange={(e) => setQ(e.target.value)} />
         </label>
         <button type="button" className="a-round a-find-more" aria-expanded={more} aria-label="Ещё действия" onClick={() => setMore(!more)}><Icon name="more" /></button>
         <div className={`a-find-acts${more || mode !== 'view' ? ' is-on' : ''}`}>
-          <button type="button" className="a-btn a-btn-outline a-btn-sm" aria-pressed={mode === 'pick'} onClick={() => turn('pick')}>{mode === 'pick' ? 'Готово' : 'Выбрать'}</button>
-          <button type="button" className="a-btn a-btn-outline a-btn-sm" aria-pressed={mode === 'order'} onClick={() => turn('order')}>{mode === 'order' ? 'Готово' : 'Порядок'}</button>
-          <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => { setMore(false); onGuest() }}>Как видит гость</button>
+          <button type="button" className="a-btn a-btn-outline" aria-pressed={mode === 'pick'} onClick={() => turn('pick')}>{mode === 'pick' ? 'Готово' : 'Выбрать'}</button>
+          <button type="button" className="a-btn a-btn-outline" aria-pressed={mode === 'order'} onClick={() => turn('order')}>{mode === 'order' ? 'Готово' : 'Порядок'}</button>
+          <button type="button" className="a-btn a-btn-outline" onClick={() => { setMore(false); onGuest() }}>Как видит гость</button>
         </div>
       </div>
-      {mode !== 'order' ? (
+      {mode !== 'order' && (
         <div className="a-chips a-filters" role="group" aria-label="Показать">
-          {filters.map(([k, t]) => <button key={k} type="button" aria-pressed={f === k} onClick={() => setFilter(k)}>{t} <span className="a-n">{m.products.filter(test[k]).length}</span></button>)}
+          {filters.map(([k, t]) => <button key={k} type="button" aria-pressed={f === k} onClick={() => setFilter(k)}>{t}{k !== 'all' && <> <span className="a-n">{count(k)}</span></>}</button>)}
         </div>
-      ) : <p className="a-hint">Потяните за ≡: в таком порядке напитки стоят в меню киоска. Каждая перестановка сохраняется сразу.</p>}
-      {cats.length > 1 && (
+      )}
+      {places.length > 1 && (
         <nav className="a-chips a-jump" aria-label="Категории">
-          {cats.map((c) => <button key={c.id} type="button" aria-current={at === c.id || undefined} onClick={() => jump(c.id)}>{c.name.ru}</button>)}
+          {places.map((c) => <button key={c.id} type="button" aria-current={at === c.id || undefined} onClick={() => jump(c.id)}>{c.name}</button>)}
         </nav>
       )}
 
-      {!shown.length && narrowed ? (
+      {!shown.length && !mods.length && narrowed ? (
         <div className="a-empty">
           <p>{f === 'disc' ? 'Скидок пока нет.' : f === 'now' ? 'Сейчас скидка не идёт ни на один напиток.' : f === 'off' && !needle ? 'Сегодня всё в наличии.' : 'Ничего не нашлось.'}</p>
-          <button type="button" className="a-btn a-btn-outline" onClick={() => { setFilter('all'); setQ('') }}>Показать все напитки</button>
+          <button type="button" className="a-btn a-btn-outline" onClick={() => { setFilter('all'); setQ('') }}>Показать всё меню</button>
         </div>
       ) : cats.map((c) => {
         const items = shown.filter((p) => p.cat === c.id), nSel = items.filter((p) => sel.has(p.id)).length
@@ -119,27 +131,26 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
                 </label>
               )}
               <h2 id={`a-cat-${c.id}-t`}>{c.name.ru}</h2>
-              <span className="a-count">{items.length}</span>
               {mode === 'view' && (
                 <span className="a-cat-tools">
                   {can && items.length > 0 && (
-                    <button type="button" className="a-btn a-btn-ghost a-btn-sm a-wide-only"
+                    <button type="button" className="a-btn a-btn-outline a-btn-sm a-wide-only"
                       onClick={() => onPanel({ ids: items.map((p) => p.id), kicker: `${c.name.ru}${narrowed ? ' · только показанные' : ''}` })}>Скидка на категорию</button>
                   )}
-                  <button type="button" className="a-btn a-btn-ghost a-btn-sm" onClick={() => onEdit({ cat: c.id })} aria-label={`Добавить напиток: ${c.name.ru}`}>+ Напиток</button>
+                  <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={() => onEdit({ cat: c.id })} aria-label={`Добавить напиток: ${c.name.ru}`}>+ Напиток</button>
                 </span>
               )}
             </div>
             {!items.length ? <p className="a-cat-empty">Здесь пока нет напитков.</p> : mode === 'order' ? (
-              <div className="a-card a-card-list">
+              <div className="a-list">
                 <Sortable items={inOrder(c.id, items)} keyOf={(p) => p.id} nameOf={(p) => p.name.ru} onMove={(from, to) => move(c.id, inOrder(c.id, items), from, to)}>
-                  {(p) => <><Face p={p} /><p className="a-name">{p.name.ru}</p></>}
+                  {(p) => <><Thumb p={p} /><p className="a-name">{p.name.ru}</p></>}
                 </Sortable>
               </div>
             ) : (
-              <ul className="a-card a-card-list">
+              <ul className="cr-goods">
                 {items.map((p) => (
-                  <DrinkRow key={p.id} p={p} can={can} now={now} busy={busy} ask={ask} run={run} selected={mode === 'pick' ? sel.has(p.id) : undefined}
+                  <DrinkCard key={p.id} p={p} can={can} now={now} busy={busy} ask={ask} run={run} selected={mode === 'pick' ? sel.has(p.id) : undefined}
                     onSel={(on) => pick([p.id], on)} onAvail={() => avail(p)} onDisc={() => onPanel({ ids: [p.id] })} onDiscToggle={() => toggleDisc(p)}
                     onEdit={() => onEdit({ raw: data.rows.products.find((r) => r.id === p.id), cat: p.cat })} />
                 ))}
@@ -155,6 +166,7 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
           return { id: r.id, name: r.name.ru, sub: cat }
         })} />
       )}
+      {addons && <div id={`a-cat-${ADDONS}`} className="a-cat"><Mods data={data} shown={mods} narrowed={narrowed} busy={busy} ask={ask} run={run} /></div>}
 
       {sel.size > 0 && (
         <div className="a-dock" role="region" aria-label="Действия с выбранными">
@@ -168,13 +180,15 @@ export default function Drinks({ data, now, busy, ask, run, onPanel, onEdit, onG
   )
 }
 
-/** Which category is under the sticky row now, and the way to another. */
+/** Which part of the menu is under the sticky row now, and the way to another. The last ones are too short to reach the row: at the end of the page it is the last. */
 function useWhere(ids: string[]): [string, (id: string) => void] {
   const [at, setAt] = useState(ids[0] ?? ''), all = ids.join()
   useEffect(() => {
-    const seen = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setAt(e.target.id.slice(6))), { rootMargin: '-150px 0px -75% 0px' })
-    for (const id of all.split(',')) { const el = document.getElementById(`a-cat-${id}`); if (el) seen.observe(el) }
-    return () => seen.disconnect()
+    const parts = all.split(',')
+    const look = () => setAt(scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 8 ? parts[parts.length - 1]
+      : parts.filter((id) => (document.getElementById(`a-cat-${id}`)?.getBoundingClientRect().top ?? Infinity) < 200).pop() ?? parts[0])
+    addEventListener('scroll', look, { passive: true })
+    return () => removeEventListener('scroll', look)
   }, [all])
   useEffect(() => {
     const chip = document.querySelector<HTMLElement>('.a-jump [aria-current]'), row = chip?.parentElement
@@ -183,74 +197,48 @@ function useWhere(ids: string[]): [string, (id: string) => void] {
   return [ids.includes(at) ? at : ids[0] ?? '', (id) => document.getElementById(`a-cat-${id}`)?.scrollIntoView({ behavior: 'smooth' })]
 }
 
-function DrinkRow({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle, onEdit }: {
+function DrinkCard({ p, can, now, busy, selected, ask, run, onSel, onAvail, onDisc, onDiscToggle, onEdit }: {
   p: Product; can: boolean; now: number; busy: boolean; ask: AskFn; run: RunFn
   selected?: boolean   // undefined: nothing is being picked
   onSel: (on: boolean) => void; onAvail: () => void; onDisc: () => void; onDiscToggle: () => void; onEdit: () => void
 }) {
   const r = can ? p.disc : undefined, on = !!r?.on, liveNow = !!r && isActive(r, now), picking = selected !== undefined
+  const prices = p.sizes.map((s) => tenge(s.price)).join(' · ')
   const what: ReactNode = (
     <>
-      <Face p={p} />
-      <span className="a-row-what">
-        <span className="a-name">{p.name.ru}{!picking && <Icon name="edit" />}</span>
-        <span className="a-sub a-wide-only">{p.off ? <b>Гости видят «Сегодня нет»</b> : p.desc.ru}</span>
-        <span className="a-sub a-slim-only">{p.off && <b>Сегодня нет · </b>}{p.sizes.map((s) => `${s.ml ? `${s.ml}\u00a0мл\u00a0` : ''}${tenge(s.price)}`).join(' · ')}</span>
+      <Thumb p={p} />
+      <span className="cr-who">
+        <b className="a-name">{p.name.ru}</b>
+        {p.off ? <span>Сегодня нет</span> : picking ? <span>{prices}</span> : <><span className="a-slim-only">{prices}</span><span className="a-wide-only">{p.desc.ru}</span></>}
       </span>
     </>
   )
   return (
-    <li className={`a-row${p.off ? ' is-off' : ''}${selected ? ' is-sel' : ''}`}>
+    <li className={`a-row cr-good${p.off ? ' is-off' : ''}${selected ? ' is-sel' : ''}`}>
       {picking
         ? <label className="a-row-open"><span className="a-check"><input type="checkbox" checked={selected} onChange={(e) => onSel(e.target.checked)} aria-label={`Выбрать: ${p.name.ru}`} /></span>{what}</label>
         : <button type="button" className="a-row-open" onClick={onEdit} aria-label={`Изменить: ${p.name.ru}`}>{what}</button>}
+      {!picking && <Switch on={!p.off} disabled={busy} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} />}
       {!picking && (
-        <div className="a-row-prices a-wide-only">
-          {p.sizes.map((s, i) => (
-            <PriceField key={i} label={s.ml ? `${s.ml} мл` : ''} owner={sizeName(p, i)} value={s.price} ask={ask}
-              after={on ? { price: discounted(s.price, r!.pct), live: liveNow } : undefined}
-              onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: n } }], `${sizeName(p, i)}: ${tenge(s.price)} → ${tenge(n)}`,
-                [{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: s.price } }])} />
-          ))}
-        </div>
-      )}
-      {can && !picking && (
-        <div className={`a-row-disc${r ? '' : ' a-wide-only'}`}>
+        <div className={`a-row-more${r ? '' : ' a-wide-only'}`}>
+          <div className="a-row-prices a-wide-only">
+            {p.sizes.map((s, i) => (
+              <PriceField key={i} label={s.ml ? `${s.ml} мл` : ''} owner={sizeName(p, i)} value={s.price} ask={ask}
+                after={on ? { price: discounted(s.price, r!.pct), live: liveNow } : undefined}
+                onSave={(n) => run([{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: n } }], `${sizeName(p, i)}: ${tenge(s.price)} → ${tenge(n)}`,
+                  [{ fn: 'set_price', args: { p_kind: 'size', p_id: String(s.id), p_price: s.price } }])} />
+            ))}
+          </div>
           {r ? (
-            <>
+            <div className="a-row-disc">
               <Switch small on={on} disabled={busy} onToggle={onDiscToggle} label={`Скидка на ${p.name.ru} ${on ? 'включена' : 'выключена'}`} />
               <button type="button" className="a-disc-btn" onClick={onDisc} aria-label={`Изменить скидку: ${p.name.ru}, ${ruleText(r)}`}>
                 <StatusChip rule={r} now={now} /><span className="a-disc-desc">{ruleText(r)}</span>
               </button>
-            </>
-          ) : <button type="button" className="a-btn a-btn-ghost a-btn-sm a-quiet" onClick={onDisc} aria-label={`Добавить скидку: ${p.name.ru}`}>+ Скидка</button>}
+            </div>
+          ) : can && <button type="button" className="a-btn a-btn-ghost a-btn-sm a-quiet" onClick={onDisc} aria-label={`Добавить скидку: ${p.name.ru}`}>+ Скидка</button>}
         </div>
       )}
-      {!picking && <Switch on={!p.off} disabled={busy} onToggle={onAvail} label={`${p.name.ru}: ${p.off ? 'сегодня нет' : 'в наличии'}`} text={p.off ? 'Сегодня нет' : 'В наличии'} />}
     </li>
-  )
-}
-
-/** «Архив», closed, with «Вернуть» on each row: at the end of the drinks, and under each add-on group. */
-export function Archive({ kind, items, busy, run }: { kind: 'product' | 'modifier'; items: { id: string; name: string; sub?: string }[]; busy: boolean; run: RunFn }) {
-  const [open, setOpen] = useState(false), id = useId()
-  return (
-    <section className="a-archive">
-      <button type="button" className="a-fold" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>Архив <span className="a-count">{num(items.length)}</span></button>
-      {open && (
-        <ul className="a-card a-card-list" id={id}>
-          {items.map((r) => {
-            const call = (a: boolean): Call => ({ fn: 'set_archived', args: { p_kind: kind, p_id: r.id, p_archived: a } })
-            return (
-              <li key={r.id} className="a-mrow">
-                <span className="a-name">{r.name}{r.sub && <span className="a-sub"> · {r.sub}</span>}</span>
-                <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={busy} aria-label={`Вернуть: ${r.name}`}
-                  onClick={() => void run([call(false)], `${r.name}: вернули из архива`, [call(true)])}>Вернуть</button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
   )
 }

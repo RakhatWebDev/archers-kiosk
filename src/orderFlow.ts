@@ -63,9 +63,17 @@ export type ExitWhy = 'timeout' | 'new_order'
 export const leaveShow = (to: string, why: ExitWhy): { status: 'changed' } | { status: 'missed'; why: ExitWhy } =>
   to === 'cart' ? { status: 'changed' } : { status: 'missed', why }
 
-/** The not_accepted event's detail, from the history entry (the cart may already be empty): no name, no note. */
-export function notAccepted(e: Pick<Entry, 'total' | 'cart'> | undefined, reason: ExitWhy | 'reload', shownMs?: number): Record<string, unknown> {
+const ITEMS_MAX = 1400 // characters of what was in it: log_kiosk_event refuses a detail over 2000 bytes
+
+/** The not_accepted event's detail, from the history entry (the cart may already be empty): what was in the order, by ids, so
+ *  the owner sees what was lost. No name, no note. A very long order is cut, its total and cups are whole. */
+export function notAccepted(e: Pick<Entry, 'total' | 'cart' | 'lines' | 'no'> | undefined, reason: ExitWhy | 'reload', shownMs?: number): Record<string, unknown> {
   const d: Record<string, unknown> = { reason, total: e?.total ?? 0, cups: e?.cart.reduce((n, l) => n + l.qty, 0) ?? 0 }
   if (shownMs !== undefined) d.shown_s = Math.round(shownMs / 1000)
+  if (!e) return d
+  if (e.no !== undefined) d.no = e.no
+  const items = e.cart.map((l, i) => ({ id: l.pid, ml: e.lines[i]?.ml ?? null, qty: l.qty, ...(l.mods.length ? { mods: l.mods } : {}) }))
+  while (JSON.stringify(items).length > ITEMS_MAX) items.pop()
+  d.items = items
   return d
 }

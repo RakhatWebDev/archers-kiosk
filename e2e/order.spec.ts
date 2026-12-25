@@ -1,7 +1,7 @@
 // One guest order through the kiosk before «Стекло» (src/Kiosk.tsx), end to end, on the dev server's /?old#/dev-kiosk (the in-memory fake DB): splash →
 // size chip → cart → «Оформить» → details → «Удерживайте, чтобы заказать» (held) → «Бариста: удерживайте» → thank-you → splash, then the
 // fake holds the order once. The offline variant keeps it in the outbox until the browser is back online. Staff cancel
-// an accepted order on the kiosk (PIN) and the owner in #/dev-admin's «Отчёт», and put it back.
+// an accepted order on the kiosk (PIN) and the owner in #/dev-admin's «Заказы», and put it back.
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { HOLD_DRAW_MS } from '../src/fx/aim'
 import { HOLD_ACCEPT_MS } from '../src/orderFlow'
@@ -144,20 +144,31 @@ test('staff cancel an accepted order once the server has it, and put it back', a
   await expect(button('Отменить заказ')).toBeVisible()
 })
 
-test('the owner cancels an order in «Отчёт»: out of the tiles, marked «отменён», and back', async ({ page }) => {
+test('the owner cancels an order in «Заказы»: the report counts it as cancelled, and back', async ({ page }) => {
   await page.clock.install({ time: NOON })
   await page.goto('/#/dev-admin')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
   const tile = (label: string) => page.locator('.a-tiles .a-tile').filter({ hasText: label })
-  await expect(tile('Заказов').locator('.a-tile-val')).toHaveText('3')
-  const row = page.locator('.a-orders li').filter({ hasText: '№ 1 ' })
-  await row.getByRole('button', { name: 'Отменить', exact: true }).click()
-  await row.getByRole('button', { name: 'Гость передумал / не оплатил', exact: true }).click()
-  await expect(tile('Заказов').locator('.a-tile-val')).toHaveText('2')
-  await expect(tile('Отменено').locator('.a-tile-val')).toHaveText('1')
-  await expect(row).toContainText('отменён · гость передумал')
-  await row.getByRole('button', { name: 'Вернуть', exact: true }).click()
-  await expect(tile('Заказов').locator('.a-tile-val')).toHaveText('3')
-  await expect(tile('Отменено')).toHaveCount(0)
+  const row = page.locator('.cr-row').filter({ hasText: '№ 1 ' })
+  await button('Отчёт').click()
+  const count = async (label: string) => +(await tile(label).locator('.a-tile-val').innerText())
+  const taken = await count('Заказов'), cancelled = await count('Отменено')
+  await button('Заказы').click()
+  await row.click()
+  await button('Отменить заказ').click()
+  await button('Гость передумал / не оплатил').click()
+  await button('Закрыть').click()
+  await expect(row).toContainText('гость передумал')
+  await button('Отчёт').click()
+  await expect.poll(() => count('Заказов')).toBe(taken - 1)
+  expect(await count('Отменено')).toBe(cancelled + 1)
+  await button('Заказы').click()
+  await row.click()
+  await button('Вернуть заказ').click()
+  await button('Закрыть').click()
+  await button('Отчёт').click()
+  await expect.poll(() => count('Заказов')).toBe(taken)
+  expect(await count('Отменено')).toBe(cancelled)
 })
 
 test('a plain tap on «Бариста: удерживайте» accepts nothing; a hold after it accepts once', async ({ page }) => {

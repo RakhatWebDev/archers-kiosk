@@ -1,6 +1,8 @@
 // The guest's way through the kiosk (src/next) on #/dev-kiosk (the in-memory fake DB): a whole order, from the splash to
 // «Заказ принят», and the barista's screen. The route guests get, with its session and outbox, is live.spec.ts.
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import type { Db } from '../src/admin/ui'
 
 type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
@@ -23,9 +25,16 @@ const change = (page: Page, fn: string, args: Record<string, unknown>) => page.e
   dispatchEvent(new Event('online'))
 }, [fn, args] as const)
 
-/** Only the barista's hold accepts the order, three seconds of it. */
+/** What the owner's report has of this kind, the newest last. */
+const noted = (page: Page, kind: string) => page.evaluate(async (kind) => {
+  const db = (window as unknown as { akDevDb: () => { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => PromiseLike<{ data: { detail: Record<string, unknown> }[] }> } } } }).akDevDb()
+  return (await db.from('kiosk_events').select('detail').eq('kind', kind)).data.map((e) => e.detail)
+}, kind)
+
+/** Only the barista's hold accepts the order, a second and a half of it. */
 async function accepted(page: Page) {
   const hold = btn(page, 'Бариста: удерживайте')
+  await expect(hold.locator('b')).toHaveText('1,5 с')
   await hold.click()                                       // a guest's tap accepts nothing and says whose button it is
   await expect(page.getByText('Эту кнопку нажимает бариста')).toBeVisible()
   await hold.hover()
@@ -33,7 +42,7 @@ async function accepted(page: Page) {
   await page.mouse.down()
   await expect(btn(page, 'Бариста: держите ещё')).toBeVisible()
   await expect(page.locator('.nx-show.ok')).toBeVisible({ timeout: 20_000 })
-  expect(Date.now() - from).toBeGreaterThan(2_700)
+  expect(Date.now() - from).toBeGreaterThan(1_400)
   await page.mouse.up()
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
@@ -48,10 +57,21 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   await page.getByRole('button', { name: 'С собой', exact: true }).click()                      // 5
   await btn(page, /^Заказать/).click()                                                          // 6
   await expect(page.locator('.nx-served img')).toHaveCount(1)                                   // the guest's own drink
+  const said = await btn(page, 'Бариста: удерживайте').evaluate(async (e) => {                   // let go too early
+    const key = (type: string) => e.dispatchEvent(new KeyboardEvent(type, { key: ' ', bubbles: true })), seen = new Set<string>()
+    key('keydown')
+    for (const from = performance.now(); performance.now() - from < 800;) { await new Promise((ok) => setTimeout(ok, 50)); seen.add(e.querySelector('b')!.textContent!) }
+    key('keyup')
+    return [...seen]
+  })
+  expect(said).toEqual(['1,5 с', '1,0 с'])                                                      // it counts down, by halves
+  await page.waitForTimeout(800)
+  await expect(page.locator('.nx-show.ok')).toHaveCount(0)
   await accepted(page)
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
   await expect.poll(async () => (await orders(page)).filter((o) => !before.some((b) => b.id === o.id)).length).toBe(1)
+  await expect.poll(async () => (await noted(page, 'accepted')).at(-1)?.shown_s).toBeGreaterThanOrEqual(3)   // how long the barista was waited for
   await btn(page, 'Понятно').click()
   await expect(page.locator('.nx.is-splash')).toBeVisible()
   await btn(page, 'Заказать').click()
@@ -315,10 +335,21 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await page.clock.install()
   await page.reload()
   await btn(page, 'Заказать').click()
+  const before = await noted(page, 'left')
   await page.clock.fastForward(63_000)
   await expect(page.getByRole('alertdialog')).toBeVisible()
   await page.clock.runFor(17_000)
   await expect(btn(page, 'Заказать')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  expect(await noted(page, 'left')).toEqual(before)        // nothing was chosen
+  await btn(page, 'Заказать').click()
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'В заказ: Капучино', exact: true }).click()
+  await expect(page.locator('.nx-tray')).toContainText(/2.580/)
+  await page.clock.fastForward(63_000)
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.clock.runFor(17_000)
+  await expect(page.locator('.nx.is-splash')).toBeVisible()
+  await expect.poll(() => noted(page, 'left')).toEqual([...before, { cups: 2, total: 2580 }])   // the owner's report has them
 })
 
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
@@ -329,6 +360,42 @@ test('the film cannot play: the splash goes on with the drinks, and the button w
   await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
   expect(seen[3]).toBe(seen[0])                            // three drinks, then the first again: no gap where the film would be
   await expect(page.locator('.nx-film.on')).toHaveCount(0)
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+})
+
+test('the owner\'s own film and photo take their turns on the splash: over the whole screen, or whole above the button', async ({ page }) => {
+  test.slow()
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await page.evaluate(async (film) => {
+    const db = (window as unknown as { akDevDb: () => Db }).akDevDb(), files = db.storage.from('splash')
+    const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), g = canvas.getContext('2d')!
+    g.fillStyle = '#2E7D32'
+    g.fillRect(0, 0, 400, 300)
+    await files.upload('own-f.mp4', new Blob([Uint8Array.from(atob(film), (c) => c.charCodeAt(0))], { type: 'video/mp4' }))
+    await files.upload('own-p.webp', await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp')) as Blob)
+    const url = (name: string) => files.getPublicUrl(name).data.publicUrl, own = [
+      { id: 'own-f', kind: 'video', name: 'Ф', src: url('own-f.mp4'), pic: url('own-p.webp'), secs: 2, at: [50, 10] },
+      { id: 'own-p', kind: 'photo', name: 'П', src: url('own-p.webp'), pic: url('own-p.webp'), secs: 3, at: null },
+    ]
+    const { error } = await db.rpc('set_splash', { p_splash: { drinks: ['raf'], films: ['own-f', 'own-p'], off: [], every: 1, own } })
+    if (error) throw new Error(error.message)
+    dispatchEvent(new Event('online'))
+  }, readFileSync(new URL('own.mp4', import.meta.url)).toString('base64'))
+  const on = page.locator('.nx-film.on'), film = on.locator('video'), photo = on.locator('img'), screen = page.viewportSize()!
+  await expect(photo).toBeHidden()
+  await expect(film).toBeVisible({ timeout: 25_000 })
+  expect(await film.evaluate((v: HTMLVideoElement) => v.videoHeight)).toBe(320)
+  expect(await film.boundingBox()).toEqual({ x: 0, y: 0, width: screen.width, height: screen.height })
+  await expect(film).toHaveCSS('object-fit', 'cover')
+  await expect(film).toHaveCSS('object-position', '50% 10%')
+  await expect(photo).toBeVisible({ timeout: 25_000 })
+  await expect(film).toBeHidden()                                                               // its last picture would stand around the photo
+  await expect(photo).toHaveCSS('object-fit', 'contain')
+  const box = (await photo.boundingBox())!, button = (await btn(page, 'Заказать').boundingBox())!
+  expect([box.x, box.y, box.width]).toEqual([0, 0, screen.width])
+  expect(box.y + box.height).toBeLessThan(button.y)
+  await expect(on).toHaveCount(0, { timeout: 8_000 })                                           // its three seconds are over
   await btn(page, 'Заказать').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()
 })
@@ -483,6 +550,35 @@ test('the barista finds an order its guest closed, and takes it', async ({ page 
   await expect(page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true })).toHaveCount(0)
 })
 
+test('an order the owner cancels in the admin leaves the sums of the barista\'s screen, and comes back when it is put back', async ({ page }) => {
+  await page.goto('/?day#/dev-kiosk')
+  await openCrew(page)
+  const sums = page.locator('.cr-sums'), row = page.locator('.cr-row', { hasText: 'Оля' })
+  await expect(row).toContainText('принят')
+  const was = await sums.innerText()
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  const id = (await orders(page)).find((o) => o.name === 'Оля')!.id
+  await change(page, 'cancel_order', { p_id: id, p_cancel: true, p_reason: 'mistake' })
+  await openCrew(page)
+  await expect(row).toContainText('отменён')
+  await expect(sums).not.toHaveText(was)
+  await change(page, 'cancel_order', { p_id: id, p_cancel: false }) // while the screen is open
+  await expect(row).toContainText('принят')
+  expect(await sums.innerText()).toBe(was)
+})
+
+test('every drink stands whole in the round pictures of the barista\'s screen', async ({ page }) => {
+  await openCrew(page)
+  await page.getByRole('button', { name: 'Позиции', exact: true }).click()
+  await expect(page.locator('.cr-good .nx-cut').first()).toBeVisible()
+  const out = await page.locator('.cr-good').evaluateAll((rows) => rows.flatMap((row) => {
+    const dot = row.querySelector('.nx-dot')?.getBoundingClientRect(), cup = row.querySelector('.nx-cut')?.getBoundingClientRect()
+    if (!dot || !cup) return []
+    return cup.left < dot.left || cup.right > dot.right || cup.top < dot.top || cup.bottom > dot.bottom ? [row.querySelector('b')!.textContent] : []
+  }))
+  expect(out).toEqual([])
+})
+
 test('a tap on the logo opens the menu like the rest of the splash, never the PIN', async ({ page }) => {
   await page.locator('.nx-logo img').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()
@@ -510,6 +606,7 @@ test('the barista sees today’s hours, closes later, and puts the usual closing
   const day = page.locator('.sh-line'), sooner = page.getByRole('button', { name: 'На полчаса раньше', exact: true })
   await expect(day).toContainText(/08:00.*сейчас 12:0\d.*24:00/)
   await expect(page.getByRole('button', { name: 'Закрыть в 01:00', exact: true })).toBeVisible()
+  await expect(page.locator('.sh-how')).toContainText('Удерживайте кнопку 1,5 секунды')
   await sooner.click()
   await expect(sooner).toBeDisabled()                      // nothing to choose before the usual closing: it would do nothing
   await page.getByRole('button', { name: 'Закрыть в 00:30', exact: true }).click()

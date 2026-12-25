@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, acceptCart, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
+import { KIOSKNO_KEY, ORDERS_KEY, ORDERS_MAX, acceptBlock, acceptCart, follow, isCartLine, isEntry, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from './orders'
 import { SEED, addLine, setMenu, type CartLine } from './data'
 import { bizDay, discounted } from './discount'
 import { ruleFromRow } from './discount'
@@ -91,6 +91,21 @@ it('transitions: shown → accepted | missed | changed; missed and changed → a
   expect(mark('d', 'cancelled', NOW)).toBe(false)   // still on the guest's screen
   expect(mark('d', 'missed', NOW)).toBe(true)
   expect(mark('d', 'cancelled', NOW)).toBe(false)
+})
+
+it('follows the owner: an accepted order they cancelled is cancelled here, one they put back is accepted, the rest stay as they are', () => {
+  for (const [i, id] of ['lost', 'sold', 'off', 'unknown there'].entries()) {
+    record(entry({ id, at: NOW - 9 + i }))
+    if (id !== 'lost') mark(id, 'accepted', NOW)
+  }
+  mark('unknown there', 'cancelled', NOW)
+  const now = () => Object.fromEntries(list(NOW).map((o) => [o.id, o.status])), were = now()
+  const said = (...cancelled: boolean[]) => cancelled.map((c, i) => ({ id: ['off', 'lost', 'of another day'][i], cancelled: c }))
+  expect(follow(said(true, true, true), NOW)).toBe(true)
+  expect(now()).toEqual({ ...were, off: 'cancelled' })
+  expect(follow(said(true), NOW)).toBe(false)
+  expect(follow(said(false), NOW)).toBe(true)
+  expect(now()).toEqual(were)
 })
 
 it('a new Show turns an older shown entry into missed; settle() does the same at page load', () => {
