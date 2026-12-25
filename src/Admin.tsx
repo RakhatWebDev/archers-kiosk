@@ -12,7 +12,6 @@ import DrinkPanel from './admin/DrinkPanel'
 import Drinks, { type Data, type Edit, type Panel } from './admin/Drinks'
 import GuestView from './admin/GuestView'
 import Journal from './admin/Journal'
-import Mods from './admin/Mods'
 import Orders from './admin/Orders'
 import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
@@ -32,7 +31,6 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('orders')
-  const [part, setPart] = useState<'drinks' | 'mods'>('drinks')   // of «Меню»
   const [now, setNow] = useState(serverNow)
   const [rev, setRev] = useState(0)
   const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
@@ -179,15 +177,8 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {/* after the menu: what may be asked about discounts depends on the database; a menu that failed hides neither */}
         {(data || loadError) && (tab === 'orders' ? <Orders db={db} menu={m ?? NO_MENU} open={status?.open ?? false} canDiscount={data?.canDiscount} />
           : tab === 'report' && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} />)}
-        {tab === 'menu' && data && (
-          <div className="a-parts" role="group" aria-label="Что в меню">
-            {([['drinks', 'Напитки'], ['mods', 'Добавки']] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={part === k} onClick={() => setPart(k)}>{t}</button>)}
-          </div>
-        )}
         {m && data && (tab === 'menu'
-          ? part === 'drinks'
-            ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
-            : <Mods data={data} busy={saving > 0} ask={ask} run={run} />
+          ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
           : tab === 'splash'
             ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
             : tab === 'settings' && <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}

@@ -27,7 +27,6 @@ export const nPrices = (n: number) => `${n} ${plural(n, 'цена', 'цены', 
 
 const ICONS = {
   journal: 'M12 7.5V12l3 2M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
-  edit: 'M5 19l1-4L15.6 5.4a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13M15.5 15.5L20 20',
   more: 'M4.6 12h.8M11.6 12h.8M18.6 12h.8',
 }
@@ -38,14 +37,11 @@ export type Err = { code?: string; message?: string }
 /** The calls one by one, then a re-read. undo: the inverse calls. onError: true when the form shows the error itself. */
 export type RunFn = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
 
-export function Switch({ on, onToggle, label, text, disabled, small }: {
-  on: boolean; onToggle: () => void; label: string; text?: ReactNode; disabled?: boolean; small?: boolean
-}) {
+export function Switch({ on, onToggle, label, disabled, small }: { on: boolean; onToggle: () => void; label: string; disabled?: boolean; small?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={onToggle} disabled={disabled}
       className={small ? 'a-mini' : 'a-switch'}>
       <span className="a-track"><span className="a-knob" /></span>
-      {text !== undefined && <span className="a-lbl" aria-hidden={small ? true : undefined}>{text}</span>}
     </button>
   )
 }

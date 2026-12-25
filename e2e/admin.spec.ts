@@ -144,7 +144,7 @@ test('the widest cup is whole in every small picture of it', async ({ page }) =>
     })))
   }
   await section(page, 'Меню')
-  expect(await room('.a-row .nx-face')).toBeGreaterThan(0.05)
+  expect(await room('.a-row .nx-dot')).toBeGreaterThan(0)   // the barista's round picture: the handle is at its widest
   await page.getByRole('button', { name: 'Изменить: Латте', exact: true }).click()
   expect(await room('.a-photo-tile .nx-pic')).toBeGreaterThan(0.05)
   await page.keyboard.press('Escape')
@@ -181,6 +181,42 @@ test('the report: a day, a week, and every drink of the menu by what was sold', 
   await page.getByRole('button', { name: 'Все напитки' }).click()
   expect(await drinks.count()).toBeGreaterThan(30)
   await expect(drinks.last()).toContainText('ни разу')
+})
+
+test('the menu is the barista\'s cards, two in a row on an iPad, and the add-ons stand after the drinks', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await section(page, 'Меню')
+  await expect(page.locator('.a-row').first()).toBeVisible()
+  const [a, b, c] = await page.locator('.a-row').evaluateAll((all) => all.slice(0, 3).map((x) => x.getBoundingClientRect().toJSON() as DOMRect))
+  expect(b.top).toBe(a.top)
+  expect(b.left).toBeGreaterThan(a.right)
+  expect(c.top).toBeGreaterThan(a.bottom)
+  const milk = page.getByRole('heading', { name: 'Добавки · Молоко' }), where = page.getByRole('navigation', { name: 'Категории' })
+  await expect(milk).toBeAttached()
+  await expect(milk).not.toBeInViewport()
+  await expect(where.getByRole('button', { name: 'Кофе', exact: true })).toHaveAttribute('aria-current', 'true')
+  await where.getByRole('button', { name: 'Добавки', exact: true }).click()
+  await expect(milk).toBeInViewport()
+  await expect(where.locator('[aria-current]')).toHaveText('Добавки')
+  await expect.poll(async () => (await milk.boundingBox())!.y - (await where.boundingBox())!.y - (await where.boundingBox())!.height).toBeGreaterThan(0)   // not under the row
+})
+
+test('what has run out is found and put back in one place, a drink or an add-on', async ({ page }) => {
+  await section(page, 'Меню')
+  const drinks = page.locator('.a-row'), mods = page.locator('.a-mrow'), find = page.getByRole('searchbox', { name: 'Найти напиток или добавку' })
+  await find.fill('овсян')
+  await expect(mods).toHaveCount(1)
+  await expect(drinks).toHaveCount(0)
+  await page.getByRole('switch', { name: 'Овсяное: в наличии' }).click()
+  await expect(mods).toContainText('Сегодня нет')
+  await find.fill('')
+  await page.getByRole('switch', { name: 'Капучино: в наличии' }).click()
+  await expect(drinks.filter({ hasText: 'Капучино' })).toContainText('Сегодня нет')
+  await page.getByRole('button', { name: 'Сегодня нет 2', exact: true }).click()
+  await expect(drinks).toHaveCount(1)
+  await expect(mods).toHaveCount(1)
+  await page.getByRole('switch', { name: 'Овсяное: сегодня нет' }).click()
+  await expect(mods).toHaveCount(0)
 })
 
 test('the drinks stand on the kiosk in the order the owner put them', async ({ page }) => {
