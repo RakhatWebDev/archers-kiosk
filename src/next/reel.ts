@@ -6,13 +6,13 @@ const SHELF = 'rolik'
 
 const shelf = async () => { try { return await caches.open(SHELF) } catch { return null } } // storage blocked or full: a film is played all the same
 
-/** The whole film, from the iPad or, the first time, from the network. null: it is not to be had now. */
-export async function reel(url: string): Promise<Blob | null> {
+/** The whole film (or a photo of the owner's), from the iPad or, the first time, from the network. null: it is not to be had now. */
+export async function reel(url: string, kind: 'video' | 'image' = 'video'): Promise<Blob | null> {
   try {
     const kept = await shelf(), had = await kept?.match(url)
     const r = had ?? await fetch(url, { cache: 'no-store' }) // one copy of it on the iPad is enough
     const type = r.headers.get('content-type') ?? ''
-    if (!r.ok || !type.startsWith('video/')) return null // a site of one page answers a wrong address with that page
+    if (!r.ok || !type.startsWith(`${kind}/`)) return null // a site of one page answers a wrong address with that page
     const film = await r.blob()
     if (!had) await kept?.put(url, new Response(film, { headers: { 'content-type': type } })).catch(() => {})
     return film
@@ -21,8 +21,8 @@ export async function reel(url: string): Promise<Blob | null> {
   }
 }
 
-/** Old versions, and films that are not shown any more, leave the iPad. */
-export async function tidy(shown: readonly string[]) {
+/** Old versions, and films that the splash has no more, leave the iPad. had: the addresses of those it has. */
+export async function tidy(had: readonly string[]) {
   const kept = await shelf()
-  for (const r of await kept?.keys() ?? []) if (!shown.includes(new URL(r.url).pathname)) await kept!.delete(r)
+  for (const r of await kept?.keys() ?? []) if (!had.some((url) => r.url.endsWith(url))) await kept!.delete(r) // the build's are without the site
 }

@@ -6,7 +6,6 @@ import { rowsToMenu } from './menuRows'
 import type { Rule } from './discount'
 import { errText, openStatus, type Call } from './adminMath'
 import { isOpen, overrideActive } from './hours'
-import type { Splash as SplashSetting } from './splash'
 import DiscountPanel from './admin/DiscountPanel'
 import DrinkPanel from './admin/DrinkPanel'
 import Drinks, { type Data, type Edit, type Panel } from './admin/Drinks'
@@ -15,7 +14,7 @@ import Journal from './admin/Journal'
 import Orders from './admin/Orders'
 import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
-import Splash from './admin/Splash'
+import Splash, { type SplashDraft } from './admin/Splash'
 import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
 import './admin/admin.css'
 
@@ -38,7 +37,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   const [edit, setEdit] = useState<Edit | null>(null)
   const [journal, setJournal] = useState(false)
   const [guest, setGuest] = useState(false)
-  const [splash, setSplash] = useState<SplashSetting | null>(null)   // «Заставка» before «Сохранить»: a look at another tab keeps it
+  const [splash, setSplash] = useState<SplashDraft | null>(null)   // «Заставка» before «Сохранить»: a look at another tab keeps it
   const [toast, toastEl] = useToast()
   const [ask, askEl] = useConfirm()
 
@@ -75,15 +74,22 @@ export default function Admin({ db = supabase }: { db?: Db }) {
   useEffect(() => void load(), [load])
 
   /**
-   * The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls.
+   * The calls one by one; then a re-read either way, so the screen shows what the server has. A function sends its files first and
+   * says the calls then. undo: the inverse calls.
    * onError: a form that shows the error itself returns true, and the page's error line stays empty.
    */
-  async function run(calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
+  async function run(calls: Call[] | (() => Promise<Call[]>), text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
     setMsg(null)
     setSaving((n) => n + 1)
     let error: Err | null = null
     let done = 0   // calls the server took before an error (they stay applied)
-    for (const c of calls) {
+    let todo: Call[] = []
+    try {
+      todo = typeof calls === 'function' ? await calls() : calls
+    } catch {
+      error = { code: 'upload' }
+    }
+    for (const c of todo) {
       try {
         error = (await db.rpc(c.fn, c.args)).error
       } catch (e) {
@@ -98,7 +104,7 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     setRev((r) => r + 1)
     if (error) {
       if (onError?.(error)) return false
-      setMsg(done ? `Сохранено ${done} из ${calls.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
+      setMsg(done ? `Сохранено ${done} из ${todo.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
       return false
     }
     toast(text, undo && (() => void run(undo, `Отменено: ${text}`)))
@@ -165,7 +171,8 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {m && data && (tab === 'menu'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
           : tab === 'splash'
-            ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
+            ? <Splash db={db} menu={m} saved={data.splash} can={data.canSplash} ownMax={data.ownMax} draft={splash} onDraft={setSplash} busy={saving > 0} run={run}
+                onEdit={(p) => setEdit({ raw: data.rows.products.find((r) => r.id === p.id), cat: p.cat })} />
             : tab === 'settings' && <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
                 busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
         )}

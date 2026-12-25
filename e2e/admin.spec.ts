@@ -119,6 +119,9 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   await page.getByRole('button', { name: 'Готово' }).click()
   for (const d of ['Айс латте', 'Ягодная мишень', 'Шоколадный']) await page.getByRole('button', { name: `Убрать с заставки: ${d}` }).click()
   await expect(drinks.locator('.a-name')).toHaveText(['Капучино'])
+  await page.getByRole('button', { name: 'Изменить фото: Капучино' }).click()               // the drink's own panel; what was chosen here stays
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Капучино' })).toBeVisible()
+  await page.keyboard.press('Escape')
   const third = await films.locator('.a-name').nth(2).textContent()
   await films.locator('.a-grip').nth(2).press('ArrowUp')
   await films.locator('.a-grip').nth(1).press('ArrowUp')
@@ -131,6 +134,78 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   await toKiosk(page)
   await expect(page.locator('.nx.is-splash img[src*="cappuccino"]').first()).toBeVisible()
   expect((await film).url()).toContain('pervyy-sneg')
+})
+
+test('the owner puts his own video and photo on the splash, and the kiosk shows them as he set them', async ({ page }) => {
+  test.slow()
+  await section(page, 'Заставка')
+  const films = page.locator('.a-sort').nth(1), panel = page.getByRole('dialog')
+  const pick = async (file: string) => {
+    await page.getByRole('button', { name: 'Добавить видео или фото' }).click()
+    await panel.locator('input[type=file]').setInputFiles(file)
+  }
+  await pick('e2e/own.mp4')
+  await expect(panel.locator('.a-shot video')).toBeVisible()
+  await expect(panel).toContainText('Длится 2 секунды')
+  await panel.getByRole('slider', { name: 'Какая часть видна' }).fill('10')                    // it is higher than the iPad's screen
+  await panel.getByLabel('Название').fill('Новый год')
+  await panel.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await pick('src/next/rolik/kadry/puta.webp')
+  await expect(panel.getByLabel('Название')).toHaveValue('Моё фото')
+  await panel.getByRole('button', { name: 'Целиком' }).click()
+  for (let i = 0; i < 3; i++) await panel.getByRole('button', { name: 'Меньше секунд' }).click()
+  await expect(panel).toContainText('3 секунды')
+  await panel.getByRole('button', { name: 'Добавить', exact: true }).click()
+
+  await expect(films.locator('.a-name').nth(0)).toContainText('Моё фото')                      // a new one goes first
+  await expect(films.locator('.a-name').nth(1)).toContainText('Новый год')
+  await expect(films.locator('li').nth(1)).toContainText('Ваше видео · 2 с')
+  await expect(films.locator('li')).toHaveCount(13)
+  for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Чаще', exact: true }).click()
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page.getByText('Заставка сохранена')).toBeVisible()
+  await expect(films.locator('.a-name').nth(1)).toContainText('Новый год')
+  await page.getByRole('button', { name: 'Журнал' }).click()
+  await expect(page.locator('.a-log li').first()).toContainText('добавили видео «Новый год», фото «Моё фото»')
+  await page.keyboard.press('Escape')
+
+  await toKiosk(page)
+  const on = page.locator('.nx-film.on')
+  await expect(on.locator('img')).toHaveCSS('object-fit', 'contain', { timeout: 25_000 })
+  await expect(on.locator('video')).toHaveCSS('object-position', '50% 10%', { timeout: 25_000 })
+  await expect(on.locator('video')).toHaveCSS('object-fit', 'cover')
+})
+
+test('a file the iPad cannot show is refused with a reason, and what was added can be changed and taken away', async ({ page }) => {
+  await section(page, 'Заставка')
+  const films = page.locator('.a-sort').nth(1), panel = page.getByRole('dialog'), first = films.locator('li').first()
+  await page.getByRole('button', { name: 'Добавить видео или фото' }).click()
+  await panel.locator('input[type=file]').setInputFiles('README.md')
+  await expect(panel.getByRole('alert')).toContainText('Подойдёт видео MP4 или MOV')
+  await expect(panel.getByRole('button', { name: 'Добавить', exact: true })).toBeDisabled()
+  await panel.locator('input[type=file]').setInputFiles('e2e/own.mp4')
+  await expect(panel.locator('.a-shot video')).toBeVisible()
+  await expect(panel.getByRole('alert')).toBeHidden()
+  await panel.getByRole('button', { name: 'Добавить', exact: true }).click()
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page.getByText('Заставка сохранена')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Изменить: Моё видео' }).click()
+  await panel.getByLabel('Название').fill('Наурыз')
+  await panel.locator('input[type=file]').setInputFiles('src/next/rolik/kadry/puta.webp')       // the file goes, its place and name stay
+  await expect(panel.locator('.a-shot img')).toBeVisible()
+  await panel.getByRole('button', { name: 'Готово', exact: true }).click()
+  await expect(first).toContainText('Наурыз')
+  await expect(first).toContainText('Ваше фото · 6 с')
+  await page.getByRole('region', { name: 'Изменения заставки' }).getByRole('button', { name: 'Отменить' }).click()
+  await expect(first).toContainText('Моё видео')
+
+  await page.getByRole('button', { name: 'Изменить: Моё видео' }).click()
+  await panel.getByRole('button', { name: 'Удалить' }).click()
+  await expect(films.locator('li')).toHaveCount(11)
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
+  await expect(page.getByText('Заставка сохранена')).toBeVisible()
+  await expect(films.locator('li')).toHaveCount(11)
 })
 
 test('the widest cup is whole in every small picture of it', async ({ page }) => {

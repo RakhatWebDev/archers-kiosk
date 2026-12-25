@@ -1,6 +1,8 @@
 // The guest's way through the kiosk (src/next) on #/dev-kiosk (the in-memory fake DB): a whole order, from the splash to
 // «Заказ принят», and the barista's screen. The route guests get, with its session and outbox, is live.spec.ts.
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import type { Db } from '../src/admin/ui'
 
 type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
@@ -329,6 +331,42 @@ test('the film cannot play: the splash goes on with the drinks, and the button w
   await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
   expect(seen[3]).toBe(seen[0])                            // three drinks, then the first again: no gap where the film would be
   await expect(page.locator('.nx-film.on')).toHaveCount(0)
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+})
+
+test('the owner\'s own film and photo take their turns on the splash: over the whole screen, or whole above the button', async ({ page }) => {
+  test.slow()
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await page.evaluate(async (film) => {
+    const db = (window as unknown as { akDevDb: () => Db }).akDevDb(), files = db.storage.from('splash')
+    const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), g = canvas.getContext('2d')!
+    g.fillStyle = '#2E7D32'
+    g.fillRect(0, 0, 400, 300)
+    await files.upload('own-f.mp4', new Blob([Uint8Array.from(atob(film), (c) => c.charCodeAt(0))], { type: 'video/mp4' }))
+    await files.upload('own-p.webp', await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp')) as Blob)
+    const url = (name: string) => files.getPublicUrl(name).data.publicUrl, own = [
+      { id: 'own-f', kind: 'video', name: 'Ф', src: url('own-f.mp4'), pic: url('own-p.webp'), secs: 2, at: [50, 10] },
+      { id: 'own-p', kind: 'photo', name: 'П', src: url('own-p.webp'), pic: url('own-p.webp'), secs: 3, at: null },
+    ]
+    const { error } = await db.rpc('set_splash', { p_splash: { drinks: ['raf'], films: ['own-f', 'own-p'], off: [], every: 1, own } })
+    if (error) throw new Error(error.message)
+    dispatchEvent(new Event('online'))
+  }, readFileSync(new URL('own.mp4', import.meta.url)).toString('base64'))
+  const on = page.locator('.nx-film.on'), film = on.locator('video'), photo = on.locator('img'), screen = page.viewportSize()!
+  await expect(photo).toBeHidden()
+  await expect(film).toBeVisible({ timeout: 25_000 })
+  expect(await film.evaluate((v: HTMLVideoElement) => v.videoHeight)).toBe(320)
+  expect(await film.boundingBox()).toEqual({ x: 0, y: 0, width: screen.width, height: screen.height })
+  await expect(film).toHaveCSS('object-fit', 'cover')
+  await expect(film).toHaveCSS('object-position', '50% 10%')
+  await expect(photo).toBeVisible({ timeout: 25_000 })
+  await expect(film).toBeHidden()                                                               // its last picture would stand around the photo
+  await expect(photo).toHaveCSS('object-fit', 'contain')
+  const box = (await photo.boundingBox())!, button = (await btn(page, 'Заказать').boundingBox())!
+  expect([box.x, box.y, box.width]).toEqual([0, 0, screen.width])
+  expect(box.y + box.height).toBeLessThan(button.y)
+  await expect(on).toHaveCount(0, { timeout: 8_000 })                                           // its three seconds are over
   await btn(page, 'Заказать').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()
 })

@@ -5,7 +5,7 @@ import { DAYS, almaty, bizDay, describeRule, discounted, fmtEnd, fmtTime, parseT
 import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, nextOpening, overrideActive, reopensAt, validateHours, type Day, type DayMode, type Hours, type Override } from './hours'
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
-import { splashOf, type Splash } from './splash'
+import { splashOf, type OwnFilm, type Splash } from './splash'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -323,15 +323,20 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
 }
 
 const sameSplash = (a: unknown, b: unknown) => JSON.stringify(splashOf(a)) === JSON.stringify(splashOf(b))
-/** What changed on the splash between two settings: «изменили напитки и порядок роликов». */
+/** What changed on the splash between two settings: «добавили видео «Новый год», изменили напитки и порядок роликов». */
 function splashText(b: Splash | null, a: Splash | null): string {
   if (!a) return 'вернули обычный показ'
-  if (!b) return 'настроили напитки и ролики'
+  const name = (f: OwnFilm) => `${f.kind === 'photo' ? 'фото' : 'видео'} «${f.name}»`
+  const [came, gone] = [[a, b], [b, a]].map(([x, y]) => (x?.own ?? []).filter((f) => !y?.own.some((g) => g.id === f.id)))
+  const other = a.own.filter((f) => b?.own.some((g) => g.id === f.id && JSON.stringify(g) !== JSON.stringify(f)))
+  const own = ([['добавили', came], ['изменили', other], ['убрали', gone]] as const).flatMap(([did, fs]) => (fs.length ? [`${did} ${fs.map(name).join(', ')}`] : []))
+  if (!b) return ['настроили напитки и ролики', ...own].join(', ')
   const change = (was: string[], is: string[], word: string) =>
     [...was].sort().join() !== [...is].sort().join() ? [word] : was.join() !== is.join() ? [`порядок ${word === 'напитки' ? 'напитков' : 'роликов'}`] : []
-  const shown = (s: Splash) => s.films.filter((f) => !s.off.includes(f))
+  const shown = (s: Splash) => s.films.filter((id) => !s.off.includes(id) && ![...came, ...gone].some((f) => f.id === id))
   const what = [...change(b.drinks, a.drinks, 'напитки'), ...change(shown(b), shown(a), 'ролики')]
   return [
+    ...own,
     ...(what.length ? [`изменили ${what.join(' и ')}`] : []),
     ...(a.every !== b.every ? [`напитков между роликами ${b.every} → ${a.every}`] : []),
   ].join(', ') || 'сохранили без изменений'
@@ -534,6 +539,7 @@ export function errText(err: { code?: string; message?: string } | null | undefi
   if (!err) return 'Ошибка на сервере. Попробуйте ещё раз'
   if (err.code === '42501') return 'Нет прав: войдите как администратор'
   if (err.code === '22023') return 'Сервер не принял значение'
+  if (err.code === 'upload') return 'файл не загрузился. Проверьте интернет и попробуйте ещё раз'
   if (!err.code || /fetch|network|timeout|failed to/i.test(err.message ?? '')) return 'Нет связи с сервером'
   return 'Ошибка на сервере. Попробуйте ещё раз'
 }

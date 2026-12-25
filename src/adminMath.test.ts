@@ -364,9 +364,17 @@ it('journal: the splash', () => {
   expect(text(s, { ...s, drinks: ['latte', 'raf'] })).toBe('Заставка: изменили порядок напитков')
   expect(text(s, { ...s, drinks: ['latte'], off: [] })).toBe('Заставка: изменили напитки и ролики')
   expect(text(s, { ...s, films: ['qalqan', 's-lukom', 'puta'], every: 2 })).toBe('Заставка: изменили порядок роликов, напитков между роликами 3 → 2')
+  // what he brought himself is named, and does not count as a change of the films as well
+  const film = { id: 'own-a1', kind: 'video', name: 'Новый год', src: 'a', pic: 'b', secs: 14, at: [50, 50] }, shot = { ...film, id: 'own-b2', kind: 'photo', name: 'Скидка' }
+  const mine = { ...s, films: ['own-a1', ...s.films], own: [film] }
+  expect(text(s, mine)).toBe('Заставка: добавили видео «Новый год»')
+  expect(text(mine, { ...s, films: ['own-b2', ...s.films], own: [shot] })).toBe('Заставка: добавили фото «Скидка», убрали видео «Новый год»')
+  expect(text(mine, { ...mine, every: 1, own: [{ ...film, name: 'Наурыз', at: [50, 0] }] })).toBe('Заставка: изменили видео «Наурыз», напитков между роликами 3 → 1')
+  expect(text(mine, { ...mine, films: [...s.films, 'own-a1'] })).toBe('Заставка: изменили порядок роликов')
+  expect(text(null, mine)).toBe('Заставка: настроили напитки и ролики, добавили видео «Новый год»')
   const is = (value: unknown) => currentOf(ev('splash', 'splash', null, null), menu, false, { ...rows, settings: [...rows.settings, { key: 'splash', value }] })
   expect(revertPlan(ev('splash', 'splash', null, s), is(s))).toEqual({ fn: 'set_splash', args: { p_splash: null }, needsConfirm: false })
-  expect(revertPlan(ev('splash', 'splash', s, null), is({ ...s, every: 1 }))).toEqual({ fn: 'set_splash', args: { p_splash: s }, needsConfirm: true })
+  expect(revertPlan(ev('splash', 'splash', s, null), is({ ...s, every: 1 }))).toEqual({ fn: 'set_splash', args: { p_splash: { ...s, own: [] } }, needsConfirm: true })
   expect(revertPlan(ev('splash', 'splash', s, null), is(s))).toBeNull()   // already as before
   expect(at(ev('splash', 'splash', s, null))).toBeNull()   // a DB without it
 })

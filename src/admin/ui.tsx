@@ -23,6 +23,7 @@ export const nDat = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'н�
 /** A drink's photo, as the kiosk's card shows it: an upload, or the bundled file. */
 export const photoUrl = (p: { id: string; photo?: string | null }) => photoFiles({ id: p.id, photo: p.photo ?? undefined })[0]
 
+export const nSecs = (n: number) => `${n} ${plural(n, 'секунда', 'секунды', 'секунд')}`
 export const nPrices = (n: number) => `${n} ${plural(n, 'цена', 'цены', 'цен')}`
 
 const ICONS = {
@@ -34,8 +35,9 @@ export type IconName = keyof typeof ICONS
 export const Icon = ({ name }: { name: IconName }) => <svg className="a-ico" viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>
 
 export type Err = { code?: string; message?: string }
-/** The calls one by one, then a re-read. undo: the inverse calls. onError: true when the form shows the error itself. */
-export type RunFn = (calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
+/** The calls one by one, then a re-read. As a function: what must be done before them, like sending a file, and then they. undo: the
+ *  inverse calls. onError: true when the form shows the error itself. */
+export type RunFn = (calls: Call[] | (() => Promise<Call[]>), text: string, undo?: Call[], onError?: (e: Err) => boolean) => Promise<boolean>
 
 export function Switch({ on, onToggle, label, disabled, small }: { on: boolean; onToggle: () => void; label: string; disabled?: boolean; small?: boolean }) {
   return (

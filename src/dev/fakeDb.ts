@@ -2,8 +2,8 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lte / lt / order / range / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql, 20261225130000_splash.sql; 20261209000300_quality.sql drops only RPCs the fake never had); and
-// storage.from('menu-photos') with object URLs. A
+// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql; 20261209000300_quality.sql drops only
+// RPCs the fake never had); and storage.from('menu-photos' or 'splash') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
 // Not mirrored: roles (one fake serves the admin and the kiosk), the place_order rate limit, ops_tick and Telegram
@@ -16,7 +16,7 @@ import { serverNow, type L } from '../data'
 import { acceptanceTime, bizDay, discounted, isActive, ruleFromRow, type DiscountRow } from '../discount'
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
-import { EVERY_MAX, type Splash } from '../splash'
+import { EVERY_MAX, type OwnFilm, type Splash } from '../splash'
 import { DAY, dayId } from './day'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
@@ -142,7 +142,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const clock = o.clock ?? serverNow
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
-  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }]))
+  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }]))
   const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
@@ -217,7 +217,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     healthcheck: null as string | null,   // public.healthcheck: the watchdog's ping URL
     orderEvents: [] as Row[],             // public.order_events: what a restore puts back
   }
-  const files: Record<string, string> = {}   // menu-photos path → object URL
+  const files = new Map<string, { url: string; at: string }>()   // Storage: bucket/path → its object URL and when it came
 
   const log = (kind: string, ref: string, before: unknown, after: unknown, when = at()) =>
     st.adminEvents.push({ id: st.adminEvents.length + 1, at: when, actor: null, kind, ref, before: before ?? null, after: after ?? null })
@@ -290,6 +290,16 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     }
     st.attempts = { fails: fails + 1, last: now }
     return fails + 1 >= 5 ? 'pin_locked' : 'pin'
+  }
+
+  // public.splash_own: the list as it is kept, null when it is not one. blob: the fake's own Storage
+  function ownFilms(p: unknown, max: number): OwnFilm[] | null {
+    const file = (v: unknown) => typeof v === 'string' && /^(https?:\/\/[^\s/]+\/storage\/v1\/object\/public\/splash\/[^\s/?#]+|blob:\S+#\S+)$/.test(v)
+    if (!Array.isArray(p) || p.length > max || new Set(p.map((f) => f?.id)).size !== p.length) return null
+    const good = p.every((f) => isObj(f) && typeof f.id === 'string' && /^own-[a-z0-9]{1,50}$/.test(f.id) && (f.kind === 'video' || f.kind === 'photo')
+      && typeof f.name === 'string' && int([...btrim(f.name)].length, 1, 40) && file(f.src) && file(f.pic) && int(f.secs, 1, 999)
+      && (f.at === null || Array.isArray(f.at) && f.at.length === 2 && f.at.every((x) => int(x, 0, 100))))
+    return good ? p.map(({ id, kind, name, src, pic, secs, at }: OwnFilm) => ({ id, kind, name: btrim(name), src, pic, secs, at })) : null
   }
 
   function setAvailable(a: Row, via: 'pin' | null) {
@@ -483,10 +493,10 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('modifier', `modifier:${row.id}`, before, shape(row))
       return row.id
     },
-    // ---- 20261225130000_splash.sql ----
+    // ---- 20261225130000_splash.sql, 20261226000000_splash_own.sql ----
     set_splash({ p_splash: p }) {
       if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_splash'))
-      let after: Splash | null = null
+      let after: Omit<Splash, 'own'> & { own?: OwnFilm[] } | null = null
       if (p != null) {
         if (!isObj(p)) bad('splash')
         const x = p as Row
@@ -497,7 +507,9 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         const films = list(x.films, 100, 'films'), off = list(x.off, 100, 'films')
         if (!off.every((id) => films.includes(id))) bad('films')
         if (!int(x.every, 1, EVERY_MAX)) bad('every')
-        after = { drinks, films, off, every: x.every as number }
+        const own = x.own === undefined ? [] : ownFilms(x.own, setting('splash_own').value as number)
+        if (!own || !own.every((f) => films.includes(f.id)) || films.filter((id) => id.startsWith('own-')).length !== own.length) return bad('own')
+        after = { drinks, films, off, every: x.every as number, ...(own.length ? { own } : {}) }
       }
       const row = setting('splash'), before = row.value
       if (JSON.stringify(before) === JSON.stringify(after)) return
@@ -688,31 +700,50 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     },
   }
 
-  const photos = (bucket: string) => ({
-    async upload(path: string, body: Blob, opts: { contentType?: string; upsert?: boolean } = {}) {
-      await new Promise((res) => setTimeout(res, delay))
-      const fail = (message: string, statusCode: string) => ({ data: null, error: { name: 'StorageApiError', message, statusCode } })
-      // the bucket's limits (2 MB, WebP or JPEG), as Storage enforces them
-      if (bucket !== 'menu-photos') return fail('Bucket not found', '404')
-      if (body.size > 2 * 1024 * 1024) return fail('The object exceeded the maximum allowed size', '413')
-      if (!['image/webp', 'image/jpeg'].includes(opts.contentType ?? body.type)) return fail(`mime type ${opts.contentType ?? body.type} is not supported`, '415')
-      if (files[path] && !opts.upsert) return fail('The resource already exists', '409')
-      files[path] = URL.createObjectURL(body)
-      return { data: { id: path, path, fullPath: `${bucket}/${path}` }, error: null }
-    },
-    async copy(from: string, to: string) {
-      await new Promise((res) => setTimeout(res, delay))
-      if (!files[from] || files[to]) return { data: null, error: { name: 'StorageApiError', message: files[from] ? 'The resource already exists' : 'Object not found', statusCode: files[from] ? '409' : '404' } }
-      files[to] = files[from]
-      return { data: { path: to }, error: null }
-    },
-    async download(path: string) {
-      if (!files[path]) return { data: null, error: { name: 'StorageApiError', message: 'Object not found', statusCode: '404' } }
-      return { data: await (await fetch(files[path])).blob(), error: null }
-    },
-    // the name goes along after «#», which a blob URL ignores: how a cut-out drink stands is in it (next/own.ts)
-    getPublicUrl: (path: string) => ({ data: { publicUrl: `${files[path] ?? 'blob:menu-photos/'}#${path}` } }),
-  })
+  const MB = 1024 * 1024
+  const BUCKETS: Record<string, { max: number; types: string[] }> = {
+    'menu-photos': { max: 2 * MB, types: ['image/webp', 'image/jpeg'] },
+    ...(o.oldDb ? {} : { splash: { max: 50 * MB, types: ['video/mp4', 'video/quicktime', 'image/webp', 'image/jpeg'] } }),
+  }
+  const storage = (bucket: string) => {
+    const fail = (message: string, statusCode: string) => ({ data: null, error: { name: 'StorageApiError', message, statusCode } })
+    const wait = () => new Promise((res) => setTimeout(res, delay)), key = (path: string) => `${bucket}/${path}`
+    return {
+      // the type of a Blob is its own: the client leaves contentType out then
+      async upload(path: string, body: Blob, opts: { upsert?: boolean } = {}) {
+        await wait()
+        const has = BUCKETS[bucket]
+        if (!has) return fail('Bucket not found', '404')
+        if (body.size > has.max) return fail('The object exceeded the maximum allowed size', '413')
+        if (!has.types.includes(body.type)) return fail(`mime type ${body.type} is not supported`, '415')
+        if (files.has(key(path)) && !opts.upsert) return fail('The resource already exists', '409')
+        files.set(key(path), { url: URL.createObjectURL(body), at: at() })
+        return { data: { id: path, path, fullPath: key(path) }, error: null }
+      },
+      async copy(from: string, to: string) {
+        await wait()
+        const file = files.get(key(from))
+        if (!file) return fail('Object not found', '404')
+        if (files.has(key(to))) return fail('The resource already exists', '409')
+        files.set(key(to), { ...file, at: at() })
+        return { data: { path: to }, error: null }
+      },
+      async download(path: string) {
+        const file = files.get(key(path))
+        return file ? { data: await (await fetch(file.url)).blob(), error: null } : fail('Object not found', '404')
+      },
+      async list() {
+        await wait()
+        return { data: [...files].filter(([k]) => k.startsWith(key(''))).map(([k, f]) => ({ name: k.slice(key('').length), created_at: f.at })), error: null }
+      },
+      async remove(paths: string[]) {
+        await wait()
+        return { data: paths.filter((x) => files.delete(key(x))).map((name) => ({ name })), error: null }
+      },
+      // the name goes along after «#», which a blob URL ignores: how a cut-out drink stands is in it (next/own.ts)
+      getPublicUrl: (path: string) => ({ data: { publicUrl: `${files.get(key(path))?.url ?? `blob:${bucket}/`}#${path}` } }),
+    }
+  }
 
   const fake = {
     from: (t: string) => new Query(tables[t] ?? (() => err('PGRST205', `Could not find the table 'public.${t}'`)), delay),
@@ -730,10 +761,10 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
         res({ data: null, error: e.err })
       }
     }, delay)),
-    storage: { from: photos },
+    storage: { from: storage },
     rows: (): MenuRows => clone({
       ...st.menu,
-      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash'].includes(s.key)),
+      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own'].includes(s.key)),
       discounts: o.oldDb ? null : st.discounts,
     }),
   }

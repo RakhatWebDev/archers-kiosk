@@ -28,7 +28,7 @@ import { drip, toss } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Film } from './Film'
-import { FILMS, inSeason } from './films'
+import { FILMS, filmsWith, inSeason } from './films'
 import { useFreshBuild } from './fresh'
 import { Options } from './Options'
 import { makeRoom } from './makeRoom'
@@ -182,7 +182,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const [turn, setTurn] = useState(0) // also when the owner left one drink only, and nothing else changes from turn to turn
   // ?roliki, in the preview, is a showing of the films in a row, ?roliki=tochnost starts it with that one. Whoever opens it asks for films: they come with the system's animations off too
   const [showing] = useState(() => (demo ? new URLSearchParams(location.search).get('roliki') : null))
-  const films = showing === null ? inSeason(filmsOf(FILMS, status.splash)) : FILMS, any = films.length > 0
+  const every = filmsWith(status.splash), films = showing === null ? inSeason(filmsOf(every, status.splash)) : FILMS, any = films.length > 0
   const next = useCallback(() => {
     const all = turns(look), i = all.findIndex((q) => q.id === pid) + 1
     setFilm(false)
@@ -438,7 +438,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {look.id === 'steklo' && <Film on={rolls} films={films} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
+        {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
