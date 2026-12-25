@@ -90,7 +90,7 @@ export function closedDateText(ymd: string): string {
 
 /** «24:00» for midnight, as the owner writes a closing time; the weekday when it is more than a day away (the day
  *  that ends then: a closing at Monday 00:00 is «вс 24:00»). */
-function closeTime(end: number, now: number) {
+export function closeTime(end: number, now: number) {
   const hm = endHm(end)
   return end - now > 86_400_000 ? `${DAYS[almaty(end - 1).dow].toLowerCase()} ${hm}` : hm
 }
@@ -98,7 +98,7 @@ function closeTime(end: number, now: number) {
 /**
  * The admin's status line, as the kiosk decides at `now`. manual: what holds it there besides the schedule — a
  * «Закрыть сейчас», a «Работать дольше» or the old «Пауза» (kiosk_paused, stronger than anything; only the admin
- * lifts it).
+ * lifts it); null also where a «Работать дольше» changes nothing.
  */
 export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now: number): {
   open: boolean; text: string; manual: 'closed' | 'open_until' | 'pause' | null
@@ -107,8 +107,9 @@ export function openStatus(h: Hours | null, o: Override, oldPause: boolean, now:
   const manual = o && overrideActive(o, now) ? o.kind : null
   if (isOpen(h, o, now)) {
     const end = closesAt(h, o, now)
-    if (manual === 'open_until') return { open: true, text: `Работаем дольше: до ${closeTime(end!, now)}`, manual }
-    return { open: true, text: end === null ? 'Открыто круглосуточно' : `Открыто до ${closeTime(end, now)}`, manual }
+    if (end === null) return { open: true, text: 'Открыто круглосуточно', manual: null }
+    const longer = manual === 'open_until' && end === Date.parse(o!.until!)   // else the schedule is open then, and it closes the kiosk
+    return { open: true, text: `${longer ? 'Работаем дольше: до' : 'Открыто до'} ${closeTime(end, now)}`, manual: longer || !isOpen(h, null, now) ? manual : null }
   }
   if (manual === 'closed' && o!.until === null) return { open: false, text: 'Закрыто до отмены', manual }
   const t = closedText(h, now, 'ru', o)
@@ -512,9 +513,9 @@ export const healthcheckUrlOk = (url: string) =>
 
 /** A server or network error in plain Russian: never the raw Postgres text. */
 export function errText(err: { code?: string; message?: string } | null | undefined): string {
-  if (!err) return 'Не сохранилось. Попробуйте ещё раз'
+  if (!err) return 'Ошибка на сервере. Попробуйте ещё раз'
   if (err.code === '42501') return 'Нет прав: войдите как администратор'
   if (err.code === '22023') return 'Сервер не принял значение'
   if (!err.code || /fetch|network|timeout|failed to/i.test(err.message ?? '')) return 'Нет связи с сервером'
-  return 'Не сохранилось. Попробуйте ещё раз'
+  return 'Ошибка на сервере. Попробуйте ещё раз'
 }
