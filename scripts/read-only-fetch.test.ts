@@ -11,7 +11,7 @@ describe('readOnlyAllowed', () => {
   })
 
   it('lets the functions that only read be called', () => {
-    for (const fn of ['biz_day', 'discounted', 'hours_open', 'hours_valid', 'next_opening', 'server_now', 'staff_pin_local'])
+    for (const fn of ['biz_day', 'cancelled_orders', 'discounted', 'hours_open', 'hours_valid', 'next_opening', 'server_now', 'staff_pin_local'])
       expect(readOnlyAllowed('POST', `${BASE}/rest/v1/rpc/${fn}`), fn).toBe(true)
   })
 

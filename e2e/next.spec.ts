@@ -521,6 +521,23 @@ test('the barista finds an order its guest closed, and takes it', async ({ page 
   await expect(page.getByRole('button', { name: 'В заказ: Эспрессо', exact: true })).toHaveCount(0)
 })
 
+test('an order the owner cancels in the admin leaves the sums of the barista\'s screen, and comes back when it is put back', async ({ page }) => {
+  await page.goto('/?day#/dev-kiosk')
+  await openCrew(page)
+  const sums = page.locator('.cr-sums'), row = page.locator('.cr-row', { hasText: 'Оля' })
+  await expect(row).toContainText('принят')
+  const was = await sums.innerText()
+  await page.getByRole('button', { name: 'Выйти', exact: true }).click()
+  const id = (await orders(page)).find((o) => o.name === 'Оля')!.id
+  await change(page, 'cancel_order', { p_id: id, p_cancel: true, p_reason: 'mistake' })
+  await openCrew(page)
+  await expect(row).toContainText('отменён')
+  await expect(sums).not.toHaveText(was)
+  await change(page, 'cancel_order', { p_id: id, p_cancel: false }) // while the screen is open
+  await expect(row).toContainText('принят')
+  expect(await sums.innerText()).toBe(was)
+})
+
 test('every drink stands whole in the round pictures of the barista\'s screen', async ({ page }) => {
   await openCrew(page)
   await page.getByRole('button', { name: 'Позиции', exact: true }).click()

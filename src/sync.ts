@@ -7,8 +7,9 @@ import type { Hours, Override } from './hours'
 import { MENU_KEY, discountRows, rowsToMenu, type MenuRows } from './menuRows'
 import {
   OUTBOX_KEY, REQUEST_MS, callJob, drain, pendingOrders, pushJob, readOutbox as readStored, rpcArgs, uuid, within, writeOutbox as writeStored,
-  type EventArgs, type Job,
+  type Answer, type EventArgs, type Job,
 } from './outbox'
+import { follow } from './orders'
 import { isPinLocal, type PinLocal } from './pin'
 import type { Splash } from './splash'
 
@@ -149,6 +150,14 @@ function savePin(r: { data: unknown; error: unknown }) {
   } catch { /* storage blocked: the pad says «PIN не задан» */ }
 }
 
+// The orders the owner cancelled or put back in the admin. Only the newest question counts, and none asked before this iPad
+// cancelled one itself. A failed read (no network, an old DB without the function) leaves the history as it is.
+let asked = 0
+async function followOwner(ask: () => PromiseLike<Answer>) {
+  const mine = ++asked, r = await ask()
+  if (typeof r === 'object' && !r.error && Array.isArray(r.data) && mine === asked && follow(r.data)) setStatus({ ...status })
+}
+
 const refresh = singleFlight(async () => {
   // The offline #/dev-kiosk: on the dev server and a demo preview only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
   // and no request leaves the page. __FAKE__ (vite.config.ts) is false in any other build, so Vite drops the branch and the module.
@@ -156,6 +165,7 @@ const refresh = singleFlight(async () => {
     const [dev, fake] = await Promise.all([import('./dev/seedRows'), import('./dev/fakeDb')])
     setClockOffset(dev.devOffset())
     savePin(await fake.devDb().rpc('staff_pin_local'))
+    await followOwner(() => fake.devDb().rpc('cancelled_orders'))
     // the fake #/dev-admin writes to: its hours, «Закрыть сейчас» and menu edits show here after a hash change
     const next = rowsToMenu(fake.devDb().rows())
     setMenu(next.menu)
@@ -163,6 +173,7 @@ const refresh = singleFlight(async () => {
   }
   readClock().catch(() => { /* the device clock stays */ })
   guarded(() => supabase.rpc('staff_pin_local')).then((r) => typeof r === 'object' && savePin(r), () => {})
+  followOwner(() => guarded(() => supabase.rpc('cancelled_orders'))).catch(() => { /* the next re-read asks again */ })
   const rows = await guarded(() => fetchMenuRows())   // a select error counts as 'timeout'
   if (rows === 'no_session' || rows === 'timeout') return
   let next: ReturnType<typeof rowsToMenu>
@@ -258,7 +269,10 @@ export async function staffCall(fn: 'staff_set_available' | 'staff_set_override'
   if (r === 'no_session') return 'error'
   if (r.error) return r.error.code ? 'error' : 'offline'
   const status = (r.data as { status?: unknown } | null)?.status
-  if (status === 'ok') refresh()
+  if (status === 'ok') {
+    asked++
+    refresh()
+  }
   return status === 'ok' || status === 'pin' || status === 'pin_locked' ? status : 'error'
 }
 

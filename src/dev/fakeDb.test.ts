@@ -1,5 +1,6 @@
 // The fake DB answers like the SQL of 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql,
-// 20261209000300_quality.sql, 20261209000400_pilot.sql, 20261225130000_splash.sql and 20261226000000_splash_own.sql: the dev routes and later tests trust it, so its answers are pinned here.
+// 20261209000300_quality.sql, 20261209000400_pilot.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql and
+// 20261226000100_waiting.sql: the dev routes and later tests trust it, so its answers are pinned here.
 import { beforeEach, expect, it, vi } from 'vitest'
 import { addDays } from '../admin/period'
 import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type ReportRow, type SendFailed } from '../adminMath'
@@ -491,6 +492,25 @@ it('cancel (20261210000100_cancel_order.sql): the admin any day, the kiosk by PI
     ['order', `order:${id}`, { cancelled: true, reason: 'out_of_stock', no: 1, via: 'pin' }],
     ['order', `order:${id}`, { cancelled: false, no: 1 }],
   ])
+})
+
+it('cancelled_orders (20261226000100_waiting.sql): the orders ever cancelled of today and yesterday, and whether they are now', async () => {
+  const [a, b] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']
+  expect(await ok('cancelled_orders')).toEqual([])
+  for (const p_id of [a, b]) await ok('cancel_order', { p_id, p_cancel: true, p_reason: 'no_show' })
+  await ok('cancel_order', { p_id: b, p_cancel: false })
+  expect(await ok('cancelled_orders')).toEqual([{ id: a, cancelled: true }, { id: b, cancelled: false }])
+  now = T0 + 86_400_000
+  expect(await ok('cancelled_orders')).toHaveLength(2)
+  now = T0 + 2 * 86_400_000
+  expect(await ok('cancelled_orders')).toEqual([])
+})
+
+it('a database before 20261226000100_waiting.sql knows neither the two kinds of events nor cancelled_orders', async () => {
+  for (const p_kind of ['accepted', 'left']) await ok('log_kiosk_event', { p_kind, p_order: null, p_detail: {} })
+  const old = createFakeDb({ delay: 0, oldDb: true })
+  for (const p_kind of ['accepted', 'left']) expect((await old.rpc('log_kiosk_event', { p_kind, p_order: null, p_detail: {} })).error).toMatchObject({ code: '22023' })
+  expect((await old.rpc('cancelled_orders')).error).toMatchObject({ code: 'PGRST202' })
 })
 
 it('the seed lies on the clock\'s business day, so a dev clock set to another day still shows it', async () => {

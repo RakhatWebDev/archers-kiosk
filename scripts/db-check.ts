@@ -173,6 +173,7 @@ check('anon cannot call RPCs', async () => {
   const calls: [string, object][] = [
     ['server_now', {}],
     ['staff_pin_local', {}],
+    ['cancelled_orders', {}],
     ['biz_day', { ts: '2026-12-01T05:00:00+05:00', cutoff_hour: 5 }],
     ['discounted', { p_price: 1290, p_pct: 20 }],
     ['hours_open', { p_hours: null, p_override: null, p_at: '2026-12-01T12:00:00+05:00' }],

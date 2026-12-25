@@ -47,8 +47,6 @@ function DayOrders(on: OrdersProps) {
     <>
       <div className="ord-list cr-list">
         <Sums orders={day.orders} cups={day.cups} total={day.total} />
-        {/* the kiosk may not read orders back, so it never hears of a cancellation made in the admin */}
-        {day.orders > 0 && <p className="cr-hint">Принято на этом iPad. Если заказ отменил владелец, здесь он ещё считается.</p>}
         {pending > 0 && <p className="cr-hint">Не отправлено в отчёт: {pending}. Киоск отправит сам, когда будет связь.</p>}
         {wait.length > 0 && (
           <section className="cr-wait" aria-label="Не приняты">

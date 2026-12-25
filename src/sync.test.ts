@@ -202,6 +202,38 @@ it('staff writes: the server answer, offline, or an error; an ok re-reads the me
   expect(await slow).toBe('offline')
 })
 
+it('an order the owner cancels or puts back in the admin follows on the iPad, and the screens hear of it', async () => {
+  const { list, mark, record, snapshot } = await import('./orders'), { addLine } = await import('./data')
+  const sync = await import('./sync'), heard = vi.fn()
+  record(snapshot({ id: 'a', name: '', here: true, note: '', lines: addLine([], 'latte', 0, []) }))
+  mark('a', 'accepted')
+  sync.subscribe(heard)
+  const ask = async (r: { data: unknown; error: unknown }) => { answer('cancelled_orders', r); sync.sync(); await vi.advanceTimersByTimeAsync(0) }
+  await ask({ data: [{ id: 'a', cancelled: true }], error: null })
+  expect(list()[0].status).toBe('cancelled')
+  expect(heard).toHaveBeenCalledTimes(1)
+  await ask({ data: null, error: { code: 'PGRST202', message: 'an older database' } })
+  expect(list()[0].status).toBe('cancelled')
+  await ask({ data: [{ id: 'a', cancelled: false }], error: null })
+  expect(list()[0].status).toBe('accepted')
+})
+
+it('what the server said before the barista cancelled an order does not put it back', async () => {
+  const { list, mark, record, snapshot } = await import('./orders'), { addLine } = await import('./data')
+  const sync = await import('./sync'), late: ((r: unknown) => void)[] = []
+  record(snapshot({ id: 'a', name: '', here: true, note: '', lines: addLine([], 'latte', 0, []) }))
+  mark('a', 'accepted')
+  rpc.mockImplementation(((fn: string) => fn === 'cancelled_orders' ? new Promise((done) => late.push(done))
+    : Promise.resolve({ data: fn === 'staff_cancel_order' ? { status: 'ok' } : null, error: null })) as never)
+  sync.sync()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await sync.staffCall('staff_cancel_order', { p_id: 'a' })).toBe('ok')
+  mark('a', 'cancelled')
+  late[0]({ data: [{ id: 'a', cancelled: false }], error: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(list()[0].status).toBe('cancelled')
+})
+
 it('sends the moment of acceptance (server clock) with the order; a database without it gets the order without it', async () => {
   const { setMenu, SEED, lineKey, setClockOffset } = await import('./data')
   setMenu({ ...SEED, products: SEED.products.map((p) => ({ ...p, sizes: p.sizes.map((s, i) => ({ ...s, id: 1000 + i })) })) })

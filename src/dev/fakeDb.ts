@@ -2,7 +2,7 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lte / lt / order / range / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql; 20261209000300_quality.sql drops only
+// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql; 20261209000300_quality.sql drops only
 // RPCs the fake never had); and storage.from('menu-photos' or 'splash') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
@@ -524,7 +524,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       log('group', `group:${a.p_group}`, before, a.p_max)
     },
     log_kiosk_event(a) {
-      if (!['send_failed', 'offline_screen', 'price_changed', 'unavailable', 'not_accepted', 'client_error'].includes(a.p_kind as string)) bad('kind')
+      if (!['send_failed', 'offline_screen', 'price_changed', 'unavailable', 'not_accepted', 'client_error', ...(o.oldDb ? [] : ['accepted', 'left'])].includes(a.p_kind as string)) bad('kind')
       // shortcut: JSON.stringify has no spaces after ':' and ',' like jsonb's text; a few bytes either way at the limit
       if (new TextEncoder().encode(JSON.stringify(a.p_detail ?? null)).length > 2000) bad('detail')
       event(a.p_kind as string, a.p_order ?? null, a.p_detail ?? null)
@@ -697,6 +697,13 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       const status = staffCheck(a.p_pin)
       if (status === 'ok') writeCancel(a, 'pin')
       return { status }
+    },
+    // ---- 20261226000100_waiting.sql ----
+    cancelled_orders() {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.cancelled_orders'))
+      return st.orders.filter((y) => (y.biz_day as string) >= addDays(bizDay(clock()), -1)
+        && (y.status === 'cancelled' || st.orderEvents.some((e) => e.order_id === y.id && e.to_status === 'cancelled')))
+        .map((y) => ({ id: y.id, cancelled: y.status === 'cancelled' }))
     },
   }
 
