@@ -49,6 +49,13 @@ export default function Admin({ db = supabase }: { db?: Db }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis) }
   }, [])
 
+  // the phone's browser bar in the admin's colour, not in the kiosk's wine
+  useEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'), was = bar?.content
+    if (bar) bar.content = '#F6F0EA'
+    return () => { if (bar) bar.content = was! }
+  }, [])
+
   const loads = useRef(0)
   const load = useCallback(async () => {
     const n = ++loads.current   // two quick saves: only the last re-read may set the screen
@@ -168,7 +175,9 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {/* sticky: the admin edits far down the list, an error at the top of the page would go unseen */}
         {msg && <p role="alert" className="a-msg">{msg}</p>}
 
-        {tab === 'report' ? <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} /> : m && data && (
+        {!data && !loadError && <p className="a-empty a-loading">Загружаем…</p>}
+        {/* after the menu: what the report may ask about discounts depends on the database; a menu that failed does not hide it */}
+        {tab === 'report' ? (data || loadError) && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} /> : m && data && (
           tab === 'drinks'
             ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
                 onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />

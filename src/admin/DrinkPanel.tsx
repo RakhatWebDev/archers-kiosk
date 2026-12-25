@@ -306,7 +306,7 @@ export default function DrinkPanel({ raw, drink, now, cat, catName, groups, db, 
         <div className="a-p-foot">
           <p className="a-err a-p-err" role="alert">{errs.form ?? ''}</p>
           <span className="a-grow" />
-          <button type="button" className="a-btn a-btn-ghost" disabled={busy} onClick={() => void close()}>Отмена</button>
+          <button type="button" className="a-btn a-btn-ghost a-cancel" disabled={busy} onClick={() => void close()}>Отмена</button>
           <button type="button" className="a-btn a-btn-primary" disabled={busy || step !== null || saved} onClick={save}>
             {saved ? 'Сохранено ✓' : busy ? 'Сохраняем…' : raw ? 'Сохранить' : 'Добавить'}
           </button>

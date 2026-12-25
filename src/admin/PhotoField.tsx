@@ -152,9 +152,10 @@ export default function PhotoField({ p, stored, photo, onPhoto, step, onStep, bu
     <div className={`a-photo${inviting ? ' is-over' : ''}`} {...drag}>
       {inviting && <p className="a-photo-drop">Отпустите, чтобы загрузить фото</p>}
       {nothing ? (
-        <button type="button" className="a-photo-none" disabled={reading || busy} onClick={() => input.current?.click()}>
-          <b>Загрузите фото</b>
+        <button type="button" className="a-photo-none" disabled={reading || busy} aria-describedby={errId} onClick={() => input.current?.click()}>
+          <b>Фото пока нет</b>
           <span>Напиток сам вырежется из фона и встанет на подставку, как в киоске. Без фото гость увидит рисунок чашки.</span>
+          <i className="a-btn a-btn-outline a-btn-sm">Загрузить фото</i>
         </button>
       ) : (
         <div className="a-photo-seen">
@@ -193,9 +194,11 @@ export default function PhotoField({ p, stored, photo, onPhoto, step, onStep, bu
 
       <div className="a-photo-acts">
         <input ref={input} type="file" accept="image/*" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = '' }} />
-        <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={reading || busy} onClick={() => input.current?.click()} aria-describedby={errId}>
-          {mine ? 'Заменить фото' : 'Загрузить фото'}
-        </button>
+        {!nothing && (
+          <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={reading || busy} onClick={() => input.current?.click()} aria-describedby={errId}>
+            {mine ? 'Заменить фото' : 'Загрузить фото'}
+          </button>
+        )}
         {mine && !cutNow && !note && <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={reading || busy} onClick={() => void takeOut()}>Убрать фон</button>}
         {photo.kind === 'cut' && <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={reading || busy} onClick={() => void read(photo.file, true)}>Оставить с фоном</button>}
         {mine && <button type="button" className="a-btn a-btn-ghost a-btn-sm" disabled={reading || busy} onClick={() => { setNote(''); onPhoto({ kind: 'none' }) }}>Убрать фото</button>}

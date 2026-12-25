@@ -235,7 +235,7 @@ export default function DiscountPanel({ products, kicker, now, ask, onClose, onS
         <div className="a-p-foot">
           {existing && <button type="button" className="a-btn a-btn-ghost a-btn-danger" disabled={busy} onClick={remove}>Удалить скидку</button>}
           <span className="a-grow" />
-          <button type="button" className="a-btn a-btn-ghost" onClick={onClose}>Отмена</button>
+          <button type="button" className="a-btn a-btn-ghost a-cancel" onClick={onClose}>Отмена</button>
           <button type="button" className="a-btn a-btn-primary" disabled={!rule || busy} onClick={save}>
             {many ? `Применить к ${nDat(products.length)}` : 'Сохранить'}
           </button>
