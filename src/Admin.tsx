@@ -1,149 +1,225 @@
-import { useState } from 'react'
-import { CATS, PRODUCTS, MODS, GROUPS, tenge, type Product } from './data'
-import { menu, orders, toggleOff, setPrice, resetDemo, BASE_PRICE } from './store'
-import { Mark } from './Drink'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from './lib/supabase'
+import { serverNow } from './data'
+import { fetchMenuRows } from './sync'
+import { rowsToMenu } from './menuRows'
+import type { Rule } from './discount'
+import { backLabel, errText, openStatus, type Call } from './adminMath'
+import { closeNow as closeNowOverride, closeNowForeverWhy, closeNowUntil, overrideActive } from './hours'
+import type { Splash as SplashSetting } from './splash'
+import DiscountPanel from './admin/DiscountPanel'
+import DrinkPanel from './admin/DrinkPanel'
+import Drinks, { type Data, type Edit, type Panel } from './admin/Drinks'
+import GuestView from './admin/GuestView'
+import Journal from './admin/Journal'
+import Mods from './admin/Mods'
+import Report from './admin/Report'
+import Settings, { type HoursActions } from './admin/Settings'
+import Splash from './admin/Splash'
+import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
+import './admin/admin.css'
 
-// Prototype admin: stop-list and prices. Changes reach the kiosk instantly in the same browser (localStorage).
-export default function Admin() {
-  const m = menu.use()
-  const all = orders.use()
-  const [tab, setTab] = useState<'drinks' | 'mods'>('drinks')
-  const [armed, setArmed] = useState(false)
+const TABS = [['report', 'Отчёт'], ['drinks', 'Напитки'], ['mods', 'Добавки'], ['splash', 'Заставка'], ['settings', 'Настройки']] as const
+type Tab = (typeof TABS)[number][0]
 
-  const today = new Date().toLocaleDateString('sv')
-  const day = all.filter((o) => o.status !== 'cancelled' && new Date(o.at).toLocaleDateString('sv') === today)
-  const sum = day.reduce((s, o) => s + o.total, 0)
-  const stats: [string, string][] = [
-    ['Заказов сегодня', String(day.length)],
-    ['Сумма заказов', tenge(sum)],
-    ['Средний чек', day.length ? tenge(Math.round(sum / day.length)) : '—'],
-    ['В стоп-листе', String(m.off.length)],
-  ]
+// Report, menu, stop-list, prices, discounts, the splash, opening hours and settings on the server. Its own copy of the menu: the admin never touches the
+// kiosk's live menu. db: the Supabase client, or the in-memory fake of the offline #/dev-admin.
+export default function Admin({ db = supabase }: { db?: Db }) {
+  const [data, setData] = useState<Data>()
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>('report')
+  const [now, setNow] = useState(serverNow)
+  const [rev, setRev] = useState(0)
+  const [saving, setSaving] = useState(0)   // switches stay disabled while a call is out
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const [edit, setEdit] = useState<Edit | null>(null)
+  const [journal, setJournal] = useState(false)
+  const [guest, setGuest] = useState(false)
+  const [splash, setSplash] = useState<SplashSetting | null>(null)   // «Заставка» before «Сохранить»: a look at another tab keeps it
+  const [toast, toastEl] = useToast()
+  const [ask, askEl] = useConfirm()
 
+  // the discount statuses change with the clock alone: re-read it every 15 s and on coming back to the tab
+  useEffect(() => {
+    const t = () => setNow(serverNow())
+    const id = setInterval(t, 15_000)
+    const vis = () => document.visibilityState === 'visible' && t()
+    document.addEventListener('visibilitychange', vis)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis) }
+  }, [])
+
+  // the phone's browser bar in the admin's colour, not in the kiosk's wine
+  useEffect(() => {
+    const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]'), was = bar?.content
+    if (bar) bar.content = '#F6F0EA'
+    return () => { if (bar) bar.content = was! }
+  }, [])
+
+  const loads = useRef(0)
+  const load = useCallback(async () => {
+    const n = ++loads.current   // two quick saves: only the last re-read may set the screen
+    try {
+      const rows = await fetchMenuRows(db)
+      const next = { ...rowsToMenu(rows), rows }
+      if (n !== loads.current) return
+      setData(next)
+      setLoadError(null)
+    } catch (e) {
+      if (n === loads.current) setLoadError(errText({ code: (e as { code?: string }).code, message: e instanceof Error ? e.message : String(e) }))
+    }
+  }, [db])
+  // oxlint-disable-next-line react/set-state-in-effect -- the first read: load() sets state only after its await
+  useEffect(() => void load(), [load])
+
+  /**
+   * The calls one by one; then a re-read either way, so the screen shows what the server has. undo: the inverse calls.
+   * onError: a form that shows the error itself returns true, and the page's error line stays empty.
+   */
+  async function run(calls: Call[], text: string, undo?: Call[], onError?: (e: Err) => boolean): Promise<boolean> {
+    setMsg(null)
+    setSaving((n) => n + 1)
+    let error: Err | null = null
+    let done = 0   // calls the server took before an error (they stay applied)
+    for (const c of calls) {
+      try {
+        error = (await db.rpc(c.fn, c.args)).error
+      } catch (e) {
+        error = { message: e instanceof Error ? e.message : String(e) }
+      }
+      if (error) break
+      done++
+    }
+    await load()
+    setSaving((n) => n - 1)
+    setNow(serverNow())
+    setRev((r) => r + 1)
+    if (error) {
+      if (onError?.(error)) return false
+      setMsg(done ? `Сохранено ${done} из ${calls.length}, остальное не сохранилось: ${errText(error)}` : `Не сохранилось: ${errText(error)}`)
+      return false
+    }
+    toast(text, undo && (() => void run(undo, `Отменено: ${text}`)))
+    return true
+  }
+
+  const show = (t: Tab) => { setTab(t); setMsg(null); scrollTo(0, 0) }   // an old error must not read as one on the new tab
+
+  // The old «Пауза» switch is now «Закрыть сейчас»: an override that ends by itself at the next opening. The old
+  // kiosk_paused (a cached old admin can still set it) has no end, so only «Снять паузу» here lifts it.
+  const status = data && openStatus(data.hours, data.override, data.oldPause, now)
+  const inForce = () => (data?.override && overrideActive(data.override, serverNow()) ? data.override : null)   // what «Отменить» puts back
+  const actions: HoursActions = {
+    async closeNow() {
+      if (!data) return
+      const t = serverNow()
+      const o = closeNowOverride(data.hours, t)
+      const until = closeNowUntil(data.hours, t)
+      if (!(await ask({
+        title: 'Закрыть киоск сейчас?',
+        text: `Гости увидят «Мы закрыты»; кто уже выбирает, закончит заказ. ${until
+          ? `Новые заказы не принимаются до ${until}, потом киоск откроется сам по графику.`
+          : `${closeNowForeverWhy(data.hours, t)}, поэтому он откроется, только когда вы нажмёте «Открыть киоск».`}`,
+        yes: 'Закрыть',
+      }))) return
+      const was = inForce()
+      await run([{ fn: 'set_override', args: { p_override: o } }], 'Киоск закрыт', [{ fn: 'set_override', args: { p_override: was } }])
+    },
+    async cancel() {
+      const was = inForce()
+      await run([{ fn: 'set_override', args: { p_override: null } }], was?.kind === 'closed' ? 'Закрытие отменено' : 'Киоск снова работает по графику',
+        [{ fn: 'set_override', args: { p_override: was } }])
+    },
+    async liftPause() {
+      await run([{ fn: 'set_paused', args: { p_paused: false } }], 'Пауза снята', [{ fn: 'set_paused', args: { p_paused: true } }])
+    },
+  }
+
+  const m = data?.menu, title = TABS.find(([k]) => k === tab)![1]
   return (
-    <div className="min-h-dvh bg-bg text-ink font-ui">
-      <header className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 border-b border-line bg-sheet">
-        <div className="flex items-center gap-3">
-          <Mark className="w-10 text-primary" />
-          <h1 className="font-display font-semibold text-3xl text-primary">Админка</h1>
-          <span className="text-muted">{new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}</span>
-        </div>
-        <div className="seg seg-sm">
-          <button aria-pressed={tab === 'drinks'} onClick={() => setTab('drinks')}>Напитки и цены</button>
-          <button aria-pressed={tab === 'mods'} onClick={() => setTab('mods')}>Добавки</button>
+    <div className="adm">
+      <header className="a-top">
+        <div className="a-top-in">
+          <img className="a-logo" src="/brand/logo-round.svg" alt="Archer's Coffee" />
+          <h1 className="a-title">{title}</h1>
+          {/* a phone has it at the bottom, under the thumb */}
+          <nav className="a-tabs" aria-label="Разделы">
+            {TABS.map(([k, t]) => <button key={k} type="button" aria-current={tab === k ? 'page' : undefined} onClick={() => show(k)}><Icon name={k} />{t}</button>)}
+          </nav>
+          <div className="a-top-tools">
+            {status && (
+              <button type="button" className={`a-pill${status.open ? ' is-open' : ''}`} onClick={() => show('settings')} aria-label={`${status.text}. Режим работы`}>
+                <i aria-hidden="true" /><span className="a-slim-only">{status.open ? 'Открыто' : 'Закрыто'}</span><span className="a-wide-only">{status.text}</span>
+              </button>
+            )}
+            {data && <button type="button" className="a-round" title="Журнал изменений" aria-label="Журнал" onClick={() => setJournal(true)}><Icon name="journal" /></button>}
+          </div>
         </div>
       </header>
-
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 px-6 pt-5">
-        {stats.map(([label, value]) => (
-          <div key={label} className="rounded-2xl bg-sheet border border-line px-5 py-4">
-            <p className="text-sm text-muted">{label}</p>
-            <p className="text-3xl font-semibold tabular-nums mt-1">{value}</p>
+      <div className="a-page">
+        {/* closed by hand: said on every tab, or the owner forgets it; «Настройки» begins with it anyway */}
+        {(status?.manual === 'pause' || status?.manual === 'closed') && tab !== 'settings' && (
+          <div className="a-shut" role="note">
+            <p>{status.text}</p>
+            <button type="button" className="a-btn a-btn-outline a-btn-sm" disabled={saving > 0} onClick={() => void (status.manual === 'pause' ? actions.liftPause() : actions.cancel())}>
+              {status.manual === 'pause' ? 'Снять паузу' : backLabel(data!.hours, status.manual, now)}
+            </button>
           </div>
-        ))}
-      </section>
+        )}
+        {loadError && (
+          <div role="alert" className="a-shut">
+            <p>Не удалось загрузить меню: {loadError}</p>
+            <button type="button" className="a-btn a-btn-outline a-btn-sm" onClick={load}>Повторить</button>
+          </div>
+        )}
+        {/* sticky: the admin edits far down the list, an error at the top of the page would go unseen */}
+        {msg && <p role="alert" className="a-msg">{msg}</p>}
 
-      <main className="px-6 py-5 pb-12">
-        {tab === 'drinks'
-          ? CATS.map((c) => (
-              <section key={c.id} className="mb-6">
-                <h2 className="font-display font-semibold text-2xl text-primary mb-2">{c.name.ru}</h2>
-                <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
-                  {PRODUCTS.filter((p) => p.cat === c.id).map((p) => (
-                    <DrinkRow key={p.id} p={p} off={m.off.includes(p.id)} overrides={m.price} />
-                  ))}
-                </ul>
-              </section>
-            ))
-          : (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => (
-              <section key={g} className="mb-6">
-                <h2 className="font-display font-semibold text-2xl text-primary mb-2">{GROUPS[g].name.ru}</h2>
-                <ul className="rounded-2xl bg-sheet border border-line divide-y divide-line">
-                  {MODS.filter((x) => x.group === g).map((x) => (
-                    <li key={x.id} className="flex items-center gap-4 px-4 py-3">
-                      <span className={`flex-1 text-lg ${m.off.includes(x.id) ? 'text-muted line-through' : ''}`}>{x.name.ru}</span>
-                      <span className="tabular-nums text-muted w-24 text-right">+{tenge(x.price)}</span>
-                      <Switch on={!m.off.includes(x.id)} onToggle={() => toggleOff(x.id)} label={x.name.ru} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-        <div className="flex flex-wrap items-center gap-4">
-          <p className="text-sm text-muted flex-1">Изменения сразу видны на киоске. В прототипе всё хранится в этом браузере.</p>
-          {/* Two taps: a stray tap must not wipe the demo in front of the owner. */}
-          <button
-            className={`btn-outline ${armed ? '' : 'opacity-80'}`}
-            onClick={() => (armed ? (resetDemo(), setArmed(false)) : setArmed(true))}
-            onBlur={() => setArmed(false)}
-          >
-            {armed ? 'Точно сбросить? Нажмите ещё раз' : 'Сбросить демо: заказы, стоп-лист, цены'}
-          </button>
-        </div>
-      </main>
+        {!data && !loadError && <p className="a-empty a-loading">Загружаем…</p>}
+        {/* after the menu: what the report may ask about discounts depends on the database; a menu that failed does not hide it */}
+        {tab === 'report' ? (data || loadError) && <Report db={db} products={m?.products ?? []} canDiscount={data?.canDiscount} /> : m && data && (
+          tab === 'drinks'
+            ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run}
+                onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
+            : tab === 'mods'
+              ? <Mods data={data} busy={saving > 0} ask={ask} run={run} />
+              : tab === 'splash'
+                ? <Splash menu={m} saved={data.splash} can={data.canSplash} draft={splash} onDraft={setSplash} busy={saving > 0} run={run} />
+                : <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
+                    busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
+        )}
+        {tab !== 'report' && <p className="a-hint a-foot">Киоск показывает изменения, когда возвращается на заставку, или в течение 5 минут.</p>}
+      </div>
+
+      {panel && m && (
+        <DiscountPanel key={panel.ids.join()} products={panel.ids.map((id) => m.products.find((p) => p.id === id)!).filter(Boolean)}
+          kicker={panel.kicker} now={now} ask={ask} onClose={() => setPanel(null)}
+          onSave={(ids, rule, text) => {
+            // the inverse: every drink back to its own rule before, one call per distinct rule
+            const groups = new Map<string, { rule: Rule | null; ids: string[] }>()
+            for (const id of ids) {
+              const before = m.products.find((p) => p.id === id)?.disc ?? null
+              const k = JSON.stringify(before)
+              const g = groups.get(k) ?? { rule: before, ids: [] }
+              g.ids.push(id)
+              groups.set(k, g)
+            }
+            const undo = [...groups.values()].map((g): Call => ({ fn: 'set_discount', args: { p_product_ids: g.ids, p_rule: g.rule } }))
+            return run([{ fn: 'set_discount', args: { p_product_ids: ids, p_rule: rule } }], text, undo)
+          }} />
+      )}
+      {edit && m && (
+        <DrinkPanel key={edit.raw?.id ?? `new-${edit.cat}`} raw={edit.raw} cat={edit.cat} catName={m.cats.find((c) => c.id === edit.cat)?.name.ru ?? ''}
+          groups={m.groups} db={db} ask={ask} run={run} onClose={() => setEdit(null)}
+          drink={m.products.find((p) => p.id === edit.raw?.id)} now={now} onDiscount={data!.canDiscount ? (id) => { setEdit(null); setPanel({ ids: [id] }) } : undefined} />
+      )}
+      {journal && m && data && (
+        <Journal db={db} menu={m} rows={data.rows} paused={data.oldPause} rev={rev} busy={saving > 0} ask={ask} onClose={() => setJournal(false)}
+          run={(calls, text) => run(calls, text)} />
+      )}
+      {guest && m && <GuestView menu={data!.canDiscount ? m : { ...m, products: m.products.map((p) => ({ ...p, disc: undefined })) }} now={now} onClose={() => setGuest(false)} />}
+      {toastEl}
+      {askEl}
     </div>
-  )
-}
-
-function DrinkRow({ p, off, overrides }: { p: Product; off: boolean; overrides: Record<string, number> }) {
-  return (
-    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 ${off ? 'bg-[#F0E4D4]' : ''}`}>
-      <img
-        src={`${import.meta.env.BASE_URL}photos/${p.id}.jpg`}
-        alt=""
-        className={`w-14 h-16 rounded-xl object-cover bg-[#E6D8C4] ${off ? 'grayscale opacity-60' : ''}`}
-        onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-      />
-      <div className="flex-1 min-w-48">
-        <p className={`text-lg font-medium ${off ? 'text-muted' : ''}`}>{p.name.ru}</p>
-        <p className="text-sm text-muted">{off ? 'В стоп-листе: гости видят «Сегодня нет»' : p.desc.ru}</p>
-      </div>
-      <div className="flex gap-2">
-        {p.sizes.map((s, i) => {
-          const key = `${p.id}:${i}`
-          return <PriceInput key={key} k={key} label={s.ml ? `${s.ml} мл` : 'Цена'} value={s.price} changed={key in overrides} />
-        })}
-      </div>
-      <Switch on={!off} onToggle={() => toggleOff(p.id)} label={p.name.ru} />
-    </li>
-  )
-}
-
-function PriceInput({ k, label, value, changed }: { k: string; label: string; value: number; changed: boolean }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  function commit() {
-    if (draft === null) return
-    const n = Number(draft.replace(/\D/g, ''))
-    // Empty or out-of-range input returns to the menu price instead of saving garbage.
-    setPrice(k, draft.trim() === '' || !Number.isFinite(n) || n < 50 || n > 100_000 ? null : n)
-    setDraft(null)
-  }
-  return (
-    <label className="flex flex-col text-xs text-muted">
-      <span>
-        {label}
-        {changed && <span className="text-primary font-semibold"> · было {tenge(BASE_PRICE[k])}</span>}
-      </span>
-      <span className="relative mt-1">
-        <input
-          inputMode="numeric"
-          value={draft ?? String(value)}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-          className={`field w-32 pr-8 text-base tabular-nums ${changed ? 'border-primary' : ''}`}
-        />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-ink">₸</span>
-      </span>
-    </label>
-  )
-}
-
-function Switch({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={`${label}: ${on ? 'в наличии' : 'нет в наличии'}`} onClick={onToggle} className="switch">
-      <span className="switch-track"><span className="switch-thumb" /></span>
-      <span className="w-24 text-left text-sm font-medium">{on ? 'В наличии' : 'Нет'}</span>
-    </button>
   )
 }

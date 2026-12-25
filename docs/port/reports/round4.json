@@ -1,0 +1,515 @@
+{
+ "bow": {
+  "summary": "«Прицел» (bow/v2) is now one ES module, aim.js, with a small API that can replace fx/arrow.js in m8. The sketch page loads that module, so the /bow/v2/ link still works. All 2 blockers, 8 shoulds and 4 nits from the review are fixed. I re-ran the reviewer's repros in headless Chrome at 820×1180, DPR 2:\n\n- **Aim flip:** fixed. The aim keeps its side when the pull points toward the target. The arrow's rotate() was -0.348 on all 12 jitter frames (before, it alternated -0.348 / -2.248).\n- **«Принято» lock:** fixed. It now unlocks 15 s after the order card appears (one constant, ARM = 15000, drives both the fill and the unlock). While locked it uses aria-disabled instead of disabled, shows a slow fill, and a tap only makes the line «Эту кнопку нажимает бариста» pulse briefly. Measured: still locked at 3 s and at 12 s; a tap while locked recorded nothing (accepted 0) and stayed on the ending.\n- **«Принято» records on click, not on press:** a pointerdown alone recorded nothing (accepted 0). Two clicks recorded once (accepted 1). Enter or VoiceOver works, and the ripple starts from the centre then.\n- **A pull during the fade back:** fixed. The bow listens only on #details, so the #ok overlay takes the touch. Pulling 60 ms into the fade started no shot, and the screen was idle 400 ms later.\n- **Ghost hint:** it now shows two pulls, then rests 6 s on a timer with no rAF. Any other touch on the details screen (the keyboard, the choices) stops it. Measured: 363 app rAF calls in 20 s (before 1192), with a 5.2 s stretch of none. If reduced motion is switched on while it runs, the loop stops: 0 rAF in the next 3.5 s.\n- **Hint per order:** the hint and ghost come back for every new order (checked over 3 loops; before, they never came back after the first shot).\n- **lostpointercapture:** handled. The state goes to 'cancel', then 'idle'.\n- **Confirm by keyboard or VoiceOver:** a click with detail 0 fires the same path as a plain tap. Measured: 'auto', then the ending.\n- **Paint cost:** the clip-path reveal is replaced by a paper-coloured circle scaled by transform. The arrow, target, chip and dimmed form/footer get will-change only while the string is held. It is removed at release so the 1.6× close-up does not go soft.\n- **Canvases:** the bow canvas is reallocated only when its size actually changes. The beans canvas starts at 0×0 and is freed after use (measured: 0x0 and 1640x2360 after an accept). The bean sprite is cached per DPR.\n- **Nits:** a plain tap on the bow now shows the ghost after 621 ms (before 2419). Re-grabbing mid-draw no longer jumps the string (163.4 → 163.4 px; before, it dropped 10–17 px). The OS reduced-motion change is handled. A second finger is ignored.\n\nAfter 3 loops: 4 accepted in total, 1 running animation, 113 DOM nodes, and 0 app rAF while the ending is static and right after the fade back.",
+  "files": [
+   "prototype/bow/v2/aim.js",
+   "prototype/bow/v2/aim.css",
+   "prototype/bow/v2/app.js",
+   "prototype/bow/v2/index.html",
+   "prototype/bow/v2/style.css"
+  ],
+  "api": "import { createAim, C, G, STAGE } from './aim.js'; and link aim.css (all classes start with .aim-; z-index comes from --aim-z on .aim-world, default 4, and the ghost sits one above).\n\nconst aim = createAim({\n  stage,     // the 820×1180 kiosk (its only transform is scale). The module appends div.aim-world (target, chip, one canvas, arrow) and div.aim-ghost to it.\n  surface,   // the details section. Pointer listeners and capture live here, and it gets .aim-surface (touch-action none, user-select none, touch-callout none). Overlays above it (Show, the barista's confirmation, the idle dialog) can never start a shot.\n  confirm,   // #confirm. A tap or hold on it draws and shoots by itself; a click with detail 0 (keyboard or VoiceOver) does the same. While it is :disabled (no Здесь/С собой chosen yet) nothing can be drawn.\n  dim: [form, foot],  // these fade while the string is drawn\n  hint,      // optional; gets .is-off after the shot, cleared by reset()\n  label: 'Айгерим · 4 020 ₸',  // aim.label(s) changes it\n  texts: { pull, go, full },   // the chip lines, for kk / en (default is Russian)\n  logo: 'assets/logo-round.svg',\n  reduced,   // () => bool. The module also listens to the OS media query and to window 'reducedchange' (fired by motion/core/motion.js).\n  onShot({ calm }),                      // on release: the order is sent and cannot be cancelled\n  onLand({ world, center, size }),       // the impact, 450–650 ms after release (at once when calm). This is m8's shotLanded.\n  onDone({ world, center, size, calm }), // impact + 560 ms (calm: 700 ms): show the guest's order card. Its code may animate `world` (the sketch flies it to the emblem).\n});\n\nMethods and properties:\n- aim.reset(): next order. Clears the shot, the hint comes back, the ghost is re-armed. The bow takes no input from onDone until reset() is called.\n- aim.fire(): same as a tap on confirm (for tours).\n- aim.fit(): call after a scale change (resize or rotation).\n- aim.dispose(): removes listeners, timers, animations, the DOM it added, and the canvas backing store.\n- Read-only: aim.world, aim.state ('idle' · 'aim' · 'auto' · 'cancel' · 'fly' · 'done'), aim.stats {shots, cancels, taps}, aim.pull.\n\nPorting to motion:\n- Replace the shell's #confirm pointerdown/click handlers and arrowShot() with createAim on renderDetails, and dispose() when leaving details.\n- Call go('show') from onDone, and fire('shotLanded') from onLand (there is no takeOver: the module never opens Show by itself).\n- The Show screen should cancel its own animations on `world` before calling aim.reset().\n\nThe barista side in the sketch (app.js) follows owner decision 4a:\n- ARM = 15000 ms, counted from when the order card is up, sets both the CSS --arm fill and the unlock.\n- «Принято» uses aria-disabled, not disabled, and records on click, once.\n- A tap while locked only pulses #forBarista («Эту кнопку нажимает бариста»).\n- The fade back runs under #ok, which takes all touches until it ends.\n\nFor motion's shell: ARM_MS is 1.5 s there and must become 15000; its .accept uses :disabled, which needs the same aria-disabled change.\n\nwindow.__v2 = { state, stats, pull, aim } is a debug hook for tests.",
+  "open_issues": [
+   "prototype/bow/v2/_before/ is still there. It holds 3 files: the old sketch, rebuilt for the before/after comparison. A safety hook blocked deleting it. It is harmless, and only its link fonts point one level up. Please delete the folder.",
+   "Frame pacing does not meet the bar on this host, and the absolute numbers can't be trusted. Other agents were loading the machine: the page with nothing moving already had 0–28% of frames over 25 ms. I compared old and new 3 times each under the same load (per phase: frames counted, median ms). Aim, 600 ms: old 10/6/9 frames, median 50/167/67 ms; new 17/18/20 frames, median 33 ms. Order-card reveal, 560 ms: old 8/13/10 frames (clip-path); new 18/16/12 frames. Flight and impact: about the same. The static ending: median 16.7 ms in both. So the new version delivers about twice the frames while the string is held and during the reveal. Its remaining cost is redrawing the whole 1640×2360 canvas in software (the reviewer also saw the drops nearly vanish at DPR 1). This needs checking on the iPad in Safari.",
+   "The ghost still comes back every ~11 s (two pulls in 4.85 s, then 6 s of rest) for as long as the details screen waits untouched. That meets '0 rAF in 2 s of idle' only between pulls. To show it once per order, skip idleArm(GHOST_REST) in alive().",
+   "The bow's position is fixed for the 820×1180 stage: grip G = (330, 872), and only touches between y 650 and 1040 can grab the string. On the real details screen in motion, the name keyboard sits in that band. Keyboard keys are excluded (any button, a or [data-act] only stops the ghost), but the bow and the ghost would be drawn over the keyboard. The integrator needs to move G (or make it an option), or hide the keyboard before the shot.",
+   "prototype/bow/index.html (outside v2, so I didn't touch it) still says «Бариста через 1,5 с нажимает «Принято»». It should say 15 s.",
+   "Not tested on a real iPad or in WebKit: pointer capture, the will-change layers, and the size of the 2100 px paper-circle layer (it should be tiled, since its parent clips it). Vibration does nothing on iPad Safari."
+  ],
+  "perf": "Measured with headless Chrome through gstack browse (SwiftShader software renderer) at 820×1180, DPR 2, on a heavily loaded host: the page with nothing moving already had 0–28% of frames over 25 ms. Old and new were measured back to back under the same load. Each entry: frames counted, median ms, share over 25 ms.\n\nOld, 3 runs:\n- aim (600 ms): 10/6/9 frames, median 50/167/67 ms, 70–83% over 25 ms\n- flight: median 17–33 ms, 37–60% over\n- impact: median 33–50 ms, 62–85% over\n- reveal (560 ms): 8/13/10 frames, median 83/33/50 ms\n- ending: median 16.7 ms, 0–10% over\n\nNew, 3 runs:\n- aim: 17/18/20 frames, median 33 ms, 60–83% over\n- flight: median 33 ms, 52–55% over\n- impact: median 33 ms, 58–88% over\n- reveal: 18/16/12 frames, median 33–50 ms\n- ending: median 16.7 ms, 2–17% over\n\nIdle and rAF: 0 app rAF in 2 s on a static ending, 0 after the fade back, and 0 while the ghost rests. The ghost used 363 app rAF in 20 s (before 1192), with a 5.2 s run of none. 0 when reduced motion is on.\n\nMemory: one bow canvas at 1640×2360; the beans canvas is 0×0 except during the 1 s bean animation. After 3 loops: 1 running animation, 113 nodes.\n\nLayers: at most about 10 moving layers during the impact (unchanged). will-change applies only while the string is held. No layout reads inside animation frames: one getBoundingClientRect per pointerdown and one per accept."
+ },
+ "kb": {
+  "summary": "I built the new name keyboard as a standalone module in prototype/lab/keyboard/, with a demo page that copies the details screen at 820×1180. It passed every scripted test in headless Chromium with no console errors. It has not been tried on a real iPad.\n\nShort research first. Accessibility guidance asks for large keys with spacing, and keys that look like a physical keyboard. iPhone shows the pressed letter in a bubble above the finger; the full-size iPad keyboard does not. With two thumbs, people often press the next key before lifting the last one. The old keyboard entered a letter on click (finger up), so in that case it could swap or drop letters.\n\nWhat changed from the old keyboard:\n- **Bigger keys.** Visible keys are about 57×70 px, 8 px apart sideways and 14 px between rows. The touch area of each key covers its whole slot, so a touch in the gap still counts for the nearest key.\n- **Letter goes in on touch-down.** Letters go in in the order the fingers land, one letter per touch. The click that follows a touch is ignored; only a hardware keyboard's Enter/Space types.\n- **Letter bubble.** A cream bubble shows the letter above each finger, one per finger. It stays at least 90 ms so even a 40 ms tap shows it.\n- **Capitals.** The first letter, and the first letter after a space or hyphen, is a capital; the rest are lowercase. The keycaps switch case to show which comes next.\n- **Layout key.** It shows РУС · ҚАЗ · ENG with the current one highlighted, and a tap moves to the next.\n- **ҚАЗ layout.** The nine Kazakh letters replace the digit row, where the standard Kazakh keyboard has them. They are tinted gold so they read as one group. All three layouts are the same height, so switching mid-word doesn't move anything.\n- **Space, hyphen, length.** The space key is labelled per layout (пробел / бос орын / space). A leading or doubled space/hyphen is ignored. Names stop at 16 characters; when full, the letter keys dim and the field gives a small shake.\n- **Backspace.** It erases on touch-down. Held for 450 ms it repeats every 90 ms, and stops when the finger lifts or slides off.\n- **Name field.** The name is shown at 44 px in Prata, dropping to 34 px after 11 characters. It has a caret, a placeholder, and a 60 px × button to clear.\n- **«Придумать имя»** still works.\n- **No iOS zoom, callout or text selection** on the keys.\n- **Reduced motion:** the bubble just appears, with no pop and no shake.\n\nTest results (scripted taps, two alternating fingers, 40 ms apart, each held 60 ms so presses overlap):\n- АЙГЕРИМ → «Айгерим».\n- АННА typed fast → «Анна» (no extra or lost letters).\n- «-», space, анна, «--», мария, two spaces, ли → «Анна-Мария Ли».\n- Switching layout mid-word: Ай → ҚАЗ ғә → ENG za → «Айғәza».\n- 19 letters → 16, and the keys dim.\n- Holding backspace 1.2 s erased 9; sliding off after 0.6 s stopped it at 2.\n- Pointercancel clears both the pressed key and the bubble.\n- The bubble is centred on the key.\n- × clears the name and hides itself.\n- Remounting in another language leaves exactly one keyboard.\n\nScreenshots are in prototype/round4: kb-empty.png, kb-typing.png, kb-kk.png, kb-en-full.png, kb-1440.png (kb-before.png was already there).",
+  "files": [
+   "prototype/lab/keyboard/keyboard.js",
+   "prototype/lab/keyboard/keyboard.css",
+   "prototype/lab/keyboard/index.html",
+   "prototype/round4/kb-empty.png",
+   "prototype/round4/kb-typing.png",
+   "prototype/round4/kb-kk.png",
+   "prototype/round4/kb-en-full.png",
+   "prototype/round4/kb-1440.png"
+  ],
+  "api": "import { nameKeyboard, typeChar } from '../lab/keyboard/keyboard.js'  (and link lab/keyboard/keyboard.css)\n\nconst kb = nameKeyboard({\n  field: el,              // the name field goes here: .nk-field.typed > .nk-text.typed-text > span.ch…, .nk-caret.caret, .nk-ph.ph, .nk-clear (×)\n  keys: el,               // the keys go here: .nk with key buttons [data-kb=\"char|bksp|layout\"] and data-k\n  value: S.name,          // cut to max\n  layout: D.lang,         // 'ru' | 'kk' | 'en'; the layout key cycles РУС → ҚАЗ → ENG\n  max: 16,\n  placeholder: D.UI.namePh,\n  onChange(value, { ch, span }) {}  // called on every change made here (key, ⌫, ×). For a typed letter: ch = the character that went in (already cased), span = its new span.ch\n});\nkb.set(value)        // e.g. «Придумать имя»; does NOT call onChange\nkb.type(ch); kb.erase()   // for the laptop's physical keyboard; both call onChange\nkb.value; kb.layout; kb.setLayout('kk'); kb.destroy()\ntypeChar(value, ch, max)  // pure rule: capital at the start and after a space or «-», no leading or doubled separator\n\nHow to plug it into motion/app.js renderDetails:\n1. Replace the .typed div with <div id=\"nk-field\"> (keep the «Придумать имя» button next to it). Replace .kb-wrap/.kb with <div class=\"kb-wrap\" id=\"nk-keys\">. To get 12 keys over 780 px, give the keys wrapper margin-inline:-20px, as the demo does.\n2. After rendering: kb = nameKeyboard({ field, keys, value: S.name, layout: D.lang, max: D.NAME_MAX, placeholder: D.UI.namePh, onChange: (v, { span, ch }) => { S.name = v; if (span) fire('letterTyped', { field: $('.typed', sec.details), span, ch }); } }). Call kb.destroy() when leaving the details screen.\n3. In the 'invent' case: S.name = n; kb.set(n). In the keydown listener: call kb.erase() and kb.type(e.key) instead of erase() and type().\n4. Delete case 'key' and case 'bksp', KB/KB_RU/BKSP, renderName, typeChar, type, erase, and the old .kb*, .typed and .caret rules in styles.css. The keys use data-kb, not data-act, so the shell's delegated tap handling ignores them.\n5. Set NAME_MAX in data.js to 16 (it is 24).\n6. m7 needs one line changed: its tour taps .kb-key[data-k=…]; make it .nk-key[data-k=…]. m7's MutationObserver for the invent animation keeps working without changes, because the field keeps the .typed-text / span.ch class names.\n\nThe module works with the tour's scripted PointerEvents: setPointerCapture is wrapped in a try.",
+  "open_issues": [
+   "Letters go in on touch-down, so a guest can't slide to a neighbouring key to correct a mistap the way the iOS keyboard allows; backspace is the fix. This was chosen to keep letter order right with two thumbs, and the owner may want to judge it on the iPad.",
+   "In ҚАЗ the digit row is replaced by the Kazakh letters, so there are no digits in that layout (РУС and ENG keep them). The comma key from the old keyboard is removed because names don't need it.",
+   "Frame pacing and the touch tests ran in headless Chromium with scripted pointer events: 16.7 ms median, 0% of frames over 25 ms, and 0 layout reads inside animation frames. Real iPad Safari multi-touch timing, the press feel, and whether iOS zoom/callout is really suppressed have not been checked on a device.",
+   "Key positions are re-measured only on a window resize; if the container changes width for another reason, the letter bubble can sit in the wrong place until then. This is marked in the code as a shortcut.",
+   "Not integrated into motion/app.js. That file was outside this task, so the integration steps are listed in the API notes.",
+   "The pop and m7-style letter rise were not slowed down and filmed frame by frame; there are only still screenshots of a held key."
+  ],
+  "perf": "At 820×1180, typing 10 letters with two scripted alternating fingers, 40 ms apart: 28 frames, 16.7 ms median, p95 16.7 ms, max 16.7 ms, 0% of frames over 25 ms. Layout reads inside animation frames: 0. The module never calls requestAnimationFrame, so idle is 0 rAF in 2 s; WAAPI and CSS only. At most 7 transform/opacity animations ran at once (the letter bubbles plus the demo's letter rise). The pressed-key colour had changed when checked about 18 ms after pointerdown (two frames later). With reduced motion on, the only running animation is the caret blink. Measured in headless Chromium, not on an iPad."
+ },
+ "fa": {
+  "summary": "I built both effects as standalone ES modules in lab/, each with a demo page. Both work in the browser at 820×1180 and 1440×900, through interruptions and rapid toggles, with zero console errors. The speed numbers are only partly trustworthy: when the machine was quiet the frame timing was clean, but later runs fell apart for every page, including one that had measured clean before (see perf).\n\n1) textmorph.js: `morph(el, text)` changes a label letter by letter on the «посадка» spring. Letters that appear in both texts glide to their new places, letters that go away fade and shrink where they stood, and new letters rise and fade in. Letters are paired by character plus how many times it has appeared so far, like the Motion Primitives reference. Calling it again mid-change starts from where every letter is drawn right now; I tested 6 changes 70 ms apart on 7 labels, and every label ended on the right text with nothing left behind. The label's width springs from the old size to the new, so a button sized to its text does not jump. While the change runs, the label holds a visually-hidden span with the full new text, and the moving letters are hidden from screen readers, so the button's spoken name is always the new text. When it settles, the label is plain text again and its original style attribute is back. A Chrome quirk was leaving an empty style=\"\" behind; that is fixed. Russian, Kazakh, English and the price suffix «Показать бариста · 4 020 ₸» all work. Reduced motion swaps the text instantly. One visible effect: on a big language switch, letters can fly a long way, for example the «з» from «Как вас зовут?» ends up in «Атыңыз». The reference technique does the same.\n\n2) tray.js: `tray({ button, panel, behind })` returns `{ open, close, isOpen }`. One skin layer goes from the button's rectangle and 16 px corners to the panel's rectangle and its 28/0 corners, using a clipped rectangle, so corners stay exact at every size. The colour is blended too; in this design the button and the panel are both wine, so nothing changes. The panel content rides the skin's top edge and fades in from about 30% of the motion. A copy of the «Далее» label rides along and fades out first. The cart behind shrinks to 0.96 under a darkening layer and cannot be tapped while the panel is open. Open and close each restart the spring from the drawn value and keep its speed, so «Назад» mid-open reverses smoothly. While the panel closes, the real «Далее» button is invisible but tappable, so tapping it mid-close opens the panel again; a double tap on «Назад» cannot reopen it, because «Назад» is far from the button. When the panel's content changes height, its top edge springs to the new place on its own; this is tested both by tapping a choice and by «Высота ±». Focus moves to «Назад» on open and back to «Далее» after close. Reduced motion: the skin takes the panel's shape at once, the cart stays put, and the panel fades in and out in 200 ms.\n\nA first version also clipped the panel content to the skin's outline. It cost 3–4 dropped frames per open or close, so I replaced it: the skin's sides and bottom now reach their final place in the first 40% of the motion, and the content can no longer show outside it.\n\nTests: each demo page has `window.measure()` (frame timing, layout reads inside animation frames, browser frame callbacks during 2 s of idle) and `window.hammer()` (interruptions plus a check of what is left in the page). The shared lab/lab.js and lab.css harness was reused unchanged. The port-5334 server and my private browser instance are both stopped.",
+  "files": [
+   "prototype/lab/textmorph/textmorph.js",
+   "prototype/lab/textmorph/index.html",
+   "prototype/lab/tray/tray.js",
+   "prototype/lab/tray/index.html",
+   "prototype/round4/fxA-textmorph-strip.png",
+   "prototype/round4/fxA-textmorph-1440.png",
+   "prototype/round4/fxA-tray-open-strip.png",
+   "prototype/round4/fxA-tray-close-strip.png",
+   "prototype/round4/fxA-tray-1440-open.png"
+  ],
+  "api": "TEXTMORPH: import { morph, finish } from '../lab/textmorph/textmorph.js' (from motion/: '../lab/textmorph/textmorph.js').\n- morph(el, text, { spring = SPRING.settle }?) returns a Promise that resolves when el is plain text again (it also resolves after later re-targets).\n- el must contain plain text only. Use a label <span> inside the button, e.g. app.js line 243 `<button class=\"btn-primary add\"><span>${D.UI.add}</span>…` → morph(thatSpan, D.UI.added); for «Далее»/«Показать бариста» wrap the label in a <span> first.\n- An inline span is made inline-block while the change runs.\n- Calling morph with the text the label already shows does nothing. Reduced motion, or a label that is detached or has 0 width: instant swap.\n- finish(el) jumps to the end (use it on a screen change).\n- Don't write el's inline style while a change is running: it is restored at the end.\n\nTRAY: import { tray } from '../lab/tray/tray.js'\n- const t = tray({ button, panel, behind, spring = SPRING.settle }) returns { open(), close(), get isOpen }.\n- panel must be a direct child of a positioned container (the #kiosk stage), placed where it rests when open (position:absolute; left:0; right:0; bottom:0) and visibility:hidden in CSS. Give it its real background and border-radius in CSS (the details screen: background var(--color-primary), radius 28px 28px 0 0); tray paints these on its own layer and sets the panel's background to transparent while shown.\n- behind = the cart section (it shrinks and cannot be tapped while open). button = «Далее».\n- Wire it as next.onclick = t.open; back.onclick = t.close. Content changes need no call: a ResizeObserver springs the height.\n- tray adds two divs before the panel (a darkening layer and the skin) and, while shown, a copy of the button.\n- The prototype now renders details as a separate screen through go('details'). Porting means rendering the details form into the panel inside the cart screen (or the stage) instead of switching screens.",
+  "open_issues": [
+   "The machine was heavily loaded by other agents' headless browsers, so most late measurements are noise. Proof: the textmorph run that measured 0% slow frames earlier later showed 25–43%, while 1 s of idle on the same page stayed at 0%. On a quiet iPad Safari these numbers need re-measuring.",
+   "Tray: the first open after page load had about 3 slow frames (5% over 25 ms) in the early runs; repeated opens measured 0%. This looks like one-time first drawing of the panel; I have not seen it on an iPad.",
+   "Only the headless Chrome engine was tested, not WebKit or Safari. The clipped skin is redrawn on every frame as a plain colour fill (cheap in Chrome); iPad cost is not verified.",
+   "textmorph only works on plain text and uses one spring for every letter, so letters do not carry speed into a re-target; motion restarts from rest at the current positions. Width animation means one small layout of the label per frame. That is the only non-transform write, and the task allowed it.",
+   "tray has no drag-to-dismiss (Family Values does not have one either). Neither module has drag or press-and-hold, so pointer capture, second-finger and touch-callout handling do not apply here; buttons get touch-action and callout rules from lab.css.",
+   "Edge case: if «Меньше движения» is switched on while the tray is open with motion, the cart's 0.96 shrink is snapped back at the end of the fade instead of animating.",
+   "Demo «Назад» shows a focus ring in screenshots because open() was triggered from JS; after a real tap Chrome normally hides it.",
+   "To stop the browser caching the modules, I replaced my own python http.server on 5334 with a no-cache variant (scratchpad nocache.py, same port and bind) and stopped it at the end. Other agents' servers on other ports were not touched."
+  ],
+  "perf": "Measured at 820×1180 in headless Chrome, during quiet periods (each probe ran about 1 s, roughly 60 frames):\n- textmorph, 7 labels changing at once: median frame 16.7 ms, 0% of frames over 25 ms, p95 16.8 ms. The change settles in about 563 ms (spring rest 0.001; it looks finished at about 400 ms). Layout reads inside animation frames: 0. Frame callbacks during 2 s of idle: 0.\n- textmorph rapid changes (6 × 70 ms on 7 labels): median 16.7 ms, 0% over 25 ms, 0 layout reads in frames, every label ended clean.\n- tray (without the content clip): open, resize and close each median 16.7 ms, 0% over 25 ms on repeat runs. Cold first open: 3 slow frames (5.2%). Layout reads in frames: 0. Frame callbacks during 2 s of idle: 0. Moving layers: 5 (cart, darkening layer, skin, button copy, panel).\n- The discarded content-clip version: 5–7% slow frames per open or close, every time.\n- At 1440×900 the tray rapid-toggle run was median 16.7 ms with 0.5% over 25 ms; that one slow frame was a 2.48 s stall of the whole machine.\n- Later runs at both sizes were invalid: 25–80% slow frames even for code that had measured 0%, while idle probes stayed at 0%."
+ },
+ "fb": {
+  "summary": "I built both effects in prototype/lab/, each with a demo page. I tested them in a headless Chromium browser at 820x1180 and 1440x900, including rapid repeats, interruptions and the «Меньше движения» (reduced motion) mode. There were no console errors.\n\n1) dust (lab/dust/dust.js). This is the cart line that crumbles into ground coffee. An earlier interrupted attempt had already written dust.js; I reviewed it, kept it and added the demo page. The crumble reads the row once when it is called (the photo, text runs and fills) and turns it into about 360 grains in ten coffee, wine and cream tones. A sweep eats the row from left to right over 220 ms, and each grain is released as the sweep passes it. The grains drift left and up with some turbulence and fade out; the last one is gone by about 690 ms. The row then leaves the list, and the rows below rise on the «посадка» spring. Quick removals in a row stack without a jump. It uses one canvas sized to the affected rows, with pixel density capped at 2. The loop stops and the canvas is removed when the last grain dies. With reduced motion the row fades out over 200 ms.\n\n2) printer (lab/printer/printer.js, new). The order card prints like a receipt. A thin wine slot opens in 160 ms. The paper then comes out of it in 4 to 12 steps over 1 s, depending on its height: about 5 steps for a 4-line order, more for a longer one, same total time. Each step is a short push and a pause of 30 to 120 ms, with a little jitter. The paper has a zigzag torn bottom edge, and the text is already printed on it. Total time is about 1.16 s for both the 4-line and the long order. Only transform and opacity move; the clipping is static. The paper has no float shadow anymore because the torn-edge mask cuts it off; on the cream background the white card shows only by its thin side borders. Nothing on the page moves around the card. With reduced motion the card fades in over 150 ms.\n\nOne deliberate exception to the transform/opacity rule: the dust sweep animates clip-path on that one row for 220 ms (Safari repaints that row during it). I chose this because a canvas-drawn sweep would come loose from a row that is still rising after an earlier removal. This is noted in the file header.\n\nI also changed the shared lab/lab.js: in ?slow=N mode it now slows the page's own animations too, so the screenshot strips are true to time. Without that, the dust strip showed grains over the wrong row.\n\nStrips are in prototype/round4/: fxB-printer-820.png, fxB-printer-end.png, fxB-printer-1440-mid.png, fxB-dust-820.png, fxB-dust-mid.png, fxB-dust-1440-scrolled.png. Note that fxB-dust-mid.png is from the first capture run, before the lab.js fix, so it shows grains over the wrong row; use fxB-dust-820.png or fxB-dust-1440-scrolled.png instead. The private browser daemon and the 5335 server are both stopped.",
+  "files": [
+   "prototype/lab/printer/printer.js",
+   "prototype/lab/printer/index.html",
+   "prototype/lab/dust/dust.js",
+   "prototype/lab/dust/index.html",
+   "prototype/lab/lab.js",
+   "prototype/round4/fxB-printer-820.png",
+   "prototype/round4/fxB-printer-end.png",
+   "prototype/round4/fxB-printer-1440-mid.png",
+   "prototype/round4/fxB-dust-820.png",
+   "prototype/round4/fxB-dust-mid.png",
+   "prototype/round4/fxB-dust-1440-scrolled.png"
+  ],
+  "api": "PRINTER — import { printReceipt } from '../lab/printer/printer.js' (move it to motion/fx/ when you port it; it imports ../../motion/core/motion.js).\n  const job = printReceipt(receipt, { delay = 0 })\n  - receipt: the rendered .receipt element with all its lines.\n  - It wraps the card once: div.prn > (div.prn-slot, div.prn-feed > .receipt.prn-paper). It injects its own <style> once, so no CSS link is needed. The card's top margin moves to the wrapper, its paddingBottom grows by 9 px for the teeth, and the paper has no radius, no bottom border and no shadow.\n  - job.finish() jumps to the printed card. job.finished is a Promise. Calling it again on the same card finishes the running print first.\n  - It also exports feedFrames(H), the keyframe builder.\n  - In the app: call it from m8's showEnter(ctx) as printReceipt(ctx.receipt, { delay: <after the overlay> }) INSTEAD OF m8's deal(); both animate the receipt's transform. Any extra node m8 adds to the receipt (its cup) goes inside the paper, so it prints with it.\n  - app.$('.receipt', sec.show) still finds the card. The accept button's arm fill is untouched (the 15 s arm is a separate change).\n\nDUST — import { crumble, clearDust } from '../lab/dust/dust.js'\n  const job = crumble(row, { done = () => row.remove(), layer = row.closest('#kiosk') ?? document.body })\n  - done() must take the row out of the layout synchronously. In the app pass done: () => ctx.commit({ roll: true }) from m7's lineRemove hook.\n  - layer is a positioned ancestor that does not scroll with the list. The single canvas goes there (z-index 70, pointer-events none).\n  - job.finish() makes the row go at once and drops its grains. clearDust() finishes every crumble and removes the canvas; call it on a screen change or reset().\n  - A second crumble(row) on the same row returns the running job. The row gets pointer-events: none while it leaves.\n  - At most 8 rows below rise; with the canvas that makes 9 moving layers.\n  - Call it from a pointer or gesture handler, not inside a rAF callback: it reads layout once at call time.\n\nDEMOS — serve C:/Users/rzhus/archers-wow and open /lab/printer/ and /lab/dust/.\n  - Toolbar buttons and console helpers: window.measure(), window.hammer(), window.demoPrint(kind) / window.demo.\n  - ?slow=N slows everything N times (rAF, performance.now and now WAAPI) for screenshot strips.",
+  "perf": "Headless Chromium, desktop (not an iPad); a rAF interval probe ran through each whole animation.\nPrinter:\n- 820x1180, 4-line order: 1168 ms total; median frame 16.7 ms, p95 16.7, max 16.8; 0% of frames over 25 ms.\n- 820x1180, long order (862 px card, 8 steps): 1175 ms; median 16.7; 0% over 25 ms.\n- 1440x900: 1161 ms; median 16.7; 0% over 25 ms.\n- Reduced motion: 146 ms fade.\n- 0 layout reads inside frames; 0 rAF in 2 s of idle (no JS per frame at all: WAAPI only).\n- Rapid test (6 prints 150 ms apart, then one interrupted): ends with 0 running animations, 1 wrapper, transform none.\nDust:\n- 820x1180: 684 ms and 620 ms until the canvas is gone; median 16.7, max 16.8; 0% over 25 ms; 1 canvas at peak, 0 after.\n- 1440x900: 673 ms; median 16.7; 0% over 25 ms.\n- 0 layout reads inside frames; 0 rAF in 2 s of idle.\n- Rapid test (5 removals 90 ms apart, a clearDust mid-flight, 3 more 60 ms apart): right number of rows left, 0 canvases, 0 running animations.\n- Reduced motion: the row is removed, no canvas.\n- Particle alignment checked with the stage scaled down at 1440x900 and the list scrolled.",
+  "open_issues": [
+   "Not run on a real iPad in Safari; all numbers are from desktop headless Chromium. In Safari the dust's 220 ms clip-path sweep repaints that one row each frame (Chrome runs it on the compositor). The printer's static clip and mask are composited.",
+   "The printer's torn edge uses a CSS mask, which also cuts off the card's float shadow. On the cream screen the white card shows only by its thin side borders. If the owner wants the card to lift off the page more, the low-cost option is a static shadow under .prn-feed; putting a filter on the moving paper would cost a repaint every frame.",
+   "fxB-dust-mid.png was captured before the lab.js fix and shows grains over the wrong row (the Американо row, which had already moved up). Delete it or ignore it; fxB-dust-820.png and fxB-dust-1440-scrolled.png are correct.",
+   "The effects are not wired into motion/app.js or the moments (m7 lineRemove, m8 showEnter); that is the integrator's step. m8's existing deal() must be replaced by printReceipt, not run together with it.",
+   "crumble(undefined) throws; the caller must pass a real row.",
+   "The lab/lab.js change (WAAPI slowed under ?slow=N) also affects the other lab pages in ?slow mode only; that is the intended behaviour for screenshot strips.",
+   "Swipe pointer handling is not part of these modules; m7's swipe owns it."
+  ]
+ },
+ "ord": {
+  "summary": "I built «Последние заказы» (decision 4b) as a standalone module in prototype/lab/orders/ and tested it in the browser at 820×1180 and 1440×900 with no console errors. The built-in self-check passes ('orders check: ok').\n\n**Storage.** Each order is saved on the device (key 'archers.orders.v1'). Only today's orders are kept, newest first, at most 30. Each entry has the time, name, Здесь/С собой, total, status, the card's text as it was shown, and the raw cart lines so «Принять» can send the order later.\n- **Statuses:** на экране → принят / не принят / изменён; не принят and изменён → принят. «Принят» is final, and any other change is refused.\n- **Bad data:** corrupted JSON, a foreign value or a malformed entry reads as an empty list.\n- **Storage problems:** if storage is blocked or full, the list stays in memory for the session. A full storage first retries with the newest 10 orders. No other keys are ever touched.\n- When a new order card appears, any older «на экране» order becomes «не принят».\n\n**Staff screen.** It is in Russian and opens inside the kiosk box you give it, below the idle dialog so that dialog still appears on top.\n- The header shows a count and how many are «не принято».\n- Each row shows time, name (or «Без имени»), the first two drinks, the total and a status chip. «Не принят» is solid wine so it stands out.\n- Tapping a row slides in the full card, using the shell's own receipt styles and markup from renderShow. The list keeps its scroll position.\n- Under the card is a short status note and a «Принять» button for any order that is not «принят».\n- «Все заказы» goes back to the list and «Закрыть» closes the screen.\n\n**Hold to open the logo.** Holding for 1.5 s opens the screen. A ring (cream track, wine fill) shows under the finger after 120 ms, so a plain tap draws nothing. Releasing early, moving more than 10 px, pointercancel or losing pointer capture all cancel it, and the logo's normal tap still works. After a hold that opens the screen, the following lift and click are swallowed so they don't trigger anything. A second finger is ignored. Long-press callout, text selection and dragging are off on the logo.\n\n**Bug fixed during testing.** At first the click after a completed hold still reached the logo's own tap listener. The hold listeners now run in the capture phase and stop that event, and the test now passes.\n\n**Demo (index.html).** It loads the real motion/styles.css and has a menu header and a splash, both with a holdable logo. It seeds 7 fake orders covering every status, including a «Данияр» order saved as «изменён» with its new version as a separate «принят» row. Toolbar: «40 заказов», «Испортить хранилище», «Пусто», «Меню ↔ заставка», «Замер» (the timing run) and «Меньше движения».\n\n**Tested and passing:** early release, moving away, pointercancel, second finger, opening by hold from the menu and from the splash, swallowed lift and click (the next normal click still works), list → card → «Принять» (chip and counts update, button disappears, callback fires once) → back → «Закрыть», 40 orders capped to 30 with scrolling, corrupted storage showing the empty state, and reduced motion (the card fades in instead of sliding).\n\nScreenshots are in prototype/round4/. The page server and browser are stopped.",
+  "files": [
+   "prototype/lab/orders/orders.js",
+   "prototype/lab/orders/orders.css",
+   "prototype/lab/orders/index.html",
+   "prototype/round4/orders-list-820.png",
+   "prototype/round4/orders-detail-820.png",
+   "prototype/round4/orders-hold-ring-820.png",
+   "prototype/round4/orders-hold-splash-820.png",
+   "prototype/round4/orders-many-820.png",
+   "prototype/round4/orders-corrupted-820.png",
+   "prototype/round4/orders-list-1440.png",
+   "prototype/round4/orders-detail-1440.png"
+  ],
+  "api": "The module has no imports. To use it in the shell, copy orders.js and orders.css next to app.js, link orders.css after styles.css, then:\nimport { record, mark, snapshot, settle, openOrders, holdToOpen } from './orders.js'\nAdd new state S.orderId and clear it in reset(). Also add `let staff = null`.\n\nWHICH SHELL EVENT CALLS WHAT:\n1. Order card shown (go(), name === 'show', after RENDER): S.orderId = record(snapshot(S, D)). snapshot reads S.name, S.here and S.cart. record() marks any older «на экране» order as «не принят» and returns the id, or null if the entry is malformed.\n2. «Бариста: принято» (act 'accept', after the S.armed check and before fire('accepted')): mark(S.orderId, 'accepted').\n3. Leaving the Show, in go() next to the existing `if (prev === 'show')` line: if (prev === 'show') mark(S.orderId, name === 'cart' ? 'changed' : 'missed').\n   - «Изменить заказ» (to-cart) gives «изменён»; the next Show records a new entry.\n   - «Новый заказ», the idle dialog's «Начать заново», the 15 s idle countdown and the Show's 120 s timeout all end in reset() → go('splash'), which gives «не принят».\n   - After «Принято» the call is refused because «принят» is final, so the order stays «принят». No separate calls are needed for these events.\n4. Page load: call settle() once at boot. Any «на экране» left by a reload becomes «не принят».\n5. Logo: in renderMenu, holdToOpen($('.brand', sec.menu), openStaff). In renderSplash, holdToOpen($('.splash-logo', sec.splash), openStaff). Both screens are re-rendered, so the listeners leave with the old nodes; holdToOpen returns dispose() if ever needed. Signature: holdToOpen(el, onOpen, { ms = 1500 }).\n6. Open: openStaff = () => { if (!staff) staff = openOrders(kiosk, { onClose: () => (staff = null), onAccept: (entry) => {/* same recording as «Бариста: принято»; in the prototype nothing is sent, so a no-op */} }) }. openOrders(container, { onAccept, onClose }) returns { el, close }. onAccept(entry) runs once, only when the status really moves to «принят».\n7. Idle: the staff screen counts as a non-splash screen. In the setInterval use due = staff ? Date.now() - lastTouch > T.idle : <current rule>. reset() calls staff?.close() first. The idle dialog (.dlg, z 60) opens above the staff screen (.ord, z 55).\n\nOTHER EXPORTS: list() returns today's entries, newest first, at most 30. receiptHTML(entry) is renderShow's receipt markup built from an entry; renderShow could reuse it. Also exported: STATUS (Russian labels), KEY, MAX, HOLD_MS, selfCheck(). selfCheck uses console.assert and restores whatever was stored.\n\nENTRY SHAPE: { id, at, name, here, total, status: 'shown'|'accepted'|'missed'|'changed', lines: [{ qty, name, ml, mods: [text] }], cart: [{ pid, size, mods, qty }] }\n\nREAL KIOSK (also written in the code header): its outbox (ak.outbox.v1, src/outbox.ts) only holds orders until the server answers, so it cannot serve as this history. Port this storage as its own key next to sync.ts. Call record() where Kiosk.tsx shows the Show and mark() where it calls accept() or resets. onAccept maps to sync.ts accept({ lines: entry.cart, name: entry.name, here: entry.here, note: '' }).",
+  "perf": "Measured in Chromium at 820×1180 with the lab rAF probe, using the demo's «Замер» button. Median frame interval / share of frames over 25 ms:\n- Hold ring, 1.45 s: 16.7 ms / 0% (88 frames)\n- Screen opening: 16.7 / 0%\n- Card sliding in: 16.7 / 0%\n- Back to list: 16.7 / 0%\n- Closing: 16.7 / 0%\n- Same results with reduced motion on.\n- Layout reads inside animation frames: 0. rAF calls in 2 s of idle: 0.\n\nWhy it stays cheap:\n- No rAF at all apart from one frame on open (so the entry transition has a start). The ring is pure CSS: two half-rings turning inside two static half windows, transform only.\n- Every move is a transform or opacity CSS transition, so it can be interrupted and picks up from where it is.\n- At most 3 moving layers at once: the screen, the card panel, and the ring (whose 2 turning halves are also composited).\n- Pointer handling: pointer capture, pointercancel and lostpointercapture all handled, second finger ignored. touch-action none, -webkit-touch-callout none and user-select none on the logo; pan-y on the scrolling lists.\n\nNot measured on a real iPad in Safari.",
+  "open_issues": [
+   "Not wired into motion/app.js. The shell belongs to another builder, so the exact calls are listed under 'api'. Until they are added, the motion prototype has no staff screen.",
+   "The idle dialog on the staff screen depends on that shell wiring (staff counted as a non-splash screen, reset() calls staff.close()). The demo page has no idle timer, so this was not tested here.",
+   "Hold testing used synthetic pointer events: setPointerCapture is skipped for them, and the 10 px move check was tested by sending events straight to the logo. Real touch on iPad Safari was not tested.",
+   "Decision 4a (the 15 s lock on «Бариста: принято», its slow fill, and highlighting «Эту кнопку нажимает бариста» on a locked tap) is a separate task and not part of this module.",
+   "The demo's menu header uses logo-round.svg instead of the shell's inline MARK svg. That affects only the demo's look.",
+   "When storage is full, only the newest 10 orders are written to disk, but the full list stays in memory for the session. After a reload only those 10 come back.",
+   "In the 1440×900 shots the lab toolbar overlaps the top-right of the stage (the time and chip on the card screen). That is the lab page's chrome, not part of the module."
+  ]
+ },
+ "integrate": {
+  "summary": "Round 4 is in the prototype at prototype/motion. Every new module was copied into motion/fx or motion/core, so no import leaves the motion folder.\n\n1. «Прицел» in m8. The bow v2 module is fx/aim.js. It runs in reveal mode, so the bow, arrow and target appear only when #confirm is pressed. The details button still reads «Показать бариста · N ₸». A plain tap, Enter or VoiceOver shoots by itself. Once the arrow is released, the details panel goes inert. On a hit, m8 turns the bow and target into a still emblem that flies above the title. A paper circle opens from the bullseye. «Спасибо, <имя>!» (or «Спасибо!») and «Покажите заказ бариста» rise in, then the order card prints through fx/printer.js. Above «Бариста: принято» sits «Эту кнопку нажимает бариста». m9 now says «Заказ <имя> принят» (or «Заказ принят»), plays the beans and fades to the splash. The tour exports for m8 and m9 are rewritten. The old fx/arrow.js is deleted.\n2. The tray (fx/tray.js). «Далее» grows into the details panel on the «посадка» spring, and its label morphs into «Показать бариста · N ₸». «Назад» collapses it back without re-rendering the cart. If details is reached any other way, it arrives already open. Moving on to the Show keeps it underneath; any other exit removes it at once. The 350 ms quiet window and the idle dialog behave as before.\n3. The new name keyboard (core/keyboard.js and .css) works in ru, kk and en. «Придумать имя» still works, the physical keyboard still types, and the name is capped at 16 characters.\n4. Coffee-dust delete (fx/dust.js) in m7. It runs on a swipe and on «−» or the trash at quantity 1.\n5. Text morph (core/textmorph.js) runs on «Добавить»→«Добавлено» in m6, «Далее»→«Показать бариста» in the tray, the language switch labels, and the cart bar word. It never runs on an odometer. m2's ghost tab labels morph in step, so the tab boxes stay aligned during a language switch.\n6. «Бариста: принято» stays locked for 15 s (`T.arm`); only the tour and picked moments shorten it, to 1.5 s. While locked it looks dimmed and a slow fill runs across it. A tap while locked records nothing and only pulses the line above it.\n7. «Последние заказы» (core/orders.js and .css). Each order that reaches the Show is recorded (tour orders are not). Every status change marks it: принят, изменён, or не принят (from «Новый заказ», the idle reset or the timeout). Holding the logo for 1.5 s on the menu header or the splash opens it. The idle dialog still resets to the splash when it is open.\n\nmoments/CONTRACT.md is updated with the new modules, hooks, DOM, app API and the orders wiring. The stale arrow.js comment in core/motion.js now points to fx/aim.js. The local server and the private browse daemon are both stopped.",
+  "changed_files": [
+   "prototype/motion/app.js",
+   "prototype/motion/data.js",
+   "prototype/motion/styles.css",
+   "prototype/motion/index.html",
+   "prototype/motion/fx/aim.js",
+   "prototype/motion/fx/aim.css",
+   "prototype/motion/fx/tray.js",
+   "prototype/motion/fx/dust.js",
+   "prototype/motion/fx/printer.js",
+   "prototype/motion/fx/arrow.js (deleted)",
+   "prototype/motion/core/keyboard.js",
+   "prototype/motion/core/keyboard.css",
+   "prototype/motion/core/textmorph.js",
+   "prototype/motion/core/orders.js",
+   "prototype/motion/core/orders.css",
+   "prototype/motion/core/motion.js",
+   "prototype/motion/moments/m6.js",
+   "prototype/motion/moments/m7.js",
+   "prototype/motion/moments/m7.css",
+   "prototype/motion/moments/m8.js",
+   "prototype/motion/moments/m8.css",
+   "prototype/motion/moments/m9.js",
+   "prototype/motion/moments/CONTRACT.md"
+  ],
+  "verified": "Tested in headless Chromium against http://127.0.0.1:5336/motion/ at 820×1180 and 1440×900. No console errors were seen anywhere.\n\nSelf-checks: the core check (`?check`) returned [] (no failures), and the orders self-check returned \"orders check: ok\".\n\nGuest path:\n- ru: typed «Айгерим», pulled the bow and shot (aim → fly → show); «Спасибо, Айгерим!», the emblem, the printed card and the locked accept all appeared.\n- kk: «Рахмет!» and the kk texts were correct.\n- en at 820 and at 1440: «Thank you, Maria!».\n- A plain tap shoots by itself, and so does a keyboard click.\n\nTray: it opens with the cart inert under it, collapses back to the cart with the panel and skin hidden, and reopens when tapped again mid-close.\n\nAccept and orders:\n- A tap on the locked accept at 3 s pulses the line and records nothing.\n- The statuses changed (Изменить), missed (Новый заказ) and accepted all landed correctly; the reset after accept is clean.\n- A logo hold released early does nothing. A 1.5 s hold on the splash and on the menu brand opens the staff list; the detail view, «Принять», back and close all work. The idle dialog over the staff list resets to the splash.\n\nMorphs: «Добавлено» on m6 and the language switch (56 frames, 0% over 25 ms; the m2 ghost tab boxes stay aligned).\n\nDust: swipe 87 frames and trash 67 frames, both 0% over 25 ms; the canvas is removed afterwards.\n\nPerformance:\n- Shot probe: 167 frames, median 16.7 ms, 0.6% over 25 ms, max 33 ms.\n- Tray re-runs: median 16.7 ms, 0% over 25 ms.\n- 0 rAF while idle on the ending.\n\nTour, picker and reduced motion: the full «▶ Показать» tour ran, picker moments 1–9 each ran, and the reduced-motion English path ran end to end, all without errors.\n\nScreenshots in C:/Users/rzhus/AppData/Local/Temp/claude/e34208c50be435fd/cf83b5f7-82c2-4f6d-a6a1-277afd5e47dc/scratchpad/shots look correct.",
+  "open_issues": [
+   "Not tried on a real iPad; all checks used headless Chromium with simulated touch events.",
+   "Rare 2–4 s long tasks (about 12 frames per second) appeared during the tray open once or twice. I could not reproduce them, and the re-runs were clean; I put them down to load from other agents running on the machine, but that is not proven.",
+   "The cup ring from the old m8 is gone; the ending now uses the bow emblem and the paper circle.",
+   "Tour orders are not recorded in «Последние заказы», on purpose.",
+   "The shell's language-switch morph also changes m2's .m2-ghost spans, which belong to m2, to keep its ghost tabs aligned.",
+   "The 120 s countdown on the Show is hidden by m8.css; its timeout still runs. The accept button's 15 s fill is the only bar shown.",
+   "The header of fx/aim.js still says it is a copy of bow/v2 with additions (reveal, bind) and that it replaces arrow.js. I left that comment as history.",
+   "Picked moments also get the 1.5 s accept lock, not only the tour; CONTRACT.md says so.",
+   "In the real kiosk, staff accept from the list needs wiring to sync.ts; the REAL KIOSK note in core/orders.js describes it. In the prototype, onAccept does nothing beyond the status mark."
+  ]
+ },
+ "reviews": [
+  {
+   "verdict_ru": "Блокеров нет. Основной путь гостя работает на ru, kk и en: трей, «Прицел» (тап, протяжка, Enter), печать чека, блокировка на 15 с, все статусы «Последних заказов» и экран персонала по удержанию логотипа. Проверены: ранний отпуск, сдвиг пальца, второй палец, idle-диалог над экраном персонала, pointercancel, reduced motion в середине трея и полный заказ в reduced. Ошибок в консоли нет. Утечек нет: после 5 заказов подряд число узлов (~640), холстов, слушателей на window и объём кучи не растут. В покое меню, корзина, детали и Show дают 0 rAF за 2 с. Пыль после последней крупинки снимает свой холст. Плотный набор с перекрытием пальцев на клавиатуре не теряет и не переставляет буквы, ⌫ останавливается по pointercancel.\n\nНайдено 6 реальных проблем уровня should и 6 мелочей (nit), все с воспроизведением.\n1. Смена языка в середине морфа на мгновение показывает в табах мусор из склеенных букв.\n2. Тап по категории в середине морфа сдвигает «пилюлю» m2 с выбранного таба, и она остаётся сдвинутой до следующего тапа.\n3. Демо-заказ тура записывается в «Последние заказы» как настоящий «не принят», если тур остановить во время полёта стрелы.\n4. Второй палец во время натяжки меняет имя и «Здесь / С собой».\n5. Производительность: под Show весь день лежит стек трея с мигающим курсором; фаза прицела тяжёлая из-за полноэкранного холста; смена языка даёт синхронный кадр 65 мс.\n6. Производительность: при натяжке лука каждый кадр перерисовывается полноэкранный холст DPR 2 (1640×2360).\n\nСкорость измерена в headless Chromium (820×1180, DPR 2, без GPU). Как это пересчитывается на iPad с Safari, нужно проверить на устройстве.",
+   "findings": [
+    {
+     "severity": "should",
+     "where": "prototype/motion/app.js, act() case 'set-lang' (the `was` map)",
+     "problem": "`was` is built from n.textContent. If the label is still morphing from an earlier switch, its textContent is the hidden full text plus every letter span, old and new. The new morph then starts from that garbage string, so the tabs, the cart-bar word, «Оформить» and the m2 ghosts show doubled letters.",
+     "repro": "Menu with a cart: tap Eng, then Қаз within about 0.5 s. 60 ms later the visible letters in the first two tabs read «КофеCoffeeCoffee» and «тнарHotdrinksHotdrinksГоячиепики». The end state is correct.",
+     "fix": "Finish running morphs before reading the old text: `const was = new Map($$('[data-morph]', sec.menu).map((n) => { finish(n); return [n.dataset.morph, n.textContent]; }));` The m2 ghosts are rebuilt anyway and use the same map."
+    },
+    {
+     "severity": "should",
+     "where": "prototype/motion/app.js, act() case 'tab' (and m2 movePill, which measures tab boxes)",
+     "problem": "A category tap during the language morph measures the tabs at their mid-morph widths. When the morph settles, the pill and its ghost letters are left offset from the selected tab, and they stay that way until the next tab tap.",
+     "repro": "Tap Eng, then tap «Лимонады» 100 ms later. After 1.8 s the pill clip is inset(8px 350px 8px 346px) while the tab sits at l=326 r=368. In the screenshot the wine pill is about 20 px right of «Lemonades» and narrower than it.",
+     "fix": "Before firing categoryChange in case 'tab', add: `$$('.tab, .m2-ghost', sec.menu).forEach(finish);`. The language morph then jumps to its end and the pill measures the final boxes."
+    },
+    {
+     "severity": "should",
+     "where": "prototype/motion/app.js, go('show'): `S.orderId = tour.running() ? null : O.record(...)`",
+     "problem": "Whether the order is a demo is decided at commit time, not at the shot. If the tour stops while the arrow is in the air («Стоп», Escape, or any real touch on the kiosk, which calls tour.touched()), the tour's demo order «Айгерим · 4 020 ₸» is saved as a real order and gets the guest's 15 s lock. It then appears to the barista as «не принят» with «Проверьте, готовится ли он».",
+     "repro": "Picker 8, then click «Стоп» while app.bow.state === 'fly'. The Show opens. Leave it with «Новый заказ» and hold the splash logo: the newest row is «23:18 Айгерим Латте, Айс латте +1 4 020 ₸ не принят».",
+     "fix": "Decide at the release. Add `let demo = false;`, set `demo = tour.running()` in createAim's onShot, use `S.orderId = (demo || tour.running()) ? null : O.record(...)` and the same test for armFor, and clear `demo` in bowReset()."
+    },
+    {
+     "severity": "should",
+     "where": "prototype/motion/fx/aim.js, setLive(), and the dim targets (details-form, details-foot)",
+     "problem": "While the string is drawn, a second finger is ignored by the bow, but the dimmed form (opacity .12) is still live. The name keyboard, «Здесь / С собой» and «Придумать имя» all take that touch, so a palm or second finger can change the name or the eat-in/take-away choice on the order being sent.",
+     "repro": "Details with here=true and name «Анна». Press #confirm and pull. With a second pointer, tap the key «Я» and «С собой». Result: state 'aim', name «Анная», here false.",
+     "fix": "In setLive(on), also write `n.style.pointerEvents = on ? 'none' : ''` for each dim node; bind() and reset() already clear dim styles. The pressing finger is captured on the surface, so it keeps its moves and its lift."
+    },
+    {
+     "severity": "should",
+     "where": "prototype/motion/app.js, go(): cart.is-held for name === 'show'; the tray is only killed when the guest leaves the Show",
+     "problem": "For the whole Show (up to 135 s) the tray stack stays visible under the opaque Show: the cart at scale(.96), the scrim, the skin and the details panel, including the keyboard and its infinite nk-blink caret. That is several full-screen layers composited, and a running animation, behind a screen that hides them. The point is iPad cost, not correctness.",
+     "repro": "Complete a shot and wait 2.5 s on the Show. Computed visibility: details, cart, tray-skin and tray-scrim are all 'visible', cart.style.transform is 'scale(0.96)', and getAnimations() includes nk-blink@nk-caret.",
+     "fix": "Drop the stack once m8's paper is out. Expose `app.dropTray = () => { trayT.kill(); sec.cart.classList.remove('is-held'); }` and call it from m8's `end` (calm path and paper path). Leaving the Show still calls trayT.kill(), which is a no-op by then."
+    },
+    {
+     "severity": "should",
+     "where": "prototype/motion/fx/aim.js, draw() and fit() (the full-stage canvas)",
+     "problem": "The aim phase is the heaviest frame in the guest path. Each frame clears and redraws a 1640×2360 canvas (820×1180 at DPR 2), and the two dimmed full-panel layers are composited on top. JS per frame is only 0.2–0.5 ms, so the cost is raster and compositing. The canvas also keeps about 15.5 MB alive for the app's whole life, even though in reveal mode it draws nothing at rest.",
+     "repro": "Pull the string and hold for 1.2 s. Unthrottled: 16% of frames are over 25 ms. At 4× CPU: median 33–66 ms, 96% of frames over 25 ms, and long tasks of 60–190 ms. With the canvas set to visibility:hidden, frames over 25 ms drop from 96% to 35%. This is headless software raster, so it needs confirming with the Safari timeline on the iPad.",
+     "fix": "Clear and draw only the dirty box (the union of the bow and arc bounds, padded), or size the canvas to the area the bow and arc actually use (about 820×900, not the full stage). Alternatively allocate the canvas on press and free it at reset/done (cv.width = 0). If the iPad still drops frames, cap the aim canvas at DPR 1.5."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/core/textmorph.js, measure() as called by set-lang (13 labels)",
+     "problem": "The language switch tap is a single 65 ms synchronous task (128 ms at 4× CPU), with 34% of frames over 25 ms when throttled. Morph setup alone is 19 ms: every label writes textContent and then reads Range rects, twice, which is about 26 forced layouts of the menu. After that, the width/height writes relayout the header every frame for about 0.6 s.",
+     "repro": "Menu with a cart, tap Қаз. setLangSync is 65.6 ms. Calling morph() on the 13 labels directly takes 18.9 ms.",
+     "fix": "Measure in two passes: read every label's current letter boxes first, then write all the new texts, then read all the new boxes. That is 2 layouts instead of about 26. For example, add a morphAll(pairs) and use it in set-lang."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/moments/m9.js, the close (clip-path circle on section.show) and the beans canvas",
+     "problem": "m9 drops frames. During the circle close (3300–3900 ms), 8 of 23 frames are over 25 ms because a clip-path circle on the full Show repaints every frame. During the beans (700–2200 ms), 11 of 78 are. The close existed before round 4, but m9 was edited this round.",
+     "repro": "Unlock, then tap «Бариста: принято» and probe frame pacing by phase: 0–700: 1/41, 700–2200: 11/78, 3300–3900: 8/23 frames over 25 ms, all unthrottled.",
+     "fix": "Close with a transform-scaled circle, as m8's paper does: a paper-coloured disc scaling up over the Show, or a crossfade. Clip the beans canvas to the rings' box (about 420×420) instead of the full stage."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/fx/tray.js, open(): panel.querySelector('button:not(:disabled), [tabindex]')?.focus()",
+     "problem": "In the laptop demo, opening the tray focuses «Назад». A guest who types a name on the physical keyboard and presses Enter collapses the panel back to the cart instead of confirming.",
+     "repro": "Tap Далее, then Здесь, then type «An» and press Enter. The result is screen 'cart', name 'An', bow idle.",
+     "fix": "Focus the panel itself (tabindex=-1) instead of its first button, or focus #confirm. Alternatively handle Enter in the app's keydown with bow.fire()."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/core/orders.js, valid() and the REAL KIOSK note",
+     "problem": "Validation checks only Array.isArray(o.cart). The real-kiosk port is meant to send o.cart straight to sync.ts accept(), so a corrupted or foreign localStorage entry would reach the order path with malformed lines. localStorage is a trust boundary.",
+     "repro": "Store an entry whose cart is [{\"pid\":3}] and status 'missed', then press «Принять». The entry is accepted and handed to onAccept as is.",
+     "fix": "Add a check to valid(): `o.cart.every((c) => c && typeof c.pid === 'string' && Number.isInteger(c.size) && Number.isInteger(c.qty) && c.qty > 0 && Array.isArray(c.mods) && c.mods.every(str))`."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/app.js, reset()",
+     "problem": "reset() does not clear S.orderId, although core/orders.js SHELL WIRING says it does. This is harmless today because every Show writes a new id, but a stale id would be marked if some future path leaves 'show' without going through record().",
+     "repro": "Accept an order, then read app.state.orderId on the splash: it still holds the accepted id.",
+     "fix": "Add `orderId: null` to the Object.assign in reset()."
+    },
+    {
+     "severity": "nit",
+     "where": "prototype/motion/app.js, openStaff() (the screen under it keeps running)",
+     "problem": "With «Последние заказы» open over the splash, m1's splash loop keeps running underneath: 111 rAF in 2 s behind an opaque staff screen. Also, the order detail view covers «Закрыть», so staff need two taps («Все заказы», then «Закрыть») to get back.",
+     "repro": "Hold the splash logo for 1.5 s and count rAF over 2 s: 111. In the detail view, «Закрыть» cannot be reached.",
+     "fix": "While staff is open, fire splashLeave on open and splashEnter on close (or have m1 pause on a flag). Add «Закрыть» to .ord-top in the detail view, or let the header sit above .ord-detail."
+    }
+   ]
+  },
+  {
+   "verdict_ru": "В целом получилось хорошо, в фирменном стиле и одной системой. Прицел смотрится эффектно и быстро: от нажатия до напечатанного чека проходит примерно 3 с. Печать чека читается как настоящий принтер. Панель «Далее» раскрывается и сворачивается обратно в кнопку, так что пространство не ломается. Пружины и кривые везде те же («посадка», ease-out). Тексты ru/kk/en в целом верные, чек для бариста всегда на русском.\n\nОдна видимая ошибка стоит на самом важном месте. Когда бариста нажимает «Бариста: принято», мишень над заголовком на долю секунды прыгает в старое место и в полный размер и закрывает «Спасибо, Мария!». После «Принято» она остаётся видна примерно 400 мс, это хорошо видно на кадрах 20-acc-3 и 20-acc-4.\n\nОстальное касается читаемости на расстоянии вытянутой руки и понятности для гостя, который пришёл впервые:\n- самая важная фраза гостю, «Покажите заказ бариста», набрана мельче всего на экране;\n- пунктир прицела проходит прямо по подписи «Отпустите — заказ полетит»;\n- заблокированная кнопка бариста почти не читается;\n- нажатие на неактивную «Показать бариста» ничего не объясняет;\n- клавиатура с именем станет заметно удобнее для казахских имён, если на русской раскладке поставить казахские буквы вместо цифр.\n\nВсё это правится за 1–3 строки. Проверено в headless Chromium при масштабе около 1:1 к 820×1180, кадры сняты с замедлением времени в 10–40 раз. Скриншоты лежат в C:/Users/rzhus/AppData/Local/Temp/ak-design/r4rev2/. Демон браузера и сервер на порту 5338 остановлены.\n\nЧто не проверял: режим «Меньше движения», весь тур целиком, ширину 1440, реальный iPad Safari (производительность частиц и clip-path не измерял), а также статус «изменён» в «Последних заказах».",
+   "findings": [
+    {
+     "severity": "blocker",
+     "where": "moments/m9.js:71-73 (step-back of .m8-emblem)",
+     "problem": "When «Бариста: принято» is tapped, the emblem above the title jumps back to the bow's target position (center 490,300) at full size and covers «Спасибо, <имя>!» while it fades. The cause: the step-back keyframes `transform: 'none' → 'translateY(-10px)'` replace the emblem's own inline transform `translate(...) scale(.567)` that m8 placed it with. This is a visible glitch in the barista's moment.",
+     "fix": "Keep the emblem's transform in the keyframes: `const t0 = p.style.transform || 'none'; p.animate([{ opacity: 1, transform: t0 }, { opacity: 0, transform: calm ? t0 : `translateY(-10px) ${t0 === 'none' ? '' : t0}` }], …)`, or for .m8-emblem animate opacity only.",
+     "repro": "Reach the Show (bow shot), wait for unlock, tap «Бариста: принято»; at ~150–400 ms the roundel appears big at the centre over the title (r4rev2/20-acc-3.png, 20-acc-4.png)."
+    },
+    {
+     "severity": "should",
+     "where": "fx/aim.css .aim-chip (top: 474px) / fx/aim.js dotsOn",
+     "problem": "The dotted arc reaches the target from below, so it always runs through the chip under the target. Dots sit on «Айгерим · 4 020 ₸» and on «Отпустите — заказ полетит» / «Отпустите!», which makes the one instruction on screen hard to read while the guest aims.",
+     "fix": "Move the chip above the target (e.g. `.aim-chip { top: 92px; }`, over the dimmed title), or stop the dots before y > 530 (end the loop at `s < len - D/2 - 70`). The first is one CSS line.",
+     "repro": "Press and hold «Показать бариста» on details (r4rev2/06-bow-press.png, 08-bow-drag-full.png)."
+    },
+    {
+     "severity": "should",
+     "where": "fx/aim.css .aim-chip span (16px, --color-on-dark-2)",
+     "problem": "The only coaching line of the bow («Тяните дальше / Отпустите — заказ полетит / Отпустите!») is 16 px in a secondary cream. At arm's length on an iPad it is the smallest text on the screen, yet a first-time guest relies on it to learn they can release or pull.",
+     "fix": "`.aim-chip span { font-size: 20px; color: var(--color-on-dark); }`."
+    },
+    {
+     "severity": "should",
+     "where": "styles.css .show-sub (1.125rem, --color-muted); app.js renderShow",
+     "problem": "On the Show, the guest's next action («Покажите заказ бариста») is an 18 px grey subtitle joined to «Оплата на кассе», under a 70 px «Спасибо, …!». This is the step where orders get lost (the guest has to turn the iPad), and it is the least visible text on the screen.",
+     "fix": "`.show-sub { font-size: 1.5rem; color: var(--color-primary); }` and render «Оплата на кассе» on its own smaller line (`<p class=\"show-sub\">${showBarista}</p><p class=\"show-pay\">${payAtBar}</p>`)."
+    },
+    {
+     "severity": "should",
+     "where": "styles.css:409 .receipt .accept[aria-disabled=true]; .barista-only (16px); app.js lockedTap()",
+     "problem": "While locked, the label is cream at 82% on a light pink fill (about 1.4:1 contrast), so «Бариста: принято» reads as a blank pink bar with a progress fill. A progress fill on an unlabeled button invites a guest to wait 15 s and then tap it themselves. The line «Эту кнопку нажимает бариста» that should prevent this is 16 px grey, and the locked-tap pulse (color plus scale 1.08 on 16 px text) is hard to notice.",
+     "fix": "Locked label in wine: `.receipt .accept[aria-disabled=true] { color: rgb(101 1 3 / .55); }`. Barista line: `.barista-only { font-size: 1.25rem; color: var(--color-ink); }`. In lockedTap, scale 1.15 and a 2-step ±4 px nudge of the line (keep the button still)."
+    },
+    {
+     "severity": "should",
+     "where": "app.js renderDetails (#confirm disabled while S.here === null)",
+     "problem": "A tap on the dimmed «Показать бариста» before choosing Здесь/С собой does nothing at all: no movement, no sound. The hint «Выберите: здесь или с собой» is a small static line. A first-time guest who skips the choice and taps the big button sees a dead kiosk.",
+     "fix": "Use `aria-disabled=\"true\"` instead of `disabled` (the bow already checks `confirm.disabled`; add `|| confirm.getAttribute('aria-disabled')==='true'` there). On a tap while unset, pulse `.need-where` and both `.choice` tiles the same way lockedTap does (one WAAPI keyframe set, about 400 ms)."
+    },
+    {
+     "severity": "should",
+     "where": "core/keyboard.js ROWS.ru",
+     "problem": "The name keyboard spends its whole top row on digits 1–0 in ru and en. Names have no digits. Kazakh names typed by guests using the Russian UI (Әлия, Нұрлан, Ғалым, Құралай) need a switch to ҚАЗ, which is the biggest typing friction left for the owner's 'much more comfortable' goal.",
+     "fix": "`ru: ROWS.kk` (the same 4 rows: Kazakh letters on top), so every Cyrillic name types without switching. The layout key then only needs РУС/ҚАЗ ↔ ENG. Optionally drop digits from en too (3 rows) and use the freed 130 px gap above the keys for taller caps (`--nk-h: 80px`)."
+    },
+    {
+     "severity": "nit",
+     "where": "app.js go('details') morph of .cf-l at +200 ms",
+     "problem": "«Далее» → «Показать бариста · N ₸» morphs while the panel content is still fading in (opacity ramps 0.3→0.75 of the spring), and on a disabled, 60%-faded button. The letter morph is mostly invisible and shows mid-frame letter overlap. Meanwhile the clone «Далее» rides the skin's top edge upward, so two motions compete for the eye.",
+     "fix": "Start the morph when the tray rests (pass an onRest callback, or delay about 450 ms), or run it when Здесь/С собой enables the button, the moment the guest's eye is on it."
+    },
+    {
+     "severity": "nit",
+     "where": "app.js case 'set-lang' (textmorph on tabs, cart bar)",
+     "problem": "ru ↔ kk tab labels share almost no character+occurrence keys, so the switch is mostly letters fading in place with a few gliding across the pill (mid-frame «Го ячие нап т ки», r4rev2/14-morph-1.png). It looks noisy, not like the clean Motion Primitives example (which morphs related words).",
+     "fix": "In morph(), when fewer than about 40% of the new letters have a match, use a 150 ms crossfade instead (a single `if` before the per-letter pass). Keep the letter morph for «Добавить → Добавлено»."
+    },
+    {
+     "severity": "nit",
+     "where": "fx/dust.js:213-216",
+     "problem": "The grains are 1.8–3.4 px, live 280–440 ms and drift only about 40 px, so the row dissolves in place as a faint dotted rectangle (r4rev2/17-dust-5.png, 17-dust-6.png). At arm's length it reads as a fade, not as 'ground coffee blown aside'.",
+     "fix": "`size: 2.6 + Math.random() * 2`, `ax: -(320 + Math.random() * 260)`; keep N and the 690 ms total."
+    },
+    {
+     "severity": "nit",
+     "where": "fx/tray.js scrim / behind (inert, pointer-events none)",
+     "problem": "The cart peeking above the panel (dimmed «Меню / Очистить») looks tappable but does nothing. In Benji's tray, tapping outside closes it.",
+     "fix": "Give .tray-scrim `pointer-events:auto` while open and `data-act=\"to-cart\"` (the existing «Назад» path collapses it into «Далее»)."
+    },
+    {
+     "severity": "nit",
+     "where": "fx/printer.js feedFrames push_ease cubic-bezier(.3,.7,.4,1); fx/aim.js hit/quiver 'ease-out'",
+     "problem": "Two curves outside PLAN principle 1's single easing family.",
+     "fix": "Use ease.out (cubic-bezier(.23,1,.32,1)) for the motor push and for the hit shake and quiver."
+    },
+    {
+     "severity": "nit",
+     "where": "data.js LANG.en.ui",
+     "problem": "The en copy reads translated: aimGo 'Let go — the order flies', confirm 'Show the barista'.",
+     "fix": "aimGo: 'Let go to send your order'; confirm: 'Send to barista' (or 'Show to barista'). The kk and ru strings read correctly."
+    }
+   ]
+  }
+ ],
+ "fix": {
+  "applied": [
+   "BLOCKER m9 emblem jump (moments/m9.js): the step-back keyframes now start from the emblem's own inline transform and add translateY(-10px) to it. Measured on «Бариста: принято»: the emblem keeps its x and width and moves only 9 px up while it fades. It no longer jumps to the target's place at full size.",
+   "set-lang garbage letters (app.js): every [data-morph] label and m2 ghost is finished before its old text is read. Mid-morph check after Eng→Қаз 300 ms apart: the first tab has 10 letter spans (Coffee + Кофе), not a doubled string.",
+   "Tab tap during the language morph (app.js case 'tab'): the tabs and m2 ghosts are finished before categoryChange. Measured after Eng, then «Iced drinks» 100 ms later: the pill clip is inset(8px 237px 8px 460px) and the tab sits at 460–582.5, so they match.",
+   "Tour demo order saved as real (app.js): a demo flag is set in the bow's onShot (from tour.running()) and cleared in bowReset(). Both go('show') record() and armFor check it. Picker 8 with «Стоп» clicked during 'fly': orderId is null, no entry added, --arm is 1500ms.",
+   "Second finger while aiming (fx/aim.js setLive/bind): the dim nodes get pointer-events none while the string is drawn; bind() and reset() clear it. During aim, elementFromPoint on «Я», «С собой» and «Придумать имя» no longer reaches them. Name and here are unchanged after the shot.",
+   "Tray stack left under the Show (app.js app.dropTray + m8.js end): once m8's paper is out (both the calm and the paper path), the tray is killed and cart.is-held is removed. This only happens if the screen is still 'show'. A CSS rule also stops the nk-caret blink on a details panel that is not .is-on or .is-held. Checked: details, cart and skin are hidden, the cart has no transform, 0 rAF in 2 s on the Show.",
+   "Aim canvas cost (fx/aim.js): each frame clears only the box the last frame drew (ext() bounds), not the whole 1640×2360 canvas. In reveal mode the backing store is allocated on press (run) and freed when the bow is idle or done, and at reset. Checked: canvas width is 0 at rest and after the Show, the bow is allocated while aiming, and screenshots show no trails.",
+   "Language switch nit (core/textmorph.js): added morphAll(pairs). Reads and writes are batched across all labels, 3 layouts in total. measure() skips the write when the text is already plain. morph() is now morphAll of one pair. set-lang writes all the old texts first, then makes one morphAll call. The synchronous switch now takes 9–17 ms in this headless run (the review measured 65 ms on its machine).",
+   "Tray focus / Enter nit (fx/tray.js + app.js): open() now focuses the panel itself (tabindex=-1, no outline), not «Назад». In the app keydown handler, Enter on the details panel or body calls bow.fire(). Checked: after typing «An» and pressing Enter, the bow shoots ('auto') instead of collapsing the panel.",
+   "orders.js valid() (trust boundary): cart lines must now have a string pid, integer size >= 0, integer qty > 0, and mods as an array of strings. Checked: a cart of [{pid:3}] is rejected by record(), a good entry is accepted.",
+   "orderId cleared: S.orderId = null now happens in go() right after the leave-Show mark(). Putting it in reset() as suggested caused a regression I caught in testing: reset cleared the id before go() could mark the order «не принят». The orders.js SHELL WIRING note is updated. Checked: reset → missed, «Изменить заказ» → changed, accept → accepted, and the id is null afterwards.",
+   "Staff screen nit (app.js openStaff + core/orders.js): opening on the splash fires splashLeave, and closing fires splashEnter, so it is 0 rAF in 2 s instead of 120. The detail view now has «Закрыть» in .ord-top and it closes the staff screen.",
+   "Aim chip under the dotted arc (fx/aim.css): .aim-chip moved above the target (top 72px). The coaching span is now 20px in --color-on-dark.",
+   "Show hierarchy (app.js renderShow, styles.css, m8.js): .show-sub «Покажите заказ бариста» is now 1.5rem, weight 600, in primary. «Оплата на кассе» is its own smaller muted p.show-pay, which also rises in m8. CONTRACT.md is updated.",
+   "Locked «Бариста: принято» readability (styles.css): the word is in wine on a 10% wine tint, with a 28% fill sweeping under it, so it stays readable all through the 15 s. .barista-only is now 1.25rem. lockedTap is now a shared nudge().",
+   "Tap on the disabled «Показать бариста»: a disabled confirm has pointer-events none, so the tap reaches .details-foot, and «Выберите: здесь или с собой» is nudged (colour plus a small scale). Checked: elementFromPoint gives details-foot and the nudge animation runs.",
+   "Name keyboard (core/keyboard.js): the Cyrillic layout, shared by РУС and ҚАЗ, has the nine Kazakh letters on the top row instead of digits, highlighted as a group. The layout key now flips the guest's Cyrillic ↔ ENG (two chips), so there is no longer a duplicate РУС/ҚАЗ step.",
+   "CONTRACT.md: documented app.dropTray() and the second-finger rule, and added p.show-pay to the Show DOM line."
+  ],
+  "skipped": [
+   "m9 close and beans (nit): not changed. Replacing the clip-path circle close with a scaled paper disc or a crossfade would change how the moment looks: the Show shrinking into the barista's touch point cannot be done with a transform. Clipping the beans canvas to the rings' box (~420×420) would cut off the beans as they fly in from the screen edges. Both are design decisions for the owner. The clip-path close also predates round 4.",
+   "Aim canvas DPR cap 1.5: the review made this conditional ('if the iPad still drops frames'), and there is no iPad here to check. The dirty-box clear and the press-only backing store are in place.",
+   "Second review: the task text was cut off partway through its 5th finding (the locked-button item). Findings 5+ were applied from the verdict's own list (locked button readability, disabled «Показать бариста» explains nothing, Kazakh letters instead of digits on the Russian layout). Any other details from the cut-off findings were not visible, so they were not applied."
+  ],
+  "verified": "I tested in headless Chromium through a private gstack browse daemon (state file C:/Users/rzhus/AppData/Local/Temp/ak-design/b-r4-fix.json) on a viewport set to 820×1180, against python http.server on 127.0.0.1:5339. Both the daemon and the server are stopped. I re-ran each repro after the fix; results are in 'applied'. The full tour (1–9) ran twice, the last time after the final fix: it finished on the splash, recorded 0 orders, and had 0 console errors (checked with `$B console --errors` and an in-page error hook). Also checked: the order statuses (missed, changed, accepted), the reduced-motion path (instant morph, calm shot, tray dropped, canvas freed), 0 rAF on the Show and under the staff screen, and the new orders.js validation. Screenshots: C:/Users/rzhus/AppData/Local/Temp/ak-design/fix-show.png (the locked card, the bigger «Покажите заказ бариста»), fix-aim.png (the chip above the target, a clean arc, the Kazakh top row and РУС/ENG), and fix-tabs.png. Aim frame pacing is not settled: the first pull after a load measured a median of 33 ms (80–94% of frames over 25 ms), while later runs, even with the canvas visible, measured 16.7 ms (0–13% over 25 ms). Hiding the two dimmed panel layers removed the slow frames, so in this software raster the cost comes from the canvas compositing over those opacity layers. It needs a Safari timeline on the real iPad. If it is still slow there, the next step is a solid wine 'veil' div instead of opacity on the form and footer (it looks the same and is one layer; in my test it was not clearly faster). Files changed in prototype/motion: app.js, styles.css, fx/aim.js, fx/aim.css, fx/tray.js, core/textmorph.js, core/keyboard.js, core/orders.js, moments/m8.js, moments/m9.js, moments/CONTRACT.md. Test scripts are in the session scratchpad: C:/Users/rzhus/AppData/Local/Temp/claude/e34208c50be435fd/cf83b5f7-82c2-4f6d-a6a1-277afd5e47dc/scratchpad/t1.js … t15.js. The test runs left a few entries in the headless browser's own «Последние заказы» (its localStorage), including a test entry 'X' (id x2). They exist only in that private daemon profile, not in the prototype files, and the daemon is stopped.\"]"
+ },
+ "qa": {
+  "checks": [
+   {
+    "check": "Core self-check (/motion/?check)",
+    "result": "pass",
+    "note": "checkResult = [], no console errors"
+   },
+   {
+    "check": "Full «▶ Показать» tour at 820x1180",
+    "result": "pass",
+    "note": "m1→m9 played to the end and returned to the splash with the caption idle. 0 errors. Afterwards the only rAF is the splash steam."
+   },
+   {
+    "check": "Picker 1–9 at 820x1180",
+    "result": "pass",
+    "note": "Each moment ends in the right state with 0 errors. Idle rAF is 0 everywhere except the splash (m1, m9) and the open drink sheet (m3–m5), and those are steam canvases that should be on screen."
+   },
+   {
+    "check": "Picker 1–9 at 1440x900",
+    "result": "pass",
+    "note": "Same end states and idle profile, 0 errors. The stage scale is 0.65 and the bow canvas is re-fit to 615x885."
+   },
+   {
+    "check": "Reduced motion (picker 1–9 + hand path)",
+    "result": "pass",
+    "note": "0 rAF after every moment and 0 errors. The dust delete fades, and the bow goes straight to the Show with the receipt."
+   },
+   {
+    "check": "«Сначала» mid-tour (m8) and mid-flight by hand",
+    "result": "pass",
+    "note": "Lands on the splash with the bow idle, the tour stopped, no orderId and no flight animations left. See the nits for the countdown that keeps running."
+   },
+   {
+    "check": "Guest path ru by hand (trusted clicks)",
+    "result": "pass",
+    "note": "Language → sheet (size, oat milk) → «Добавить»→«Добавлено» → cart → «Далее» tray → «С собой» + name → bow → Show → locked → accepted → splash."
+   },
+   {
+    "check": "Guest path kk",
+    "result": "pass",
+    "note": "Kazakh chrome, «Есім ойлап табу» → «Мерген Үкі», plain-tap shot. The Show reads «Рахмет, Мерген Үкі!» and the barista card stays Russian."
+   },
+   {
+    "check": "Guest path en + bow by pulling",
+    "result": "pass",
+    "note": "The chip reads «Mia · 2580₸ / Let go — the order flies» and the dotted arc tracks the pull. Drink names stay Russian, as the documented shortcut in data.js says."
+   },
+   {
+    "check": "Bow: plain tap shoots automatically",
+    "result": "pass",
+    "note": "Tapping «Показать бариста» goes auto → fly → done → show, in ru and kk, and at 1440."
+   },
+   {
+    "check": "Name keyboard",
+    "result": "pass",
+    "note": "Rolling two-finger typing at 35 ms gives «Айгерим» with nothing dropped or swapped. A doubled space and a hyphen after a space are blocked. РУС↔ENG layout key works and mixed names work. Holding ⌫ for 1.2 s erases 9 (450 ms delay, then 90 ms repeat). Max 16 characters gives a shake and data-full. Trusted key taps and the physical keyboard (Latin, Backspace) also work. The callout pops the letter that went in."
+   },
+   {
+    "check": "Tray open / close / interrupt",
+    "result": "pass",
+    "note": "«Далее» grows into the panel on a spring and the label morphs to «Показать бариста · N ₸». «Назад» collapses the panel back into «Далее». Open/close taps at 120, 250 and 450 ms gaps always end in a consistent state, with 0 rAF and 0 errors."
+   },
+   {
+    "check": "Coffee-dust delete (swipe)",
+    "result": "pass",
+    "note": "The row is eaten left to right and the grains drift and fade out in about 700 ms. The rows below rise and the total rolls. The dust canvas is removed afterwards and the cart is at 0 rAF."
+   },
+   {
+    "check": "Printer receipt",
+    "result": "pass",
+    "note": "After the iris reveal the emblem moves up, the paper feeds out of the wine slot in steps with a zigzag bottom edge, and the card ends complete (1.6–2.5 s after release)."
+   },
+   {
+    "check": "Text morphs",
+    "result": "pass",
+    "note": "Рус→Қаз→Eng: shared letters glide and the extra letters fade, with no doubled strings. «Добавить»→«Добавлено» and «Далее»→«Показать бариста» also morph."
+   },
+   {
+    "check": "«Бариста: принято» locked 15 s",
+    "result": "pass",
+    "note": "Measured 15011 ms from the Show to aria-disabled=false. While locked the button is pale with a slow fill, and a tap records nothing and nudges «Эту кнопку нажимает бариста». Once active it accepts and returns to the splash. See problem 1: the nudge is very short."
+   },
+   {
+    "check": "«Последние заказы»: hidden entry",
+    "result": "pass",
+    "note": "Splash logo and menu brand: a normal tap does nothing, releasing at 0.9 s does nothing and removes the ring, and a 1.5 s hold opens the screen. The ring fills under the finger."
+   },
+   {
+    "check": "«Последние заказы»: every status",
+    "result": "pass",
+    "note": "Each case recorded the right status: «Изменить заказ» → изменён, accepted → принят, «Новый заказ» → не принят, the Show timeout and the idle reset → не принят. «Принять» from the detail view moves an order to принят and updates the count. The detail view is the barista card. «Закрыть» returns to the menu or the splash."
+   },
+   {
+    "check": "Idle dialog over the staff screen",
+    "result": "pass",
+    "note": "The dialog sits above the staff screen (z-index 60 over 55) and the reset closes the staff screen and goes to the splash."
+   },
+   {
+    "check": "Tour and demo orders not recorded",
+    "result": "pass",
+    "note": "After full tours and two picker passes the list holds only the hand-made orders."
+   },
+   {
+    "check": "Orders in a row",
+    "result": "pass",
+    "note": "10 entries today with the correct statuses. I made 9 of them by hand and 1 straight from the console (app.go('show'))."
+   },
+   {
+    "check": "Console errors",
+    "result": "pass",
+    "note": "0 errors and 0 warnings in the in-page hook for the whole session, and $B console --errors is empty."
+   },
+   {
+    "check": "Self-containment",
+    "result": "pass",
+    "note": "All imports and asset URLs stay inside motion/. The only http strings are SVG namespaces, photo credits and a comment. The network log shows only 127.0.0.1:5340."
+   },
+   {
+    "check": "Frame pacing per moment",
+    "result": "pass",
+    "note": "Measured with the picker in headless software rendering, so treat it as relative. Medians 16.7 ms except m4/m5 (33.3 ms at 820). Full figures in perf."
+   }
+  ],
+  "problems": [
+   "Minor (feel), app.js nudge(): the emphasis on «Эту кнопку нажимает бариста» (and on «Выберите: здесь или с собой») is a flash, not a beat. The strong ease-out cubic-bezier(.23,1,.32,1) covers the whole 3-keyframe animation, so the peak at offset 0.3 arrives in about 40 ms: rgb(102,8,10), scale 1.073. By 130 ms it is mostly gone (rgb(106,54,56), scale 1.03) and it is back to muted by about 250 ms. On a 14 px line a guest will hardly see it. Suggested fix: keep easing:'linear' for the iteration and put the ease on each keyframe, or move the peak to about 0.15 and stretch the duration. Not changed: this is tuning, not a breakage.",
+   "Nit, styles.css: hidden screens use visibility:hidden, not display:none. After the Show is left early («Сначала», «Новый заказ», «Изменить заказ»), its .countdown > span CSS animation (scaleX over 120 s) keeps running in the hidden section until it ends. It is not rAF and is cheap, but it shows up in getAnimations(). A one-line fix would pause it outside the live Show, e.g. .screen:not(.is-on) .countdown > span { animation-play-state: paused }.",
+   "Nit: with the staff screen open over the splash, the splash's CSS animations m1-ring-pulse and m1-tick keep running under the opaque screen. m1's rAF loop does stop (0 rAF).",
+   "Nit: a tap on «Назад» in the first ~300 ms of the tray's opening spring is dropped. The button moves more than 12 px under the finger (measured -52 px in 40 ms), so the shell's slide-off rule treats it as a slide. The state stays consistent (the panel stays open), so this is just the tap system's rule and not a broken state.",
+   "Measurement caveat: m4 (size) and m5 (extras) pace at a 33 ms median at 820 (about 61–67% of frames over 25 ms) in headless software rendering. These are the photo + steam sheet moments, not round-4 pieces. They need a check on the real iPad before any action. One 5.2 s rAF gap in the first full tour coincided with full-viewport screenshots and did not repeat in clean picker runs (m7 max 33 ms).",
+   "Not a bug (documented shortcut): in kk/en the drink names, descriptions and option groups on cards and the sheet stay Russian, because data.js does not translate products."
+  ],
+  "perf": "Picker runs (headless Chromium, software raster, no screenshots during sampling). Columns: median frame ms / share of frames over 25 ms / max ms.\n820x1180: m1 16.7/0.358/217; m2 16.7/0.077/100; m3 16.7/0.263/100; m4 33.3/0.665/100; m5 33.3/0.612/100; m6 16.7/0.022/67; m7 16.7/0.008/33; m8 16.7/0.014/33; m9 16.7/0.002/33.\n1440x900 (stage scale 0.65): m1 16.7/0.164/100; m2 16.7/0.023/33; m3 16.7/0.167/50; m4 16.7/0.416/67; m5 16.7/0.411/67; m6 16.7/0.019/50; m7 16.7/0/17; m8 16.7/0.011/50; m9 16.7/0.05/83.\nIdle rAF counted 2 s after each moment: 0 on menu without a sheet, cart, details and Show. About 60–140 per 2 s only where steam or drops are on screen (splash, open drink sheet).\nLong tasks seen: 52–209 ms, all during moment setup jumps. Round-4 pieces (dust in m7, bow + printer in m8, accept in m9) are under 2% of frames over 25 ms.",
+  "strips": [
+   "prototype/round4/strip-bow.png",
+   "prototype/round4/strip-tray-keyboard.png",
+   "prototype/round4/strip-dust.png",
+   "prototype/round4/strip-morph.png",
+   "prototype/round4/strip-accept.png",
+   "prototype/round4/qa/tour-820-every8s.png",
+   "prototype/round4/qa/kk-details-show.png",
+   "prototype/round4/qa/en-1440-sheet-details-pull-show.png",
+   "prototype/round4/qa/staff-detail-accept.png",
+   "prototype/round4/qa/reduced-show-1440.png"
+  ],
+  "verdict_ru": "Прототип раунда 4 прошёл QA. Блокеров нет, ошибок в консоли 0, все запросы идут только на 127.0.0.1. Я ничего не правил.\n\nПроверено при 820x1180 и 1440x900:\n- Тур «▶ Показать» целиком, моменты 1–9 по одному, «Сначала» (в том числе пока летит стрела) и режим «Меньше движения».\n- Путь гостя на ru, kk и en. Лук стреляет и с оттяжки, и обычным нажатием.\n- Клавиатура имени: быстрый набор двумя пальцами, переключение раскладки, удержание ⌫.\n- Панель «Далее» открывается, закрывается и не ломается при быстрых нажатиях.\n- Удаление свайпом рассыпается кофейной пылью, чек печатается, надписи морфятся.\n- «Бариста: принято» заблокирована 15,0 с. Нажатие в это время ничего не записывает и подсвечивает строку «Эту кнопку нажимает бариста».\n- «Последние заказы»: удержание логотипа в меню и на заставке открывает экран, все четыре статуса записываются правильно, «Принять» из списка работает, диалог бездействия сбрасывает на заставку.\n- Сделано 10 заказов подряд. Заказы из тура в историю не попадают.\n\nЗамечания:\n1. Подсветка строки «Эту кнопку нажимает бариста» при нажатии на заблокированную кнопку длится около 100 мс: на глаз это мелькание, а не акцент. Предложенное исправление в списке проблем.\n2. Полоска обратного отсчёта на экране заказа продолжает анимироваться после ухода с него. Мелочь, лечится одной CSS-строкой.\n3. «Назад» в первые ~300 мс, пока панель ещё выезжает, не срабатывает.\n4. m4 и m5 в безголовом браузере дают медиану 33 мс на кадр. Это не новые эффекты раунда, но их стоит проверить на настоящем iPad.\n\nЛенты кадров лежат в prototype/round4/. Сервер и браузер остановлены, в archers-kiosk ничего не осталось."
+ }
+}

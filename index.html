@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#6B1E2E" />
+    <meta name="theme-color" content="#650103" />
     <!-- "Add to Home Screen" on iPad/iPhone opens the kiosk full screen, without Safari's address bar -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -12,16 +12,44 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Archer's Coffee: киоск</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- shortcut: Google Fonts need internet; self-host them for the pilot so the kiosk survives a Wi-Fi drop -->
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Golos+Text:wght@400;500;600;700&display=swap"
-    />
+    <!-- the kiosk's two faces (src/index.css, src/next/steklo.css), self-hosted and saved by the service worker (public/sw.js): it starts offline with them -->
+    <link rel="preload" href="/fonts/golos-text.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/next/art/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/next/art/onest-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      /* seen only when the app has not started in ten seconds: no internet at the very first start, or a build without the address of its database */
+      #late { box-sizing: border-box; min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; font: 24px/1.35 system-ui, sans-serif; color: #2B1B1E; animation: late 0s both; animation-delay: 10s !important; } /* or the rule for less motion (src/index.css) leaves no delay */
+      #late.again { animation: none; }
+      #late small { margin-top: 28px; font-size: 17px; opacity: .75; }
+      @keyframes late { from { visibility: hidden; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="late">
+        <b>Сейчас заказ только на кассе</b>
+        <span lang="kk">Қазір тапсырыс тек кассада қабылданады</span>
+        <span lang="en">Please order at the counter for now</span>
+        <small>Киоск не загрузился. Проверьте интернет: он попробует снова сам.</small>
+      </div>
+    </div>
+    <script>
+      // A new build is found by the kiosk itself (src/next/fresh.ts), so a page on which it has not started would stay so for good:
+      // the internet went before its script came, or the build is a bad one. Such a page is loaded again every half a minute, once it
+      // can be: without a page to load Safari shows its own, which nobody can leave under Guided Access.
+      {
+        const late = document.getElementById('late'), KEY = 'ak.late'
+        const again = () => { sessionStorage.setItem(KEY, '1'); location.reload() }
+        if (sessionStorage.getItem(KEY)) late.className = 'again'
+        addEventListener('load', () => {
+          const iv = setInterval(() => {
+            if (!late.isConnected) { clearInterval(iv); sessionStorage.removeItem(KEY) }
+            else if (navigator.serviceWorker?.controller) again() // it has a saved page (public/sw.js)
+            else fetch(location.pathname, { cache: 'no-store' }).then((r) => r.ok && again()).catch(() => {})
+          }, 30_000)
+        })
+      }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

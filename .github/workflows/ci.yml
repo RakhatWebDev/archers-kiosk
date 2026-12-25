@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [app]
+  pull_request:
+    branches: [app]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx oxlint
+      - run: npx vitest run
+      # The build needs only some VITE_SUPABASE_* values to bundle: placeholders, no secrets (nothing deploys from CI).
+      - run: npx vite build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:9
+          VITE_SUPABASE_ANON_KEY: ci-placeholder
+
+  # The SQL suite (npm run test:sql): a fresh database on a throwaway PostgreSQL 16, Supabase's stand-ins
+  # (supabase/tests/stubs.sql), every migration in order, then supabase/tests/*.sql. No Supabase project is touched.
+  sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - run: npm run test:sql
+        env:
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
+
+  # The end-to-end specs (npm run test:e2e, e2e/*.spec.ts): Chromium on the vite dev server, the pages on the in-memory
+  # fake DB. Placeholder VITE_SUPABASE_* values (playwright.config.ts): no Supabase is touched.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

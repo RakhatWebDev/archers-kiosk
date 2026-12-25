@@ -1,0 +1,106 @@
+-- Shared by the suite files (\ir _helpers.psql right after `begin`): temp functions that live and die with the
+-- file's transaction. Not a suite file itself (scripts/sql-test.ts runs *.sql only).
+--
+--   pg_temp.eq(actual, expected, label)        raises «label: expected …, got …»
+--   pg_temp.act('kiosk' | 'testkiosk' | 'barista' | 'admin' | 'anon' | 'owner')
+--                                              acts as that API caller for the rest of the transaction, as PostgREST
+--                                              does (role + request.jwt.claims); 'owner' is the superuser running the suite
+--   pg_temp.refused(sql, code, message, label) the statement must fail with that SQLSTATE and a message starting so
+--   pg_temp.uid(role)                          the auth.uid() of a test account
+--   pg_temp.size_id(product, ml)               a size of the seeded menu
+--   pg_temp.line(product, ml, modifier_ids, qty) one place_order line
+--   pg_temp.place(lines, expected_total, id, kiosk_no) place_order with the db-check arguments, as the current caller
+--   pg_temp.stored(order_id)                   [order rows, item rows] under this id, whoever acts
+--   pg_temp.test_drink()                       the drink the menu-editor checks save (db:check's TEST_DRINK)
+--
+-- A function belongs to the role current when it is created: create a security definer helper as 'owner' only.
+
+create function pg_temp.test_drink() returns jsonb
+language sql
+immutable
+as $$ select '{"category_id": "tea", "name": {"ru": "db-check", "kk": "", "en": ""},
+               "description": {"ru": "Проверка редактора", "kk": "", "en": ""}, "badge": "hit",
+               "sizes": [{"ml": 350, "price": 900}, {"ml": 450, "price": 1100}], "groups": ["syrup"]}'::jsonb $$;
+
+create function pg_temp.eq(a anyelement, e anyelement, label text) returns void
+language plpgsql
+as $$
+begin
+  if a is distinct from e then
+    raise exception '%: expected %, got %', label, e, a;
+  end if;
+end;
+$$;
+
+create function pg_temp.uid(p_role text) returns uuid
+language sql
+immutable
+as $$
+  select case p_role
+    when 'kiosk'     then 'aaaaaaaa-0000-4000-8000-000000000001'
+    when 'testkiosk' then 'aaaaaaaa-0000-4000-8000-000000000002'
+    when 'barista'   then 'aaaaaaaa-0000-4000-8000-000000000003'
+    when 'admin'     then 'aaaaaaaa-0000-4000-8000-000000000004'
+  end::uuid
+$$;
+
+create function pg_temp.act(p_role text) returns void
+language plpgsql
+as $$
+begin
+  perform set_config('role', 'none', true);
+  if p_role = 'owner' then
+    perform set_config('request.jwt.claims', '', true);
+  elsif p_role = 'anon' then
+    perform set_config('request.jwt.claims', '{"role": "anon"}', true);
+    perform set_config('role', 'anon', true);
+  elsif p_role in ('kiosk', 'testkiosk', 'barista', 'admin') then
+    perform set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.uid(p_role), 'role', 'authenticated',
+      'app_metadata', jsonb_build_object('role', case p_role when 'testkiosk' then 'kiosk' else p_role end))::text, true);
+    perform set_config('role', 'authenticated', true);
+  else
+    raise exception 'act: unknown role %', p_role;
+  end if;
+end;
+$$;
+
+create function pg_temp.refused(p_sql text, p_code text, p_message text, p_label text) returns void
+language plpgsql
+as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if sqlstate <> p_code or (p_message is not null and sqlerrm not like p_message || '%') then
+      raise exception '%: expected % %, got % %', p_label, p_code, p_message, sqlstate, sqlerrm;
+    end if;
+    return;
+  end;
+  raise exception '%: expected % %, got no error', p_label, p_code, p_message;
+end;
+$$;
+
+create function pg_temp.size_id(p_product text, p_ml int) returns bigint
+language sql
+stable
+as $$ select id from public.product_sizes where product_id = p_product and ml = p_ml $$;
+
+create function pg_temp.line(p_product text, p_ml int, p_mods text[] default '{}', p_qty int default 1) returns jsonb
+language sql
+stable
+as $$ select jsonb_build_object('product_id', p_product, 'size_id', pg_temp.size_id(p_product, p_ml),
+                                'modifier_ids', to_jsonb(p_mods), 'qty', p_qty) $$;
+
+create function pg_temp.place(p_lines jsonb, p_total int, p_id uuid default gen_random_uuid(), p_kiosk_no int default null)
+returns jsonb
+language sql
+as $$ select public.place_order(p_id := p_id, p_lines := p_lines, p_name := 'db-check', p_here := true, p_comment := null,
+                                p_expected_total := p_total, p_kiosk_no := p_kiosk_no) $$;
+
+-- security definer: counts what is stored whoever the current caller is
+create function pg_temp.stored(p_id uuid) returns int[]
+language sql
+stable
+security definer
+as $$ select array[(select count(*) from public.orders where id = p_id)::int,
+                   (select count(*) from public.order_items where order_id = p_id)::int] $$;

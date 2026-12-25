@@ -1,0 +1,65 @@
+/* «Свет»: the shop's round sign, lit from behind on the fluted wood, with the drink where the drawing is. The wall is the
+   canvas (grounds.ts); every drink of the menu has a lamp of its own. --c is the wood, --c1 the light, --c2 its core, --c3
+   the lacquer of the ring. The counter under it all is pale, so the steps of the order are too. */
+@font-face { font-family: "Philosopher"; src: url("./art/philosopher-latin.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+2116, U+2212; }
+@font-face { font-family: "Philosopher"; src: url("./art/philosopher-cyrillic.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1; }
+@font-face { font-family: "Philosopher"; src: url("./art/philosopher-cyrillic-ext.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+0460-048F, U+0492-04AF, U+04B2-052F; }
+.look-svet {
+  --face: "Philosopher", serif; --fw: 700; --track: -.01em; --ink: #2A1611; --cream: #FFF6EA; --go: #A91B2B; --card: #FFFDF9; --line: rgb(42 22 17 / .15); --soft: rgb(42 22 17 / .72); --paper: rgb(243 235 227 / .996); --weave: linear-gradient(transparent, transparent);
+  --plain: url("./art/stone.webp") 0 0 / 512px;
+}
+.look-svet :is(.nx-tile, .nx-more button, .nx-band span) { --lamp: radial-gradient(closest-side, color-mix(in oklab, var(--c1) 30%, transparent) 40%, color-mix(in oklab, var(--c1) 58%, transparent) 60%, var(--c2) 66% 71%, var(--c1) 74%, color-mix(in oklab, var(--c1) 40%, transparent) 80%, transparent); }
+.look-svet :is(.nx-opts, .nx-page, .nx-type, .nx-still) { background-blend-mode: soft-light; }
+.look-svet :is(.nx-btn, .nx-chip, .nx-langs, .nx-langs button, .nx-cta, .nx-tabs button, .nx-way, .nx-namebtn, .nx-go) { border-radius: 14px; }
+.look-svet :is(h1, h2, .nx-btn, .nx-tabs button, .nx-tname, .nx-way, .nx-go, .nx-cta) { letter-spacing: 0 !important; }
+.look-svet .nx-head :is(.nx-chip, .nx-langs) { background: rgb(32 16 12 / .72); color: #FFF1DC; box-shadow: inset 0 0 0 1px rgb(255 210 160 / .22); } .look-svet .nx-langs [aria-pressed="true"] { background: #FFF1DC; color: var(--ink); }
+.look-svet .nx-name { color: #FFF3DF !important; text-shadow: 0 0 2px var(--c2), 0 0 26px color-mix(in oklab, var(--c1) 75%, transparent), 0 0 70px color-mix(in oklab, var(--c1) 55%, transparent); transition: text-shadow .5s; }
+
+/* the sign: a ring of dark lacquer, its words let the light through */
+.look-svet .nx-cupbox { container-type: size; } .look-svet .nx-ring { position: absolute; left: 50%; bottom: 0; width: 104cqmin; height: 104cqmin; margin-left: -52cqmin; overflow: visible; }
+.look-svet .nx-ring .band { stroke: color-mix(in oklab, var(--c3) 94%, transparent); } .look-svet .nx-ring :is(text, .dot) { fill: var(--c2); transition: fill .5s; }
+.look-svet.is-drink .nx-cupbox { top: 42%; bottom: 16px; } .look-svet .nx-cup { inset: 20% 13% 0; } .look-svet .nx-shadow { display: none; } .look-svet.is-splash .nx-size { animation: none; }
+.look-svet .nx-stage .nx-cut { filter: drop-shadow(0 0 26px rgb(10 3 2 / .55)); }
+.look-svet .nx-intro { background: none; gap: 9px; } .look-svet .nx-cta { background: var(--go); color: #FFF6EA !important; box-shadow: 0 10px 22px rgb(42 22 17 / .26); }
+
+/* the menu: lamps on the wall, they come on one after another */
+.look-svet .nx-stage { transition: opacity .35s, height .6s var(--out); } .look-svet:not(.is-splash, .is-drink) .nx-stage { opacity: 0; }
+.look-svet .nx-sheet { background: none; color: #FFF3E2; } .look-svet .nx-sheet::before { display: none; }
+.look-svet .nx-tabs button { color: #FFF3E2; } .look-svet .nx-tabs [aria-pressed="true"] { background: #FFB259; color: #2A1611; box-shadow: 0 0 30px rgb(255 150 60 / .55); }
+.look-svet .nx-scroll { -webkit-mask: linear-gradient(transparent, #000 18px); mask: linear-gradient(transparent, #000 18px); } .look-svet .nx-scroll h2 { color: #FFF3E2; }
+.look-svet .nx-grid { gap: 26px 12px; } .look-svet .nx-rest { display: none !important; }
+.look-svet .nx-tile { background: none; color: #FFF6EA; } .look-svet.is-menu.was-splash .nx-tile { animation: nx-on .8s calc(80ms + var(--i) * 70ms) linear backwards; }
+@keyframes nx-on { 0% { opacity: 0; } 18% { opacity: 1; filter: brightness(1.5); } 26% { opacity: .35; } 42% { opacity: 1; filter: none; } 50% { opacity: .75; } 60% { opacity: 1; } }
+.look-svet .nx-pick { align-items: center; text-align: center; }
+.look-svet .nx-pic { width: 232px; max-width: 100%; height: auto; aspect-ratio: 1; margin: 0 auto 4px; background: var(--lamp); border-radius: 50%; } .look-svet .nx-pic::after { inset: 21%; border-radius: 50%; background: radial-gradient(circle at 50% 40%, color-mix(in oklab, var(--c1) 34%, var(--c)), var(--c) 78%); box-shadow: inset 0 0 22px rgb(0 0 0 / .5); }
+.look-svet .nx-pic .nx-cut { left: 22%; top: 16%; width: 56%; height: 64%; filter: drop-shadow(0 10px 12px rgb(10 3 2 / .6)); } .look-svet .nx-pic .nx-round { left: 25%; top: 25%; width: 50%; height: auto; }
+.look-svet .nx-tname { flex: none; width: 100%; padding: 0 8px; font-size: 25px; } .look-svet .nx-tprice { width: 100%; padding: 3px 8px 0; justify-content: center; color: var(--c2); }
+.look-svet .nx-plus { right: 50%; margin-right: calc(-116px * .82); bottom: auto; top: 150px; width: 56px; height: 56px; border-radius: 50%; background: var(--c2); color: #2A1611 !important; box-shadow: 0 4px 14px rgb(10 3 2 / .5); } .look-svet .nx-plus:has(b) { background: var(--go); color: #FFF6EA !important; }
+.look-svet .nx-badge { left: 6%; top: 6%; z-index: 3; border-radius: 12px; background: var(--go); color: #FFF6EA; }
+.look-svet .nx-tray { border-radius: 22px 22px 0 0; box-shadow: 0 -10px 30px rgb(10 3 2 / .45); } .look-svet .nx-dot { overflow: hidden; border-radius: 50%; background: radial-gradient(circle, color-mix(in oklab, var(--c1) 45%, var(--c)) 40%, var(--c1) 90%); } .look-svet .nx-dot em { border-radius: 50%; } .look-svet .nx-cups { gap: 7px; }
+
+/* a drink and the order: on the pale counter */
+.look-svet .nx-opts { border-top: 5px solid #FFFDF9; } .look-svet .nx-sizes { border-radius: 14px; overflow: hidden; } .look-svet .nx-sizes i { background: var(--ink); } .look-svet .nx-sizes [aria-pressed="true"] { color: #FFF1DC; }
+.look-svet .nx-mods { background: none; padding: 0; gap: 8px; } .look-svet .nx-mods button { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.look-svet .nx-mods i { width: 34px; height: 34px; margin: 0 0 7px; border-radius: 50%; transform: none; box-shadow: inset 0 0 0 1.5px rgb(42 22 17 / .16), inset 5px 6px 8px rgb(255 255 255 / .55); } .look-svet .nx-mods [aria-pressed="true"] { background: var(--ink); color: #FFF1DC; animation: none; } .look-svet .nx-mods [aria-pressed="true"] i { box-shadow: 0 0 0 3px #FFB259, 0 0 18px #FF9A3C; } .look-svet .nx-mods [aria-pressed="true"] i::after { left: 12px; top: 6px; transform: rotate(45deg); }
+.look-svet .nx-page > header { height: 190px; align-items: flex-start; padding-top: 18px; } .look-svet .nx-page { --slat: repeating-linear-gradient(90deg, rgb(0 0 0 / .5) 0 2px, rgb(255 220 190 / .05) 5px 9px, transparent 14px 18px); }
+.look-svet .nx-band { background: var(--slat), linear-gradient(#5a2110 0 12px, #2b1510 12px, #3a2016); justify-content: center; align-items: center; gap: 0; padding: 14px 12px 0 190px; }
+.look-svet .nx-band::after { display: none; } .look-svet .nx-band span { flex: 0 1 172px; height: auto; aspect-ratio: 1; padding: 0; position: relative; border-radius: 50%; background: var(--lamp); animation: nx-on .8s calc(120ms + var(--k) * 90ms) linear backwards; } .look-svet .nx-band .nx-cut { position: absolute; left: 22%; top: 18%; width: 56%; height: 62%; }
+.look-svet .nx-page > footer { background: rgb(255 253 249 / .6); } .look-svet .nx-page > footer::before { height: 5px; background: #FFFDF9; }
+.look-svet .nx-lines { gap: 8px; } .look-svet .nx-lines li { border-radius: 16px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--line); } .look-svet .nx-lines .nx-dot { border-radius: 0; }
+.look-svet .nx-more { gap: 8px; } .look-svet .nx-more button { border-radius: 18px !important; overflow: hidden; background: var(--c) !important; color: #FFF6EA !important; animation-name: nx-rise; text-align: center; align-items: center; } .look-svet .nx-more .nx-pic { width: 158px; height: auto; margin: 2px auto 0; } .look-svet .nx-more .nx-tname { padding: 0 8px; font-size: 21px; } .look-svet .nx-more small { padding: 3px 8px 4px; color: var(--c2); }
+.look-svet .nx-two { background: none; padding: 0; gap: 8px; } .look-svet .nx-way { box-shadow: inset 0 0 0 1px var(--line); } .look-svet .nx-way[aria-pressed="true"] { background: var(--ink); }
+.look-svet .nx-still { border-radius: 20px; padding-top: 30px; } .look-svet .nx-still::before { display: none; } .look-svet :is(.nk-field, .nk-key) { border-radius: 12px; }
+.look-svet .nx-show { color: #FFF3DF; } .look-svet .nx-show > header .nx-chip { background: rgb(32 16 12 / .72); color: #FFF1DC; box-shadow: inset 0 0 0 1px rgb(255 210 160 / .22); } .look-svet .nx-rider { color: var(--c2); filter: drop-shadow(0 0 14px var(--c1)); } .look-svet .nx-arrow { background: var(--c2); } .look-svet .nx-arrow::after { border-color: var(--c2); }
+.look-svet .nx-ticket { padding-top: 24px; border-radius: 22px; box-shadow: 0 20px 44px rgb(0 0 0 / .45); } .look-svet .nx-ticket::before { display: none; } .look-svet .nx-note { border-radius: 12px; }
+
+@media (max-width: 639.98px) {
+  .look-svet.is-drink .nx-cupbox { top: 52%; bottom: 8px; }
+  .look-svet .nx-grid { gap: 18px 6px; } .look-svet .nx-pic { width: 168px; } .look-svet .nx-tname { font-size: 21px; } .look-svet .nx-tprice { font-size: 17px; } .look-svet .nx-plus { width: 48px; height: 48px; margin-right: -76px; top: 108px; }
+  .look-svet .nx-mods { gap: 6px; } .look-svet .nx-mods i { width: 24px; height: 24px; margin-bottom: 4px; } .look-svet .nx-mods [aria-pressed="true"] i::after { left: 8px; top: 3px; } .look-svet .nx-tabs button { font-size: 18px; }
+  .look-svet .nx-page > header { height: 112px; padding-top: 12px; } .look-svet .nx-band { padding: 8px 4px 0 136px; } .look-svet .nx-band span { flex-basis: 98px; }
+  .look-svet .nx-more .nx-pic { width: 92px; height: auto; margin-bottom: 0; } .look-svet .nx-more .nx-tname { font-size: 16px; padding: 0 4px; } .look-svet .nx-more small { padding: 1px 4px 0; }
+  .look-svet .nx-ticket { padding-top: 18px; }
+}
+@media (orientation: landscape) and (min-width: 900px) { .look-svet .nx-opts { border-top: 0; border-left: 5px solid #FFFDF9; } .look-svet .nx-page > header { height: 150px; } .look-svet .nx-band span { flex-basis: 136px; } }
+@media (orientation: portrait) { .look-svet.is-splash .nx-namebox { height: 18%; } } /* the tail of a short tall name stays off the ring */

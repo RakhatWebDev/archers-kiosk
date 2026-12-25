@@ -1,0 +1,7 @@
+# Never upload secrets or Supabase CLI state with a CLI deploy
+.env*
+!.env.example
+supabase/.temp
+
+# The gstack browse daemon logs every command and keeps its token here
+.gstack/
