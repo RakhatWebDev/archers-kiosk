@@ -39,7 +39,7 @@ const product = (id: string) => db.rows().products.find((p) => p.id === id)!
 
 it('fetchMenuRows reads the fake: new columns, the kiosk\'s settings, the hours', async () => {
   const rows = await fetchMenuRows(db)
-  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'shop_discount', 'splash', 'splash_own'])
+  expect(rows.settings.map((s) => s.key).sort()).toEqual(['hours', 'hours_override', 'kiosk_paused', 'shop_discount', 'splash', 'splash_own', 'themes'])
   expect(rows.products[0]).toMatchObject({ archived: false, photo: null, ticket_name: 'Эспрессо' })
   expect(rowsToMenu(rows, T0).hours?.days[6].mode).toBe('closed')
 })
@@ -305,6 +305,25 @@ it('the splash: set_splash stores, logs and refuses like the SQL', async () => {
   expect(rowsToMenu(db.rows(), T0).splash).toBeNull()
   const old = createFakeDb({ delay: 0, now: T0, clock: () => now, oldDb: true })
   expect(rowsToMenu(old.rows(), T0)).toMatchObject({ canSplash: false, ownMax: 0 })
+})
+
+it('the themes: set_theme stores, logs and refuses like the SQL', async () => {
+  const rule = { on: false, from: '12-20', to: '01-07' }
+  expect(rowsToMenu(db.rows(), T0)).toMatchObject({ canThemes: true, themes: { newyear: { on: true } } })
+  await ok('set_theme', { p_theme: 'newyear', p_rule: { ...rule, more: 1 } })
+  await ok('set_theme', { p_theme: 'nauryz', p_rule: rule })   // one this build does not have: kept, not shown
+  expect(rowsToMenu(db.rows(), T0).themes).toEqual({ newyear: rule })
+  expect((await journal())[1]).toMatchObject({ kind: 'theme', ref: 'theme:newyear', before: null, after: rule })
+  const n = (await journal()).length
+  await ok('set_theme', { p_theme: 'newyear', p_rule: rule })   // a repeat logs nothing
+  expect(await journal()).toHaveLength(n)
+  await refused('set_theme', { p_theme: 'New Year', p_rule: rule }, 'invalid_input: theme')
+  await refused('set_theme', { p_theme: 'newyear', p_rule: { ...rule, on: 1 } }, 'invalid_input: rule')
+  await refused('set_theme', { p_theme: 'newyear', p_rule: { ...rule, to: '02-30' } }, 'invalid_input: days')
+  await ok('set_theme', { p_theme: 'newyear', p_rule: null })
+  expect(rowsToMenu(db.rows(), T0).themes.newyear.on).toBe(true)
+  const old = createFakeDb({ delay: 0, now: T0, clock: () => now, oldDb: true })
+  expect(rowsToMenu(old.rows(), T0)).toMatchObject({ canThemes: false, themes: { newyear: { on: true } } })
 })
 
 it('the splash: the owner\'s own films and photos, taken and refused like the SQL', async () => {

@@ -705,3 +705,37 @@ test('the discount ends while the guest is choosing: the prices they came to hol
   await expect(cappuccino(page).locator('.nx-tprice')).toHaveText('1 290 ₸')
   await expect(page.locator('.nx-sale')).toHaveCount(0)
 })
+
+test('the New Year theme goes with the owner\'s switch, never in the middle of an order', async ({ page }) => {
+  const kiosk = page.locator('.nx'), rule = { on: false, from: '12-15', to: '01-14' }
+  await expect(kiosk).toHaveClass(/ ny /)                                      // 22 December
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
+  await btn(page, /^В заказ 1/).click()
+  await expect(page.locator('.nx-tray b')).toHaveText(/1\s290/)                // the order has it while the gift still flies
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await change(page, 'set_theme', { p_theme: 'newyear', p_rule: rule })
+  await page.locator('.nx-tray').click()
+  await expect(page.locator('.nx-page.is-order, .nx-lines')).toBeVisible()
+  await expect(kiosk).toHaveClass(/ ny /)                                      // this guest keeps the tree
+  await btn(page, 'Меню').click()
+  await page.locator('.nx-grab').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Начать заново' }).click()
+  await expect(kiosk).toHaveClass(/is-splash/)
+  await expect(kiosk).not.toHaveClass(/ ny /)
+  expect(await page.locator('[class*="ny-"]').count()).toBe(0)                 // nothing of it is left in the ordinary look
+  await change(page, 'set_theme', { p_theme: 'newyear', p_rule: { ...rule, on: true } })
+  await expect(kiosk).toHaveClass(/ ny /)
+})
+
+test('fewer movements asked for: the New Year look stands still, and the drinks are not hidden in the gift', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await btn(page, 'Заказать').click()
+  await btn(page, /: Капучино$/).click()
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await page.locator('.nx-tray').click()
+  await btn(page, 'Здесь').click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-served img').first()).toBeVisible()
+  await expect(page.locator('.ny-gift')).toBeHidden()
+})

@@ -377,6 +377,20 @@ it('journal: an add-on — edit, new, archive; a group\'s limit', () => {
   expect(at(ev('group', 'group:milk', 3, 2))).toMatchObject({ args: { p_group: 'milk', p_max: 3 }, needsConfirm: true })
 })
 
+it('journal: a theme', () => {
+  const on = { on: true, from: '12-15', to: '01-14' }, off = { ...on, on: false }, e = (b: unknown, a: unknown) => ev('theme', 'theme:newyear', b, a)
+  const text = (b: unknown, a: unknown) => eventText(e(b, a), menu, rows)
+  expect(text(null, off)).toBe('Тема «Новый год»: выключили')
+  expect(text(off, on)).toBe('Тема «Новый год»: включили')
+  expect(text(on, { ...on, to: '01-07' })).toBe('Тема «Новый год»: с 15 декабря по 7 января')
+  expect(text(off, null)).toBe('Тема «Новый год»: включили')   // back to the build's own rule
+  const is = (value: unknown) => currentOf(e(null, null), menu, false, { ...rows, settings: [...rows.settings, { key: 'themes', value }] })
+  expect(revertPlan(e(null, off), is({ newyear: off }))).toEqual({ fn: 'set_theme', args: { p_theme: 'newyear', p_rule: null }, needsConfirm: false })
+  expect(revertPlan(e(on, off), is({ newyear: { ...on, to: '01-07' } }))).toEqual({ fn: 'set_theme', args: { p_theme: 'newyear', p_rule: on }, needsConfirm: true })
+  expect(revertPlan(e(on, off), is({ newyear: on }))).toBeNull()   // already as before
+  expect(at(e(null, off))).toBeNull()   // a DB without it
+})
+
 it('journal: the splash', () => {
   const s = { drinks: ['raf', 'latte'], films: ['s-lukom', 'puta', 'qalqan'], off: ['puta'], every: 3 }
   const text = (before: unknown, after: unknown) => eventText(ev('splash', 'splash', before, after), menu, rows)

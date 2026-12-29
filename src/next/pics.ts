@@ -21,10 +21,11 @@ const kept = new Map<string, HTMLImageElement>() // while somebody holds a pictu
 let all: Promise<unknown> = Promise.resolve()
 
 /** Every picture the stage may need, loaded before its turn: the studio first, then the drinks' own in the menu's order. A swipe never
- *  waits for the network. Resolves when they are all there or have failed; asked again, it loads only what is new. */
-export function loadAll(drinks: readonly string[]) {
+ *  waits for the network. Resolves when they are all there or have failed; asked again, it loads only what is new.
+ *  season: the pictures of the New Year look, while it is on. */
+export function loadAll(drinks: readonly string[], season: readonly string[] = []) {
   return (all = all.then(() => {
-    const left = [...Object.values(SET), ...drinks].filter((url) => !kept.has(url))
+    const left = [...Object.values(SET), ...season, ...drinks].filter((url) => !kept.has(url))
     const next = async (): Promise<void> => {
       const url = left.shift()
       if (!url) return
