@@ -20,17 +20,17 @@ const NEARER = 1.08 // the front edge of the podium is nearer to the camera than
  *  picture's middle, in its width. */
 export type Stand = [pose: Pose, tall: number, foot: number, x: number]
 export const STANDS: Record<string, Stand> = {
-  'iced-latte': ['low', 1, 0.56, 0.03], 'berry-target': ['low', 1, 0.6, 0.02], 'shake-choc': ['low', 1, 0.62, 0.01],
-  'shake-banana': ['low', 1, 0.97, 0], 'shake-plombir': ['low', 1, 0.97, 0], 'shake-straw': ['low', 1, 0.97, 0],
-  'bumble': ['low', 1, 0.8, -0.01], 'espresso-tonic': ['low', 1, 0.87, 0.02], 'frappe': ['low', 1, 0.75, 0], 'iced-matcha': ['low', 1, 0.7, 0],
-  'green-arrow': ['low', 1, 0.75, -0.04], 'lem-cherry': ['low', 1, 0.72, 0], 'lem-kiwi': ['low', 0.95, 0.85, 0.05],
+  'iced-latte': ['low', 1, 0.56, 0.03], 'berry-target': ['low', 1, 0.61, 0], 'shake-choc': ['low', 1, 0.61, 0],
+  'shake-banana': ['low', 1, 0.61, 0], 'shake-plombir': ['low', 1, 0.61, 0], 'shake-straw': ['low', 1, 0.61, 0],
+  'bumble': ['low', 1, 0.61, 0], 'espresso-tonic': ['low', 1, 0.87, 0.02], 'frappe': ['low', 1, 0.75, 0], 'iced-matcha': ['low', 1, 0.61, 0],
+  'green-arrow': ['low', 1, 0.75, -0.04], 'lem-cherry': ['low', 1, 0.61, 0], 'lem-kiwi': ['low', 1, 0.61, 0],
   'mocha': ['low', 1, 0.54, -0.11], 'raf': ['low', 1, 0.5, -0.02], 'hotchoc': ['low', 0.95, 0.5, 0],
   'tea-fruit': ['low', 0.92, 0.5, -0.2], 'tea-pineapple': ['low', 1, 0.62, -0.07], 'tea-tashkent': ['low', 0.92, 0.96, 0],
   'americano': ['mid', 0.84, 1, 0], 'cappuccino': ['mid', 0.86, 0.45, 0.11], 'latte': ['mid', 0.86, 0.58, -0.12], 'flatwhite': ['mid', 0.86, 0.6, 0],
-  'glace': ['mid', 1, 1, 0], 'cocoa': ['mid', 1, 0.8, 0.02], 'iced-urbech': ['mid', 0.92, 0.54, 0.1], 'lem-raspberry': ['mid', 0.9, 0.72, 0.04],
-  'tropic-archer': ['mid', 0.9, 0.85, -0.01], 'tea-kazakh': ['mid', 0.92, 0.85, 0.01],
+  'glace': ['mid', 1, 1, 0], 'cocoa': ['mid', 1, 0.8, 0.02], 'iced-urbech': ['mid', 0.92, 0.54, 0.1], 'lem-raspberry': ['low', 1, 0.61, 0],
+  'tropic-archer': ['low', 1, 0.61, 0], 'tea-kazakh': ['mid', 0.92, 0.85, 0.01],
   'espresso': ['high', 0.88, 1, 0], 'matchalatte': ['high', 0.96, 1, 0], 'gluhwein': ['high', 0.9, 0.52, 0.07], 'tea-orange': ['high', 0.82, 0.49, -0.03],
-  'red-arrow': ['high', 0.92, 0.7, 0.02], 'iced-americano': ['high', 0.98, 0.7, 0],
+  'red-arrow': ['low', 1, 0.61, 0], 'iced-americano': ['high', 0.98, 0.7, 0],
 }
 
 const bundled: Record<string, { w: number; h: number }> = CUTS
