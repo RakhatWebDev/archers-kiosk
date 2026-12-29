@@ -5,6 +5,7 @@ import { serverNow, type Art, type CatId, type GroupId, type L, type Menu, type 
 import { ruleFromRow, validateRule, type DiscountRow, type Rule } from './discount'
 import { overrideActive, validateHours, type Hours, type Override } from './hours'
 import { splashOf, type Splash } from './splash'
+import { themesOf, type ThemeId, type ThemeRule } from './themes'
 
 export const MENU_KEY = 'ak.menu.v1'
 
@@ -62,11 +63,13 @@ function overrideOf(v: unknown): Override {
  * override and the schedule themselves (isOpen at that moment), so a «Закрыть сейчас» lifts itself on time offline too.
  * shop: «Скидка на все напитки», also on every drink of the menu; canShop: the DB has the setting, so the admin can save one.
  * canSplash: the DB has the splash setting, so the admin can save one. ownMax: how many films and photos of his own the
- * owner may put on it; 0: a DB that does not take them yet.
+ * owner may put on it; 0: a DB that does not take them yet. themes: the holiday themes' switches and days; canThemes: the DB
+ * has the setting, so the admin can save them.
  */
 export function rowsToMenu(rows: MenuRows, at = serverNow()): {
   menu: Menu; paused: boolean; oldPause: boolean; canDiscount: boolean; hours: Hours | null; override: Override
   shop: Rule | null; canShop: boolean; splash: Splash | null; canSplash: boolean; ownMax: number
+  themes: Record<ThemeId, ThemeRule>; canThemes: boolean
 } {
   const { categories, products, groups, modifiers, settings } = rows
   const discounts = Array.isArray(rows.discounts) ? rows.discounts : []
@@ -117,5 +120,7 @@ export function rowsToMenu(rows: MenuRows, at = serverNow()): {
     splash: splashOf(setting('splash')?.value),
     canSplash: !!setting('splash'),
     ownMax: Number(setting('splash_own')?.value ?? 0),
+    themes: themesOf(setting('themes')?.value),
+    canThemes: !!setting('themes'),
   }
 }

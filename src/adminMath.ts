@@ -6,6 +6,7 @@ import { MAX_CLOSED, closedText, closesAt, endHm, isOpen, isYmd, keptClosed, nex
 import type { MenuRows } from './menuRows'
 import { CANCEL_REASONS } from './orders'
 import { splashOf, type OwnFilm, type Splash } from './splash'
+import { THEMES, ruleOf, ruleSays } from './themes'
 
 export { bizDay, DAY_CUTOFF_HOUR } from './discount'
 
@@ -234,12 +235,12 @@ export function neverOpenIn(rule: Rule, hours: Hours | null, now: number): boole
 export type AdminEvent = { id: number; at: string; kind: string; ref: string | null; before: unknown; after: unknown }
 export type Call = {
   fn: 'set_price' | 'set_available' | 'set_paused' | 'set_discount' | 'set_shop_discount' | 'save_product' | 'set_archived' | 'move_product' | 'save_modifier'
-    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_splash' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
+    | 'set_group_max' | 'set_hours' | 'set_override' | 'set_splash' | 'set_theme' | 'set_staff_pin' | 'set_telegram_chat' | 'set_healthcheck_url'
   args: Record<string, unknown>
 }
 /**
  * What the journal entry's thing is now: a price, a boolean (available / paused), a discount rule (null = none), a
- * drink or an add-on as productJson / modJson, a group's limit, the hours, the override or the splash setting. undefined: gone.
+ * drink or an add-on as productJson / modJson, a group's limit, the hours, the override, the splash setting or a theme's rule. undefined: gone.
  */
 export type Current = unknown
 
@@ -345,6 +346,10 @@ export function currentOf(e: AdminEvent, menu: Menu, paused: boolean, rows?: Men
     const s = rows?.settings.find((x) => x.key === 'splash')
     return s && splashOf(s.value)
   }
+  if (e.kind === 'theme') {
+    const s = rows?.settings.find((x) => x.key === 'themes')
+    return s && ruleOf(isObj(s.value) ? s.value[r.id] : null)
+  }
   return undefined
 }
 
@@ -374,7 +379,7 @@ function splashText(b: Splash | null, a: Splash | null): string {
  *   discount → before, or none;
  * - a drink or an add-on: an edit → save_product / save_modifier with before; a new one (before null) → the archive;
  *   archive / back → the opposite; the order (↑ / ↓) has none: swapping back could swap with another drink by now;
- * - hours → before; an override → the one before if it is still in force, else none; the splash → before;
+ * - hours → before; an override → the one before if it is still in force, else none; the splash, a theme → before;
  * - pin, telegram, healthcheck: none (the PIN and the ping URL are never logged; a chat id is typed again); order:
  *   none, «Отчёт» puts a cancelled order back.
  * needsConfirm: the value was changed again after this entry, so going back also undoes that. null: nothing to put
@@ -446,6 +451,11 @@ export function revertPlan(e: AdminEvent, current: Current, now: number = server
     call = { fn: 'set_splash', args: { p_splash: splashOf(e.before) } }
     isTarget = (v) => sameSplash(v, e.before)
     isAfter = (v) => sameSplash(v, e.after)
+  } else if (e.kind === 'theme') {
+    const key = (v: unknown) => JSON.stringify(ruleOf(v)), before = ruleOf(e.before)
+    call = { fn: 'set_theme', args: { p_theme: r.id, p_rule: before } }
+    isTarget = (v) => key(v) === key(before)
+    isAfter = (v) => key(v) === key(e.after)
   } else return null
   if (isTarget(current)) return null
   return { ...call, needsConfirm: !isAfter(current) }
@@ -537,6 +547,10 @@ export function eventText(e: AdminEvent, menu: Menu, rows?: MenuRows): string {
       return `Режим работы: ${text}${closed ? `; ${closed}` : ''}`
     }
     case 'splash': return `Заставка: ${splashText(splashOf(e.before), splashOf(e.after))}`
+    case 'theme': {
+      const t = THEMES.find((x) => x.id === r.id), a = ruleOf(e.after) ?? t?.rule, b = ruleOf(e.before) ?? t?.rule
+      return `Тема «${t?.name ?? r.id}»: ${a ? ruleSays(a, b) : 'вернули как было'}`
+    }
     case 'pin': return 'PIN бариста: задали новый'
     case 'telegram': return typeof e.after === 'string' ? `Telegram: chat id ${e.after}` : 'Telegram: chat id убрали'
     case 'order': {
