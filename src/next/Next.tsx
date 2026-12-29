@@ -461,7 +461,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-frost" aria-hidden="true" /></>}
+        {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-bank" aria-hidden="true" /><div className="ny-frost" aria-hidden="true" /></>}
         {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} full={full} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
