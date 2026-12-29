@@ -56,13 +56,13 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
-        {shelf.map(({ p, at, kind }) => (
-          <div key={p.id} data-at={at} className={`nx-set ${kind} ${hasSet(p) ? '' : 'plain'}`} style={{ ...dye('steklo', p), ...standing(p) }}>
-            <img src={set(setOf(p, poseOf(p)))} alt="" draggable={false} />
-            {hasSet(p) && <img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" />}
+        {shelf.map(({ p, at, kind }) => { const own = hasSet(p) && !newYear; return ( // berries and ice under the snow are lumps: the New Year look has the grey set for all
+          <div key={p.id} data-at={at} className={`nx-set ${kind} ${own ? '' : 'plain'}`} style={{ ...dye('steklo', p), ...standing(p) }}>
+            <img src={set(setOf(p, poseOf(p), own))} alt="" draggable={false} />
+            {own && <img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" />}
             {newYear && <Around p={p} now={kind.startsWith('now')} />}
           </div>
-        ))}
+        ) })}
         {newYear && <Tree />}
         <div ref={cupRef} className="nx-cupbox">{children}</div>
       </div>
