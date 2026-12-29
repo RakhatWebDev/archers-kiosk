@@ -67,6 +67,7 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   expect(said).toEqual(['Бариста: держите ещё'])
   await page.waitForTimeout(800)
   await expect(page.locator('.nx-show.ok')).toHaveCount(0)
+  await expect(page.locator('.nx-served .ny-gift')).toBeVisible()  // 22 December: the drinks wait in a gift
   await accepted(page)
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
@@ -248,6 +249,7 @@ test('the owner adds syrups and a drink with no photo: rows of add-ons, a drawn 
 
 test('an order of six drinks is read whole on the ticket, before the barista takes it and after', async ({ page }) => {
   test.slow()
+  await page.goto('/?theme=none#/dev-kiosk')               // at the New Year they are in a gift until then
   await btn(page, 'Заказать').click()
   for (const d of ['Эспрессо', 'Мокко', 'Раф', 'Американо', 'Капучино', 'Латте']) await page.getByRole('button', { name: `В заказ: ${d}`, exact: true }).click()
   await page.locator('.nx-tray').click()
