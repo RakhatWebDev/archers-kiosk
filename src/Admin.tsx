@@ -16,6 +16,7 @@ import Report from './admin/Report'
 import Settings, { type HoursActions } from './admin/Settings'
 import { setShop } from './admin/ShopDiscount'
 import Splash, { type SplashDraft } from './admin/Splash'
+import { Themes } from './admin/Themes'
 import { Icon, useConfirm, useToast, type Db, type Err } from './admin/ui'
 import './admin/admin.css'
 
@@ -172,8 +173,9 @@ export default function Admin({ db = supabase }: { db?: Db }) {
         {m && data && (tab === 'menu'
           ? <Drinks data={data} now={now} busy={saving > 0} ask={ask} run={run} onPanel={setPanel} onEdit={setEdit} onGuest={() => setGuest(true)} />
           : tab === 'splash'
-            ? <Splash db={db} menu={m} saved={data.splash} can={data.canSplash} ownMax={data.ownMax} draft={splash} onDraft={setSplash} busy={saving > 0} run={run}
-                onEdit={(p) => setEdit({ raw: data.rows.products.find((r) => r.id === p.id), cat: p.cat })} />
+            ? <><Themes themes={data.themes} can={data.canThemes} now={now} busy={saving > 0} run={run} />
+              <Splash db={db} menu={m} saved={data.splash} can={data.canSplash} ownMax={data.ownMax} draft={splash} onDraft={setSplash} busy={saving > 0} run={run}
+                onEdit={(p) => setEdit({ raw: data.rows.products.find((r) => r.id === p.id), cat: p.cat })} /></>
             : tab === 'settings' && <Settings db={db} rows={data.rows} hours={data.hours} override={data.override} oldPause={data.oldPause} now={now}
                 busy={saving > 0} rev={rev} ask={ask} run={run} actions={actions} />
         )}

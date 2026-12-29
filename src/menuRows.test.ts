@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { SEED, ticketName, type L } from './data'
+import { themesOf } from './themes'
 import { discountRows, fillL, rowsToMenu, type MenuRows } from './menuRows'
 import { sampleDiscounts, sampleHours, seedRows } from './dev/seedRows'
 import type { DiscountRow } from './discount'
@@ -71,6 +72,8 @@ it('round-trips the prototype menu', () => {
     splash: null,
     canSplash: false,
     ownMax: 0,
+    themes: themesOf(null),
+    canThemes: false,
   })
 })
 
