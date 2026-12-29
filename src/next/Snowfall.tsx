@@ -1,11 +1,14 @@
 // Quiet snow: a few dozen flakes on one canvas, 30 pictures a second. It never lies over a price or a button (z-index in
-// newyear.css) and stands still when nobody sees it.
+// newyear.css) and stands still when nobody sees it. It also keeps an eye on the pace: where the pictures come too slowly for a
+// swipe to be smooth (an old or a hot iPad), the snow stops and the lamps stand still until the page is loaded again.
 import { useEffect, useRef } from 'react'
 import { loop, reduced, type Loop } from '../fx/loop'
 
 type Flake = { x: number; y: number; z: number; r: number; v: number; a: number; w: number; turn: number; spin: number; vx: number; vy: number; star: boolean }
 const PER = 21_000 // px² of the screen for a flake
 const MOST = 70
+const SLOW = 80, TICKS = 60 // ms between two pictures on average, after so many of them: 30 a second is 33
+let pace = 33, ticks = 0, calm = false
 const SHARP = 1.5 // px of the canvas in a px of the page: soft flakes need no more
 
 /** A soft disc, and a star of six rays for the near ones. */
@@ -33,9 +36,9 @@ export function Snowfall({ on, api, className = '' }: { on: boolean; api?: (s: S
   const all = useRef<Flake[]>([])
   useEffect(() => {
     const el = cv.current!, c = el.getContext('2d')
-    if (!on || !c || reduced()) return
+    if (!on || !c || calm || reduced()) return
     const { soft, star } = sprites(), flakes = all.current
-    let w = 0, h = 0, wind = 0, t = 0
+    let w = 0, h = 0, wind = 0, t = 0, seen = performance.now()
     const fresh = (y: number): Flake => { const z = Math.random() ** 1.6, s = z > 0.8 && Math.random() < 0.6; return { x: Math.random() * w, y, z, r: s ? 7 + 5 * z : 1.6 + 4.6 * z, v: 26 + 58 * z, a: 0.35 + 0.5 * z, w: Math.random() * 6.3, turn: Math.random() * 6.3, spin: (Math.random() - 0.5) * 0.9, vx: 0, vy: 0, star: s } }
     const size = () => {
       w = el.clientWidth; h = el.clientHeight
@@ -57,6 +60,15 @@ export function Snowfall({ on, api, className = '' }: { on: boolean; api?: (s: S
     }
     const l = run.current = loop(el, (dt) => {
       t += dt
+      const at = performance.now(), gap = at - seen
+      seen = at
+      if (gap < 1000 && ++ticks) pace += (gap - pace) * 0.03 // a longer one: nobody was looking
+      if (pace > SLOW && ticks > TICKS && !extra.length) {
+        calm = true
+        document.documentElement.classList.add('ny-calm')
+        l.stop()
+        return c.clearRect(0, 0, w, h)
+      }
       wind *= Math.exp(-dt * 1.7)
       const k = el.width / Math.max(1, w)
       c.setTransform(k, 0, 0, k, 0, 0)
