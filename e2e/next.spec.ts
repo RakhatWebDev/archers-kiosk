@@ -173,7 +173,7 @@ const stood = (page: Page) => page.evaluate(() => {
 async function openDrink(page: Page, id: string) {
   await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
   await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
-  await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))).then(() => null))
+  await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
 }
 const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
 
@@ -389,6 +389,7 @@ test('the owner\'s own film and photo take their turns on the splash: over the w
   expect(await film.boundingBox()).toEqual({ x: 0, y: 0, width: screen.width, height: screen.height })
   await expect(film).toHaveCSS('object-fit', 'cover')
   await expect(film).toHaveCSS('object-position', '50% 10%')
+  await expect(page.locator('.nx:has(.nx-film.on) .ny-frost')).toHaveCSS('opacity', '0')        // no frost of the New Year over it
   await expect(photo).toBeVisible({ timeout: 25_000 })
   await expect(film).toBeHidden()                                                               // its last picture would stand around the photo
   await expect(photo).toHaveCSS('object-fit', 'contain')

@@ -10,7 +10,7 @@
 
 /* the splash: frost on the glass, branches in the corners, snow on the button */
 .ny-snow { inset: 0; width: 100%; height: 100%; z-index: 1; }
-.ny-frost { inset: 0; z-index: 3; background: url("./photos/ny/frost.webp") 0 / 100% 100%; transition: opacity .7s, transform .9s var(--out); } .nx:not(.is-splash) .ny-frost { opacity: 0; transform: scale(1.12); }
+.ny-frost { inset: 0; z-index: 3; background: url("./photos/ny/frost.webp") 0 / 100% 100%; transition: opacity .7s, transform .9s var(--out); } .nx:not(.is-splash) .ny-frost { opacity: 0; transform: scale(1.12); } .nx:has(.nx-film.on) .ny-frost { opacity: 0; } /* the films stay as they were made */
 .ny-branches { inset: 0 0 auto; height: 0; z-index: 1; } .ny-branches > div { position: absolute; top: 0; width: min(47vw, 42dvh); aspect-ratio: 1; transition: transform .8s var(--out), opacity .5s; } .ny-branches img { width: 100%; height: 100%; } .ny-branches .l { left: 0; transform-origin: 0 0; animation: ny-sway 7s ease-in-out infinite; } .ny-branches .r { right: 0; transform-origin: 100% 0; animation: ny-sway 8.5s -3s ease-in-out infinite; }
 @keyframes ny-sway { 50% { rotate: .9deg; } }
 .is-menu .ny-branches.top > div { transform: scale(.5); opacity: 0; } .is-drink .ny-branches.top > div { transform: translateY(-14%) scale(.62); }
@@ -46,7 +46,7 @@
 .ny-wrap > div { position: absolute; inset: 0; transform-origin: 50% 88%; } .ny-wrap > div > img { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 50% 88%; } .ny-wrap .cup { max-width: none; transform-origin: 50% 100% !important; object-fit: contain; object-position: 50% 100%; }
 
 /* snow on the red buttons */
-.ny .nx-main:not(.nx-hold, .nx-type *), .ny .nx-add { position: relative; } .ny .nx-main:not(.nx-hold, .nx-type *)::after, .ny .nx-add::after { content: ""; position: absolute; pointer-events: none; left: -2.7%; right: -2.7%; top: -37%; height: 150%; background: url("./photos/ny/capwide.webp") 0 / 100% 100%; filter: drop-shadow(0 3px 3px rgb(70 5 0 / .28)); }
+.ny .nx-main:not(.nx-hold, .nx-type *), .ny .nx-add { position: relative; } .ny .nx-main:not(.nx-hold, .nx-type *)::after, .ny .nx-add::after { content: ""; position: absolute; pointer-events: none; left: -2.7%; right: -2.7%; top: -37%; height: 150%; background: url("./photos/ny/capwide.webp") 0 / 100% 100%; filter: drop-shadow(0 3px 3px rgb(70 5 0 / .28)); } .ny.nx:not(.is-drink) .nx-add::after { opacity: 0; transition: opacity .15s .45s; } /* the pane goes down by its own height, the snow on it stands higher */
 
 /* the order */
 .ny .nx-page > header .ny-lights { inset: -6px 0 auto; height: 84px; }
