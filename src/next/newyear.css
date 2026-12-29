@@ -80,5 +80,5 @@
   .ny .nx-cups { gap: 0; } .ny-ball + .ny-ball { margin-left: -14px; }
   .ny-lights .ny-glow { width: 54px; height: 54px; margin: -18px 0 0 -27px; } .ny-lights span img { width: 14px; left: -7px; }
 }
-.ny-calm .ny :is(.ny-glow, .ny-tree img, .ny-branches > div, .ny-ring span) { animation-play-state: paused; } /* Snowfall.tsx: the device is too slow for them */
+:is(.ny-calm .ny, .ny.is-still) :is(.ny-glow, .ny-tree img, .ny-branches > div, .ny-ring span) { animation-play-state: paused; } /* the device is too slow for them (Snowfall.tsx), or the shop is closed and nobody is there (rest.ts) */
 @media (prefers-reduced-motion: reduce) { .ny .ny-glow, .ny .ny-tree img { opacity: .8; animation: none !important; } .ny .ny-gift { display: none; } .ny .nx-show:not(.ok) .nx-served > span:not(.ny-gift) { opacity: 1; transform: none; } .ny-ring span { animation: none !important; display: none; } }

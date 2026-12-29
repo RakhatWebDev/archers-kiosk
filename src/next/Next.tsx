@@ -455,7 +455,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} ${newYear ? 'ny' : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
+    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} ${newYear ? (still ? 'ny is-still' : 'ny') : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
       onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
