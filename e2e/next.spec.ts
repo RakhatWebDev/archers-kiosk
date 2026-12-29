@@ -67,6 +67,7 @@ test('a guest orders in six taps, and the kiosk is ready for the next one', asyn
   expect(said).toEqual(['Бариста: держите ещё'])
   await page.waitForTimeout(800)
   await expect(page.locator('.nx-show.ok')).toHaveCount(0)
+  await expect(page.locator('.nx-served .ny-gift')).toBeVisible()  // 22 December: the drinks wait in a gift
   await accepted(page)
   await expect(page.getByText('Заказ принят')).toBeVisible()
   await expect(page.locator('.nx-day')).toContainText(/1 × Капучино 350 мл.*1.290/)               // the order stays readable
@@ -173,7 +174,7 @@ const stood = (page: Page) => page.evaluate(() => {
 async function openDrink(page: Page, id: string) {
   await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
   await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
-  await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => null))).then(() => null))
+  await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
 }
 const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
 
@@ -248,6 +249,7 @@ test('the owner adds syrups and a drink with no photo: rows of add-ons, a drawn 
 
 test('an order of six drinks is read whole on the ticket, before the barista takes it and after', async ({ page }) => {
   test.slow()
+  await page.goto('/?theme=none#/dev-kiosk')               // at the New Year they are in a gift until then
   await btn(page, 'Заказать').click()
   for (const d of ['Эспрессо', 'Мокко', 'Раф', 'Американо', 'Капучино', 'Латте']) await page.getByRole('button', { name: `В заказ: ${d}`, exact: true }).click()
   await page.locator('.nx-tray').click()
@@ -389,6 +391,7 @@ test('the owner\'s own film and photo take their turns on the splash: over the w
   expect(await film.boundingBox()).toEqual({ x: 0, y: 0, width: screen.width, height: screen.height })
   await expect(film).toHaveCSS('object-fit', 'cover')
   await expect(film).toHaveCSS('object-position', '50% 10%')
+  await expect(page.locator('.nx:has(.nx-film.on) .ny-frost')).toHaveCSS('opacity', '0')        // no frost of the New Year over it
   await expect(photo).toBeVisible({ timeout: 25_000 })
   await expect(film).toBeHidden()                                                               // its last picture would stand around the photo
   await expect(photo).toHaveCSS('object-fit', 'contain')
@@ -704,4 +707,38 @@ test('the discount ends while the guest is choosing: the prices they came to hol
   await btn(page, 'Заказать').click()
   await expect(cappuccino(page).locator('.nx-tprice')).toHaveText('1 290 ₸')
   await expect(page.locator('.nx-sale')).toHaveCount(0)
+})
+
+test('the New Year theme goes with the owner\'s switch, never in the middle of an order', async ({ page }) => {
+  const kiosk = page.locator('.nx'), rule = { on: false, from: '12-15', to: '01-14' }
+  await expect(kiosk).toHaveClass(/ ny /)                                      // 22 December
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
+  await btn(page, /^В заказ 1/).click()
+  await expect(page.locator('.nx-tray b')).toHaveText(/1\s290/)                // the order has it while the gift still flies
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await change(page, 'set_theme', { p_theme: 'newyear', p_rule: rule })
+  await page.locator('.nx-tray').click()
+  await expect(page.locator('.nx-page.is-order, .nx-lines')).toBeVisible()
+  await expect(kiosk).toHaveClass(/ ny /)                                      // this guest keeps the tree
+  await btn(page, 'Меню').click()
+  await page.locator('.nx-grab').click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Начать заново' }).click()
+  await expect(kiosk).toHaveClass(/is-splash/)
+  await expect(kiosk).not.toHaveClass(/ ny /)
+  expect(await page.locator('[class*="ny-"]').count()).toBe(0)                 // nothing of it is left in the ordinary look
+  await change(page, 'set_theme', { p_theme: 'newyear', p_rule: { ...rule, on: true } })
+  await expect(kiosk).toHaveClass(/ ny /)
+})
+
+test('fewer movements asked for: the New Year look stands still, and the drinks are not hidden in the gift', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await btn(page, 'Заказать').click()
+  await btn(page, /: Капучино$/).click()
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await page.locator('.nx-tray').click()
+  await btn(page, 'Здесь').click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-served img').first()).toBeVisible()
+  await expect(page.locator('.ny-gift')).toBeHidden()
 })

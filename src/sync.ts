@@ -12,11 +12,12 @@ import {
 import { follow } from './orders'
 import { isPinLocal, type PinLocal } from './pin'
 import type { Splash } from './splash'
+import { themesOf, type ThemeId, type ThemeRule } from './themes'
 
 // pending = place_order jobs in the outbox; hours/override: the opening hours as last read (null hours = always open)
 /** oldPause: the old admin «Пауза» (kiosk_paused), which only the admin lifts; a «Закрыть сейчас» is in override.
- *  splash: what the owner chose for the splash; null = what the build shows by itself. */
-export type KioskStatus = { ready: boolean; oldPause: boolean; pending: number; hours: Hours | null; override: Override; splash: Splash | null }
+ *  splash: what the owner chose for the splash; null = what the build shows by itself. themes: the holiday themes' switches and days. */
+export type KioskStatus = { ready: boolean; oldPause: boolean; pending: number; hours: Hours | null; override: Override; splash: Splash | null; themes: Record<ThemeId, ThemeRule> }
 export const SYNC_MS = 300_000
 /** The one kiosk's id in devices (ops_tick watches it). */
 export const DEVICE_ID = 'kiosk-1'
@@ -34,7 +35,7 @@ function storedPending(): number {
 }
 
 const subs = new Set<() => void>()
-let status: KioskStatus = { ready: false, oldPause: false, pending: storedPending(), hours: null, override: null, splash: null }
+let status: KioskStatus = { ready: false, oldPause: false, pending: storedPending(), hours: null, override: null, splash: null, themes: themesOf(null) }
 function setStatus(next: KioskStatus) {
   status = next
   subs.forEach((f) => f())
@@ -55,9 +56,9 @@ function writeOutbox(list: Job[]) {
 
 // Module load: the last menu read, so the kiosk opens with it before (or without) a re-read.
 try {
-  const { menu, oldPause, hours, override, splash } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
+  const { menu, oldPause, hours, override, splash, themes } = rowsToMenu(JSON.parse(localStorage.getItem(MENU_KEY) ?? ''))
   setMenu(menu)
-  status = { ...status, ready: true, oldPause, hours, override, splash }
+  status = { ...status, ready: true, oldPause, hours, override, splash, themes }
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
 
@@ -82,7 +83,7 @@ export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase
     db.from('products').select(cols.products),
     db.from('modifier_groups').select('id, name, max_select, sort'),
     db.from('modifiers').select(cols.modifiers),
-    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount']),
+    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount', 'themes']),
     db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
   let rs = await read(SELECTS)
@@ -169,7 +170,7 @@ const refresh = singleFlight(async () => {
     // the fake #/dev-admin writes to: its hours, «Закрыть сейчас» and menu edits show here after a hash change
     const next = rowsToMenu(fake.devDb().rows())
     setMenu(next.menu)
-    return setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash })
+    return setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash, themes: next.themes })
   }
   readClock().catch(() => { /* the device clock stays */ })
   guarded(() => supabase.rpc('staff_pin_local')).then((r) => typeof r === 'object' && savePin(r), () => {})
@@ -185,7 +186,7 @@ const refresh = singleFlight(async () => {
   setMenu(next.menu)
   try { localStorage.setItem(MENU_KEY, JSON.stringify(rows)) } catch { /* the cache is only a head start for the next load */ }
   // a new object re-renders the kiosk with the new menu
-  setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash })
+  setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash, themes: next.themes })
 })
 
 // The last reportError() of this page load (ISO, server clock), for the devices row.

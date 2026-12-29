@@ -13,6 +13,8 @@ import { Page } from './Page'
 import { Behind } from './Behind'
 import { useLook } from './looks'
 import { dye } from './palette'
+import { ny } from './nypics'
+import { useNy } from './season'
 import { standing } from './stand'
 import { KIND, TX } from './texts'
 
@@ -52,7 +54,7 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
   lang: Lang; lines: CartLine[]; total: number; saving: number; anyOff: boolean; who: Who; back: boolean
   onStep: (key: string, d: 1 | -1) => void; onEdit: (l: CartLine) => void; onAdd: (p: Product) => void; onWho: (w: Partial<Who>) => void; onBack: () => void; onPlace: () => void
 }) {
-  const look = useLook().id
+  const look = useLook().id, newYear = useNy()
   const [typing, setTyping] = useState(false)
   const [asked, setAsked] = useState(false) // «Заказать» was tapped before «Здесь / С собой»
   const [named, setNamed] = useState(false) // the guest has been asked for a name
@@ -80,14 +82,14 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
         </p>
         <div ref={ways} className="nx-two" role="group" aria-label={UI.whereQ[lang]}>
           <button type="button" className="nx-way" aria-pressed={who.here === true} onClick={() => onWho({ here: true })}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" /></svg>{UI.here[lang]}
+            {newYear ? <img src={ny('mug')} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" /></svg>}{UI.here[lang]}
           </button>
           <button type="button" className="nx-way" aria-pressed={who.here === false} onClick={() => onWho({ here: false })}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" /></svg>{UI.togo[lang]}
+            {newYear ? <img src={ny('bag')} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" /></svg>}{UI.togo[lang]}
           </button>
         </div>
         <button ref={name} type="button" className="nx-namebtn" onClick={() => setTyping(true)}>
-          <span><b>{who.name || TX.name[lang]}</b><small>{who.note || (who.name ? UI.addNote : UI.optional)[lang]}</small></span>
+          <span><b className={newYear && who.name ? 'hand' : undefined}>{who.name || TX.name[lang]}</b><small>{who.note || (who.name ? UI.addNote : UI.optional)[lang]}</small></span>
           <em>{(who.name || who.note ? TX.change : TX.write)[lang]}</em>
         </button>
         <button ref={main} type="button" className={`nx-btn nx-main ${who.here === null || anyOff ? 'wait' : ''}`} disabled={anyOff} aria-disabled={who.here === null || undefined} onClick={place}>

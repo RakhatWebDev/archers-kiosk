@@ -9,7 +9,7 @@ export const hasSet = (p: Product) => OWN.includes(p.id) && !p.photo
 
 const GREY: Record<Pose, string> = { low: 'plain', mid: 'plain-mid', high: 'plain-high' }
 /** The name of the set's pictures (pics.ts). */
-export const setOf = (p: Product, pose: Pose) => (hasSet(p) ? p.id : GREY[pose])
+export const setOf = (p: Product, pose: Pose, own = hasSet(p)) => (own ? p.id : GREY[pose])
 
 /** The drinks the splash shows: those with a set of their own, or all of them when none of those is on sale. */
 export function stars(all: Product[]): Product[] {
