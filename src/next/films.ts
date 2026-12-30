@@ -38,7 +38,7 @@ export type FilmInfo = {
 
 export const FILMS: readonly FilmInfo[] = [
   { id: 's-lukom', name: 'С луком', about: 'Лук из логотипа, стрела и кофейные зёрна', src: bow, pic: bowPic, secs: 18 },
-  { id: 'shelkovyy-put', name: 'Шёлковый путь', about: 'Караван идёт по кофейным барханам', src: silkRoad, pic: silkRoadPic, secs: 18, moving: true },
+  { id: 'shelkovyy-put', name: 'Шёлковый путь', about: 'Караван идёт по кофейным барханам', src: silkRoad, pic: silkRoadPic, secs: 20, moving: true },
   { id: 'pervyy-sneg', name: 'Первый снег', about: 'Снежинка на кофейной пенке', src: snow, pic: snowPic, secs: 19, winter: true, moving: true },
   { id: 'kazakhskiy-chay', name: 'Казахский чай', about: 'Чайник, пиала и чай с молоком', src: tea, pic: teaPic, secs: 17 },
   { id: 'zhamby', name: 'Жамбы', about: 'Золотая мишень, 30 метров', src: zhamby, pic: zhambyPic, secs: 20 },
