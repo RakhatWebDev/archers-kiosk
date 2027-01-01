@@ -3,6 +3,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { SEED } from '../src/data'
 import { DEV_PIN } from '../src/dev/fakeDb'
+import { shotOf } from '../src/next/shots'
 import { backend, type Backend } from './backend'
 
 const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name })
@@ -129,7 +130,7 @@ test('for a start without internet: once all pictures are here, the worker is to
   })
   await page.goto('/')
   const told = () => page.evaluate(() => (window as unknown as { told: string[] }).told.map((u) => new URL(u).pathname))
-  const pictures = SEED.products.flatMap((p) => ['', '-s'].map((s) => `/src/next/photos/cut/${p.id}${s}.webp`))
+  const pictures = SEED.products.flatMap((p) => ['', '-s'].map((s) => `/src/next/photos/cut/${shotOf(p.id)}${s}.webp`))
   await expect.poll(told, { timeout: 20_000 }).toEqual(expect.arrayContaining(pictures))
 })
 

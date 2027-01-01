@@ -7,18 +7,6 @@
   "licence": "Pexels License"
  },
  {
-  "pid": "berry-target",
-  "source": "instagram",
-  "pageUrl": "https://www.instagram.com/reel/Df6h-O0Makl/",
-  "author": "archer.s_coffee"
- },
- {
-  "pid": "bumble",
-  "source": "pexels",
-  "pageUrl": "https://www.pexels.com/photo/close-up-of-a-drink-12433999/",
-  "author": "Vitaly Gorbachev"
- },
- {
   "pid": "cappuccino",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/cup-of-coffee-on-a-wooden-table-2318005/",
@@ -94,12 +82,6 @@
   "author": "archer.s_coffee"
  },
  {
-  "pid": "iced-matcha",
-  "source": "pexels",
-  "pageUrl": "https://www.pexels.com/photo/iced-matcha-latte-with-whisk-and-greenery-32695045/",
-  "author": "Gülsüm Çoban"
- },
- {
   "pid": "iced-urbech",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/iced-latte-in-glass-11136849/",
@@ -163,21 +145,9 @@
   "author": "Aida Shukuhi"
  },
  {
-  "pid": "shake-choc",
-  "source": "instagram",
-  "pageUrl": "https://www.instagram.com/reel/DgaWZtMMloG/",
-  "author": "archer.s_coffee"
- },
- {
   "pid": "shake-plombir",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/creeamy-banana-milkshake-20205955/",
-  "author": "Aida Shukuhi"
- },
- {
-  "pid": "shake-straw",
-  "source": "pexels",
-  "pageUrl": "https://www.pexels.com/photo/strawberry-milkshake-20205942/",
   "author": "Aida Shukuhi"
  },
  {
@@ -216,5 +186,89 @@
   "source": "unsplash",
   "pageUrl": "https://unsplash.com/photos/gEkTo1Oi78A",
   "author": "Aneta Voborilova"
+ },
+ {
+  "pid": "photo-37",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-39",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-44",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-47",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-50",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-53",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-56",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-64",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-69",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-72",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-75",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-78",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-85",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-90",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
  }
 ]

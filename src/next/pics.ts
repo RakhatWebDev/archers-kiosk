@@ -4,11 +4,12 @@
 import type { Product } from '../data'
 import { photoFiles } from '../photos'
 import { srcOf } from './own'
+import { shotOf } from './shots'
 
 const CUT = import.meta.glob<string>('./photos/cut/*.webp', { eager: true, query: '?url', import: 'default' })
 const SET = import.meta.glob<string>('./photos/set/*.webp', { eager: true, query: '?url', import: 'default' })
 
-export const cut = (id: string, small = false) => CUT[`./photos/cut/${id}${small ? '-s' : ''}.webp`]
+export const cut = (id: string, small = false) => CUT[`./photos/cut/${shotOf(id)}${small ? '-s' : ''}.webp`]
 
 /** The large picture of a drink: the owner's photo, or the build's own. None: the drink is drawn. */
 export const pictureOf = (p: Pick<Product, 'id' | 'photo'>): string | undefined => (p.photo ? srcOf(photoFiles(p, true)[0]) : cut(p.id))

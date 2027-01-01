@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import type { Db } from '../src/admin/ui'
+import { shotOf } from '../src/next/shots'
 
 type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
@@ -193,7 +194,7 @@ const stood = (page: Page) => page.evaluate(() => {
 })
 async function openDrink(page: Page, id: string) {
   await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
-  await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
+  await expect(page.locator(`.nx-cup.now img[src*="/${shotOf(id)}.webp"]`)).toBeVisible()
   await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
 }
 const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
@@ -386,6 +387,20 @@ test('the film cannot play: the splash goes on with the drinks, and the button w
   await expect(page.locator('.nx.is-menu')).toBeVisible()
 })
 
+test('a film covers the whole screen of the iPad, and ends with the cup above the button', async ({ page }) => {
+  const film = page.locator('.nx-film video')
+  for (const [width, height] of [[810, 1080], [810, 992], [820, 1180]]) { // «На экран Домой», Safari with its address bar, a taller iPad
+    await page.setViewportSize({ width, height })
+    await expect(btn(page, 'Заказать')).toBeVisible()
+    const box = (await film.boundingBox())!, button = (await btn(page, 'Заказать').boundingBox())!
+    expect([box.x, box.width]).toEqual([0, width])
+    expect(box.y).toBeLessThanOrEqual(0)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(height)
+    expect(box.y + box.height * 0.07).toBeGreaterThan(0)                // the sign and the cup in the last picture of every film (films.ts)
+    expect(box.y + box.height * 0.84).toBeLessThan(button.y)
+  }
+})
+
 test('the owner\'s own film and photo take their turns on the splash: over the whole screen, or whole above the button', async ({ page }) => {
   test.slow()
   await expect(btn(page, 'Заказать')).toBeVisible()
@@ -474,6 +489,25 @@ test('a drink swiped away and back keeps the size and the add-ons chosen for it'
   await swipe(1, 'Капучино. ')
   await expect(btn(page, /^Ваниль/)).toHaveAttribute('aria-pressed', 'true')
   await expect(btn(page, /^450 мл/)).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a cup photographed from above leans to the guest, and stands straight again when swiped away', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Бамбл кофе' }).click()
+  const still = page.locator('.nx-cup.now .nx-cut')
+  await expect(page.locator('.nx-cup.now .nx-lean')).toHaveCount(1)
+  await expect(still).toBeHidden()                         // by itself, once
+  await expect(still).toBeVisible()
+  const box = (await page.locator('.nx-stage').boundingBox())!, x = box.width / 2, y = box.y + box.height * 0.5
+  await page.mouse.click(x, y)                             // and on a tap
+  await expect(still).toBeHidden()
+  await page.mouse.move(x + 150, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 170, y, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.locator('.nx-optbody .sr-only')).not.toHaveText('Бамбл кофе. ')
+  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)
+  for (const img of await page.locator('.nx-cup .nx-cut').all()) await expect(img).toBeVisible()
 })
 
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {
