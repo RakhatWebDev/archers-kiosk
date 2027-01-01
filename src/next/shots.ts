@@ -1,5 +1,5 @@
 // The shop's own photo session of 21 December 2026: which photo is which drink. The cut-outs are named by the photo
-// (photos/cut/photo-64.webp, its frames from above in photos/lean), so giving a photo to another drink is a change of one line
+// (photos/cut/photo-64.webp), so giving a photo to another drink is a change of one line
 // here. A drink taken out of the list has its stock picture again, if there is one under its own name.
 export const SHOTS: Record<string, string> = {
   'bumble': 'photo-64',

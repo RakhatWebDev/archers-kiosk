@@ -82,10 +82,10 @@ export function Order({ lang, lines, total, saving, anyOff, who, back, onStep, o
         </p>
         <div ref={ways} className="nx-two" role="group" aria-label={UI.whereQ[lang]}>
           <button type="button" className="nx-way" aria-pressed={who.here === true} onClick={() => onWho({ here: true })}>
-            {newYear ? <img src={ny('mug')} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" /></svg>}{UI.here[lang]}
+            {newYear ? <img src={ny('mug')} alt="" decoding="async" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h1.5a2.5 2.5 0 0 1 0 5H16M7 3v3M10 3v3M13 3v3" /></svg>}{UI.here[lang]}
           </button>
           <button type="button" className="nx-way" aria-pressed={who.here === false} onClick={() => onWho({ here: false })}>
-            {newYear ? <img src={ny('bag')} alt="" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" /></svg>}{UI.togo[lang]}
+            {newYear ? <img src={ny('bag')} alt="" decoding="async" draggable={false} /> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6zM9 8V7a3 3 0 0 1 6 0v1M9 12a3 3 0 0 0 6 0" /></svg>}{UI.togo[lang]}
           </button>
         </div>
         <button ref={name} type="button" className="nx-namebtn" onClick={() => setTyping(true)}>

@@ -31,7 +31,7 @@ function Served({ drinks, gift }: { drinks: readonly Product[]; gift: string | n
   return (
     <div className="nx-served" style={{ '--sum': all.reduce((n, x) => n + x.wide, 0).toFixed(3) } as CSSProperties} aria-hidden="true">
       {all.map(({ p, tall, wide, sink, foot, tilt, x }, i) => (
-        <span key={p.id} style={{ '--tall': tall, '--w': wide.toFixed(3), '--sink': sink.toFixed(3), '--foot': foot.toFixed(3), '--tilt': tilt.toFixed(3), '--x': x.toFixed(3), '--i': i } as CSSProperties}><Cut p={p} /></span>
+        <span key={p.id} style={{ '--tall': tall, '--w': wide.toFixed(3), '--sink': sink.toFixed(3), '--foot': foot.toFixed(3), '--tilt': tilt.toFixed(3), '--x': x.toFixed(3), '--i': i } as CSSProperties}><Cut p={p} atOnce /></span>
       ))}
       {gift !== null && <Gift name={gift} />}
     </div>

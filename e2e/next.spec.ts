@@ -375,6 +375,26 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await expect.poll(() => noted(page, 'left')).toEqual([...before, { cups: 2, total: 2580 }])   // the owner's report has them
 })
 
+// What made the taps wait on the shop's iPad: a menu drawn only when it is asked for, and a large photo that is not unpacked yet.
+test('the closed menu lies drawn under the stage and takes no taps, and a drink is there at once by its small photo', async ({ page }) => {
+  const sheet = page.locator('.nx-sheet'), tile = page.locator('.nx-tile', { hasText: 'Капучино' })
+  await expect(sheet).toHaveClass(/under/)
+  expect((await sheet.boundingBox())!.y).toBeLessThan(400)              // in its place, not below the screen
+  await page.mouse.click(410, 620)                                      // on the cup, over a drink of the menu: the menu opens, no drink
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+  await expect(sheet).not.toHaveClass(/under/)
+  // the large photo takes its time
+  await page.evaluate(() => { const slow = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = async function () { await new Promise((r) => setTimeout(r, 1200)); return slow.call(this) } })
+  await page.waitForTimeout(700)
+  await tile.locator('.nx-pick').click()
+  const cup = page.locator('.nx-cup.now img.nx-cut')
+  await expect(cup).toHaveAttribute('src', /-s\.webp/)
+  await expect(cup).not.toHaveAttribute('src', /-s\.webp/)
+  await expect(sheet).toHaveClass(/under/)
+  await btn(page, 'Меню').click()
+  await expect(tile).toBeInViewport()
+})
+
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
   await page.route('**/rolik/*.mp4', (r) => r.abort())
   await page.goto('/#/dev-kiosk')
@@ -445,7 +465,7 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
   await expect(page.locator('.nx-cup.out')).toHaveCount(0)
   const settled = () => page.evaluate(() => Promise.all(document.querySelector('.nx-scene')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
   await settled()
-  const cups = () => page.evaluate(() => [...document.querySelectorAll('.nx-cup')].map((c) => { const r = c.getBoundingClientRect(); return { id: /cut\/(.*)\.webp/.exec(c.querySelector('img')!.src)![1], x: Math.round(r.left + r.width / 2) } }).sort((a, b) => a.x - b.x))
+  const cups = () => page.evaluate(() => [...document.querySelectorAll('.nx-cup')].map((c) => { const r = c.getBoundingClientRect(); return { id: /cut\/(.*?)(-s)?\.webp/.exec(c.querySelector('img')!.src)![1], x: Math.round(r.left + r.width / 2) } }).sort((a, b) => a.x - b.x))
   const w = page.viewportSize()!.width, [, now, next] = await cups(), box = (await page.locator('.nx-stage').boundingBox())!, x = now.x + 60, y = box.y + box.height * 0.35
   expect(now.id).toBe('espresso')
   await page.mouse.move(x, y)
@@ -491,23 +511,23 @@ test('a drink swiped away and back keeps the size and the add-ons chosen for it'
   await expect(btn(page, /^450 мл/)).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('a cup photographed from above leans to the guest, and stands straight again when swiped away', async ({ page }) => {
+// The bumble and the matcha used to change to a photo from above on a tap, and it read as a swapped picture.
+test('a tap on the cup of a drink changes nothing on it', async ({ page }) => {
   await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Бамбл кофе' }).click()
-  const still = page.locator('.nx-cup.now .nx-cut')
-  await expect(page.locator('.nx-cup.now .nx-lean')).toHaveCount(1)
-  await expect(still).toBeHidden()                         // by itself, once
-  await expect(still).toBeVisible()
-  const box = (await page.locator('.nx-stage').boundingBox())!, x = box.width / 2, y = box.y + box.height * 0.5
-  await page.mouse.click(x, y)                             // and on a tap
-  await expect(still).toBeHidden()
-  await page.mouse.move(x + 150, y)
-  await page.mouse.down()
-  await page.mouse.move(x - 170, y, { steps: 6 })
-  await page.mouse.up()
-  await expect(page.locator('.nx-optbody .sr-only')).not.toHaveText('Бамбл кофе. ')
-  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)
-  for (const img of await page.locator('.nx-cup .nx-cut').all()) await expect(img).toBeVisible()
+  const cup = page.locator('.nx-cup.now'), img = cup.locator('.nx-cut')
+  await expect(img).toBeVisible()
+  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)   // the menu is down, the stage takes taps
+  const steady = async () => {   // one sharp picture, for as long as the change took to come
+    for (let i = 0; i < 12; i++) {
+      expect(await cup.evaluate((c) => [...c.querySelectorAll('.nx-size img, .nx-size canvas')].map((x) => `${x.tagName} ${getComputedStyle(x).visibility}`))).toEqual(['IMG visible'])
+      await page.waitForTimeout(150)
+    }
+  }
+  await steady()
+  const box = (await page.locator('.nx-stage').boundingBox())!
+  await page.mouse.click(box.width / 2, box.y + box.height * 0.5)
+  await steady()
 })
 
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {
@@ -783,6 +803,44 @@ test('the New Year theme goes with the owner\'s switch, never in the middle of a
   expect(await page.locator('[class*="ny-"]').count()).toBe(0)                 // nothing of it is left in the ordinary look
   await change(page, 'set_theme', { p_theme: 'newyear', p_rule: { ...rule, on: true } })
   await expect(kiosk).toHaveClass(/ ny /)
+})
+
+test('the New Year studio is one for all the drinks: a swipe brings no picture of it anew, and the podium is the next drink\'s', async ({ page }) => {
+  const seen = () => page.locator('.ny-studio').evaluateAll((all) => all.filter((e) => getComputedStyle(e).opacity === '1').map((e) => (e as HTMLElement).dataset.pose))
+  const swipe = async () => {
+    await page.mouse.move(640, 400)
+    await page.mouse.down()
+    await page.mouse.move(200, 400, { steps: 6 })
+    await page.mouse.up()
+  }
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
+  await expect.poll(seen).toEqual(['high'])
+  await expect(page.locator('.ny-ring.high svg')).toBeAttached()
+  await expect(page.locator('.nx-cup.side')).toHaveCount(2)                    // the menu has gone down, and a finger meets the drink
+  await page.locator('.ny-studio').evaluateAll((all) => all.forEach((e) => e.setAttribute('data-first', '')))
+  await swipe()
+  await expect(page.locator('.nx-name.now')).toContainText('Американо')
+  await expect.poll(seen).toEqual(['mid'])
+  await page.waitForTimeout(600)
+  await swipe()
+  await expect(page.locator('.nx-name.now')).toContainText('Капучино')
+  await expect.poll(seen).toEqual(['mid'])
+  await expect(page.locator('.ny-studio[data-first]')).toHaveCount(3)
+  await expect(page.locator('.nx-set img')).toHaveCount(0)
+})
+
+test('a drink with no photo goes into the gift too', async ({ page }) => {
+  const name = (v: string) => ({ ru: v, kk: v, en: v }), errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await change(page, 'save_product', { p: { id: null, category_id: 'coffee', name: name('Новинка'), description: name('Новый'), badge: null, photo: null, sizes: [{ id: null, ml: 350, price: 900 }], groups: [] } })
+  await btn(page, 'Заказать').click()
+  await btn(page, /: Новинка$/).click()
+  await expect(page.locator('.ny-wrap svg.cup')).toBeAttached()                // a drawing, in the box
+  await expect(page.locator('.nx-tray b')).toHaveText(/900/)
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  expect(errors).toEqual([])
 })
 
 test('fewer movements asked for: the New Year look stands still, and the drinks are not hidden in the gift', async ({ page }) => {
