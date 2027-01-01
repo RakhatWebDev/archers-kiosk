@@ -20,9 +20,9 @@ const NEARER = 1.08 // the front edge of the podium is nearer to the camera than
  *  picture's middle, in its width. */
 export type Stand = [pose: Pose, tall: number, foot: number, x: number]
 export const STANDS: Record<string, Stand> = {
-  'iced-latte': ['low', 1, 0.56, 0.03], 'berry-target': ['low', 1, 0.6, 0.02], 'shake-choc': ['low', 1, 0.62, 0.01],
-  'shake-banana': ['low', 1, 0.97, 0], 'shake-plombir': ['low', 1, 0.97, 0], 'shake-straw': ['low', 1, 0.97, 0],
-  'bumble': ['low', 1, 0.8, -0.01], 'espresso-tonic': ['low', 1, 0.87, 0.02], 'frappe': ['low', 1, 0.75, 0], 'iced-matcha': ['low', 1, 0.7, 0],
+  'iced-latte': ['low', 1, 0.56, 0.03], 'berry-target': ['low', 1, 0.61, 0], 'shake-choc': ['low', 1, 0.61, 0],
+  'shake-banana': ['low', 1, 0.97, 0], 'shake-plombir': ['low', 1, 0.97, 0], 'shake-straw': ['low', 1, 0.61, 0],
+  'bumble': ['low', 1, 0.61, 0], 'espresso-tonic': ['low', 1, 0.87, 0.02], 'frappe': ['low', 1, 0.75, 0], 'iced-matcha': ['low', 1, 0.61, 0],
   'green-arrow': ['low', 1, 0.75, -0.04], 'lem-cherry': ['low', 1, 0.72, 0], 'lem-kiwi': ['low', 0.95, 0.85, 0.05],
   'mocha': ['low', 1, 0.54, -0.11], 'raf': ['low', 1, 0.5, -0.02], 'hotchoc': ['low', 0.95, 0.5, 0],
   'tea-fruit': ['low', 0.92, 0.5, -0.2], 'tea-pineapple': ['low', 1, 0.62, -0.07], 'tea-tashkent': ['low', 0.92, 0.96, 0],

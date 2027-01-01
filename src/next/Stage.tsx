@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { UI, type Lang, type Product } from '../data'
 import { Cut } from './Cut'
 import { fit, LINE } from './fit'
+import { Lean, leans } from './Lean'
 import { reduced } from '../fx/loop'
 import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
@@ -40,6 +41,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
   cupRef: RefObject<HTMLDivElement | null>; near: ((d: 1 | -1) => Product | null) | null; onSwipe: (d: 1 | -1) => void; onTap: () => void
 }) {
   const look = useLook()
+  const [taps, setTaps] = useState(0)
   // the drink on stage, last, and those flying away
   const [stack, setStack] = useState<Shown[]>([{ p, dir, size }])
   const top = stack[stack.length - 1]
@@ -158,7 +160,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     drag.current = null
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < START && !d.on) {
       glide(at.current, 0)
-      if (e.type === 'pointerup') onTap()
+      if (e.type === 'pointerup') { onTap(); if (!splash) setTaps((n) => n + 1) }
       return
     }
     // a fifth of the screen, or a flick
@@ -207,6 +209,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
             <div data-at={s.at} className="nx-shadow" />
             <div className="nx-size" style={{ transform: `scale(${grow(s)})` }}>
               <Cut p={s.p} />
+              {!splash && !s.p.photo && kind(s).startsWith('now') && leans(s.p.id) && <Lean p={s.p} taps={taps} />}
             </div>
           </div>
         ))}
