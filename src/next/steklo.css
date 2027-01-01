@@ -64,11 +64,13 @@
 /* under the button, for the staff: the kiosk's sign-in has ended */
 .look-steklo .nx-out { position: absolute; top: calc(100% + 10px); left: 50%; width: max-content; max-width: calc(100vw - 2 * var(--pad)); margin: 0; padding: 0 20px; border-radius: 99px; transform: translateX(-50%); background: rgb(20 6 4 / .72); color: #fff; font: 600 17px/44px var(--font-ui); white-space: nowrap; } .look-steklo .nx-out a { display: inline-block; }
 
-/* the film: 3 to 4, whole; what is left around it is its own darkness */
+/* the film: over the whole screen, 3 to 4 as the iPad is. Every one of them ends with the sign above the cup, the cup's foot at 84% of its
+   height (films.ts): a screen less high than that, Safari with its address bar, has the film higher up, so that the foot stands above the button */
 .nx-film { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: #060302; opacity: 0; visibility: hidden; transition: opacity .9s ease-in-out, visibility 0s .9s; } .nx-film.on { opacity: 1; visibility: visible; transition-delay: 0s; }
-.nx-film :is(video, img) { position: absolute; top: 0; left: 50%; height: 92%; width: 100%; max-width: 69dvh; transform: translateX(-50%); object-fit: cover; -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); }
-/* the owner's own film or photo: over the whole screen, with the point he chose in sight, and darker where the button of white glass stands. A photo comes slowly nearer, and stays where it is while it dissolves */
-.nx-film.own :is(video, img) { height: 100%; max-width: none; object-position: var(--at); -webkit-mask-image: none; mask-image: none; } .nx-film.own:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, rgb(6 3 2 / .6)); }
+.nx-film :is(video, img) { position: absolute; top: min(0px, 94dvh - 98px - 112vw); left: 50%; width: 100%; height: max(100%, 133.34vw); transform: translateX(-50%); object-fit: cover; }
+.nx-film:not(.whole)::after { content: ""; position: absolute; inset: auto 0 0; height: 34%; background: linear-gradient(transparent, rgb(6 3 2 / .6)); } /* darker where the button of white glass stands */
+/* the owner's own film or photo: over the whole screen, with the point he chose in sight. A photo comes slowly nearer, and stays where it is while it dissolves */
+.nx-film.own :is(video, img) { top: 0; height: 100%; object-position: var(--at); }
 .nx-film img { transition: transform 0s 1s; } .nx-film.on:not(.whole) img { transform: translateX(-50%) scale(1.05); transition: transform calc(var(--secs) + 1s) linear; }
 /* or whole, above the button, and what is left around it is itself, out of focus */
 .nx-film.whole { overflow: hidden; } .nx-film.whole::before { content: ""; position: absolute; inset: -60px; background: var(--pic) center / cover; filter: blur(30px) brightness(.5); } .nx-film.whole :is(video, img) { height: calc(94% - 108px); object-fit: contain; }
@@ -120,7 +122,7 @@
 
 @media (max-width: 639.98px) {
   .look-steklo { --r: 16px; --pane: 10px; --between: 9px; --size-row: 54px; --title: 26px; --tile: 46px; --add: 62px; } .look-steklo .nx-stage { --rows: var(--groups) !important; } .look-steklo .nx-sub { font-size: 15px; top: calc(100% + 2px); left: 2%; right: 2%; } .look-steklo .nx-sub.long { font-size: 13.5px; } .look-steklo .nx-namebox { top: 72px !important; height: 42px !important; } .look-steklo.is-drink .nx-stage::after { height: 190px; } .look-steklo:not(.is-drink) .nx-spot { top: 25%; bottom: 27%; } .look-steklo.is-drink .nx-spot { top: 158px; }
-  .nx-film :is(video, img) { height: 86%; } .nx-film.whole :is(video, img) { height: calc(94% - 82px); }
+  .nx-film:not(.own) video { top: 0; height: 86%; -webkit-mask-image: linear-gradient(#000 86%, transparent); mask-image: linear-gradient(#000 86%, transparent); } .nx-film:not(.own)::after { display: none; } .nx-film.whole :is(video, img) { height: calc(94% - 82px); }
   .look-steklo .nx-out { top: calc(100% + 5px); padding: 0 10px; font-size: 12px; line-height: 28px; }
   .look-steklo .nx-cta { min-height: 70px; font-size: 23px !important; } .look-steklo .nx-opts { max-height: 58dvh; } .look-steklo .nx-optbody h2 { font-size: 16px; line-height: 20px; margin-bottom: 6px; }
   .look-steklo .nx-sizes s { display: none; } /* the button under them has it */
@@ -135,7 +137,7 @@
 }
 @media (orientation: landscape) and (min-width: 900px) {
   /* the cup at the end of a film stands above the button (92px high, 5% from the bottom), as on the upright iPad */
-  .nx-film :is(video, img), .nx-film.own :is(video, img) { height: calc(103% - 106px); width: auto; max-width: none; aspect-ratio: 3 / 4; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .nx-film :is(video, img), .nx-film.own :is(video, img) { top: 0; height: calc(103% - 106px); width: auto; aspect-ratio: 3 / 4; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(#000 86%, transparent); -webkit-mask-composite: source-in; mask-composite: intersect; }
   .nx-film.whole :is(video, img) { width: 100%; height: calc(95% - 108px); aspect-ratio: auto; -webkit-mask-image: none; mask-image: none; }
   .look-steklo .nx-stage { width: 100%; } .look-steklo .nx-opts { left: 50%; padding-right: 28px; } .look-steklo .nx-mods { grid-template-columns: repeat(auto-fit, minmax(122px, 1fr)); } .look-steklo .nx-mods button { padding: 7px 9px; font-size: 16px; } .look-steklo .nx-mods small { font-size: 14.5px; } .look-steklo.is-drink .nx-namebox { left: 2%; right: 52%; } .look-steklo:not(.is-drink) .nx-spot { top: 21%; bottom: 27%; } .look-steklo.is-drink .nx-spot { --ends: 1; left: 25%; top: 236px; bottom: 11%; }
   .look-steklo.is-drink .nx-set { -webkit-mask-image: linear-gradient(90deg, #000 64%, transparent 99%); mask-image: linear-gradient(90deg, #000 64%, transparent 99%); } /* on the right, under the options, the studio fades into its own colour */
