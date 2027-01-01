@@ -115,6 +115,9 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
 }
+/* Safari before 26 (iPadOS 18) has align-items: flex-start on every button: in a flex button a picture was 0 wide, and the
+   menu stood without its drinks. In the base layer, so that any class still aligns as it likes. */
+@layer base { button { align-items: normal; } }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .35; }
 /* locked but still listening (a tap nudges the line that explains why): it looks disabled */
