@@ -3,6 +3,7 @@
 import './next.css'
 import './steklo.css'
 import './podium.css'
+import './newyear.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -24,7 +25,7 @@ import { warm } from '../warm'
 import { Crew } from './Crew'
 import { Cta } from './Cta'
 import { Cut } from './Cut'
-import { drip, toss } from './flights'
+import { drip } from './flights'
 import { liquid, type Liquid } from './liquid'
 import type { Who } from './Name'
 import { Film } from './Film'
@@ -44,9 +45,14 @@ import { useRest } from './rest'
 import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
+import { BallCap, Branches, Lights, Mantel } from './NewYear'
+import { nyAll } from './nypics'
+import { NyCtx, themeNow } from './season'
 import { stars } from './sets'
+import { Snowfall, type Snow } from './Snowfall'
 import { standing } from './stand'
 import { TX } from './texts'
+import { send } from './wrap'
 
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
@@ -84,6 +90,11 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const [entry, setEntry] = useState<Entry | null>(null) // the order on the ticket, in the staff's history
   const [failed, setFailed] = useState(false)
   const [look, setLook] = useState<Look>(() => lookNow(demo))
+  // season.ts; looked at again every TICK_MS, and it changes on the splash only: no guest sees the tree go in the middle of an order
+  const themed = themeNow(status, demo), [theme, setTheme] = useState(themed)
+  if (phase === 'splash' && theme !== themed) setTheme(themed)
+  const newYear = look.id === 'steklo' && theme === 'newyear'
+  const snow = useRef<Snow | null>(null)
   const [crew, setCrew] = useState(false) // the barista's screen, or its PIN, is open
   const [idle, setIdle] = useState<number | null>(null)
   const [priceSig, setPriceSig] = useState(pctSignature)
@@ -206,7 +217,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // the pictures of all drinks are here before anybody asks for them; only then do the films take the network
   const [pictures, setPictures] = useState(false)
   const theirs = PRODUCTS.flatMap((q) => pictureOf(q) ?? []).join(' ') // the owner may change a photo while the kiosk is on
-  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' ')).then(() => { setPictures(true); warm() }) }, [look, theirs])
+  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' '), newYear ? nyAll() : []).then(() => { setPictures(true); warm() }) }, [look, theirs, newYear])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -279,7 +290,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // The menu lies over the splash and is pulled down by its head: the logo's row, the handle, the tabs. It goes with the finger.
   // While the menu is still on its way up, the finger that means its head meets what is under it: anything but the list and the tray counts.
   const pull = useRef<{ id: number; x: number; y: number; at: number; dy: number; on: boolean } | null>(null)
-  const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head')]
+  const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head, .ny-mantel')]
   const lay = (dy: number | null) => sheets().forEach((el) => { el.style.transition = dy === null ? '' : 'none'; el.style.transform = dy === null ? '' : `translateY(${dy}px)` })
   function pullDown(e: PE<HTMLElement>) {
     if (phase !== 'menu' || e.button > 0 || pull.current || (e.target as HTMLElement).closest('.nx-scroll, .nx-tray')) return
@@ -322,6 +333,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     const q = beside(d)
     if (!q) return
     chosen.current[p.id] = { size, mods }
+    snow.current?.gust(-d * 420) // the snow goes the way of the cup
     show(q, d)
     const before = chosen.current[q.id] // back at a drink: with the size and the add-ons they had chosen for it
     if (before) { setSize(before.size); setMods(before.mods) }
@@ -346,8 +358,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const onQuick = useCallback((q: Product, img: HTMLElement | null) => {
     if (room(cartNow.current, q.id, 0, []) <= 0) return
     setCart((c) => addLine(c, q.id, 0, []))
-    toss(fly.current, img, img?.getBoundingClientRect(), tray())
-  }, [])
+    send(newYear, true)(fly.current, img, img?.getBoundingClientRect(), tray())
+  }, [newYear])
   function onMods(next: string[], put: string | null, tile: HTMLElement) {
     setMods(next)
     if (put) drip(fly.current, tile, cupNow(), modColor(put), (x, y) => liq.current?.ripple(x, y))
@@ -363,7 +375,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     findOnShelf()
     const img = cupNow()?.querySelector<HTMLElement>('.nx-cut') ?? null, from = img?.getBoundingClientRect()
     flushSync(() => { setCart((c) => addLine(c, p.id, at, picked)); go('menu') })
-    toss(fly.current, img, from, tray())
+    send(newYear, false)(fly.current, img, from, tray())
   }
   /** Back in the menu the guest sees the drink they come from, also after swiping to one far from where they began. */
   function findOnShelf() {
@@ -437,22 +449,25 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const strips = demo && compare()
   return (
     <LookCtx value={look}>
+    <NyCtx value={newYear}>
     {strips && (
       <div ref={strip} className="nx-looks" role="group" aria-label="Вариант киоска, только в превью">
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
+    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} ${newYear ? (still ? 'ny is-still' : 'ny') : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
       onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
+        {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-bank" aria-hidden="true" /><div className="ny-frost" aria-hidden="true" /></>}
         {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} full={full} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
         <header className="nx-head" style={tint}>
+          {newYear && phase === 'menu' && <Lights />}
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <Logo onHold={() => { lay(null); pull.current = null; setCrew(true) }} onTap={phase === 'splash' ? () => enter(lang) : undefined} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
@@ -466,19 +481,20 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
             {closed ? (
               <button type="button" className="nx-shut" onClick={sync}>{LANGS.map(([c]) => <span key={c} lang={c}>{shut[c]}</span>)}</button>
             ) : (
-              <Cta onClick={() => enter('ru')} />
+              <><Cta onClick={() => enter('ru')} />{newYear && <i className="ny-cap" aria-hidden="true" />}</>
             )}
             {signedOut && <SignedOutNotice className="nx-out" />}
           </div>
         )}
 
+        {newYear && <Mantel />}
         <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
           <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} onDown={onDown} />
           <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} style={tint} disabled={!lines.length} onClick={() => go('order')}>
             {lines.length ? (
               <>
                 <span className="nx-cups" aria-hidden="true">
-                  {lines.slice(-5).map((l) => <span key={`${l.key}:${l.qty}`} className="nx-dot" style={{ ...dye(look.id, productById[l.pid]), ...standing(productById[l.pid]) }}><Behind cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>)}
+                  {lines.slice(-5).map((l) => { const dot = <span key={`${l.key}:${l.qty}`} className="nx-dot" style={{ ...dye(look.id, productById[l.pid]), ...standing(productById[l.pid]) }}><Behind cat={productById[l.pid].cat} /><Cut p={productById[l.pid]} small />{l.qty > 1 && <em>{l.qty}</em>}</span>; return newYear ? <span key={`${l.key}:${l.qty}`} className="ny-ball">{dot}<i /><BallCap /></span> : dot })}
                 </span>
                 <span key={sums.total} className="nx-go">{t('yourOrder')}<b>{tenge(sums.total)}</b></span>
               </>
@@ -520,6 +536,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       )}
       <div ref={fly} className="nx-fly" aria-hidden="true" />
     </div>
+    </NyCtx>
     </LookCtx>
   )
 }

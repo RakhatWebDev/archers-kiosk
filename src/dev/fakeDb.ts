@@ -2,7 +2,7 @@
 // It answers exactly the calls the app makes: from(t).select(...) with eq / in / gte / lte / lt / order / range / limit, thenable to
 // {data, error}; rpc() for every write RPC with the same 22023 checks, answers and journal rows as the SQL
 // (20261208000000_discounts.sql, 20261209000000_menu_editor.sql, 20261209000100_hours_ops.sql, 20261209000400_pilot.sql,
-// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql, 20261226000200_shop_discount.sql; 20261209000300_quality.sql drops only
+// 20261210000100_cancel_order.sql, 20261225130000_splash.sql, 20261226000000_splash_own.sql, 20261226000100_waiting.sql, 20261226000200_shop_discount.sql, 20261229000000_themes.sql; 20261209000300_quality.sql drops only
 // RPCs the fake never had); and storage.from('menu-photos' or 'splash') with object URLs. A
 // refused call changes nothing, like a rolled-back transaction. The seeded kiosk events include refused orders (send_failed), so the report's
 // «Не сохранены сервером» has something to count.
@@ -17,6 +17,7 @@ import { acceptanceTime, bizDay, discounted, pctOf, ruleFromRow, ruleToRow, type
 import { keptClosed, validateHours } from '../hours'
 import type { MenuRows } from '../menuRows'
 import { EVERY_MAX, type OwnFilm, type Splash } from '../splash'
+import { isDay } from '../themes'
 import { DAY, dayId } from './day'
 import { readDev, sampleDiscounts, seedRows, writeDev } from './seedRows'
 
@@ -142,7 +143,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
   const clock = o.clock ?? serverNow
   const at = () => new Date(clock()).toISOString()
   const menu = seedRows({ discounts: o.oldDb ? null : sampleDiscounts(), off: o.off })
-  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }, { key: 'shop_discount', value: null }]))
+  menu.settings.push({ key: 'telegram_chat_id', value: null }, ...(o.oldDb ? [] : [{ key: 'splash', value: null }, { key: 'splash_own', value: 20 }, { key: 'shop_discount', value: null }, { key: 'themes', value: null }]))
   const seedAt = o.now ?? clock()   // the dev clock: the seeded day is the day the dev routes show
   const day = bizDay(seedAt)
   const iso = (minAgo: number) => new Date(seedAt - minAgo * 60_000).toISOString()
@@ -531,6 +532,23 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
       row.value = after
       log('splash', 'splash', before, after)
     },
+    // ---- 20261229000000_themes.sql ----
+    set_theme({ p_theme: id, p_rule: p }) {
+      if (o.oldDb) throw new Refused(err('PGRST202', 'Could not find the function public.set_theme'))
+      if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,29}$/.test(id)) return bad('theme')
+      let after: Row | null = null
+      if (p != null) {
+        if (!isObj(p) || typeof (p as Row).on !== 'boolean') return bad('rule')
+        const { on, from, to } = p as Row
+        if (!isDay(from) || !isDay(to)) return bad('days')
+        after = { on, from, to }
+      }
+      const row = setting('themes'), { [id]: before = null, ...rest } = (row.value ?? {}) as Row
+      if (JSON.stringify(before) === JSON.stringify(after)) return
+      const all: Row = after ? { ...(row.value as Row | null), [id]: after } : rest
+      row.value = Object.keys(all).length ? all : null
+      log('theme', `theme:${id}`, before, after)
+    },
     set_group_max(a) {
       if (!int(a.p_max, 1, 5)) bad('max')
       const g = st.menu.groups.find((y) => y.id === a.p_group) ?? bad('group')
@@ -785,7 +803,7 @@ export function createFakeDb(o: FakeOptions = {}): FakeDb {
     storage: { from: storage },
     rows: (): MenuRows => clone({
       ...st.menu,
-      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount'].includes(s.key)),
+      settings: st.menu.settings.filter((s) => ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount', 'themes'].includes(s.key)),
       discounts: o.oldDb ? null : st.discounts,
     }),
   }
