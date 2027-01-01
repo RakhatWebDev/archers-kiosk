@@ -117,7 +117,7 @@ test('the splash shows the drinks and films the owner chose, in that order', asy
   await page.getByRole('button', { name: 'Выбрать напитки' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Капучино', exact: true }).click()
   await page.getByRole('button', { name: 'Готово' }).click()
-  for (const d of ['Айс латте', 'Ягодная мишень', 'Шоколадный']) await page.getByRole('button', { name: `Убрать с заставки: ${d}` }).click()
+  for (const d of ['Айс латте', 'Ягодная мишень', 'Шоколадный', 'Зелёная стрела', 'Пломбир', 'Клубничный', 'Банановый']) await page.getByRole('button', { name: `Убрать с заставки: ${d}` }).click()
   await expect(drinks.locator('.a-name')).toHaveText(['Капучино'])
   await page.getByRole('button', { name: 'Изменить фото: Капучино' }).click()               // the drink's own panel; what was chosen here stays
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Капучино' })).toBeVisible()

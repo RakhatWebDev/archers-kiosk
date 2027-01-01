@@ -381,7 +381,7 @@ test('the film cannot play: the splash goes on with the drinks, and the button w
   const cup = () => page.locator('.nx-cup.now .nx-cut').getAttribute('src')
   const seen: (string | null)[] = []
   await expect.poll(async () => { const s = await cup(); if (s !== seen.at(-1)) seen.push(s); return seen.length }, { timeout: 25_000, intervals: [300] }).toBeGreaterThanOrEqual(4)
-  expect(seen[3]).toBe(seen[0])                            // three drinks, then the first again: no gap where the film would be
+  expect(new Set(seen.slice(0, 4)).size).toBe(4)           // three drinks, then the next one: no gap where the film would be
   await expect(page.locator('.nx-film.on')).toHaveCount(0)
   await btn(page, 'Заказать').click()
   await expect(page.locator('.nx.is-menu')).toBeVisible()
