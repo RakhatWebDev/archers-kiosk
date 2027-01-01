@@ -7,18 +7,6 @@
   "licence": "Pexels License"
  },
  {
-  "pid": "berry-target",
-  "source": "archers-coffee",
-  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
-  "author": "the cafe's own photo session, 2026-12-21"
- },
- {
-  "pid": "bumble",
-  "source": "archers-coffee",
-  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
-  "author": "the cafe's own photo session, 2026-12-21"
- },
- {
   "pid": "cappuccino",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/cup-of-coffee-on-a-wooden-table-2318005/",
@@ -94,12 +82,6 @@
   "author": "archer.s_coffee"
  },
  {
-  "pid": "iced-matcha",
-  "source": "archers-coffee",
-  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
-  "author": "the cafe's own photo session, 2026-12-21"
- },
- {
   "pid": "iced-urbech",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/iced-latte-in-glass-11136849/",
@@ -163,22 +145,10 @@
   "author": "Aida Shukuhi"
  },
  {
-  "pid": "shake-choc",
-  "source": "archers-coffee",
-  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
-  "author": "the cafe's own photo session, 2026-12-21"
- },
- {
   "pid": "shake-plombir",
   "source": "pexels",
   "pageUrl": "https://www.pexels.com/photo/creeamy-banana-milkshake-20205955/",
   "author": "Aida Shukuhi"
- },
- {
-  "pid": "shake-straw",
-  "source": "archers-coffee",
-  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
-  "author": "the cafe's own photo session, 2026-12-21"
  },
  {
   "pid": "tea-fruit",
@@ -216,5 +186,89 @@
   "source": "unsplash",
   "pageUrl": "https://unsplash.com/photos/gEkTo1Oi78A",
   "author": "Aneta Voborilova"
+ },
+ {
+  "pid": "photo-37",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-39",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-44",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-47",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-50",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-53",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-56",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-64",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-69",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-72",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-75",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-78",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-85",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
+ },
+ {
+  "pid": "photo-90",
+  "source": "archers-coffee",
+  "pageUrl": "https://www.instagram.com/archer.s_coffee/",
+  "author": "the cafe's own photo session, 2026-12-21"
  }
 ]

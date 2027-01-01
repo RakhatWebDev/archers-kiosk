@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import type { Db } from '../src/admin/ui'
+import { shotOf } from '../src/next/shots'
 
 type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
@@ -173,7 +174,7 @@ const stood = (page: Page) => page.evaluate(() => {
 })
 async function openDrink(page: Page, id: string) {
   await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
-  await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
+  await expect(page.locator(`.nx-cup.now img[src*="/${shotOf(id)}.webp"]`)).toBeVisible()
   await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
 }
 const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
