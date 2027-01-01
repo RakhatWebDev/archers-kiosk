@@ -11,7 +11,7 @@ const framesOf = (id: string) => Object.keys(ALL).filter((k) => k.startsWith(`./
 export const leans = (id: string) => framesOf(id).length > 0
 
 const W = 660, H = 940, PAD = 20, CUP = H - 2 * PAD // a frame, and the cup in it
-const COME_MS = 1100, GO_MS = 620, HOLD_MS = 1500
+const LOAD_MS = 700, COME_MS = 400, GO_MS = 620, HOLD_MS = 1500
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 /** taps: how many times the guest has tapped the cup. */
@@ -21,9 +21,12 @@ export function Lean({ p, taps }: { p: Product; taps: number }) {
   useEffect(() => {
     let off = false
     // they load when the drink is on the stage, and are let go with it: an iPad has little memory for pictures
-    const all = framesOf(p.id).map((src) => Object.assign(new Image(), { src }))
-    Promise.all(all.map((i) => i.decode())).then(() => { if (!off) setFrames(all) }, () => {})
-    return () => { off = true }
+    // and only when it has stayed there: a guest who swipes past would pay for a dozen pictures of every drink on the way
+    const t = setTimeout(() => {
+      const all = framesOf(p.id).map((src) => Object.assign(new Image(), { src }))
+      Promise.all(all.map((i) => i.decode())).then(() => { if (!off) setFrames(all) }, () => {})
+    }, LOAD_MS)
+    return () => { off = true; clearTimeout(t) }
   }, [p.id])
   useEffect(() => {
     if (!frames.length) return

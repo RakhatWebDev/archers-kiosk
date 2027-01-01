@@ -10,6 +10,9 @@ const MOST = 70
 const SLOW = 80, TICKS = 60 // ms between two pictures on average, after so many of them: 30 a second is 33
 let pace = 33, ticks = 0, calm = false
 const LANDED_MS = 800 // it starts when the screen it falls on has come: drawing it on the way costs the way its smoothness
+let quiet = 0
+/** The flakes stand in the air for so many ms: while the shelf goes with the finger every picture is the shelf's. */
+export const holdSnow = (ms: number) => { quiet = Math.max(quiet, performance.now() + ms) }
 const SHARP = 1.5 // px of the canvas in a px of the page: soft flakes need no more
 
 /** A soft disc, and a star of six rays for the near ones. Drawn once: they come and go with every drink. */
@@ -72,6 +75,7 @@ export function Snowfall({ on, late = false, api, className = '' }: { on: boolea
       t += dt
       const at = performance.now(), gap = at - seen
       seen = at
+      if (at < quiet && !extra.length) return
       if (gap < 1000 && ++ticks) pace += (gap - pace) * 0.03 // a longer one: nobody was looking
       if (pace > SLOW && ticks > TICKS && !extra.length) {
         calm = true
@@ -102,7 +106,7 @@ export function Snowfall({ on, late = false, api, className = '' }: { on: boolea
       }
     }, 30)
     told.current?.({
-      gust: (dx) => { wind = Math.max(-520, Math.min(520, wind + dx)); l.boost(900) },
+      gust: (dx) => { wind = Math.max(-520, Math.min(520, wind + dx)) },
       puff: (x, y, n = 26) => {
         for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, v = 90 + Math.random() * 420; extra.push({ ...fresh(y), x, y, r: 3 + Math.random() * 6, star: i % 3 === 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 130, spin: (Math.random() - 0.5) * 3, life: 1 + Math.random() * 1.3 }) }
         l.boost(2200)

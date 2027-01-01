@@ -10,7 +10,8 @@ import { set } from './pics'
 import { hasSet, setOf } from './sets'
 import { SHOTS, shotOf } from './shots'
 
-export type Pose = 'low' | 'mid' | 'high'
+export const POSES = ['low', 'mid', 'high'] as const
+export type Pose = (typeof POSES)[number]
 const TILT = { low: Math.sin(9.5 * Math.PI / 180), mid: Math.sin(28 * Math.PI / 180), high: Math.sin(44 * Math.PI / 180) } // the cameras of the three sets
 const POD = 0.6 // the podium's radius in the pictures of the sets, in cups
 const RIM = { low: 0.08, mid: 0.14, high: 0.16 } // how much of the podium is seen in front of a drink, in cups

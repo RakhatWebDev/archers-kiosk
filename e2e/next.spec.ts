@@ -465,7 +465,7 @@ test('a drink goes with the finger, the next one beside it, and neither is ever 
   await expect(page.locator('.nx-cup.out')).toHaveCount(0)
   const settled = () => page.evaluate(() => Promise.all(document.querySelector('.nx-scene')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
   await settled()
-  const cups = () => page.evaluate(() => [...document.querySelectorAll('.nx-cup')].map((c) => { const r = c.getBoundingClientRect(); return { id: /cut\/(.*)\.webp/.exec(c.querySelector('img')!.src)![1], x: Math.round(r.left + r.width / 2) } }).sort((a, b) => a.x - b.x))
+  const cups = () => page.evaluate(() => [...document.querySelectorAll('.nx-cup')].map((c) => { const r = c.getBoundingClientRect(); return { id: /cut\/(.*?)(-s)?\.webp/.exec(c.querySelector('img')!.src)![1], x: Math.round(r.left + r.width / 2) } }).sort((a, b) => a.x - b.x))
   const w = page.viewportSize()!.width, [, now, next] = await cups(), box = (await page.locator('.nx-stage').boundingBox())!, x = now.x + 60, y = box.y + box.height * 0.35
   expect(now.id).toBe('espresso')
   await page.mouse.move(x, y)
@@ -803,6 +803,30 @@ test('the New Year theme goes with the owner\'s switch, never in the middle of a
   expect(await page.locator('[class*="ny-"]').count()).toBe(0)                 // nothing of it is left in the ordinary look
   await change(page, 'set_theme', { p_theme: 'newyear', p_rule: { ...rule, on: true } })
   await expect(kiosk).toHaveClass(/ ny /)
+})
+
+test('the New Year studio is one for all the drinks: a swipe brings no picture of it anew, and the podium is the next drink\'s', async ({ page }) => {
+  const seen = () => page.locator('.ny-studio').evaluateAll((all) => all.filter((e) => getComputedStyle(e).opacity === '1').map((e) => (e as HTMLElement).dataset.pose))
+  const swipe = async () => {
+    await page.mouse.move(640, 400)
+    await page.mouse.down()
+    await page.mouse.move(200, 400, { steps: 6 })
+    await page.mouse.up()
+  }
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
+  await expect.poll(seen).toEqual(['high'])
+  await expect(page.locator('.ny-ring.high svg')).toBeAttached()
+  await page.locator('.ny-studio').evaluateAll((all) => all.forEach((e) => e.setAttribute('data-first', '')))
+  await swipe()
+  await expect(page.locator('.nx-name.now')).toContainText('Американо')
+  await expect.poll(seen).toEqual(['mid'])
+  await page.waitForTimeout(600)
+  await swipe()
+  await expect(page.locator('.nx-name.now')).toContainText('Капучино')
+  await expect.poll(seen).toEqual(['mid'])
+  await expect(page.locator('.ny-studio[data-first]')).toHaveCount(3)
+  await expect(page.locator('.nx-set img')).toHaveCount(0)
 })
 
 test('a drink with no photo goes into the gift too', async ({ page }) => {

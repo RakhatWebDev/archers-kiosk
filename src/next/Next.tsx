@@ -54,6 +54,7 @@ import { standing } from './stand'
 import { TX } from './texts'
 import { send } from './wrap'
 
+const FIND_MS = 1200 // a guest who has not swiped on by now looks at this drink
 const PARK_MS = 900 // the menu that has gone down is out of sight by then
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
@@ -409,6 +410,15 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     const a = list.getBoundingClientRect(), b = tile.getBoundingClientRect(), y = b.top - a.top // both go with the sheet, so where it is does not matter
     if (y < 0 || y + b.height > a.height) list.scrollTo({ top: list.scrollTop + y - (a.height - b.height) / 2, behavior: 'instant' })
   }
+  // and the menu under the stage is there already, drawn, when they go back: done at the tap, it was the tap that waited
+  const findNow = useRef(findOnShelf)
+  useEffect(() => void (findNow.current = findOnShelf))
+  const looksAt = phase === 'drink' && !editing ? p.id : null
+  useEffect(() => {
+    if (!looksAt) return
+    const t = setTimeout(() => findNow.current(), FIND_MS)
+    return () => clearTimeout(t)
+  }, [looksAt])
   function leaveDrink() {
     if (!editing) findOnShelf()
     go(editing ? 'order' : 'menu')

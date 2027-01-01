@@ -9,14 +9,16 @@ import { smallOf, srcOf } from './own'
 import { cut } from './pics'
 import { cutOf, drawn } from './stand'
 
-/** atOnce: somebody has just asked for this drink, and a large picture may not keep them waiting. */
-type Props = { p: Product; small?: boolean; atOnce?: boolean; className?: string }
+/** atOnce: somebody has just asked for this drink, and a large picture may not keep them waiting. later: it came with the finger,
+ *  and the next may come right after it, so the large one waits till the finger rests. */
+type Props = { p: Product; small?: boolean; atOnce?: boolean; later?: boolean; className?: string }
 const AGAIN_MS = 30_000
+const REST_MS = 500
 
 /** A new photo starts anew: what failed to load was the old one. */
 export const Cut = (props: Props) => <Picture key={srcOf(props.p.photo ?? '')} {...props} />
 
-function Picture({ p, small = false, atOnce = false, className = '' }: Props) {
+function Picture({ p, small = false, atOnce = false, later = false, className = '' }: Props) {
   const [bad, setBad] = useState(0)
   const next = () => setBad((n) => n + 1), size = cutOf(p)
   const [sharp, setSharp] = useState(!atOnce) // the large picture may be shown
@@ -38,11 +40,10 @@ function Picture({ p, small = false, atOnce = false, className = '' }: Props) {
   useEffect(() => {
     if (sharp || !large || !quick) return
     let off = false
-    const img = new Image(), done = () => { if (!off) setSharp(true) } // one that fails fails in its place too, and goes the way of those (next)
-    img.src = large
-    img.decode().then(done, done)
-    return () => { off = true }
-  }, [sharp, large, quick])
+    const done = () => { if (!off) setSharp(true) } // one that fails fails in its place too, and goes the way of those (next)
+    const t = setTimeout(() => { const img = new Image(); img.src = large; img.decode().then(done, done) }, later ? REST_MS : 0)
+    return () => { off = true; clearTimeout(t) }
+  }, [sharp, large, quick, later])
   const src0 = quick && !sharp ? quick : files[bad]
   if (src0) return <img src={src0} width={size!.w} height={size!.h} alt="" draggable={false} decoding="async" onError={src0 === files[bad] ? next : () => setSharp(true)} className={`nx-cut ${className}`} />
   const whole = size && p.photo ? [] : photoFiles(p, !small), src = whole[bad - files.length]

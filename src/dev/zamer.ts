@@ -144,9 +144,10 @@ const where = () => `${innerWidth}×${innerHeight} · ${/Version\/[\d.]+/.exec(n
 /** What is taken away, one at a time, to see what it costs this iPad. The page is loaded anew for each: only a first time is a first time. */
 const PARTS: [name: string, css: string, theme?: string][] = [
   ['Как есть', ''],
-  ['Меню рисуется по нажатию', '.nx.look-steklo :is(.nx-sheet, .ny-mantel).under { transform: translateY(105dvh) !important; }'],
-  ['Без стекла', '* { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }'],
-  ['Без снега и огоньков', '.ny-snow, .ny-glow, .ny-ring, .ny-tree img + img { display: none !important; }'],
+  ['Без снега', '.ny-snow { display: none !important; }'],
+  ['Без огоньков', '.ny-lit, .ny-ring, .ny-tree img + img { display: none !important; }'],
+  ['Без веток и ёлки', '.ny-branches, .ny-tree, .ny-mantel, .ny-frost { display: none !important; }'],
+  ['Без сугробов', '.ny-studio { display: none !important; }'],
   ['Без новогоднего вида', '', 'none'],
 ]
 /** Each part as menu-drink-swipes, each of them gap.stall. */

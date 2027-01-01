@@ -10,8 +10,9 @@ import { Herd, Ring, Sparks, Sun } from './Behind'
 import { useLook } from './looks'
 import { roomOf } from './makeRoom'
 import { dye, fourOf, inkOn } from './palette'
-import { standing } from './stand'
-import { Studio } from './Studio'
+import { poseOf, standing, standOf } from './stand'
+import { Studio, UNIT } from './Studio'
+import { holdSnow } from './Snowfall'
 import { SLOGAN, TX } from './texts'
 
 /** out: flying away. still: it came with the finger, so it does not fly in again. */
@@ -93,6 +94,16 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
   const gather = (): Goes => {
     const el = stage.current!, track = cupRef.current!, world = track.closest<HTMLElement>('.nx-world')
     const W = el.offsetWidth, k = world ? new DOMMatrixReadOnly(world.style.transform).a || 1 : 1 // where the camera is or goes to
+    // the New Year's one studio for all the drinks (NewYear.tsx): on the way its podium grows or shrinks to the next drink's, or another of the three comes
+    const stand = (at: number) => { const s = shelf.find((s) => !s.out && s.at === at); return s && { pose: poseOf(s.p), pod: Number((standing(s.p) as Css)['--pod']), sink: standOf(s.p).sink } }
+    const here = stand(0), beside = { 1: stand(1), [-1]: stand(-1) } as Record<number, typeof here>
+    const ground = (pose: string | undefined, off: number): Css => {
+      const a = here!, b = beside[off < 0 ? 1 : -1] ?? a, t = Math.min(1, Math.abs(off)), same = a.pose === b.pose, s = !same && pose === b.pose ? b : a, go = (v: number, w: number) => (same ? v + (w - v) * t : v)
+      return {
+        transform: `translateY(${-UNIT * go(s.sink, b.sink)}px) scale(max(${go(s.pod, b.pod)}, var(--wide, 1)))`,
+        opacity: String(pose === s.pose ? (same ? 1 : Math.max(0.002, s === a ? 1 - t : t)) : 0.002),
+      }
+    }
     const all = (q: string, css: (off: number, place: number, k: number) => Css): Goes['parts'] =>
       [...el.querySelectorAll<HTMLElement>(q)].map((e) => { const place = +(e.dataset.at ?? 0); return [e, (x, k) => css(place + x / W, place, k)] })
     return { W, k, parts: [
@@ -102,6 +113,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       ...all('.nx-cup:not(.out) .nx-shadow', (off) => ({ opacity: String(Math.max(0, 1 - Math.abs(off) * CAST)) })),
       ...all('.nx-set.side', (off) => ({ opacity: Math.abs(off) > 1 ? '0' : String(Math.max(0.002, 1 - Math.abs(off))) })), // at rest not quite 0: a picture nobody sees is not drawn, and would come in late. On the way only the one that comes
       ...all('.nx-set.now', () => ({ opacity: '1' })),
+      ...[...el.querySelectorAll<HTMLElement>('.ny-studio, .ny-ring')].map((e): Goes['parts'][number] => [e, (x) => ground(e.dataset.pose, x / W)]),
     ] }
   }
   const shelfNow = () => (goes.current ??= gather())
@@ -117,6 +129,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     const k0 = seenAt(cupRef.current!)
     lay(to)
     if (reduced() || from === to) return
+    holdSnow(SETTLE_MS)
     const { k, parts } = shelfNow()
     const all = parts.map(([e, css]) => {
       const a = e.animate(WAY.map((s) => ({ ...css(from + (to - from) * s, k0 + (k - k0) * s), offset: s })), { duration: SETTLE_MS, easing: SETTLE }) // the shadow comes in at the very end, so two frames are not enough
@@ -159,6 +172,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     if (!d.on && !d.from && Math.abs(raw) < START) return
     if (!d.on) { d.on = true; d.x += d.from ? 0 : Math.sign(raw) * START }
     d.dx = d.from + e.clientX - d.x
+    holdSnow(150)
     const { W } = shelfNow(), no = !near || !near(d.dx < 0 ? 1 : -1)
     d.trace = [...d.trace.filter(([t]) => e.timeStamp - t < 100), [e.timeStamp, e.clientX]]
     lay(no ? d.dx * 0.22 : Math.max(-W, Math.min(W, d.dx)))
@@ -217,7 +231,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
             {look.id === 'stakan' && <Ring sticker />}
             <div data-at={s.at} className="nx-shadow" />
             <div className="nx-size" style={{ transform: `scale(${grow(s)})` }}>
-              <Cut p={s.p} atOnce={!splash} />
+              <Cut p={s.p} atOnce={!splash} later={s.still} />
               {!splash && !s.p.photo && kind(s).startsWith('now') && leans(s.p.id) && <Lean p={s.p} taps={taps} />}
             </div>
           </div>
