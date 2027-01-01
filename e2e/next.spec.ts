@@ -511,23 +511,23 @@ test('a drink swiped away and back keeps the size and the add-ons chosen for it'
   await expect(btn(page, /^450 мл/)).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('a cup photographed from above leans to the guest, and stands straight again when swiped away', async ({ page }) => {
+// The bumble and the matcha used to change to a photo from above on a tap, and it read as a swapped picture.
+test('a tap on the cup of a drink changes nothing on it', async ({ page }) => {
   await btn(page, 'Заказать').click()
   await page.locator('.nx-pick', { hasText: 'Бамбл кофе' }).click()
-  const still = page.locator('.nx-cup.now .nx-cut')
-  await expect(page.locator('.nx-cup.now .nx-lean')).toHaveCount(1)
-  await expect(still).toBeHidden()                         // by itself, once
-  await expect(still).toBeVisible()
-  const box = (await page.locator('.nx-stage').boundingBox())!, x = box.width / 2, y = box.y + box.height * 0.5
-  await page.mouse.click(x, y)                             // and on a tap
-  await expect(still).toBeHidden()
-  await page.mouse.move(x + 150, y)
-  await page.mouse.down()
-  await page.mouse.move(x - 170, y, { steps: 6 })
-  await page.mouse.up()
-  await expect(page.locator('.nx-optbody .sr-only')).not.toHaveText('Бамбл кофе. ')
-  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)
-  for (const img of await page.locator('.nx-cup .nx-cut').all()) await expect(img).toBeVisible()
+  const cup = page.locator('.nx-cup.now'), img = cup.locator('.nx-cut')
+  await expect(img).toBeVisible()
+  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)   // the menu is down, the stage takes taps
+  const steady = async () => {   // one sharp picture, for as long as the change took to come
+    for (let i = 0; i < 12; i++) {
+      expect(await cup.evaluate((c) => [...c.querySelectorAll('.nx-size img, .nx-size canvas')].map((x) => `${x.tagName} ${getComputedStyle(x).visibility}`))).toEqual(['IMG visible'])
+      await page.waitForTimeout(150)
+    }
+  }
+  await steady()
+  const box = (await page.locator('.nx-stage').boundingBox())!
+  await page.mouse.click(box.width / 2, box.y + box.height * 0.5)
+  await steady()
 })
 
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {

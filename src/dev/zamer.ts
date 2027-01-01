@@ -15,7 +15,7 @@ type Long = { from: number; till: number; rounds: number; loads: number; own: nu
 
 const STEPS = ['Открыть меню', 'Прокрутить меню', 'Открыть напиток', 'Быстро листать', 'Добавить в заказ', 'Открыть «Ваш заказ»', 'Заказать', 'Бариста принял', 'Меню посреди ролика'] as const
 type Step = (typeof STEPS)[number]
-const DRINKS = ['cappuccino', 'red-arrow', 'cocoa', 'bumble'] // stock photos and the shop's own, all three studios, and one that leans
+const DRINKS = ['cappuccino', 'red-arrow', 'cocoa', 'bumble'] // stock photos and the shop's own, and all three studios
 const SWIPES = 8, SWIPE_EVERY = 340
 const KEY = 'ak.zamer'
 const query = new URLSearchParams(location.search)
@@ -101,7 +101,7 @@ async function way(film: boolean): Promise<Rows> {
     await on('drink')
     if (id !== DRINKS[DRINKS.length - 1]) { await wait(300); find('.nx-back')?.click(); await on('menu') }
   }
-  await wait(4200) // the cup leans and stands up again
+  await wait(1500) // the drink has come to rest
   await step('Быстро листать', () => find('.nx-stage'), SWIPES * SWIPE_EVERY + 900, undefined, async () => { for (let i = 0; i < SWIPES; i++) { const t = wait(SWIPE_EVERY); await swipe(); await t } })
   await wait(500)
   await step('Добавить в заказ', () => find('.nx-add:not(:disabled)'), 1700)
@@ -163,7 +163,7 @@ async function part(css: string) {
   await on('menu')
   await step(() => find('.nx-tile[data-id="cappuccino"] .nx-pick')?.click(), 1500)
   await on('drink')
-  await wait(4200)
+  await wait(1500)
   await step(async () => { for (let i = 0; i < 6; i++) { const t = wait(SWIPE_EVERY); await swipe(); await t } }, 6 * SWIPE_EVERY + 900)
   return out.join('-')
 }
