@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import type { Db } from '../src/admin/ui'
+import { shotOf } from '../src/next/shots'
 
 type Row = { id: string; name: string | null; total: number }
 const orders = (page: Page) => page.evaluate(async () => {
@@ -46,6 +47,26 @@ async function accepted(page: Page) {
   await page.mouse.up()
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
+
+// Safari before 26 (the shop's iPad has iPadOS 18) starts a button's contents at its edge: in its own style sheet a button
+// has align-items: flex-start, which Chromium has not. A picture with no text in it was 0 wide there, and the menu had no
+// drinks. Here that rule is the lowest layer of the page, under all the styles of the kiosk, as the browser's own is.
+test("the drinks are seen in the menu of the shop's Safari", async ({ page }) => {
+  await page.addInitScript(() => new MutationObserver((_, seen) => {
+    if (!document.head) return
+    seen.disconnect()
+    const own = document.createElement('style')
+    own.textContent = '@layer safari { button { align-items: flex-start } }'
+    document.head.prepend(own)
+  }).observe(document, { childList: true, subtree: true }))
+  await page.reload()
+  await btn(page, 'Заказать').click()
+  const tile = page.locator('.nx-tile').first()
+  await expect(tile).toBeInViewport()
+  const wide = await tile.evaluate((el) => [el.clientWidth, el.querySelector('.nx-pic')!.clientWidth])
+  expect(wide[1]).toBeGreaterThan(wide[0] * 0.9)
+  await expect(tile.locator('.nx-cut')).toBeVisible()
+})
 
 test('a guest orders in six taps, and the kiosk is ready for the next one', async ({ page }) => {
   test.slow()
@@ -173,7 +194,7 @@ const stood = (page: Page) => page.evaluate(() => {
 })
 async function openDrink(page: Page, id: string) {
   await page.locator(`.nx-tile[data-id="${id}"] .nx-pick`).click()
-  await expect(page.locator(`.nx-cup.now img[src*="/${id}.webp"]`)).toBeVisible()
+  await expect(page.locator(`.nx-cup.now img[src*="/${shotOf(id)}.webp"]`)).toBeVisible()
   await page.evaluate(() => Promise.all(document.querySelector('.nx-world')!.getAnimations({ subtree: true }).filter((a) => a.effect!.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => null))).then(() => null))
 }
 const back = async (page: Page) => { await page.locator('.nx-back').click(); await expect(page.locator('.nx.is-menu')).toBeVisible() }
