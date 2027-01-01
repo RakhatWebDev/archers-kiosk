@@ -2,7 +2,7 @@
 // drinks and lemonades −20% every day 20:00–22:00, Раф −15% always), with the dev clock and a stop-list switch.
 // sync.ts's dev branch re-reads the clock from ak.dev.v1 and the menu, hours and «Закрыть сейчас» from the shared fake on
 // every refresh; right after it, before React renders, this puts the fake's menu in, so an edit in #/dev-admin shows here too.
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer } from 'react'
 import Kiosk from '../Kiosk'
 import Next from '../next/Next'
 // the looks a guest does not get (../next/looks.ts); they need the letters of «Стекло» too
@@ -19,23 +19,6 @@ import { devDb } from './fakeDb'
 import { DevBar } from './DevBar'
 import { devOffset } from './seedRows'
 import { replayDay, seedDay } from './seedDay'
-
-// ?zamer: what this browser makes of the menu's first tile, read off a photo of the shop's iPad.
-function Measure() {
-  const [text, set] = useState('')
-  useEffect(() => {
-    const iv = setInterval(() => {
-      const pic = document.querySelector<HTMLElement>('.nx-tile .nx-pic'), img = pic?.querySelector('img')
-      if (!pic || !img) return
-      const c = getComputedStyle(pic), i = getComputedStyle(img), b = getComputedStyle(pic.parentElement!), r = img.getBoundingClientRect()
-      set([`место ${pic.offsetWidth}×${pic.offsetHeight}`, `кнопка ${b.display}/${b.alignItems}`, `фон ${c.backgroundColor.slice(0, 26)}`,
-        `фото ${Math.round(r.width)}×${Math.round(r.height)} из ${img.naturalWidth}, ${img.complete ? 'загружено' : 'грузится'}, ${i.opacity}/${i.visibility}`,
-        `экран ${innerWidth}×${innerHeight}`, /Version\/[\d.]+/.exec(navigator.userAgent)?.[0] ?? navigator.userAgent.slice(-40)].join(' · '))
-    }, 1000)
-    return () => clearInterval(iv)
-  }, [])
-  return <p style={{ position: 'fixed', zIndex: 99, left: 0, right: 0, bottom: 0, margin: 0, padding: '8px 12px', background: '#000', color: '#fff', font: '16px/1.3 system-ui', pointerEvents: 'none' }}>Замер 2: {text}</p>
-}
 
 const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 
@@ -60,7 +43,7 @@ export default function DevKiosk() {
     }
     return subscribe(() => { apply(); redraw() })
   }, [])
-  if (!OLD) return <><Next demo />{query.has('zamer') && <Measure />}</>
+  if (!OLD) return <Next demo />
   return (
     <>
       <Kiosk />
