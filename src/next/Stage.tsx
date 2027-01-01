@@ -101,7 +101,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       const a = here!, b = beside[off < 0 ? 1 : -1] ?? a, t = Math.min(1, Math.abs(off)), same = a.pose === b.pose, s = !same && pose === b.pose ? b : a, go = (v: number, w: number) => (same ? v + (w - v) * t : v)
       return {
         transform: `translateY(${-UNIT * go(s.sink, b.sink)}px) scale(max(${go(s.pod, b.pod)}, var(--wide, 1)))`,
-        opacity: String(pose === s.pose ? (same ? 1 : Math.max(0.002, s === a ? 1 - t : t)) : 0.002),
+        opacity: String(pose === s.pose ? (same ? 1 : s === a ? 1 - t : t) : 0), // what is not seen is quite gone: a studio at next to nothing costs the iPad as much as the one it sees
       }
     }
     const all = (q: string, css: (off: number, place: number, k: number) => Css): Goes['parts'] =>
@@ -111,7 +111,8 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       ...all('.nx-cup:not(.out)', (_, place, k) => ({ transform: `translate3d(${(place * W) / k}px, 0, 0)` })), // the neighbours: a screen away, whatever the scale
       ...all('.nx-name:not(.out)', (off) => ({ opacity: String(Math.max(0, 1 - Math.abs(off) * 1.7)), transform: `translate3d(${off * W * 0.7}px, 0, 0)` })),
       ...all('.nx-cup:not(.out) .nx-shadow', (off) => ({ opacity: String(Math.max(0, 1 - Math.abs(off) * CAST)) })),
-      ...all('.nx-set.side', (off) => ({ opacity: Math.abs(off) > 1 ? '0' : String(Math.max(0.002, 1 - Math.abs(off))) })), // at rest not quite 0: a picture nobody sees is not drawn, and would come in late. On the way only the one that comes
+      ...all('.nx-set.side:has(img)', (off) => ({ opacity: Math.abs(off) > 1 ? '0' : String(Math.max(0.002, 1 - Math.abs(off))) })), // at rest not quite 0: a picture nobody sees is not drawn, and would come in late. On the way only the one that comes
+      ...all('.nx-set.side:not(:has(img))', (off) => ({ opacity: String(Math.max(0, 1 - Math.abs(off))) })), // a wall and nothing more
       ...all('.nx-set.now', () => ({ opacity: '1' })),
       ...[...el.querySelectorAll<HTMLElement>('.ny-studio, .ny-ring')].map((e): Goes['parts'][number] => [e, (x) => ground(e.dataset.pose, x / W)]),
     ] }

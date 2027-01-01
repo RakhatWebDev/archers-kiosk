@@ -55,8 +55,9 @@ const RING = 11, TURN_S = 26
  *  unpacked under the finger. Which of the three is seen, and how large, goes with the shelf (Stage.tsx). In the world's px (Studio.tsx). */
 export const Grounds = ({ pose }: { pose: Pose }) => <>
   {POSES.map((p) => <img key={p} src={ny(`studio-${p}`)} alt="" draggable={false} data-pose={p} className="ny-studio" />)}
-  <Ring key={pose} pose={pose} />
+  <Ring pose={pose} />
 </>
+/** Its dozen of layers are made once, and only take another way round when another podium comes. */
 function Ring({ pose }: { pose: Pose }) {
   const come = useLanded()
   return <div data-pose={pose} className={`ny-ring ${pose}`} style={{ '--turn': `${TURN_S}s` } as CSSProperties}>

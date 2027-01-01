@@ -817,6 +817,7 @@ test('the New Year studio is one for all the drinks: a swipe brings no picture o
   await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
   await expect.poll(seen).toEqual(['high'])
   await expect(page.locator('.ny-ring.high svg')).toBeAttached()
+  await expect(page.locator('.nx-cup.side')).toHaveCount(2)                    // the menu has gone down, and a finger meets the drink
   await page.locator('.ny-studio').evaluateAll((all) => all.forEach((e) => e.setAttribute('data-first', '')))
   await swipe()
   await expect(page.locator('.nx-name.now')).toContainText('Американо')

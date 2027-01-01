@@ -144,7 +144,7 @@ const where = () => `${innerWidth}×${innerHeight} · ${/Version\/[\d.]+/.exec(n
 /** What is taken away, one at a time, to see what it costs this iPad. The page is loaded anew for each: only a first time is a first time. */
 const PARTS: [name: string, css: string, theme?: string][] = [
   ['Как есть', ''],
-  ['Без снега', '.ny-snow { display: none !important; }'],
+  ['Без стекла', '* { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }'],
   ['Без огоньков', '.ny-lit, .ny-ring, .ny-tree img + img { display: none !important; }'],
   ['Без веток и ёлки', '.ny-branches, .ny-tree, .ny-mantel, .ny-frost { display: none !important; }'],
   ['Без сугробов', '.ny-studio { display: none !important; }'],
