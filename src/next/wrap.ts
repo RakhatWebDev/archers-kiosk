@@ -18,7 +18,7 @@ export function wrapUp(layer: HTMLElement | null, img: HTMLElement | null, a: DO
   fly.style.cssText = `left:${cx - w / 2}px;top:${foot - h * FOOT}px;width:${w}px;height:${h}px`
   const part = (name: 'gift-back' | 'gift-front' | 'gift-lid') => { const e = new Image(); e.src = ny(name); e.alt = ''; return e }
   const back = part('gift-back'), front = part('gift-front'), lid = part('gift-lid'), cup = img.cloneNode(true) as HTMLElement
-  cup.className = 'cup'
+  cup.setAttribute('class', 'cup') // a drink without a photo is a drawing, and className of an SVG cannot be set
   // the picture's own width: on the stage its box is far wider than the drink
   const real = img instanceof HTMLImageElement && img.naturalHeight ? Math.min(a.width, (a.height * img.naturalWidth) / img.naturalHeight) : Math.min(a.width, a.height)
   const small = Math.min(1, (h * 0.40) / a.height, (w * 0.44) / real) // the size it has in the box

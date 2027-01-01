@@ -805,6 +805,19 @@ test('the New Year theme goes with the owner\'s switch, never in the middle of a
   await expect(kiosk).toHaveClass(/ ny /)
 })
 
+test('a drink with no photo goes into the gift too', async ({ page }) => {
+  const name = (v: string) => ({ ru: v, kk: v, en: v }), errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await expect(btn(page, 'Заказать')).toBeVisible()
+  await change(page, 'save_product', { p: { id: null, category_id: 'coffee', name: name('Новинка'), description: name('Новый'), badge: null, photo: null, sizes: [{ id: null, ml: 350, price: 900 }], groups: [] } })
+  await btn(page, 'Заказать').click()
+  await btn(page, /: Новинка$/).click()
+  await expect(page.locator('.ny-wrap svg.cup')).toBeAttached()                // a drawing, in the box
+  await expect(page.locator('.nx-tray b')).toHaveText(/900/)
+  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('fewer movements asked for: the New Year look stands still, and the drinks are not hidden in the gift', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await btn(page, 'Заказать').click()
