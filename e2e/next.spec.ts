@@ -456,6 +456,25 @@ test('a drink swiped away and back keeps the size and the add-ons chosen for it'
   await expect(btn(page, /^450 мл/)).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('a cup photographed from above leans to the guest, and stands straight again when swiped away', async ({ page }) => {
+  await btn(page, 'Заказать').click()
+  await page.locator('.nx-pick', { hasText: 'Бамбл кофе' }).click()
+  const still = page.locator('.nx-cup.now .nx-cut')
+  await expect(page.locator('.nx-cup.now .nx-lean')).toHaveCount(1)
+  await expect(still).toBeHidden()                         // by itself, once
+  await expect(still).toBeVisible()
+  const box = (await page.locator('.nx-stage').boundingBox())!, x = box.width / 2, y = box.y + box.height * 0.5
+  await page.mouse.click(x, y)                             // and on a tap
+  await expect(still).toBeHidden()
+  await page.mouse.move(x + 150, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 170, y, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.locator('.nx-optbody .sr-only')).not.toHaveText('Бамбл кофе. ')
+  await expect(page.locator('.nx-cup.side .nx-cut')).toHaveCount(2)
+  for (const img of await page.locator('.nx-cup .nx-cut').all()) await expect(img).toBeVisible()
+})
+
 test('the button of the splash speaks the three languages in turn and keeps its size', async ({ page }) => {
   const word = page.locator('.nx-cta .on'), size = () => page.locator('.nx-cta').evaluate((e: HTMLElement) => [e.offsetWidth, e.offsetHeight].join())
   const was = await size()
