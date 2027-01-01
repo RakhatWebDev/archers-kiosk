@@ -790,7 +790,7 @@ test('the New Year theme goes with the owner\'s switch, never in the middle of a
   await page.locator('.nx-pick', { hasText: 'Капучино' }).click()
   await btn(page, /^В заказ 1/).click()
   await expect(page.locator('.nx-tray b')).toHaveText(/1\s290/)                // the order has it while the gift still flies
-  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await expect(page.locator('.nx-wrap')).toHaveCount(0)
   await change(page, 'set_theme', { p_theme: 'newyear', p_rule: rule })
   await page.locator('.nx-tray').click()
   await expect(page.locator('.nx-page.is-order, .nx-lines')).toBeVisible()
@@ -830,6 +830,36 @@ test('the New Year studio is one for all the drinks: a swipe brings no picture o
   await expect(page.locator('.nx-set img')).toHaveCount(0)
 })
 
+test('Nauryz: in its days the kiosk stands in a yurt, one for all the drinks, and the order waits in a chest', async ({ page }) => {
+  const kiosk = page.locator('.nx'), seen = () => page.locator('.nz-yurt').evaluateAll((all) => all.filter((e) => getComputedStyle(e).opacity === '1').map((e) => (e as HTMLElement).dataset.pose))
+  await page.evaluate(() => localStorage.setItem('ak.dev.v1', JSON.stringify({ off: [], now: '2027-03-21T07:00:00.000Z' })))
+  await page.reload()
+  await expect(kiosk).toHaveClass(/ nz /)
+  await expect(page.locator('.nz-hangings img')).toHaveCount(2)
+  await btn(page, 'Заказать').click()
+  await expect(page.locator('.nz-edge')).toBeVisible()
+  await page.locator('.nx-pick', { hasText: 'Эспрессо' }).first().click()
+  await expect.poll(seen).toEqual(['high'])
+  await expect(page.locator('.nx-cup.side')).toHaveCount(2)
+  await page.mouse.move(640, 400)
+  await page.mouse.down()
+  await page.mouse.move(200, 400, { steps: 6 })
+  await page.mouse.up()
+  await expect(page.locator('.nx-name.now')).toContainText('Американо')
+  await expect.poll(seen).toEqual(['mid'])
+  await expect(page.locator('.nx-set')).toHaveCount(0)                         // nothing is drawn under the yurt
+  await btn(page, /^В заказ 1/).click()
+  await expect(page.locator('.nx-wrap img[src*="chest-lid"]')).toBeAttached()
+  await expect(page.locator('.nx-wrap')).toHaveCount(0)
+  await page.locator('.nx-tray').click()
+  await btn(page, 'Здесь').click()
+  await btn(page, /^Заказать/).click()
+  await expect(page.locator('.nx-served .nz-chest')).toBeVisible()
+  await accepted(page)
+  await expect(page.locator('.nx-wish')).toHaveText('С праздником Наурыз!')
+  expect(await page.locator('[class*="ny-"]').count()).toBe(0)                 // nothing of the New Year
+})
+
 test('a drink with no photo goes into the gift too', async ({ page }) => {
   const name = (v: string) => ({ ru: v, kk: v, en: v }), errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -837,9 +867,9 @@ test('a drink with no photo goes into the gift too', async ({ page }) => {
   await change(page, 'save_product', { p: { id: null, category_id: 'coffee', name: name('Новинка'), description: name('Новый'), badge: null, photo: null, sizes: [{ id: null, ml: 350, price: 900 }], groups: [] } })
   await btn(page, 'Заказать').click()
   await btn(page, /: Новинка$/).click()
-  await expect(page.locator('.ny-wrap svg.cup')).toBeAttached()                // a drawing, in the box
+  await expect(page.locator('.nx-wrap svg.cup')).toBeAttached()                // a drawing, in the box
   await expect(page.locator('.nx-tray b')).toHaveText(/900/)
-  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await expect(page.locator('.nx-wrap')).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
@@ -847,7 +877,7 @@ test('fewer movements asked for: the New Year look stands still, and the drinks 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await btn(page, 'Заказать').click()
   await btn(page, /: Капучино$/).click()
-  await expect(page.locator('.ny-wrap')).toHaveCount(0)
+  await expect(page.locator('.nx-wrap')).toHaveCount(0)
   await page.locator('.nx-tray').click()
   await btn(page, 'Здесь').click()
   await btn(page, /^Заказать/).click()

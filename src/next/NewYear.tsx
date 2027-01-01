@@ -39,7 +39,7 @@ export function Lights({ className = '', late = false }: { className?: string; l
 }
 
 /** A fir garland with snow on it along the edge of the menu. */
-export const Mantel = () => <div className="ny-mantel" aria-hidden="true"><img src={ny('mantel')} alt="" draggable={false} /><Glows at={ON_MANTEL} /></div>
+export const Mantel = () => <div className="nx-edge ny-mantel" aria-hidden="true"><img src={ny('mantel')} alt="" draggable={false} /><Glows at={ON_MANTEL} /></div>
 
 const LANDED_MS = 700
 /** Everything that glows is a layer of its own for Safari. Two dozen of them made at the very tap held up the picture the guest had tapped for. */
@@ -54,7 +54,7 @@ const RING = 11, TURN_S = 26
  *  round the podium. One for all the drinks: a swipe brings a cup and the colour of its wall, and no picture of a screen and more has to be
  *  unpacked under the finger. Which of the three is seen, and how large, goes with the shelf (Stage.tsx). In the world's px (Studio.tsx). */
 export const Grounds = ({ pose }: { pose: Pose }) => <>
-  {POSES.map((p) => <img key={p} src={ny(`studio-${p}`)} alt="" draggable={false} data-pose={p} className="ny-studio" />)}
+  {POSES.map((p) => <img key={p} src={ny(`studio-${p}`)} alt="" draggable={false} data-pose={p} className="nx-ground ny-studio" />)}
   <Ring pose={pose} />
 </>
 /** Its dozen of layers are made once, and only take another way round when another podium comes. */
@@ -80,8 +80,8 @@ export const BallCap = () => <svg className="ny-ballcap" viewBox="0 0 24 18" ari
 
 /** A closed gift, and its parts once it is opened (Shot.tsx). name: whose it is, on the tag. */
 export const Gift = ({ name }: { name: string }) => (
-  <div className="ny-gift" aria-hidden="true">
+  <div className="nx-box ny-gift" aria-hidden="true">
     <i className="back" /><i className="front" /><i className="lid" />
-    {name && <b className="ny-tag">{name}</b>}
+    {name && <b className="nx-tag">{name}</b>}
   </div>
 )

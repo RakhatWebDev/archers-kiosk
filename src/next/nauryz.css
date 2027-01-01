@@ -1,0 +1,45 @@
+/* The Nauryz look over «Стекло» (season.ts): only when the root has .nz. As at the New Year, everything here is looked at and never
+   touched, moves by transform and opacity alone, and leaves the prices, the names and the buttons clear. Little of it moves at all. */
+:is(.nz-hangings, .nz-edge, .nz-hem, .nz-sun) { position: absolute; pointer-events: none; } :is(.nz-hangings, .nz-edge) img { display: block; width: 100%; max-width: none; }
+
+/* the splash: bands with tassels in the corners; the sun on the wall comes and goes as behind a thin cloud */
+.nz-hangings { inset: 0 0 auto; height: 0; z-index: 1; } .nz-hangings > div { position: absolute; top: 0; width: min(21vw, 19dvh); transition: transform .8s var(--out); } .nz-hangings .l { left: 2.2vw; transform-origin: 40% 0; animation: nz-sway 8s ease-in-out infinite; } .nz-hangings .r { right: 2.2vw; transform-origin: 60% 0; animation: nz-sway 9.5s -4s ease-in-out infinite; }
+@keyframes nz-sway { 0%, 100% { rotate: -.7deg; } 50% { rotate: .9deg; } }
+.nx:not(.is-splash) .nz-hangings.top > div { transform: translateY(-112%); }
+.nz-sun { z-index: 2; left: -520px; top: -900px; width: 1040px; height: 900px; background: radial-gradient(closest-side, rgb(255 222 160 / .55), rgb(255 190 110 / .22) 55%, transparent); opacity: .1; } .is-splash .nz-sun { animation: nz-sun 9s ease-in-out infinite; } @keyframes nz-sun { 50% { opacity: .85; } }
+.nx:not(.is-splash) .nz-sun { display: none; }
+
+/* the yurt lets nothing through: no colour of the drink round it */
+.nz.look-steklo .nx-stage { background: #4A120C; } @media (min-width: 900px) and (orientation: landscape) { .nz.is-drink .nz-yurt { -webkit-mask-image: linear-gradient(90deg, #000 64%, transparent 99%); mask-image: linear-gradient(90deg, #000 64%, transparent 99%); } }
+
+/* the studio's long shadow has the colour of its wall: on the wood a drink has a plain one, round its foot and a little behind it */
+.nz.look-steklo .nx-shadow::after { left: calc(var(--foot) * -392px); top: calc(var(--foot) * var(--tilt) * -560px); width: calc(var(--foot) * 1008px); height: calc(var(--foot) * var(--tilt) * 952px); transform: none; border-radius: 50%; background: radial-gradient(closest-side, rgb(34 8 2 / .72) 42%, rgb(34 8 2 / .34) 68%, transparent); }
+/* the name and what the drink is lie over the sun on the wall */
+.nz.look-steklo.is-drink .nx-stage::after { height: 340px; background: linear-gradient(rgb(40 8 4 / .74), rgb(40 8 4 / .58) 62%, transparent); } .nz.look-steklo .nx-sub { text-shadow: 0 0 9px rgb(40 8 4 / .9), 0 1px 3px rgb(40 8 4 / .8); }
+
+/* red, with the horns of a ram at both ends */
+.nz .nx-cta { background: linear-gradient(#D43A26, #A81C14); color: #fff !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 2px #E9BE74, inset 0 0 0 6px rgb(120 10 8 / .55), 0 16px 34px rgb(60 10 6 / .45); } .nz .nx-cta::after { opacity: .35; }
+.nz .nx-cta::before { content: ""; position: absolute; inset: 0; background: url("./photos/nz/horn.webp") 30px 50% / auto 46% no-repeat, url("./photos/nz/horn.webp") calc(100% - 30px) 50% / auto 46% no-repeat; }
+
+/* the menu: the band on its edge, a strip of it under every drink */
+.nz-edge { z-index: 5; left: min(0px, 50% - 320px); width: max(100%, 640px); top: calc(var(--head) - 20px); transition: transform .6s var(--out); } .nz:is(.is-splash, .is-drink) .nz-edge { transform: translateY(105dvh); } .is-menu.was-order .nz-edge { animation: nx-from-left .42s var(--out); }
+.nz .nx-sheet { padding-top: max(calc(8.78vw - 32px), 30px); }
+.nz-hem { left: 0; right: 0; bottom: 0; height: 20px; background: url("./photos/nz/hem.webp") 50% 0 / auto 100%; } .nx-cups .nz-hem { display: none; }
+.nz .nx-cups .nx-dot { box-shadow: 0 0 0 2.5px #E2B457, 0 3px 9px rgb(0 0 0 / .35); }
+
+/* the order */
+.nz .nx-page > header::after { content: ""; position: absolute; inset: auto 0 0; height: 24px; background: url("./photos/nz/hem.webp") 50% 0 / auto 100%; pointer-events: none; }
+.nz .nx-way[aria-pressed="true"] { background: #8E1B17; color: #fff; }
+
+/* the ticket, in the yurt too: the order is in a chest until the barista takes it; then it opens */
+.nx.nz .nx-show { background: linear-gradient(rgb(52 8 5 / .52), rgb(52 8 5 / .56)), url("./photos/nz/yurt-low.webp") 50% 34% / auto 178%; }
+.nz-chest .back { background-image: url("./photos/nz/chest-back.webp") !important; } .nz-chest .front { background-image: url("./photos/nz/chest-front.webp") !important; } .nz-chest .lid { background-image: url("./photos/nz/chest-lid.webp") !important; transform-origin: 50% 30%; }
+.nx.nz .nx-show.ok .nz-chest .lid { animation-name: nz-lid; } @keyframes nz-lid { 60% { opacity: 1; } to { transform: translateY(-40%) rotate(-9deg); opacity: 0; } }
+.nz .nx-show .nz-hangings { z-index: 0; } .nz .nx-show .nz-hangings > div { width: min(15vw, 14dvh); } .nz .nx-show:not(.ok) .nz-hangings > div { transform: translateY(-112%); } /* the buttons are in the corners there */
+
+@media (max-width: 639.98px) {
+  .nz-edge { top: calc(var(--head) - 20px); } .nz .nx-sheet { padding-top: 32px; } .nz-hem { height: 14px; } .nz .nx-page > header::after { height: 18px; }
+  .nz .nx-cta::before { background-position: 22px 50%, calc(100% - 22px) 50%; }
+}
+:is(.nz.is-still, .nz:has(.nx-film.on)) :is(.nz-hangings > div, .nz-sun) { animation-play-state: paused; } /* the shop is closed and nobody is there (rest.ts), or a film lies over them */
+@media (prefers-reduced-motion: reduce) { .nz-hangings > div, .nz-sun { animation: none !important; } }

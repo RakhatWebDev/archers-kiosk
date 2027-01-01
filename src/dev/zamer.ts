@@ -145,10 +145,10 @@ const where = () => `${innerWidth}×${innerHeight} · ${/Version\/[\d.]+/.exec(n
 const PARTS: [name: string, css: string, theme?: string][] = [
   ['Как есть', ''],
   ['Без стекла', '* { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }'],
-  ['Без огоньков', '.ny-lit, .ny-ring, .ny-tree img + img { display: none !important; }'],
-  ['Без веток и ёлки', '.ny-branches, .ny-tree, .ny-mantel, .ny-frost { display: none !important; }'],
-  ['Без сугробов', '.ny-studio { display: none !important; }'],
-  ['Без новогоднего вида', '', 'none'],
+  ['Без огоньков, солнца', '.ny-lit, .ny-ring, .ny-tree img + img, .nz-sun { display: none !important; }'],
+  ['Без веток, лент', '.ny-branches, .ny-tree, .nx-edge, .ny-frost, .nz-hangings, .nz-hem { display: none !important; }'],
+  ['Без пола и стен', '.nx-ground { display: none !important; }'],
+  ['Без темы', '', 'none'],
 ]
 /** Each part as menu-drink-swipes, each of them gap.stall. */
 async function part(css: string) {

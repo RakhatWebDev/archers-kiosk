@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import type { Product } from '../data'
 import { Band } from './Behind'
 import { Lights } from './NewYear'
-import { useNy } from './season'
+import { useTheme } from './season'
 
 export function Back({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -19,7 +19,7 @@ export function Back({ label, onClick }: { label: string; onClick: () => void })
 export function Page({ title, backLabel, onBack, back = false, band, children, foot, over }: {
   title: string; backLabel: string; onBack: () => void; back?: boolean; band?: readonly Product[]; children: ReactNode; foot?: ReactNode; over?: ReactNode
 }) {
-  const h = useRef<HTMLHeadingElement>(null), newYear = useNy()
+  const h = useRef<HTMLHeadingElement>(null), newYear = useTheme() === 'newyear'
   useEffect(() => h.current?.focus({ preventScroll: true }), [])
   return (
     <section className={`nx-page ${back ? 'back' : ''}`} aria-label={title}>

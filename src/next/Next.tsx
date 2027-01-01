@@ -4,6 +4,7 @@ import './next.css'
 import './steklo.css'
 import './podium.css'
 import './newyear.css'
+import './nauryz.css'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ME, type PointerEvent as PE } from 'react'
 import { flushSync } from 'react-dom'
 import {
@@ -46,8 +47,10 @@ import { Shelf } from './Shelf'
 import { Shot } from './Shot'
 import { Stage } from './Stage'
 import { BallCap, Branches, Lights, Mantel } from './NewYear'
+import { Baskur, Hangings } from './Nauryz'
 import { nyAll } from './nypics'
-import { NyCtx, themeNow } from './season'
+import { nzAll } from './nzpics'
+import { ThemeCtx, themeNow } from './season'
 import { stars } from './sets'
 import { Snowfall, type Snow } from './Snowfall'
 import { standing } from './stand'
@@ -96,7 +99,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // season.ts; looked at again every TICK_MS, and it changes on the splash only: no guest sees the tree go in the middle of an order
   const themed = themeNow(status, demo), [theme, setTheme] = useState(themed)
   if (phase === 'splash' && theme !== themed) setTheme(themed)
-  const newYear = look.id === 'steklo' && theme === 'newyear'
+  const dress = look.id === 'steklo' ? theme : null, newYear = dress === 'newyear', nauryz = dress === 'nauryz'
   const snow = useRef<Snow | null>(null)
   const [crew, setCrew] = useState(false) // the barista's screen, or its PIN, is open
   const [idle, setIdle] = useState<number | null>(null)
@@ -220,7 +223,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // the pictures of all drinks are here before anybody asks for them; only then do the films take the network
   const [pictures, setPictures] = useState(false)
   const theirs = PRODUCTS.flatMap((q) => pictureOf(q) ?? []).join(' ') // the owner may change a photo while the kiosk is on
-  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' '), newYear ? nyAll() : []).then(() => { setPictures(true); warm() }) }, [look, theirs, newYear])
+  useEffect(() => { if (look.id === 'steklo') void loadAll(theirs.split(' '), newYear ? nyAll() : nauryz ? nzAll() : []).then(() => { setPictures(true); warm() }) }, [look, theirs, newYear, nauryz])
 
   /** Leaves the ticket. To the order: «изменён» in the staff's history; anywhere else without an accept: «не принят». */
   function leaveTicket(why: ExitWhy | 'changed') {
@@ -303,7 +306,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // tap, and the tap waited for it. So once it has gone down it lies under the stage, at its full place, drawn and ready, and comes up from
   // below as it always did. Not where the studio fades out at its side (steklo.css): it would be seen there.
   useLayoutEffect(() => {
-    const all = [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .ny-mantel')]
+    const all = [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-edge')]
     if (phase === 'splash' || phase === 'drink') {
       const t = setTimeout(() => { if (look.id === 'steklo' && !matchMedia(SIDEWAYS).matches) all.forEach((el) => el.classList.add('under')) }, PARK_MS)
       return () => clearTimeout(t)
@@ -315,8 +318,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       el.classList.add('rising') // its lamps wait
       el.animate({ transform: ['translateY(105dvh)', 'none'] }, { duration: 600, easing: 'cubic-bezier(.2, .9, .25, 1)' }).onfinish = () => el.classList.remove('rising')
     }
-  }, [phase, look, newYear])
-  const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head, .ny-mantel')]
+  }, [phase, look, dress])
+  const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head, .nx-edge')]
   const lay = (dy: number | null) => sheets().forEach((el) => { el.style.transition = dy === null ? '' : 'none'; el.style.transform = dy === null ? '' : `translateY(${dy}px)` })
   function pullDown(e: PE<HTMLElement>) {
     if (phase !== 'menu' || e.button > 0 || pull.current || (e.target as HTMLElement).closest('.nx-scroll, .nx-tray')) return
@@ -384,8 +387,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const onQuick = useCallback((q: Product, img: HTMLElement | null) => {
     if (room(cartNow.current, q.id, 0, []) <= 0) return
     setCart((c) => addLine(c, q.id, 0, []))
-    send(newYear, true)(fly.current, img, img?.getBoundingClientRect(), tray())
-  }, [newYear])
+    send(dress, true)(fly.current, img, img?.getBoundingClientRect(), tray())
+  }, [dress])
   function onMods(next: string[], put: string | null, tile: HTMLElement) {
     setMods(next)
     if (put) drip(fly.current, tile, cupNow(), modColor(put), (x, y) => liq.current?.ripple(x, y))
@@ -401,7 +404,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
     findOnShelf()
     const img = cupNow()?.querySelector<HTMLElement>('.nx-cut') ?? null, from = img?.getBoundingClientRect()
     flushSync(() => { setCart((c) => addLine(c, p.id, at, picked)); go('menu') })
-    send(newYear, false)(fly.current, img, from, tray())
+    send(dress, false)(fly.current, img, from, tray())
   }
   /** Back in the menu the guest sees the drink they come from, also after swiping to one far from where they began. */
   function findOnShelf() {
@@ -484,19 +487,20 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   const strips = demo && compare()
   return (
     <LookCtx value={look}>
-    <NyCtx value={newYear}>
+    <ThemeCtx value={dress}>
     {strips && (
       <div ref={strip} className="nx-looks" role="group" aria-label="Вариант киоска, только в превью">
         {LOOKS.map((l) => <button key={l.id} type="button" aria-pressed={l.id === look.id} onClick={() => { keepLook(l.id); setLook(l) }}>{l.name}</button>)}
       </div>
     )}
-    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} ${newYear ? (still ? 'ny is-still' : 'ny') : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
+    <div ref={root} className={`kiosk nx look-${look.id} ${strips ? 'demo' : ''} ${dress ? `${newYear ? 'ny' : 'nz'}${still ? ' is-still' : ''}` : ''} is-${phase} was-${was}`} style={look.id === 'steklo' ? { background: four[0] } : tint}
       onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
       <div className="nx-scene" inert={modal || undefined} aria-hidden={!scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
         {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} late={phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-bank" aria-hidden="true" /><div className="ny-frost" aria-hidden="true" /></>}
+        {nauryz && <Hangings className="top" />}
         {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} busy={resting} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} full={full} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
@@ -522,7 +526,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
           </div>
         )}
 
-        {newYear && <Mantel />}
+        {newYear && <Mantel />}{nauryz && <Baskur />}
         {/* not inert: that is worked out again for each of its four hundred elements, at the very tap that should open it */}
         <div className="nx-sheet" aria-hidden={phase !== 'menu' || undefined} onClickCapture={(e) => { if (phase !== 'menu') e.stopPropagation() }}>
           <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} onDown={onDown} />
@@ -572,7 +576,7 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       )}
       <div ref={fly} className="nx-fly" aria-hidden="true" />
     </div>
-    </NyCtx>
+    </ThemeCtx>
     </LookCtx>
   )
 }

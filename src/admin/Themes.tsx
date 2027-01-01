@@ -4,10 +4,11 @@ import { useId, useState } from 'react'
 import type { Call } from '../adminMath'
 import { MONTHS, THEMES, dayName, dayOf, daysIn, daysText, inDays, themeAt, type ThemeId, type ThemeRule } from '../themes'
 import plainPic from './themes/plain.webp'
+import nauryzPic from './themes/nauryz.webp'
 import newyearPic from './themes/newyear.webp'
 import { Switch, type RunFn } from './ui'
 
-const PICS: Record<ThemeId, string> = { newyear: newyearPic }
+const PICS: Record<ThemeId, string> = { newyear: newyearPic, nauryz: nauryzPic }
 const setTheme = (id: ThemeId, rule: ThemeRule): Call => ({ fn: 'set_theme', args: { p_theme: id, p_rule: rule } })
 
 /** can: the DB has the setting. */

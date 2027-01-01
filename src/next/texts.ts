@@ -1,5 +1,6 @@
 // Texts of the «Чашка дня» kiosk that data.ts UI does not have. Kazakh is a draft: a native speaker must proofread it.
 import type { CatId, L } from '../data'
+import type { ThemeId } from '../themes'
 
 const l = (ru: string, kk: string, en: string): L => ({ ru, kk, en })
 
@@ -12,6 +13,12 @@ export const KIND: Partial<Record<CatId, L>> = {
   lemonade: l('Лимонад', 'Лимонад', 'Lemonade'),
   smoothie: l('Смузи', 'Смузи', 'Smoothie'),
   shake: l('Милкшейк', 'Милкшейк', 'Milkshake'),
+}
+
+/** The wish of a holiday theme, under «Заказ принят». */
+export const HAPPY: Record<ThemeId, L> = {
+  newyear: l('С Новым годом!', 'Жаңа жылыңызбен!', 'Happy New Year!'),
+  nauryz: l('С праздником Наурыз!', 'Наурыз құтты болсын!', 'Happy Nauryz!'),
 }
 
 export const TX = {
@@ -28,7 +35,6 @@ export const TX = {
   thenOrder: l('Всё верно? Нажмите «Заказать»', 'Бәрі дұрыс па? «Тапсырыс беру» түймесін басыңыз', 'All good? Tap “Order”'),
   empty: l('Коснитесь напитка, чтобы его открыть', 'Ашу үшін сусынды түртіңіз', 'Tap a drink to open it'),
   allOff: l('Сейчас на все напитки −{p}%', 'Қазір барлық сусынға −{p}%', '−{p}% on all drinks now'),
-  happy: l('С Новым годом!', 'Жаңа жылыңызбен!', 'Happy New Year!'),
   included: l('в цене', 'бағаға кіреді', 'included'),
   name: l('Имя для заказа', 'Тапсырысқа есім', 'Name for the order'),
   less: l('Меньше', 'Азайту', 'Less'),

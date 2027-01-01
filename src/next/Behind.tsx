@@ -6,10 +6,11 @@ import { reduced } from '../fx/loop'
 import { BEASTS } from './beasts'
 import { Cut } from './Cut'
 import { useLook } from './looks'
+import { Hem } from './Nauryz'
 import { Drift } from './NewYear'
 import { dye, dyeAt } from './palette'
 import { Block, Band as QuiltBand } from './Quilt'
-import { useNy } from './season'
+import { useTheme } from './season'
 import { SLOGAN } from './texts'
 
 /** Three waves, one over another: the drink in the glass. The ground is the foam, the last wave the bottom. */
@@ -39,8 +40,8 @@ export const Sun = () => (
 )
 
 export function Behind({ cat }: { cat: CatId }) {
-  const look = useLook().id, newYear = useNy()
-  return newYear ? <Drift /> : look === 'kurak' ? <Block cat={cat} /> : look === 'sloi' ? <Layers /> : look === 'tamgaly' ? <Sun /> : null
+  const look = useLook().id, theme = useTheme()
+  return theme === 'newyear' ? <Drift /> : theme === 'nauryz' ? <Hem /> : look === 'kurak' ? <Block cat={cat} /> : look === 'sloi' ? <Layers /> : look === 'tamgaly' ? <Sun /> : null
 }
 
 /** The shop's round sign, with the cup where the drawing is: a ring of dark lacquer with the light behind it («Свет»), or

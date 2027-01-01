@@ -5,10 +5,11 @@
 // dyed in the drink's colour.
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Product } from '../data'
+import { Yurt } from './Nauryz'
 import { Grounds, Tree } from './NewYear'
 import { dye } from './palette'
 import { set } from './pics'
-import { useNy } from './season'
+import { useTheme } from './season'
 import { hasSet, setOf } from './sets'
 import { poseOf, standOf, standing } from './stand'
 
@@ -24,7 +25,7 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
   const told = useRef(onCamera)
   useEffect(() => void (told.current = onCamera))
   const now = shelf.find((s) => s.kind.startsWith('now'))?.p, sink = now ? standOf(now).sink : 0
-  const newYear = useNy()
+  const theme = useTheme(), newYear = theme === 'newyear', yurt = theme === 'nauryz'
   const spot = useRef<HTMLDivElement>(null)
   const world = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -56,12 +57,13 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
-        {shelf.map(({ p, at, kind }) => { const own = hasSet(p) && !newYear; return ( // berries and ice under the snow are lumps: the New Year look has the grey set for all, one for them together (Grounds)
+        {!yurt && shelf.map(({ p, at, kind }) => { const own = hasSet(p) && !newYear; return ( // berries and ice under the snow are lumps: the New Year look has the grey set for all, one for them together (Grounds)
           <div key={p.id} data-at={at} className={`nx-set ${kind} ${own ? '' : 'plain'}`} style={{ ...dye('steklo', p), ...standing(p) }}>
             {!newYear && <img src={set(setOf(p, poseOf(p), own))} alt="" draggable={false} />}
             {own && <img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" />}
           </div>
         ) })}
+        {yurt && now && <Yurt pose={poseOf(now)} />}
         {newYear && now && <><Grounds pose={poseOf(now)} /><Tree /></>}
         <div ref={cupRef} className="nx-cupbox">{children}</div>
       </div>

@@ -506,6 +506,7 @@ test('the owner switches the New Year theme off and changes its days', async ({ 
   const card = page.locator('.a-themes li', { hasText: 'Новый год' }), plain = page.locator('.a-themes li', { hasText: 'Обычная' })
   await expect(card).toContainText('Сейчас на киоске')
   await expect(card).toContainText('с 15 декабря по 14 января')
+  await expect(page.locator('.a-themes li', { hasText: 'Наурыз' })).toContainText('Начнётся 14 марта')
   await page.getByRole('button', { name: 'Изменить дни темы «Новый год»' }).click()
   await page.getByLabel('Последний день, число').selectOption('31')
   await page.getByLabel('Последний день, месяц').selectOption('февраля')       // no 31 February

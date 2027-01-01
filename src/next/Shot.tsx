@@ -10,13 +10,15 @@ import { Sparks } from './Behind'
 import { useLook } from './looks'
 import { Cut } from './Cut'
 import { Hold } from './Hold'
+import { Chest, Hangings } from './Nauryz'
 import { Branches, Gift } from './NewYear'
 import { Back } from './Page'
 import { Rider } from './Rider'
-import { useNy } from './season'
+import { useTheme } from './season'
+import type { ThemeId } from '../themes'
 import { Snowfall, type Snow } from './Snowfall'
 import { standOf } from './stand'
-import { TX } from './texts'
+import { HAPPY, TX } from './texts'
 
 const AIM_MS = 1350 // the rider comes in and draws
 const FLIGHT_MS = 240
@@ -25,15 +27,15 @@ const MOST = 4 // drinks in the picture; the ticket names them all
 const mid = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }
 
 /** The drinks of the order side by side, as they stand in the menu: their sizes to each other, and one line under them all.
- *  gift: at the New Year they are in a gift with this name on it until the barista takes the order (newyear.css). */
-function Served({ drinks, gift }: { drinks: readonly Product[]; gift: string | null }) {
+ *  In a theme they are in a gift, or in a chest, with this name on it until the barista takes the order (newyear.css). */
+function Served({ drinks, theme, name }: { drinks: readonly Product[]; theme: ThemeId | null; name: string }) {
   const all = [...new Map(drinks.map((p) => [p.id, p])).values()].slice(0, MOST).map((p) => ({ p, ...standOf(p) }))
   return (
     <div className="nx-served" style={{ '--sum': all.reduce((n, x) => n + x.wide, 0).toFixed(3) } as CSSProperties} aria-hidden="true">
       {all.map(({ p, tall, wide, sink, foot, tilt, x }, i) => (
         <span key={p.id} style={{ '--tall': tall, '--w': wide.toFixed(3), '--sink': sink.toFixed(3), '--foot': foot.toFixed(3), '--tilt': tilt.toFixed(3), '--x': x.toFixed(3), '--i': i } as CSSProperties}><Cut p={p} atOnce /></span>
       ))}
-      {gift !== null && <Gift name={gift} />}
+      {theme === 'newyear' ? <Gift name={name} /> : theme === 'nauryz' ? <Chest name={name} /> : null}
     </div>
   )
 }
@@ -66,7 +68,7 @@ export function Shot({ lang, entry, drinks, accepted, failed, unsent, onAccept, 
   lang: Lang; entry: Entry; drinks: readonly Product[]; accepted: boolean; failed: boolean; unsent: number
   onAccept: () => void; onEdit: () => void; onNew: () => void; onClose: () => void
 }) {
-  const look = useLook().id, newYear = useNy()
+  const look = useLook().id, theme = useTheme(), newYear = theme === 'newyear'
   const snow = useRef<Snow | null>(null)
   const root = useRef<HTMLElement>(null)
   const mark = useRef<SVGSVGElement>(null)
@@ -110,17 +112,18 @@ export function Shot({ lang, entry, drinks, accepted, failed, unsent, onAccept, 
   return (
     <section ref={root} className={`nx-show at-${act} ${accepted ? 'ok' : ''}`}>
       {newYear && <><Snowfall on api={(s) => (snow.current = s)} /><Branches /><i className="ny-ground" aria-hidden="true" /></>}
+      {theme === 'nauryz' && <Hangings />}
       <header>
         {accepted
           ? <img src="/brand/logo-round.svg" alt="Archer's Coffee" draggable={false} />
           : <><Back label={UI.editOrder[lang]} onClick={onEdit} /><button type="button" className="nx-chip" onClick={onNew}>{UI.newOrder[lang]}</button></>}
       </header>
-      <Served drinks={served} gift={newYear ? entry.name : null} />
+      <Served drinks={served} theme={theme} name={entry.name} />
       <div className="nx-main-side">
         <h1 key={accepted ? 'in' : told} className={told && !accepted ? 'told' : ''} role="status">
           {accepted ? (entry.name ? fill(UI.orderInName[lang], { n: entry.name }) : UI.orderIn[lang]) : (told ? UI.baristaOnly : UI.showBarista)[lang]}
         </h1>
-        {accepted && newYear && <p className="ny-wish" lang={lang}>{TX.happy[lang]}</p>}
+        {accepted && theme && <p className="nx-wish" lang={lang}>{HAPPY[theme][lang]}</p>}
         <div className={`nx-ticket ${accepted ? 'nx-day' : ''}`} lang="ru">
           {accepted && look === 'stakan' && <><Sparks /><b className="nx-label" lang={lang} aria-hidden="true">{TX.thanks[lang]}</b></>}
           <div className="nx-thead">

@@ -7,6 +7,7 @@ import { bizDay, dayRange, refusedToCheck, report, type NotAccepted, type Report
 import { rowsToMenu, type MenuRows } from '../menuRows'
 import { fetchMenuRows } from '../sync'
 import { discounted } from '../discount'
+import { THEMES } from '../themes'
 import { createFakeDb, DEV_PIN, type FakeDb } from './fakeDb'
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
@@ -311,8 +312,8 @@ it('the themes: set_theme stores, logs and refuses like the SQL', async () => {
   const rule = { on: false, from: '12-20', to: '01-07' }
   expect(rowsToMenu(db.rows(), T0)).toMatchObject({ canThemes: true, themes: { newyear: { on: true } } })
   await ok('set_theme', { p_theme: 'newyear', p_rule: { ...rule, more: 1 } })
-  await ok('set_theme', { p_theme: 'nauryz', p_rule: rule })   // one this build does not have: kept, not shown
-  expect(rowsToMenu(db.rows(), T0).themes).toEqual({ newyear: rule })
+  await ok('set_theme', { p_theme: 'kozhanasyr', p_rule: rule })   // one this build does not have: kept, not shown
+  expect(rowsToMenu(db.rows(), T0).themes).toEqual({ newyear: rule, nauryz: THEMES[1].rule })
   expect((await journal())[1]).toMatchObject({ kind: 'theme', ref: 'theme:newyear', before: null, after: rule })
   const n = (await journal()).length
   await ok('set_theme', { p_theme: 'newyear', p_rule: rule })   // a repeat logs nothing

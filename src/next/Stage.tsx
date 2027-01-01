@@ -92,7 +92,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
   const gather = (): Goes => {
     const el = stage.current!, track = cupRef.current!, world = track.closest<HTMLElement>('.nx-world')
     const W = el.offsetWidth, k = world ? new DOMMatrixReadOnly(world.style.transform).a || 1 : 1 // where the camera is or goes to
-    // the New Year's one studio for all the drinks (NewYear.tsx): on the way its podium grows or shrinks to the next drink's, or another of the three comes
+    // a theme's one studio for all the drinks (NewYear.tsx, Nauryz.tsx): on the way its podium grows or shrinks to the next drink's, or another of the three comes
     const stand = (at: number) => { const s = shelf.find((s) => !s.out && s.at === at); return s && { pose: poseOf(s.p), pod: Number((standing(s.p) as Css)['--pod']), sink: standOf(s.p).sink } }
     const here = stand(0), beside = { 1: stand(1), [-1]: stand(-1) } as Record<number, typeof here>
     const ground = (pose: string | undefined, off: number): Css => {
@@ -112,7 +112,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       ...all('.nx-set.side:has(img)', (off) => ({ opacity: Math.abs(off) > 1 ? '0' : String(Math.max(0.002, 1 - Math.abs(off))) })), // at rest not quite 0: a picture nobody sees is not drawn, and would come in late. On the way only the one that comes
       ...all('.nx-set.side:not(:has(img))', (off) => ({ opacity: String(Math.max(0, 1 - Math.abs(off))) })), // a wall and nothing more
       ...all('.nx-set.now', () => ({ opacity: '1' })),
-      ...[...el.querySelectorAll<HTMLElement>('.ny-studio, .ny-ring')].map((e): Goes['parts'][number] => [e, (x) => ground(e.dataset.pose, x / W)]),
+      ...[...el.querySelectorAll<HTMLElement>('.nx-ground, .ny-ring')].map((e): Goes['parts'][number] => [e, (x) => ground(e.dataset.pose, x / W)]),
     ] }
   }
   const shelfNow = () => (goes.current ??= gather())
