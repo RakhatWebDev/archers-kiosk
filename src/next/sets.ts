@@ -13,8 +13,6 @@ export const setOf = (p: Product, pose: Pose, own = hasSet(p)) => (own ? p.id : 
 
 /** The drinks the splash shows: those with a set of their own, or all of them when none of those is on sale. */
 export function stars(all: Product[]): Product[] {
-  const real = ['red-arrow', 'bumble', 'shake-straw', 'iced-matcha', 'tropic-archer', 'berry-target', 'shake-choc'].flatMap((id) => all.filter((p) => p.id === id && !p.photo)) // a trial: the cups of the photo session
-  if (real.length) return real
   const own = all.filter(hasSet)
   return own.length ? own : all
 }

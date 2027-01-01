@@ -1,5 +1,5 @@
-// A trial: the cup leans to the guest and shows what is inside. Two photos of one cup, from the front and from above, and ten
-// pictures between them (photos/lean). On its own screen it does so once by itself, and again whenever the cup is tapped.
+// The cup leans to the guest and shows what is inside: two photos of one cup, from the front and from above, and ten pictures
+// between them (photos/lean). On its own screen it does so once by itself, and then whenever the guest taps.
 import { useEffect, useRef, useState } from 'react'
 import { reduced } from '../fx/loop'
 import { cutOf } from './stand'
@@ -19,6 +19,7 @@ export function Lean({ p, taps }: { p: Product; taps: number }) {
   const [frames, setFrames] = useState<HTMLImageElement[]>([])
   useEffect(() => {
     let off = false
+    // they load when the drink is on the stage, and are let go with it: an iPad has little memory for pictures
     const all = framesOf(p.id).map((src) => Object.assign(new Image(), { src }))
     Promise.all(all.map((i) => i.decode())).then(() => { if (!off) setFrames(all) }, () => {})
     return () => { off = true }
@@ -48,7 +49,11 @@ export function Lean({ p, taps }: { p: Product; taps: number }) {
     else to(at.current > 0.5 ? 0 : 1)
     return () => { cancelAnimationFrame(raf); clearTimeout(tm) }
   }, [frames, taps])
-  useEffect(() => () => void (at.current = 0), [])
+  // the guest swiped on while it was leaning: the cup beside the next one stands straight again
+  useEffect(() => {
+    const img = canvas.current!.parentElement!.querySelector<HTMLElement>('.nx-cut')
+    return () => { if (img) img.style.visibility = '' }
+  }, [])
   const c = cutOf(p)!, wide = (CUP * c.w) / c.h
   return <canvas ref={canvas} width={W} height={H} className="nx-lean" aria-hidden="true"
     style={{ position: 'absolute', left: '50%', bottom: `${(-PAD / CUP) * 100}%`, height: `${(H / CUP) * 100}%`, transform: `translateX(${(-(PAD + wide / 2) / W) * 100}%)`, pointerEvents: 'none' }} />
