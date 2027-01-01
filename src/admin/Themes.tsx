@@ -4,10 +4,11 @@ import { useId, useState } from 'react'
 import type { Call } from '../adminMath'
 import { MONTHS, THEMES, dayName, dayOf, daysIn, daysText, inDays, themeAt, type ThemeId, type ThemeRule } from '../themes'
 import plainPic from './themes/plain.webp'
+import nauryzPic from './themes/nauryz.webp'
 import newyearPic from './themes/newyear.webp'
 import { Switch, type RunFn } from './ui'
 
-const PICS: Record<ThemeId, string> = { newyear: newyearPic }
+const PICS: Record<ThemeId, string> = { newyear: newyearPic, nauryz: nauryzPic }
 const setTheme = (id: ThemeId, rule: ThemeRule): Call => ({ fn: 'set_theme', args: { p_theme: id, p_rule: rule } })
 
 /** can: the DB has the setting. */
@@ -18,7 +19,7 @@ export function Themes({ themes, can, now, busy, run }: { themes: Record<ThemeId
   return (
     <section className="a-card a-themes" aria-labelledby={id}>
       <div className="a-card-head"><h2 id={id}>Тема киоска</h2></div>
-      <p className="a-hint">Тема меняет весь киоск сразу: заставку, меню, напиток, заказ и «Заказ принят». В свои дни она включается и выключается сама, каждый год.</p>
+      <p className="a-hint">Тема меняет весь киоск сразу: заставку, меню, напиток, заказ и «Заказ принят». В свои дни она включается и выключается сама, каждый год. На заставке новый вид появится за полминуты, а если гость заказывает, то после его заказа.</p>
       {!can && <p className="a-old-db" role="note">Включать темы и менять дни можно будет после обновления базы. Пока они идут по дням, которые указаны здесь.</p>}
       <ul>
         {THEMES.map((t) => {

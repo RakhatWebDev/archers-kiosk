@@ -1,24 +1,30 @@
-// «В заказ» in the New Year look: the drink goes down into a gift box, the lid with its bow drops on it, and the gift flies
+// «В заказ» in a holiday theme: the drink goes down into a gift box (at Nauryz a painted chest), the lid drops on it, and the box flies
 // into the tray. The order already has the drink when it starts (flights.ts), so a guest in a hurry waits for nothing.
 import { reduced } from '../fx/loop'
 import { toss } from './flights'
 import { ny } from './nypics'
+import { nz } from './nzpics'
+import type { ThemeId } from '../themes'
+
+/** The box's parts, back to front, on one canvas for both themes. */
+const PARTS: Record<ThemeId, () => [back: string, front: string, lid: string]> = {
+  newyear: () => [ny('gift-back'), ny('gift-front'), ny('gift-lid')], nauryz: () => [nz('chest-back'), nz('chest-front'), nz('chest-lid')],
+}
 
 const BOX = 1.62 // the box's picture is this many times as wide as the drink it is for is high
 const W = 2, H = 2.2, FOOT = 0.88 // the picture of the box: units wide and high, and how far down its foot is
 const LAND = 58 // px: how wide the gift is when it lands
 
 /** quick: from a tile of the menu, where the next drink may be tapped at once. land: it has come to this place of the screen. */
-export function wrapUp(layer: HTMLElement | null, img: HTMLElement | null, a: DOMRect | undefined, bar: HTMLElement | null | undefined, quick: boolean, land?: (x: number, y: number) => void) {
+export function wrapUp(theme: ThemeId, layer: HTMLElement | null, img: HTMLElement | null, a: DOMRect | undefined, bar: HTMLElement | null | undefined, quick: boolean, land?: (x: number, y: number) => void) {
   if (!layer || !bar || !img || !a?.height || reduced()) return
   const w = Math.min(a.height * BOX * 0.72, layer.clientWidth * 0.62), h = (w * H) / W, o = layer.getBoundingClientRect(), b = bar.getBoundingClientRect()
   const cx = a.left + a.width / 2 - o.left, foot = a.bottom - o.top
   const fly = document.createElement('div'), box = document.createElement('div')
-  fly.className = 'nx-flying ny-wrap'
+  fly.className = 'nx-flying nx-wrap'
   fly.style.cssText = `left:${cx - w / 2}px;top:${foot - h * FOOT}px;width:${w}px;height:${h}px`
-  const part = (name: 'gift-back' | 'gift-front' | 'gift-lid') => { const e = new Image(); e.src = ny(name); e.alt = ''; return e }
-  const back = part('gift-back'), front = part('gift-front'), lid = part('gift-lid'), cup = img.cloneNode(true) as HTMLElement
-  cup.className = 'cup'
+  const [back, front, lid] = PARTS[theme]().map((src) => { const e = new Image(); e.src = src; e.alt = ''; return e }), cup = img.cloneNode(true) as HTMLElement
+  cup.setAttribute('class', 'cup') // a drink without a photo is a drawing, and className of an SVG cannot be set
   // the picture's own width: on the stage its box is far wider than the drink
   const real = img instanceof HTMLImageElement && img.naturalHeight ? Math.min(a.width, (a.height * img.naturalWidth) / img.naturalHeight) : Math.min(a.width, a.height)
   const small = Math.min(1, (h * 0.40) / a.height, (w * 0.44) / real) // the size it has in the box
@@ -55,4 +61,4 @@ export function wrapUp(layer: HTMLElement | null, img: HTMLElement | null, a: DO
 }
 
 /** The drink into the tray, as this season has it. */
-export const send = (newYear: boolean, quick: boolean): typeof toss => (newYear ? (layer, img, a, bar) => wrapUp(layer, img, a, bar, quick) : toss)
+export const send = (theme: ThemeId | null, quick: boolean): typeof toss => (theme ? (layer, img, a, bar) => wrapUp(theme, layer, img, a, bar, quick) : toss)

@@ -19,6 +19,7 @@ import { devDb } from './fakeDb'
 import { DevBar } from './DevBar'
 import { devOffset } from './seedRows'
 import { replayDay, seedDay } from './seedDay'
+import { zamer } from './zamer'
 
 const apply = () => setMenu(rowsToMenu(devDb().rows()).menu)
 
@@ -40,6 +41,7 @@ export default function DevKiosk() {
     if (!OLD) {
       if (__DEMO__ || query.has('day')) seedDay()
       void replayDay()
+      if (query.has('zamer')) zamer()
     }
     return subscribe(() => { apply(); redraw() })
   }, [])

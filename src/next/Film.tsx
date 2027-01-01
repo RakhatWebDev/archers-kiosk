@@ -7,6 +7,7 @@ import { FILM_SECS } from '../splash'
 import type { FilmInfo } from './films'
 import { reel, tidy } from './reel'
 
+const BACK_MS = 1500
 const GONE_MS = 1000 // the dissolve (.nx-film in steklo.css): the next film is loaded only once this one is out of sight
 const STILL_MS = 1200 // its last picture stays this long, unless something moves in it to the very end: it would look frozen
 const LATEST_MS = FILM_SECS * 1000 // a film that hangs gives the splash back: in all, before its first picture, in the middle
@@ -16,9 +17,9 @@ const AGAIN_MS = 5000 // a film that did not come: the next one is asked for aft
 
 /** films: the queue. all: every one the iPad keeps, those that are switched off too. ready: the queue is known, and the page has its own
  *  pictures, so a film's 5 MB no longer keep them waiting. first: a showing of the films, which waits for each; the queue starts with the
- *  one that has this in its id. */
-export function Film({ on, films, all, ready, first, onEnd }: {
-  on: boolean; films: readonly FilmInfo[]; all: readonly FilmInfo[]; ready: boolean; first?: string | null; onEnd: () => void
+ *  one that has this in its id. busy: a guest is ordering, and the next film's 5 MB wait till the splash has been back for a while. */
+export function Film({ on, busy = false, films, all, ready, first, onEnd }: {
+  on: boolean; busy?: boolean; films: readonly FilmInfo[]; all: readonly FilmInfo[]; ready: boolean; first?: string | null; onEnd: () => void
 }) {
   const el = useRef<HTMLVideoElement>(null)
   const photo = useRef<HTMLImageElement>(null)
@@ -29,7 +30,14 @@ export function Film({ on, films, all, ready, first, onEnd }: {
   const [tries, setTries] = useState(0) // the owner may leave one film only: it is asked for again too
   const next = last === null ? films.find((f) => first && f.id.includes(first)) ?? films[0] : films[(films.findIndex((f) => f.id === last) + 1) % films.length]
   const [film, setFilm] = useState(next)
-  if (!on && JSON.stringify(film) !== JSON.stringify(next)) setFilm(next) // the owner may change the queue at any time: the film on the screen plays to its end
+  const [free, setFree] = useState(!busy)
+  if (busy && free) setFree(false)
+  useEffect(() => {
+    if (busy) return
+    const t = setTimeout(() => setFree(true), BACK_MS)
+    return () => clearTimeout(t)
+  }, [busy])
+  if (!on && free && JSON.stringify(film) !== JSON.stringify(next)) setFilm(next) // the owner may change the queue at any time: the film on the screen plays to its end
   const showing = first != null, kept = all.map((f) => f.src).join(' ')
   useEffect(() => { end.current = onEnd })
   useEffect(() => { if (ready) void tidy(kept.split(' ')) }, [ready, kept])

@@ -6,12 +6,13 @@
 // database takes any id, so it needs no migration.
 import { ALMATY_OFFSET_MIN } from './discount.ts'
 
-export type ThemeId = 'newyear'
+export type ThemeId = 'newyear' | 'nauryz'
 /** from, to: «MM-DD». from later than to: over the New Year. */
 export type ThemeRule = { on: boolean; from: string; to: string }
 /** In the order they are looked at: on a day that two of them share, the first one holds. rule: until the owner sets his own. */
 export const THEMES: { id: ThemeId; name: string; about: string; rule: ThemeRule }[] = [
   { id: 'newyear', name: 'Новый год', about: 'Снег, ёлка и гирлянды, напиток уходит в заказ подарком', rule: { on: true, from: '12-15', to: '01-14' } },
+  { id: 'nauryz', name: 'Наурыз', about: 'Киоск внутри юрты: солнце через шаңырақ, кереге и басқұр, напиток уходит в заказ в сундуке', rule: { on: true, from: '03-14', to: '03-23' } }, // the ten days of Наурызнама, from Көрісу күні on
 ]
 
 export const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
