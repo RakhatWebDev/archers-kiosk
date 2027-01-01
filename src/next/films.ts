@@ -2,7 +2,8 @@
 // himself, which stand in the same line. The build's: without an order of the owner's they come
 // in this one: neighbours do not look alike, and the three targets of the steppe come by distance, 30, 50 and 70 m, with
 // another film between them. ID is the file's name; settings.splash keeps it, so it never changes. A film is 3 to 4, without
-// sound, 16 to 20 s, 4 to 8 MB. The build names it by its content (vite.config.ts), so a new version of it is a new address:
+// sound, 16 to 20 s, 4 to 8 MB, and ends with the whole sign and the cup between 7 and 84 % of its height: the button stands below (.nx-film in
+// steklo.css). The build names it by its content (vite.config.ts), so a new version of it is a new address:
 // under the old one browsers kept showing the version they had.
 import bow from './rolik/s-lukom.mp4'
 import silkRoad from './rolik/shelkovyy-put.mp4'

@@ -367,6 +367,20 @@ test('the film cannot play: the splash goes on with the drinks, and the button w
   await expect(page.locator('.nx.is-menu')).toBeVisible()
 })
 
+test('a film covers the whole screen of the iPad, and ends with the cup above the button', async ({ page }) => {
+  const film = page.locator('.nx-film video')
+  for (const [width, height] of [[810, 1080], [810, 992], [820, 1180]]) { // «На экран Домой», Safari with its address bar, a taller iPad
+    await page.setViewportSize({ width, height })
+    await expect(btn(page, 'Заказать')).toBeVisible()
+    const box = (await film.boundingBox())!, button = (await btn(page, 'Заказать').boundingBox())!
+    expect([box.x, box.width]).toEqual([0, width])
+    expect(box.y).toBeLessThanOrEqual(0)
+    expect(box.y + box.height).toBeGreaterThanOrEqual(height)
+    expect(box.y + box.height * 0.07).toBeGreaterThan(0)                // the sign and the cup in the last picture of every film (films.ts)
+    expect(box.y + box.height * 0.84).toBeLessThan(button.y)
+  }
+})
+
 test('the owner\'s own film and photo take their turns on the splash: over the whole screen, or whole above the button', async ({ page }) => {
   test.slow()
   await expect(btn(page, 'Заказать')).toBeVisible()
