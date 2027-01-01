@@ -48,6 +48,26 @@ async function accepted(page: Page) {
   await expect(page.locator('.nx-show.at-hit')).toBeVisible({ timeout: 20_000 }) // the rider hits the mark: the tick
 }
 
+// Safari before 26 (the shop's iPad has iPadOS 18) starts a button's contents at its edge: in its own style sheet a button
+// has align-items: flex-start, which Chromium has not. A picture with no text in it was 0 wide there, and the menu had no
+// drinks. Here that rule is the lowest layer of the page, under all the styles of the kiosk, as the browser's own is.
+test("the drinks are seen in the menu of the shop's Safari", async ({ page }) => {
+  await page.addInitScript(() => new MutationObserver((_, seen) => {
+    if (!document.head) return
+    seen.disconnect()
+    const own = document.createElement('style')
+    own.textContent = '@layer safari { button { align-items: flex-start } }'
+    document.head.prepend(own)
+  }).observe(document, { childList: true, subtree: true }))
+  await page.reload()
+  await btn(page, 'Заказать').click()
+  const tile = page.locator('.nx-tile').first()
+  await expect(tile).toBeInViewport()
+  const wide = await tile.evaluate((el) => [el.clientWidth, el.querySelector('.nx-pic')!.clientWidth])
+  expect(wide[1]).toBeGreaterThan(wide[0] * 0.9)
+  await expect(tile.locator('.nx-cut')).toBeVisible()
+})
+
 test('a guest orders in six taps, and the kiosk is ready for the next one', async ({ page }) => {
   test.slow()
   await btn(page, 'Заказать').click()                                          // 1

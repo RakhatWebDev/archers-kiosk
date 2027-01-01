@@ -139,8 +139,8 @@
 .nx-grid { --cols: 3; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 .nx-tile { position: relative; background: var(--weave), var(--c); color: var(--on); }
 .is-menu.was-splash .nx-tile { animation: nx-flip .55s calc(120ms + var(--i) * 45ms) var(--out) backwards; }
-.nx-pick { width: 100%; height: 100%; padding: 0; background: none; display: flex; flex-direction: column; text-align: left; }
-.nx-pic { position: relative; flex: none; display: block; height: 196px; margin-bottom: 14px; }
+.nx-pick { width: 100%; height: 100%; padding: 0; background: none; display: flex; flex-direction: column; align-items: stretch; text-align: left; }
+.nx-pic { position: relative; flex: none; align-self: stretch; display: block; height: 196px; margin-bottom: 14px; }
 .nx-pic::after { content: ""; position: absolute; inset: 0; background: var(--weave); }
 .nx-pic .nx-block { position: absolute; inset: 0; }
 .nx-pic .nx-cut { position: absolute; z-index: 1; left: 15%; top: 9%; width: 70%; height: 88%; transform-origin: 50% 100%; transition: transform .45s var(--out); filter: drop-shadow(0 8px 7px rgb(30 6 8 / .3)); }
