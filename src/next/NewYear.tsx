@@ -1,9 +1,9 @@
 // The things of the New Year look (season.ts) that stand on the guest's screens: fir branches in the corners, frost, lights,
 // the snow under a drink. They are only looked at: nothing here takes a finger.
 import './newyear.css'
-import { type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { ny } from './nypics'
-import { poseOf } from './stand'
+import { poseOf, type Pose } from './stand'
 import type { Product } from '../data'
 
 type At = readonly (readonly [number, number])[]
@@ -20,8 +20,10 @@ export const Branches = ({ className = '' }: { className?: string }) => (
 )
 
 const DROPS = 13
-/** A string of lamps from edge to edge, hanging in three bows. */
-export function Lights({ className = '' }: { className?: string }) {
+/** A string of lamps from edge to edge, hanging in three bows. late: lit when the screen it hangs on has come. */
+export function Lights({ className = '', late = false }: { className?: string; late?: boolean }) {
+  const come = useLanded()
+  if (late && !come) return null
   const y = (t: number) => 16 + 62 * Math.sin(Math.PI * ((t * 3) % 1 || (t === 1 ? 1 : 0))) ** 0.85
   return (
     <div className={`ny-lights ${className}`} aria-hidden="true">
@@ -34,6 +36,14 @@ export function Lights({ className = '' }: { className?: string }) {
 /** A fir garland with snow on it along the edge of the menu. */
 export const Mantel = () => <div className="ny-mantel" aria-hidden="true"><img src={ny('mantel')} alt="" draggable={false} /><Glows at={ON_MANTEL} /></div>
 
+const LANDED_MS = 700
+/** Everything that glows is a layer of its own for Safari. Two dozen of them made at the very tap held up the picture the guest had tapped for. */
+function useLanded() {
+  const [come, setCome] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setCome(true), LANDED_MS); return () => clearTimeout(t) }, [])
+  return come
+}
+
 const RING = 11, TURN_S = 26
 /** What lies around the podium of a drink's set: snow, gifts, and a string of lamps that goes round and round it (now: this
  *  drink is on the stage). In the world's px (Studio.tsx), its middle at the middle of the podium's top. */
@@ -42,12 +52,15 @@ export function Around({ p, now }: { p: Product; now: boolean }) {
   return (
     <>
       <img src={ny(`floor-${pose}`)} alt="" draggable={false} className={`ny-floor ${pose}`} />
-      {now && <div className={`ny-ring ${pose}`} style={{ '--turn': `${TURN_S}s` } as CSSProperties}>
-        <svg viewBox="-360 -20 720 320"><path d={arc(pose)} /></svg>
-        {Array.from({ length: RING }, (_, i) => <span key={i} style={{ '--n': i % 4, animationDelay: `${(-TURN_S * i) / RING}s` } as CSSProperties}><i className="ny-glow" /><img src={ny('lamp')} alt="" draggable={false} /></span>)}
-      </div>}
+      {now && <Ring pose={pose} />}
     </>
   )
+}
+function Ring({ pose }: { pose: Pose }) {
+  return useLanded() && <div className={`ny-ring ${pose}`} style={{ '--turn': `${TURN_S}s` } as CSSProperties}>
+    <svg viewBox="-360 -20 720 320"><path d={arc(pose)} /></svg>
+    {Array.from({ length: RING }, (_, i) => <span key={i} style={{ '--n': i % 4, animationDelay: `${(-TURN_S * i) / RING}s` } as CSSProperties}><i className="ny-glow" /><img src={ny('lamp')} alt="" draggable={false} /></span>)}
+  </div>
 }
 const arc = (pose: string) => { const [ry, y] = pose === 'low' ? [59, 46] : pose === 'mid' ? [165, 41] : [245, 33]; return `M-338 ${y}A338 ${ry} 0 0 0 338 ${y}` }
 

@@ -54,6 +54,7 @@ import { standing } from './stand'
 import { TX } from './texts'
 import { send } from './wrap'
 
+const PARK_MS = 900 // the menu that has gone down is out of sight by then
 const FILMS_ONLY_MS = 1600 // in a showing of the films one drink stands between them for this long
 const IDLE_MS = 60_000
 const IDLE_COUNT = 15
@@ -62,6 +63,7 @@ const BYE_MS = 14_000 // after it, back to the splash
 const TWICE_MS = 450 // two taps on one spot this close are a double tap
 const DAY_ORDERS = 400 // the barista's screen counts the whole day
 const TICK_MS = 15_000 // discounts and opening hours are looked at this often
+const SIDEWAYS = '(orientation: landscape) and (min-width: 900px)'
 const LANGS: [Lang, string][] = [['kk', 'Қаз'], ['ru', 'Рус'], ['en', 'Eng']]
 
 const deps: AcceptDeps = { queue: accept, mark: (id) => mark(id, 'accepted'), report: (reason, e) => reportError(e, 'accept', { reason }) }
@@ -290,6 +292,23 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
   // The menu lies over the splash and is pulled down by its head: the logo's row, the handle, the tabs. It goes with the finger.
   // While the menu is still on its way up, the finger that means its head meets what is under it: anything but the list and the tray counts.
   const pull = useRef<{ id: number; x: number; y: number; at: number; dy: number; on: boolean } | null>(null)
+  // The menu is some four hundred elements with three dozen pictures. Below the screen Safari does not keep it drawn, so it drew it all at the
+  // tap, and the tap waited for it. So once it has gone down it lies under the stage, at its full place, drawn and ready, and comes up from
+  // below as it always did. Not where the studio fades out at its side (steklo.css): it would be seen there.
+  useLayoutEffect(() => {
+    const all = [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .ny-mantel')]
+    if (phase === 'splash' || phase === 'drink') {
+      const t = setTimeout(() => { if (look.id === 'steklo' && !matchMedia(SIDEWAYS).matches) all.forEach((el) => el.classList.add('under')) }, PARK_MS)
+      return () => clearTimeout(t)
+    }
+    for (const el of all) {
+      if (!el.classList.contains('under')) continue
+      el.classList.remove('under')
+      if (phase !== 'menu' || reduced()) continue
+      el.classList.add('rising') // its lamps wait
+      el.animate({ transform: ['translateY(105dvh)', 'none'] }, { duration: 600, easing: 'cubic-bezier(.2, .9, .25, 1)' }).onfinish = () => el.classList.remove('rising')
+    }
+  }, [phase, look, newYear])
   const sheets = () => [...root.current!.querySelectorAll<HTMLElement>('.nx-sheet, .nx-head, .ny-mantel')]
   const lay = (dy: number | null) => sheets().forEach((el) => { el.style.transition = dy === null ? '' : 'none'; el.style.transform = dy === null ? '' : `translateY(${dy}px)` })
   function pullDown(e: PE<HTMLElement>) {
@@ -459,15 +478,15 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
       onClickCapture={onlyOnce} onPointerDown={(e) => liq.current?.ripple(e.clientX, e.clientY)}>
       <Motifs />
       <canvas key={look.id} ref={cv} className="nx-liquid" aria-hidden="true" />
-      <div className="nx-scene" inert={modal || !scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
+      <div className="nx-scene" inert={modal || undefined} aria-hidden={!scene || undefined} onPointerDown={pullDown} onPointerMove={pullMove} onPointerUp={pullUp} onPointerCancel={pullUp}>
         <Stage p={p} dir={dir} size={at} lang={lang} splash={phase === 'splash'} cupRef={cup} near={phase === 'drink' && !editing ? beside : null} onSwipe={swipe} onTap={() => { if (phase === 'splash') enter(lang) }} />
-        {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-bank" aria-hidden="true" /><div className="ny-frost" aria-hidden="true" /></>}
-        {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} onEnd={next} />}
+        {newYear && <><Snowfall on={(phase === 'splash' && !rolls && !still && !crew) || phase === 'drink'} late={phase === 'drink'} api={(s) => (snow.current = s)} /><Branches className="top" /><div className="ny-bank" aria-hidden="true" /><div className="ny-frost" aria-hidden="true" /></>}
+        {look.id === 'steklo' && <Film on={rolls} films={films} all={every} ready={pictures && status.ready && !closed} first={showing} busy={resting} onEnd={next} />}
         <div ref={opts} className="nx-opts" style={tint} inert={phase !== 'drink' || undefined}>
           <Options p={p} lang={lang} size={at} mods={picked} price={price} full={full} left={left} edit={editing !== null} onSize={setSize} onMods={onMods} onAdd={addDrink} />
         </div>
         <header className="nx-head" style={tint}>
-          {newYear && phase === 'menu' && <Lights />}
+          {newYear && phase === 'menu' && <Lights late />}
           {phase === 'drink' ? <Back label={editing ? t('cancel') : t('menu')} onClick={leaveDrink} /> : <Logo onHold={() => { lay(null); pull.current = null; setCrew(true) }} onTap={phase === 'splash' ? () => enter(lang) : undefined} />}
           {(phase === 'menu' || phase === 'drink') && (
             <>
@@ -488,7 +507,8 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
         )}
 
         {newYear && <Mantel />}
-        <div className="nx-sheet" inert={phase !== 'menu' || undefined}>
+        {/* not inert: that is worked out again for each of its four hundred elements, at the very tap that should open it */}
+        <div className="nx-sheet" aria-hidden={phase !== 'menu' || undefined} onClickCapture={(e) => { if (phase !== 'menu') e.stopPropagation() }}>
           <Shelf lang={lang} cat={cat} counts={counts} priceSig={priceSig} menu={status} onPick={onPick} onQuick={onQuick} onCat={setCat} onDown={onDown} />
           <button type="button" className={`nx-tray ${lines.length ? 'full' : ''}`} style={tint} disabled={!lines.length} onClick={() => go('order')}>
             {lines.length ? (

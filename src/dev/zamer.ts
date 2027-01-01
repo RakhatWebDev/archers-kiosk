@@ -3,6 +3,7 @@
 // events, so the kiosk does what it does for a finger.
 //   ?zamer                 one way through: the menu, drinks, quick swipes, an order, and the menu opened in the middle of a film
 //   ?zamer&potom=<address> then the same on another preview, which shows both columns: «было» and «стало»
+//   ?zamer&chasti          one way, then the menu and a drink again with a part of the picture taken away each time: what is it that costs
 //   ?zamer=dolgo&min=60    the same way again and again for so many minutes: does it slow down, does Safari throw the page out
 import { build } from '../build'
 
@@ -140,26 +141,68 @@ const unpack = (t: string): Rows => Object.fromEntries(t.split('_').flatMap((v, 
 const stalls = (r: Rows) => Object.values(r).reduce((n, v) => n + v.stall, 0)
 const where = () => `${innerWidth}×${innerHeight} · ${/Version\/[\d.]+/.exec(navigator.userAgent)?.[0].replace('Version/', 'Safari ') ?? 'не Safari'} · ${Math.round(1000 / tick)} к/с · ${build()}`
 
-function panel(title: string, head: string[], lines: (string | number)[][], foot: string[]) {
+/** What is taken away, one at a time, to see what it costs this iPad. The page is loaded anew for each: only a first time is a first time. */
+const PARTS: [name: string, css: string, theme?: string][] = [
+  ['Как есть', ''],
+  ['Меню рисуется по нажатию', '.nx.look-steklo :is(.nx-sheet, .ny-mantel).under { transform: translateY(105dvh) !important; }'],
+  ['Без стекла', '* { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }'],
+  ['Без снега и огоньков', '.ny-snow, .ny-glow, .ny-ring, .ny-tree img + img { display: none !important; }'],
+  ['Без новогоднего вида', '', 'none'],
+]
+/** Each part as menu-drink-swipes, each of them gap.stall. */
+async function part(css: string) {
+  const el = document.createElement('style')
+  el.textContent = css
+  document.head.append(el)
+  await ready()
+  await until(() => find('.nx.is-splash') && !find('.nx-film.on'), 40_000)
+  await wait(1500) // the menu lies under the stage by then
+  const out: string[] = [], step = async (act: () => unknown, ms: number) => { await wait(250); const r = await watch(act, ms); out.push(`${r.gap}.${r.stall}`) }
+  await step(() => find('.nx-cta')?.click(), 1600)
+  await on('menu')
+  await step(() => find('.nx-tile[data-id="cappuccino"] .nx-pick')?.click(), 1500)
+  await on('drink')
+  await wait(4200)
+  await step(async () => { for (let i = 0; i < 6; i++) { const t = wait(SWIPE_EVERY); await swipe(); await t } }, 6 * SWIPE_EVERY + 900)
+  return out.join('-')
+}
+async function parts() {
+  const done = (query.get('chasti') ?? '').split('_').filter(Boolean), i = done.length
+  say(`Проверка идёт сама, экран не трогайте. Часть ${i + 1} из ${PARTS.length}`)
+  done.push(await part(PARTS[i][1]))
+  const u = new URL(location.href)
+  u.searchParams.set('chasti', done.join('_'))
+  const theme = PARTS[i + 1]?.[2] ?? query.get('tema')
+  if (theme) u.searchParams.set('theme', theme)
+  else u.searchParams.delete('theme')
+  if (done.length < PARTS.length) return void (location.href = u.href)
+  await pace()
+  report(unpack(query.get('stalo') ?? ''), query.get('do') ? unpack(query.get('do')!) : null, done.map((d, n) => [PARTS[n][0], ...d.split('-').map((v) => v.replace('.', ' / '))]))
+}
+
+function panel(title: string, head: string[], lines: (string | number)[][], foot: string[], more?: (string | number)[][]) {
   strip?.remove()
   const el = document.createElement('div')
   el.id = 'zamer'
   el.style.cssText = 'position:fixed;inset:0;z-index:999;overflow:auto;background:#fff;color:#111;padding:28px 24px;font:20px/1.35 system-ui'
   const add = (to: HTMLElement, tag: string, text: string, css = '') => { const e = document.createElement(tag); e.textContent = text; e.style.cssText = css; to.append(e); return e }
   add(el, 'h1', title, 'font:700 32px/1.2 system-ui;margin:0 0 14px')
-  const table = add(el, 'table', '', 'width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums')
-  const row = (cells: (string | number)[], tag: string) => { const tr = add(table, 'tr', ''); cells.forEach((c, i) => add(tr, tag, String(c), `padding:9px 6px;border-bottom:1px solid #ccc;text-align:${i ? 'right' : 'left'};font-weight:${tag === 'th' ? 700 : 400};font-size:${tag === 'th' ? 17 : 20}px`)) }
+  let table: HTMLElement
+  const begin = () => (table = add(el, 'table', '', 'width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums'))
+  const row = (cells: (string | number)[], tag: string) => { const tr = add(table, 'tr', ''); cells.forEach((c, i) => add(tr, tag, String(c), `padding:7px 6px;border-bottom:1px solid #ccc;text-align:${i ? 'right' : 'left'};font-weight:${tag === 'th' ? 700 : 400};font-size:${tag === 'th' ? 17 : 20}px`)) }
+  begin()
   row(head, 'th')
   lines.forEach((l) => row(l, 'td'))
+  if (more) { add(el, 'p', 'Что из этого тяжело. Самая длинная заминка / всего заминок, мс', 'margin:22px 0 4px;font-weight:700'); begin(); row(['', 'Меню', 'Напиток', 'Листать'], 'th'); more.forEach((l) => row(l, 'td')) }
   foot.forEach((t) => add(el, 'p', t, 'margin:14px 0 0;font-size:18px'))
   document.body.append(el)
 }
 
-function report(now: Rows, before: Rows | null) {
+function report(now: Rows, before: Rows | null, more?: (string | number)[][]) {
   const v = (r: Row | undefined, k: keyof Row) => (r ? r[k] : '—'), two = (s: Step, k: keyof Row) => (before ? `${v(before[s], k)} → ${v(now[s], k)}` : v(now[s], k))
   panel(before ? 'Плавность: было → стало' : 'Плавность киоска', ['Шаг', 'Самая длинная заминка, мс', 'Потеряно кадров, %', 'Фото готово, мс'],
     STEPS.map((s) => [s, two(s, 'gap'), two(s, 'lost'), ['Открыть меню', 'Открыть напиток', 'Меню посреди ролика'].includes(s) ? two(s, 'photo') : '']),
-    [`Заминок всего: ${before ? `${stalls(before)} → ` : ''}${stalls(now)} мс. Меньше 50 мс глаз не замечает.`, where(), 'Сфотографируйте этот экран и пришлите в чат. Потом закройте страницу и откройте киоск с иконки «Домой».'])
+    [`Заминок всего: ${before ? `${stalls(before)} → ` : ''}${stalls(now)} мс. Меньше 50 мс глаз не замечает.`, where(), 'Сфотографируйте этот экран и пришлите в чат. Потом закройте страницу и откройте киоск с иконки «Домой».'], more)
 }
 
 async function ready() {
@@ -182,7 +225,10 @@ async function once() {
     location.href = u.href
     return
   }
-  report(rows, had ? unpack(had) : null)
+  if (!query.has('chasti')) return report(rows, had ? unpack(had) : null)
+  const u = new URL(location.href)
+  for (const [k, v] of [['zamer', 'chasti'], ['stalo', pack(rows)], ['chasti', ''], ['tema', query.get('theme') ?? '']]) u.searchParams.set(k, v)
+  location.href = u.href
 }
 
 /** The way again and again. It is kept in the storage, so a page that Safari threw out and loaded again goes on and counts it. */
@@ -224,5 +270,5 @@ export function zamer() {
   strip.style.cssText = 'position:fixed;z-index:99;left:0;right:0;bottom:0;margin:0;padding:8px 12px;background:#000;color:#fff;font:16px/1.3 system-ui;pointer-events:none;text-align:center'
   document.body.append(strip)
   void navigator.wakeLock?.request('screen').catch(() => {})
-  ;(query.get('zamer') === 'dolgo' ? long() : once()).catch((e: unknown) => panel('Проверка остановилась', ['Где', ''], [[e instanceof Error ? e.message : String(e), '']], [where(), 'Сфотографируйте этот экран и пришлите в чат.']))
+  ;(query.get('zamer') === 'dolgo' ? long() : query.get('zamer') === 'chasti' ? parts() : once()).catch((e: unknown) => panel('Проверка остановилась', ['Где', ''], [[e instanceof Error ? e.message : String(e), '']], [where(), 'Сфотографируйте этот экран и пришлите в чат.']))
 }

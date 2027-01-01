@@ -20,6 +20,7 @@ type Css = Record<string, string>
 /** Everything that goes with the shelf, and how each of it looks with the shelf x px off its place, the camera at scale k. */
 type Goes = { W: number; k: number; parts: [HTMLElement, (x: number, k: number) => Css][] }
 const SETTLE_MS = 420
+const LAND_MS = 900 // a drink picked in the menu stands in its place by then
 const SETTLE = 'cubic-bezier(.22, .8, .24, 1)'
 /** The long shadow is a picture of one place: it lies on the podium and breaks at its edge. A few steps away from there it
  *  is a dark spot out of nowhere, so it is gone by 1 / CAST of a screen. */
@@ -56,7 +57,15 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     const t = setTimeout(() => setCame(null), SETTLE_MS + 60)
     return () => clearTimeout(t)
   }, [came, p.id])
-  const sides = ([1, -1] as const).flatMap((at) => { const q = near?.(at); return q && (!came || q.id === came) ? [{ p: q, dir: 1, size: 0, at, still: true, out: false }] : [] })
+  // A drink has just been opened: its neighbours, with their own studios, come one by one after it has landed, or at the next touch.
+  const [beside, setBeside] = useState(0), opened = !!near
+  if (!opened && beside) setBeside(0)
+  useEffect(() => {
+    if (!opened || beside > 1) return
+    const t = setTimeout(() => setBeside((n) => n + 1), beside ? 250 : LAND_MS)
+    return () => clearTimeout(t)
+  }, [opened, beside])
+  const sides = ([1, -1] as const).flatMap((at) => { const q = near?.(at); return q && beside >= (at > 0 ? 1 : 2) && (!came || q.id === came) ? [{ p: q, dir: 1, size: 0, at, still: true, out: false }] : [] })
   const shelf = [...stack.map((s) => ({ ...s, at: 0 })), ...sides].filter((s, i, all) => all.findIndex((q) => q.p.id === s.p.id) === i).sort((q, r) => (q.p.id < r.p.id ? -1 : 1))
   const kind = (s: (typeof shelf)[number]) => (s.out ? 'out' : s.at ? 'side' : s.still ? 'now still' : 'now')
 
@@ -139,7 +148,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
   })
   const down = (e: PE<HTMLDivElement>) => {
     if (e.button > 0 || drag.current || (e.target as HTMLElement).closest('button')) return
-    if (turn.current || came) flushSync(() => { turn.current?.(); setCame(null) })
+    if (turn.current || came || (near && beside < 2)) flushSync(() => { turn.current?.(); setCame(null); if (near) setBeside(2) })
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, from: stop(), on: false, trace: [] }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -208,7 +217,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
             {look.id === 'stakan' && <Ring sticker />}
             <div data-at={s.at} className="nx-shadow" />
             <div className="nx-size" style={{ transform: `scale(${grow(s)})` }}>
-              <Cut p={s.p} />
+              <Cut p={s.p} atOnce={!splash} />
               {!splash && !s.p.photo && kind(s).startsWith('now') && leans(s.p.id) && <Lean p={s.p} taps={taps} />}
             </div>
           </div>

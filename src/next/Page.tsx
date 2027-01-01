@@ -23,7 +23,7 @@ export function Page({ title, backLabel, onBack, back = false, band, children, f
   useEffect(() => h.current?.focus({ preventScroll: true }), [])
   return (
     <section className={`nx-page ${back ? 'back' : ''}`} aria-label={title}>
-      <header inert={!!over}><Band of={band} />{newYear && <Lights />}<Back label={backLabel} onClick={onBack} /></header>
+      <header inert={!!over}><Band of={band} />{newYear && <Lights late />}<Back label={backLabel} onClick={onBack} /></header>
       <div className="nx-body" inert={!!over}>
         <h1 ref={h} tabIndex={-1}>{title}</h1>
         {children}

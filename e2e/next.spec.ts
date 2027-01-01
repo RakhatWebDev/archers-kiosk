@@ -375,6 +375,26 @@ test('nobody at the kiosk: it asks, then goes back to the splash', async ({ page
   await expect.poll(() => noted(page, 'left')).toEqual([...before, { cups: 2, total: 2580 }])   // the owner's report has them
 })
 
+// What made the taps wait on the shop's iPad: a menu drawn only when it is asked for, and a large photo that is not unpacked yet.
+test('the closed menu lies drawn under the stage and takes no taps, and a drink is there at once by its small photo', async ({ page }) => {
+  const sheet = page.locator('.nx-sheet'), tile = page.locator('.nx-tile', { hasText: 'Капучино' })
+  await expect(sheet).toHaveClass(/under/)
+  expect((await sheet.boundingBox())!.y).toBeLessThan(400)              // in its place, not below the screen
+  await page.mouse.click(410, 620)                                      // on the cup, over a drink of the menu: the menu opens, no drink
+  await expect(page.locator('.nx.is-menu')).toBeVisible()
+  await expect(sheet).not.toHaveClass(/under/)
+  // the large photo takes its time
+  await page.evaluate(() => { const slow = HTMLImageElement.prototype.decode; HTMLImageElement.prototype.decode = async function () { await new Promise((r) => setTimeout(r, 1200)); return slow.call(this) } })
+  await page.waitForTimeout(700)
+  await tile.locator('.nx-pick').click()
+  const cup = page.locator('.nx-cup.now img.nx-cut')
+  await expect(cup).toHaveAttribute('src', /-s\.webp/)
+  await expect(cup).not.toHaveAttribute('src', /-s\.webp/)
+  await expect(sheet).toHaveClass(/under/)
+  await btn(page, 'Меню').click()
+  await expect(tile).toBeInViewport()
+})
+
 test('the film cannot play: the splash goes on with the drinks, and the button works', async ({ page }) => {
   await page.route('**/rolik/*.mp4', (r) => r.abort())
   await page.goto('/#/dev-kiosk')
