@@ -3,6 +3,7 @@
 // swipe to be smooth (an old or a hot iPad), the snow stops and the lamps stand still until the page is loaded again.
 import { useEffect, useRef, useState } from 'react'
 import { loop, reduced, type Loop } from '../fx/loop'
+import { isBusy } from './busy'
 
 type Flake = { x: number; y: number; z: number; r: number; v: number; a: number; w: number; turn: number; spin: number; vx: number; vy: number; star: boolean }
 const PER = 21_000 // px² of the screen for a flake
@@ -10,9 +11,6 @@ const MOST = 70
 const SLOW = 80, TICKS = 60 // ms between two pictures on average, after so many of them: 30 a second is 33
 let pace = 33, ticks = 0, calm = false
 const LANDED_MS = 800 // it starts when the screen it falls on has come: drawing it on the way costs the way its smoothness
-let quiet = 0
-/** The flakes stand in the air for so many ms: while the shelf goes with the finger every picture is the shelf's. */
-export const holdSnow = (ms: number) => { quiet = Math.max(quiet, performance.now() + ms) }
 const SHARP = 1.5 // px of the canvas in a px of the page: soft flakes need no more
 
 /** A soft disc, and a star of six rays for the near ones. Drawn once: they come and go with every drink. */
@@ -75,7 +73,7 @@ export function Snowfall({ on, late = false, api, className = '' }: { on: boolea
       t += dt
       const at = performance.now(), gap = at - seen
       seen = at
-      if (at < quiet && !extra.length) return
+      if (isBusy() && !extra.length) return
       if (gap < 1000 && ++ticks) pace += (gap - pace) * 0.03 // a longer one: nobody was looking
       if (pace > SLOW && ticks > TICKS && !extra.length) {
         calm = true

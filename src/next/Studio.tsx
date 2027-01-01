@@ -3,8 +3,9 @@
 // its set are one world that moves and scales as a whole, so from the splash to a drink's own screen it is the camera that
 // steps back. A drink photographed for the kiosk has a set of its own with what it is made of; the others share a grey one,
 // dyed in the drink's colour.
-import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Product } from '../data'
+import { atRest } from './busy'
 import { Grounds, Tree } from './NewYear'
 import { dye } from './palette'
 import { set } from './pics'
@@ -17,9 +18,23 @@ export const UNIT = 560 // the world's own size: px in one cup
 const UNDER = 0.25 // what is kept free under a drink on its own screen, in cups: the podium is seen there
 const REACH = 0.64 // how far to the side a drink reaches from the middle of its podium, in cups: the fruit tea with its spoon, and a little air
 
+/** What lies around the cup once more, sharper: the heaviest picture of a set. later: the set came with the finger, and the next
+ *  may come right after it, so this one waits till the finger rests, as the large photo of the drink does (Cut.tsx). */
+function Near({ src, later = false }: { src: string; later?: boolean }) {
+  const [here, setHere] = useState(!later)
+  useEffect(() => {
+    if (here) return
+    let off = false
+    const done = () => { if (!off) setHere(true) }
+    const stop = atRest(() => { const img = new Image(); img.src = src; img.decode().then(done, done) })
+    return () => { off = true; stop() }
+  }, [here, src])
+  return here && <img src={src} alt="" draggable={false} className="near" />
+}
+
 /** onCamera: the room changed and the camera went to another place, so a screen's width is another length in the world. */
 export function Studio({ on, shelf, cupRef, onCamera, children }: {
-  on: boolean; shelf: readonly { p: Product; at: number; kind: string }[]; cupRef: RefObject<HTMLDivElement | null>; onCamera: () => void; children: ReactNode
+  on: boolean; shelf: readonly { p: Product; at: number; kind: string; later?: boolean }[]; cupRef: RefObject<HTMLDivElement | null>; onCamera: () => void; children: ReactNode
 }) {
   const told = useRef(onCamera)
   useEffect(() => void (told.current = onCamera))
@@ -56,10 +71,10 @@ export function Studio({ on, shelf, cupRef, onCamera, children }: {
     <>
       <div ref={spot} className="nx-spot" />
       <div ref={world} className="nx-world">
-        {shelf.map(({ p, at, kind }) => { const own = hasSet(p) && !newYear; return ( // berries and ice under the snow are lumps: the New Year look has the grey set for all, one for them together (Grounds)
+        {shelf.map(({ p, at, kind, later }) => { const own = hasSet(p) && !newYear; return ( // berries and ice under the snow are lumps: the New Year look has the grey set for all, one for them together (Grounds)
           <div key={p.id} data-at={at} className={`nx-set ${kind} ${own ? '' : 'plain'}`} style={{ ...dye('steklo', p), ...standing(p) }}>
             {!newYear && <img src={set(setOf(p, poseOf(p), own))} alt="" draggable={false} />}
-            {own && <img src={set(`${p.id}-near`)} alt="" draggable={false} className="near" />}
+            {own && <Near src={set(`${p.id}-near`)} later={later} />}
           </div>
         ) })}
         {newYear && now && <><Grounds pose={poseOf(now)} /><Tree /></>}

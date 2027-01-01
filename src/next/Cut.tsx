@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import type { Product } from '../data'
 import { photoFiles } from '../photos'
 import { Drink } from '../Drink'
+import { atRest, soon } from './busy'
 import { smallOf, srcOf } from './own'
 import { cut } from './pics'
 import { cutOf, drawn } from './stand'
@@ -13,7 +14,6 @@ import { cutOf, drawn } from './stand'
  *  and the next may come right after it, so the large one waits till the finger rests. */
 type Props = { p: Product; small?: boolean; atOnce?: boolean; later?: boolean; className?: string }
 const AGAIN_MS = 30_000
-const REST_MS = 500
 
 /** A new photo starts anew: what failed to load was the old one. */
 export const Cut = (props: Props) => <Picture key={srcOf(props.p.photo ?? '')} {...props} />
@@ -41,8 +41,9 @@ function Picture({ p, small = false, atOnce = false, later = false, className = 
     if (sharp || !large || !quick) return
     let off = false
     const done = () => { if (!off) setSharp(true) } // one that fails fails in its place too, and goes the way of those (next)
-    const t = setTimeout(() => { const img = new Image(); img.src = large; img.decode().then(done, done) }, later ? REST_MS : 0)
-    return () => { off = true; clearTimeout(t) }
+    const load = () => { const img = new Image(); img.src = large; img.decode().then(done, done) }
+    const stop = later ? atRest(load) : soon(load)
+    return () => { off = true; stop() }
   }, [sharp, large, quick, later])
   const src0 = quick && !sharp ? quick : files[bad]
   if (src0) return <img src={src0} width={size!.w} height={size!.h} alt="" draggable={false} decoding="async" onError={src0 === files[bad] ? next : () => setSharp(true)} className={`nx-cut ${className}`} />
