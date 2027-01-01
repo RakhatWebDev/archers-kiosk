@@ -15,7 +15,7 @@ import { closedLines, closedNow } from '../closed'
 import { acceptOrder, notAccepted, showNo, type AcceptDeps, type ExitWhy } from '../orderFlow'
 import { keepOrders, list, mark, nextKioskNo, record, settle, snapshot, type Entry } from '../orders'
 import { uuid } from '../outbox'
-import { accept, getStatus, logEvent, reportError, start, subscribe, sync, type KioskStatus } from '../sync'
+import { GLANCE_MS, accept, getStatus, glance, logEvent, reportError, start, subscribe, sync, type KioskStatus } from '../sync'
 import { reduced } from '../fx/loop'
 import { DRINK_MS, drinksOf, filmsOf } from '../splash'
 import { overrideActive } from '../hours'
@@ -257,6 +257,12 @@ export default function Next({ demo = false, signedOut = false }: { demo?: boole
 
   // ---- a guest who left ----
   const asleep = phase === 'splash' && !crew
+  // what the owner switches in the admin shows within half a minute, while nobody is at the kiosk
+  useEffect(() => {
+    if (!asleep || still) return
+    const iv = setInterval(() => void glance(), GLANCE_MS)
+    return () => clearInterval(iv)
+  }, [asleep, still])
   const accepted = phase === 'done'
   useEffect(() => {
     if (asleep || accepted) return

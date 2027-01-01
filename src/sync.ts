@@ -19,6 +19,8 @@ import { themesOf, type ThemeId, type ThemeRule } from './themes'
  *  splash: what the owner chose for the splash; null = what the build shows by itself. themes: the holiday themes' switches and days. */
 export type KioskStatus = { ready: boolean; oldPause: boolean; pending: number; hours: Hours | null; override: Override; splash: Splash | null; themes: Record<ThemeId, ThemeRule> }
 export const SYNC_MS = 300_000
+/** How often a kiosk with nobody at it asks whether the owner has changed a setting (glance). */
+export const GLANCE_MS = 30_000
 /** The one kiosk's id in devices (ops_tick watches it). */
 export const DEVICE_ID = 'kiosk-1'
 export const PIN_KEY = 'ak.pin.v1'
@@ -62,6 +64,7 @@ try {
 } catch { /* no or corrupt cache: SEED stays, ready false, until a re-read */ }
 
 
+const SETTINGS = ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount', 'themes']
 const SELECTS = {
   products: 'id, category_id, name, description, badge, art, sort, available, archived, photo, ticket_name, product_sizes(id, ml, price, sort, archived), product_modifier_groups(group_id)',
   modifiers: 'id, group_id, name, price, available, archived, sort',
@@ -83,7 +86,7 @@ export async function fetchMenuRows(db: Pick<typeof supabase, 'from'> = supabase
     db.from('products').select(cols.products),
     db.from('modifier_groups').select('id, name, max_select, sort'),
     db.from('modifiers').select(cols.modifiers),
-    db.from('settings').select('key, value').in('key', ['kiosk_paused', 'hours', 'hours_override', 'splash', 'splash_own', 'shop_discount', 'themes']),
+    db.from('settings').select('key, value').in('key', SETTINGS),
     db.from('product_discounts').select('product_id, enabled, pct, mode, days, from_min, to_min'),
   ])
   let rs = await read(SELECTS)
@@ -159,6 +162,10 @@ async function followOwner(ask: () => PromiseLike<Answer>) {
   if (typeof r === 'object' && !r.error && Array.isArray(r.data) && mine === asked && follow(r.data)) setStatus({ ...status })
 }
 
+// The settings of the last whole re-read, to tell whether a glance finds others.
+let seen = ''
+const sigOf = (rows: readonly { key: string; value: unknown }[]) => JSON.stringify(rows.map((r) => [r.key, r.value]).sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)))
+
 const refresh = singleFlight(async () => {
   // The offline #/dev-kiosk: on the dev server and a demo preview only, the menu is SEED with sample discounts (src/dev/seedRows.ts)
   // and no request leaves the page. __FAKE__ (vite.config.ts) is false in any other build, so Vite drops the branch and the module.
@@ -184,6 +191,7 @@ const refresh = singleFlight(async () => {
     return   // an empty answer never replaces the menu or its cache
   }
   setMenu(next.menu)
+  seen = sigOf(rows.settings)
   try { localStorage.setItem(MENU_KEY, JSON.stringify(rows)) } catch { /* the cache is only a head start for the next load */ }
   // a new object re-renders the kiosk with the new menu
   setStatus({ ...status, ready: true, oldPause: next.oldPause, hours: next.hours, override: next.override, splash: next.splash, themes: next.themes })
@@ -207,6 +215,17 @@ const flush = singleFlight(async () => {
   await drain({ read: readOutbox, write: writeOutbox,
     call: (job) => callJob(job, async (fn, args) => (fake ? (navigator.onLine ? await fake.rpc(fn, args) : 'timeout') : guarded(() => supabase.rpc(fn, args)))) })
 })
+
+/**
+ * Has the owner switched something (a theme, a discount, the hours, «Закрыть сейчас», the splash)? One small read, and the whole
+ * re-read only when it has: between two of those (SYNC_MS) the owner would stand before the kiosk for minutes and wonder.
+ */
+export async function glance(): Promise<void> {
+  if (__FAKE__ && location.hash === '#/dev-kiosk') return refresh()
+  if (!seen) return   // the first whole re-read has not come yet, and asks by itself
+  const r = await guarded(() => supabase.from('settings').select('key, value').in('key', SETTINGS))
+  if (typeof r === 'object' && !r.error && r.data?.length && sigOf(r.data) !== seen) refresh()
+}
 
 /** Re-read the menu and flush the outbox. */
 export function sync(): void {
