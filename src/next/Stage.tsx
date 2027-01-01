@@ -11,7 +11,7 @@ import { roomOf } from './makeRoom'
 import { dye, fourOf, inkOn } from './palette'
 import { poseOf, standing, standOf } from './stand'
 import { Studio, UNIT } from './Studio'
-import { holdSnow } from './Snowfall'
+import { keepFree } from './busy'
 import { SLOGAN, TX } from './texts'
 
 /** out: flying away. still: it came with the finger, so it does not fly in again. */
@@ -128,7 +128,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     const k0 = seenAt(cupRef.current!)
     lay(to)
     if (reduced() || from === to) return
-    holdSnow(SETTLE_MS)
+    keepFree(SETTLE_MS)
     const { k, parts } = shelfNow()
     const all = parts.map(([e, css]) => {
       const a = e.animate(WAY.map((s) => ({ ...css(from + (to - from) * s, k0 + (k - k0) * s), offset: s })), { duration: SETTLE_MS, easing: SETTLE }) // the shadow comes in at the very end, so two frames are not enough
@@ -171,7 +171,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
     if (!d.on && !d.from && Math.abs(raw) < START) return
     if (!d.on) { d.on = true; d.x += d.from ? 0 : Math.sign(raw) * START }
     d.dx = d.from + e.clientX - d.x
-    holdSnow(150)
+    keepFree(150)
     const { W } = shelfNow(), no = !near || !near(d.dx < 0 ? 1 : -1)
     d.trace = [...d.trace.filter(([t]) => e.timeStamp - t < 100), [e.timeStamp, e.clientX]]
     lay(no ? d.dx * 0.22 : Math.max(-W, Math.min(W, d.dx)))
@@ -223,7 +223,7 @@ export function Stage({ p, dir, size, lang, splash, cupRef, near, onSwipe, onTap
       {look.id === 'tamgaly' && <><Herd gait={p.id} /><div className="nx-cupbox nx-sunbox"><Sun key={p.id} /></div></>}
       {look.id === 'vecher' && splash && <p className="nx-slogan" lang="kk" aria-hidden="true">{SLOGAN}</p>}
       {look.id === 'svet' && <div className="nx-cupbox"><Ring /></div>}
-      <Studio on={glass} shelf={shelf.map((s) => ({ p: s.p, at: s.at, kind: kind(s) }))} cupRef={cupRef} onCamera={() => { goes.current = null; if (!drag.current && !riding()) lay(0) }}>
+      <Studio on={glass} shelf={shelf.map((s) => ({ p: s.p, at: s.at, kind: kind(s), later: s.still }))} cupRef={cupRef} onCamera={() => { goes.current = null; if (!drag.current && !riding()) lay(0) }}>
         {shelf.map((s) => (
           <div key={s.p.id} data-at={s.at} className={`nx-cup ${kind(s)}`} style={{ '--dir': s.dir, '--at': s.at, ...standing(s.p) } as CSSProperties}
             onAnimationEnd={(e) => { if (s.out && e.target === e.currentTarget) setStack((a) => a.filter((x) => !x.out || x.p.id !== s.p.id)) }}>
