@@ -3,7 +3,7 @@
 import type { Product } from '../data'
 import type { Pose } from './stand'
 
-export const OWN = ['iced-latte', 'berry-target', 'shake-choc']
+export const OWN = ['iced-latte', 'berry-target', 'shake-choc', 'green-arrow', 'shake-plombir', 'shake-straw', 'shake-banana']
 
 export const hasSet = (p: Product) => OWN.includes(p.id) && !p.photo
 
