@@ -10,10 +10,11 @@ import { fourOf, inkOn, luminance, parade } from './palette'
 import CUTS from './cuts.json'
 import { reel, tidy } from './reel'
 import { OWN, stars } from './sets'
-import { STANDS, standOf } from './stand'
+import { SHOTS, shotOf } from './shots'
+import { STANDS, cutOf, standOf } from './stand'
 
 test('every cut-out has its place on the podium, and no cup is higher than its box', () => {
-  expect(Object.keys(STANDS).sort()).toEqual(Object.keys(CUTS).sort())
+  expect([...Object.keys(STANDS), ...Object.values(SHOTS)].sort()).toEqual(Object.keys(CUTS).sort())
   for (const p of PRODUCTS) {
     const s = standOf(p)
     expect(s.tall - s.sink, p.id).toBeLessThanOrEqual(1)
@@ -21,9 +22,18 @@ test('every cut-out has its place on the podium, and no cup is higher than its b
   }
 })
 
+test('a photo of the session belongs to one drink, and the drink to the menu', () => {
+  expect(new Set(Object.values(SHOTS)).size).toBe(Object.keys(SHOTS).length)
+  for (const [id, shot] of Object.entries(SHOTS)) {
+    const p = PRODUCTS.find((p) => p.id === id)!
+    expect(p, id).toBeDefined()
+    expect(cutOf(p), id).toEqual((CUTS as Record<string, unknown>)[shot])
+  }
+})
+
 test('every drink of the menu has a cut-out and a readable ground', () => {
   for (const p of SEED.products) {
-    expect(CUTS).toHaveProperty(p.id)
+    expect(CUTS).toHaveProperty(shotOf(p.id))
     for (const { id } of LOOKS) {
       const on = (hex: string) => { const [a, b] = [luminance(hex), luminance(inkOn(hex))]; return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) }
       expect(on(fourOf(id, p)[0]), `${id}: ${p.id}`).toBeGreaterThan(id === 'vitrina' || id === 'tamgaly' || id === 'steklo' ? 3 : 4.5) // there it holds the giant name only

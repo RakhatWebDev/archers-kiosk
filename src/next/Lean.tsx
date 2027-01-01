@@ -2,11 +2,12 @@
 // between them (photos/lean). On its own screen it does so once by itself, and then whenever the guest taps.
 import { useEffect, useRef, useState } from 'react'
 import { reduced } from '../fx/loop'
+import { shotOf } from './shots'
 import { cutOf } from './stand'
 import type { Product } from '../data'
 
 const ALL = import.meta.glob<string>('./photos/lean/*.webp', { eager: true, query: '?url', import: 'default' })
-const framesOf = (id: string) => Object.keys(ALL).filter((k) => k.startsWith(`./photos/lean/${id}-`)).sort().map((k) => ALL[k])
+const framesOf = (id: string) => Object.keys(ALL).filter((k) => k.startsWith(`./photos/lean/${shotOf(id)}-`)).sort().map((k) => ALL[k])
 export const leans = (id: string) => framesOf(id).length > 0
 
 const W = 660, H = 940, PAD = 20, CUP = H - 2 * PAD // a frame, and the cup in it
